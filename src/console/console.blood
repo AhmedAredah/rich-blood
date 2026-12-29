@@ -47,7 +47,8 @@ pub struct Console {
     pub encoding: str = "utf-8"
     priv buffer: str = ""
     priv buffer_index: u64 = 0
-    priv live_stack: Vec<bool> = []
+    priv live_stack: Vec<Option<rich.text.Text>> = []
+    priv displayed_height: u64 = 0
     priv settings: ConsoleSettings = ConsoleSettings {}
     priv hooks: Vec<RenderHook> = []
     pub width: u64 = 80
@@ -65,6 +66,7 @@ pub struct Console {
     pub no_color: bool = false
     priv themes: rich.theme.ThemeStack = rich.theme.ThemeStack.new(rich.themes.DEFAULT())
     priv input_buffer: str = ""
+    priv last_log_time: Option<str> = .None
     priv captures: Vec<str> = []
     priv recorded_segments: Vec<rich.segment.Segment> = []
     priv recorded: str = ""
@@ -456,7 +458,8 @@ pub struct ConsoleSnapshot {
     priv encoding: str
     priv buffer: str
     priv buffer_index: u64
-    priv live_stack: Vec<bool>
+    priv live_stack: Vec<Option<rich.text.Text>>
+    priv displayed_height: u64
     priv width: u64
     priv height: u64
     priv color_system: str
@@ -485,6 +488,7 @@ pub struct ConsoleSnapshot {
     priv emoji_variant: str
     priv log_time: bool
     priv log_path: bool
+    priv last_log_time: Option<str>
     priv log_time_format: str
     priv safe_box: bool
     priv _environ: Map<str,str>
@@ -498,6 +502,7 @@ pub fn Console.snapshot(c: Console) -> ConsoleSnapshot {
         buffer: c.buffer.clone(),
         buffer_index: c.buffer_index,
         live_stack: c.live_stack.clone(),
+        displayed_height: c.displayed_height,
         width: c.width,
         height: c.height,
         color_system: c.color_system.clone(),
@@ -526,6 +531,7 @@ pub fn Console.snapshot(c: Console) -> ConsoleSnapshot {
         emoji_variant: c.settings.emoji_variant.clone(),
         log_time: c.settings.log_time,
         log_path: c.settings.log_path,
+        last_log_time: c.last_log_time.clone(),
         log_time_format: c.settings.log_time_format.clone(),
         safe_box: c.safe_box,
         _environ: c.settings._environ.clone(),
@@ -539,6 +545,7 @@ pub fn ConsoleSnapshot.restore(state: ConsoleSnapshot) -> Console {
     c.buffer = state.buffer.clone()
     c.buffer_index = state.buffer_index
     c.live_stack = state.live_stack.clone()
+    c.displayed_height = state.displayed_height
     c.width = state.width
     c.height = state.height
     c.color_system = state.color_system.clone()
@@ -567,6 +574,7 @@ pub fn ConsoleSnapshot.restore(state: ConsoleSnapshot) -> Console {
     c.settings.emoji_variant = state.emoji_variant.clone()
     c.settings.log_time = state.log_time
     c.settings.log_path = state.log_path
+    c.last_log_time = state.last_log_time.clone()
     c.settings.log_time_format = state.log_time_format.clone()
     c.safe_box = state.safe_box
     c.settings._environ = state._environ.clone()

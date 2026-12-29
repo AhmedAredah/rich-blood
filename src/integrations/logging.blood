@@ -177,39 +177,61 @@ pub fn Console.log<T: ConsoleRenderable>(mut c: Console, objects: T, config: Log
     let options = target.options()
     options.sep = config.sep.clone()
     options.justify = config.justify.clone()
-    let output = rich.text.Text { end: config.end.clone() }
-    if c.settings.log_time {
-        let timestamp = if c.settings.get_datetime is .Some(clock) { clock().clone() }
-            else { std.time.format_civil(std.time.local(std.sys.Clock.wall())?,c.settings.log_time_format) }
-        output.append("$timestamp ","log.time")
-        options.max_width -= std.num.min(options.max_width,output.cell_len())
-    }
+    options.no_wrap = .Some(true)
+    options.overflow = "ignore"
     let content = objects.__rich_console__(target,options)?
-    if !config.style.is_empty() { content.stylize_before(config.style,0,.None) }
-    output.append_text(content)
-    if !config.frames.is_empty() && config._stack_offset <= config.frames.len() && config._stack_offset > 0 {
+    if !config.style.is_empty() { content.style = "${config.style} ${content.style}".trim() }
+    let messages: Vec<rich.text.Text> = [content]
+    let path = ""
+    let link = ""
+    let number: Option<u64> = .None
+    if config._stack_offset <= config.frames.len() && config._stack_offset > 0 {
         let frame = config.frames[config.frames.len()-config._stack_offset]
-        if c.settings.log_path {
-            let tail = "${frame.filename}:${frame.lineno}"
-            let total = output.cell_len()+rich.cells.cell_len(tail)
-            output.pad_right(if total < c.width { c.width-total } else { 1 }," ")
-            output.append(tail,"log.path")
-        }
+        link = frame.filename.replace("\\","/")
+        let parts = link.split("/")
+        path = parts[parts.len()-1].clone()
+        if path.starts_with("<") { link = "" }
+        number = .Some(frame.lineno)
         if config.log_locals {
-            let scope = rich.scope.render_scope(frame.locals)
-            output.append("\n")
-            output.append_text(scope.__rich_console__(c,c.options())?)
+            let locals: Map<str,rich.pretty.Node> = Map.new()
+            for name in frame.locals.keys() {
+                if name.starts_with("__") { continue }
+                if frame.locals.lookup(name) is .Some(item) { locals.insert(name.clone(),item.clone()) }
+            }
+            let scope = rich.scope.render_scope(locals,title: "locals")
+            messages.push(scope.__rich_console__(c,c.options())?)
         }
     }
-    c.print_text(output)?
+    let endings = config.end.split("\n")
+    for i in 1..endings.len() {
+        if i+1 < endings.len() || !endings[i].is_empty() { messages.push(rich.text.Text.new(endings[i])) }
+    }
+    let log = rich._log_render.LogRender.new(c.settings.log_time,false,c.settings.log_path,c.settings.log_time_format)
+    log.previous(c.last_log_time)
+    let table = log.__call__(c,messages,.None,"","",path,number,link)?
+    c.last_log_time = log.timestamp()
+    c.print(table)?
 }
-test "log honors print options and timestamp configuration" {
+pub fn Console.log_timestamp(c: Console, instant: Option<std.time.Timestamp>, pattern: str) -> str needs { std.sys.Clock } fails { std.sys.IoError } {
+    if instant.is_none() {
+        if c.settings.get_datetime is .Some(clock) { return clock().clone() }
+    }
+    std.time.format_civil(std.time.local(instant ?? std.sys.Clock.wall())?,pattern)
+}
+priv fn fixed_log_clock() -> str { "[00:00]" }
+test "log folds and aligns messages and omits repeated times" {
     provide { std.sys.Host } {
-        let c = Console.new(log_time: false,log_path: false)
+        let c = Console.new(width: 17,log_time: false,log_path: false)
         let parts: Vec<str> = ["[bold]one[/]","two"]
         c.begin_capture()
         c.log(parts,sep: "-",end: "!")?
-        assert c.end_capture() == "one-two!"
+        c.log("abcdefghijklmnopqr")?
+        assert c.end_capture() == "one-two          \nabcdefghijklmnopq\nr                \n"
+        let clocked = Console.new(width: 17,log_path: false,get_datetime: .Some(fixed_log_clock))
+        clocked.begin_capture()
+        clocked.log(parts,sep: "-",end: "!")?
+        clocked.log("abcdefghijklmnopqr")?
+        assert clocked.end_capture() == "[00:00] one-two  \n        abcdefghi\n        jklmnopqr\n"
     }
 }
 
@@ -225,7 +247,8 @@ test "level formatting and repeated log times" {
 
 namespace rich._log_render
 pub fn source_path(path: str, line_no: u64, link_path: str) -> rich.text.Text {
-    let text = rich.text.Text.new(path,if link_path.is_empty() { "" } else { "link file://$link_path" })
+    let text = rich.text.Text.new()
+    text.append(path,if link_path.is_empty() { "" } else { "link file://$link_path" })
     if line_no != 0 {
         text.append(":")
         text.append("$line_no",if link_path.is_empty() { "" } else { "link file://$link_path#$line_no" })
@@ -245,36 +268,39 @@ pub struct LogRender {
 pub fn LogRender.new(show_time: bool = true, show_level: bool = false, show_path: bool = true, time_format: str = "[%x %X]", omit_repeated_times: bool = true, level_width: Option<u64> = .Some(8)) -> LogRender {
     LogRender { show_time, show_level, show_path, time_format: time_format.clone(), omit_repeated_times, level_width }
 }
+pub fn LogRender.previous(mut log: LogRender, time: Option<str>) { log.last_time = time.clone() }
+pub fn LogRender.timestamp(log: LogRender) -> Option<str> { log.last_time.clone() }
 pub fn LogRender.__call__<T: rich.console.ConsoleRenderable>(mut log: LogRender, console: rich.console.Console, renderables: Vec<T>, log_time: Option<std.time.Timestamp> = .None, time_format: str = "", level: str = "", path: str = "", line_no: Option<u64> = .None, link_path: str = "") -> rich.table.Table needs { std.sys.Clock } fails { std.sys.IoError,rich.errors.MarkupError } {
     let table = rich.table.Table.grid([],[0,1])
     table.expand = true
-    let cells: Vec<str> = []
+    let cells: Vec<rich.text.Text> = []
     if log.show_time {
-        let instant = log_time ?? std.sys.Clock.wall()
         let pattern = if time_format.is_empty() { log.time_format.clone() } else { time_format.clone() }
-        let shown = std.time.format_civil(std.time.local(instant)?,pattern)
+        let shown = console.log_timestamp(log_time,pattern)?
         table.add_column("",style: "log.time")
         if log.omit_repeated_times && log.last_time == .Some(shown.clone()) {
-            cells.push(std.text.repeat(" ",std.text.char_count(shown)))
+            cells.push(rich.text.Text.new(std.text.repeat(" ",std.text.char_count(shown))))
         } else {
-            cells.push(rich.markup.escape(shown))
+            cells.push(rich.text.Text.new(shown))
             log.last_time = .Some(shown.clone())
         }
     }
     if log.show_level {
         table.add_column("",style: "log.level",width: log.level_width)
-        cells.push(level.clone())
+        cells.push(rich.text.Text.new(level))
     }
     table.add_column("",ratio: .Some(1),style: "log.message",overflow: "fold")
-    let messages: Vec<str> = []
+    let messages: Vec<rich.text.Text> = []
+    let options = console.options()
+    options.no_wrap = .Some(true)
+    options.overflow = "ignore"
     for renderable in renderables {
-        messages.push(renderable.__rich_console__(console,console.options())?.markup())
+        messages.push(renderable.__rich_console__(console,options)?)
     }
-    cells.push(std.text.join(messages,"\n"))
+    cells.push(rich.text.Text.new("\n").join(messages))
     if log.show_path && !path.is_empty() {
         table.add_column("",style: "log.path")
-        let source = source_path(path,line_no ?? 0,link_path)
-        cells.push(source.markup())
+        cells.push(source_path(path,line_no ?? 0,link_path))
     }
     table.add_row(cells)
     table
@@ -286,9 +312,10 @@ test "log grid places a level, a message group and source location in separate c
         let console = rich.console.Console.new()
         let items: Vec<str> = ["first","second"]
         let table = renderer.__call__(console,items,.None,"","INFO","demo.py",.Some(12))?
-        assert table.columns[0].cells[0] == "INFO"
-        assert table.columns[1].cells[0] == "first\nsecond"
-        assert table.columns[2].cells[0] == "demo.py:12"
+        let body = table.__rich_console__(console,console.options())?.plain
+        assert body.contains("INFO     first")
+        assert body.contains("demo.py:12")
+        assert body.contains("\n         second")
     }
 }
 

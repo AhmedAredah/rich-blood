@@ -117,3 +117,31 @@ Markup handlers store the parsed handler and argument tuple as a string in the s
 Built-in highlighters accept strings or text. For a custom implementation, call `rich.highlighter.Highlighter.__call__(highlighter,input)?`. Blood 0.0.26 rejects a generic method body on this trait.
 
 Use `Spinner.update_renderable` to supply a non-string label. Call `spinner.render(time)` for stateful frame selection. The borrowed render protocol uses elapsed time since construction, or the configured clock measured from zero, until an explicit render establishes the start. Use `LiveRender.render` on the mutable value to retain the measured height across calls.
+
+## Defaults and positional arguments
+
+The [default comparison](reference/DEFAULTS.md) counts overloads separately. Review the following groups when changing a signature.
+
+- Blood accepts labels for a trailing options struct. Ordinary positional parameters with defaults still require all earlier arguments. For example, use `ProgressBar.new(.Some(100.0),50.0,.Some(0))` to request a 50% bar with the available width.
+- For generic parameters, pass `""` for a blank print or use `Live.empty()` and `RenderableColumn.empty()`. To print just an ending, use `console.print("",end: "!")?`. Blood rejects a string default for an arbitrary type parameter.
+- A console service selected implicitly by the executable cannot hold state initialized by a layer. Blood requires an explicit `provide { rich.ConfiguredConsole }` scope for persistent state. The default provider constructs a fresh console. The program must put a modified snapshot back with `ConsoleConfiguration.replace` before another module-level call can see those changes.
+- Numeric defaults such as 10 and 10.0 represent the same value in their respective types. Padding integers and tuples are normalized to vectors. Empty vectors and maps represent omitted collections. Empty strings stand for missing names, styles, links, and optional formats. Some calls cannot distinguish an explicitly empty value from omission. Zero dimensions select automatic sizing in console settings, and a zero tab size selects the inherited setting.
+- The theme, pager, box, local-variable limits, translation tables, export format and highlighter defaults resolve to native constants, factory functions or built-in behavior. The console and traceback adapters select their own defaults in the absence of a host. `ConsoleOptions.update()` makes no changes. Use `.Some(.None)` for an explicit height reset. Most other fields have only two states.
+- `print_json` uses the valid JSON source `"null"` when omitted. The data argument supplies the value in that case. Avoid supplying both a literal null source and non-null data. Empty strings and NUL characters are invalid JSON.
+- A traceback contains finite, owned exception trees. There is no exception identity set to pass as `_visited_exceptions`. A Blood descriptor receives a typed syntax object, so it does not take a separate Python class argument. The prompt default parameter covers the additional Python overload. Functions that act as Python decorators take the decorated value or its result explicitly.
+
+## Native representations
+
+Use `Rule.from_text` with a styled title. For a panel, pass `styled_title: .Some(title)` or `styled_subtitle: .Some(subtitle)` to retain a Text value's spans. Ordinary string titles are parsed as markup. A Blood field has one concrete type, so the string title options remain available.
+
+Inspection accepts `attributes`, `method_names` and `doc` as explicit metadata. Blood cannot enumerate Python members or infer whether they are callable. Implement `rich.repr.RichReprResult` for objects passed to `rich.repr.auto`. The compiler cannot derive constructor parameters from a Python signature.
+
+Syntax colors are generated from the 50 styles in Pygments 2.21.0. The Blood syntax library assigns its own token categories. Its lexer coverage and token boundaries can differ from Pygments. Markdown uses Blood's GFM parser with Rich's display conventions. Extension parsing and nested inline constructs can differ from markdown-it-py.
+
+## Conversion and type inspection
+
+`rich.protocol.rich_cast(value)` performs one statically typed `__rich__` conversion. A type that delegates to a second object should return the final renderable from its own implementation. A conversion-only object can be passed as `Panel.fit(rich.protocol.rich_cast(value))`. Blood resolves the return type at compile time. The adapter does not follow an arbitrary chain of runtime types or detect cycles in a Python object graph.
+
+The three internal method resolution order helpers use `rich._inspect.TypeInfo` for a class and its ordered ancestors. Strings, 64-bit numbers, booleans, vectors and string-keyed maps expose their built-in equivalents. For a custom value, implement `TypeHierarchy.class_info` and supply the linearized ancestors, excluding the class itself. The helper adds `builtins.object` when absent.
+
+The 21 version-specific Python data modules share the native `rich.cells.cell_table(version)` decoder. The optional Kernel32 service replaces the Python `windll` object. The remaining unmatched internal declarations are generic variables and a callback type.

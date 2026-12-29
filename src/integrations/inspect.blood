@@ -23,6 +23,7 @@ pub struct Inspect<T> {
     pub obj: T
     pub title: str = ""
     pub help: bool = false
+    pub method_names: Vec<str> = []
     pub methods: bool = false
     pub docs: bool = true
     pub private: bool = false
@@ -34,8 +35,11 @@ pub struct Inspect<T> {
     pub doc: str = ""
 }
 pub struct InspectOptions {
+    pub attributes: Map<str,str> = Map.new()
+    pub doc: str = ""
     pub title: str = ""
     pub help: bool = false
+    pub method_names: Vec<str> = []
     pub methods: bool = false
     pub docs: bool = true
     pub private: bool = false
@@ -46,25 +50,50 @@ pub struct InspectOptions {
 }
 pub fn Inspect.new<T: std.Clone>(obj: T, options: InspectOptions = InspectOptions {}) -> Inspect<T> {
     Inspect<T> {
+        attributes: options.attributes.clone(), doc: options.doc.clone(),
         obj: obj.clone(), title: options.title.clone(), help: options.help,
-        methods: options.methods || options.all, docs: options.docs || options.help,
+        method_names: options.method_names.clone(), methods: options.methods || options.all, docs: options.docs || options.help,
         private: options.private || options.dunder || options.all, dunder: options.dunder || options.all,
         sort: options.sort, all: options.all, value: options.value
     }
+}
+priv fn attr_order(name: str, method: bool) -> str {
+    let start: u64 = 0
+    let end = name.len()
+    while start < end && name.byte(start) == 95 { start += 1 }
+    while end > start && name.byte(end-1) == 95 { end -= 1 }
+    let group = if method { "1" } else { "0" }
+    "$group${std.text.lower(name[start..end])}"
 }
 impl<T: std.Show> rich.console.RichCast<rich.panel.Panel<rich.text.Text>> for Inspect<T> {
     fn __rich__(value: Self) -> rich.panel.Panel<rich.text.Text> {
         let lines: Vec<str> = []
         if value.docs && !value.doc.is_empty() {
             if value.help { lines.push(value.doc.clone()) }
-            else { lines.push(value.doc.split("\n")[0].clone()) }
+            else { lines.push(value.doc.split("\n\n")[0].clone()) }
         }
         if value.value { lines.push(std.text.show(value.obj)) }
         let keys = value.attributes.keys()
-        if value.sort { keys.sort() }
+        if value.sort {
+            let order: Vec<str> = []
+            for name in keys { order.push(attr_order(name,value.method_names.contains(name))) }
+            for i in 1..keys.len() {
+                let j = i
+                while j > 0 && order[j] < order[j-1] {
+                    let rank = order[j].clone()
+                    order[j] = order[j-1].clone()
+                    order[j-1] = move rank
+                    let key = keys[j].clone()
+                    keys[j] = keys[j-1].clone()
+                    keys[j-1] = move key
+                    j -= 1
+                }
+            }
+        }
         for name in keys {
             if !value.all && name.starts_with("__") && !value.dunder { continue }
             if !value.all && name.starts_with("_") && !name.starts_with("__") && !value.private { continue }
+            if !value.all && !value.methods && value.method_names.contains(name) { continue }
             let detail = value.attributes.lookup(name) ?? ""
             lines.push("$name = $detail")
         }
@@ -83,9 +112,12 @@ impl<T: std.Show> rich.console.ConsoleRenderable for Inspect<T> {
 
 namespace rich
 pub struct InspectOptions {
+    pub attributes: Map<str,str> = Map.new()
+    pub doc: str = ""
     pub console: Option<rich.console.Console> = .None
     pub title: str = ""
     pub help: bool = false
+    pub method_names: Vec<str> = []
     pub methods: bool = false
     pub docs: bool = true
     pub private: bool = false
@@ -95,7 +127,7 @@ pub struct InspectOptions {
     pub value: bool = true
 }
 pub fn inspect<T: std.Show + std.Clone>(obj: T, options: InspectOptions = InspectOptions {}) needs { std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, rich.errors.MarkupError } {
-    let item = rich._inspect.Inspect.new(obj,title: options.title.clone(),help: options.help,methods: options.methods,
+    let item = rich._inspect.Inspect.new(obj,attributes: options.attributes.clone(),doc: options.doc.clone(),title: options.title.clone(),help: options.help,methods: options.methods,method_names: options.method_names.clone(),
         docs: options.docs,private: options.private,dunder: options.dunder,sort: options.sort,all: options.all,value: options.value)
     if options.console is .Some(selected) {
         let output = selected.clone()
@@ -108,6 +140,12 @@ test "inspect flags select public, private and special attributes" {
     item.attributes.insert("_hidden","2")
     item.attributes.insert("__special__","3")
     assert item.__rich__().renderable.plain == "shown = 1"
+    item.doc = "first\nsecond\n\nthird"
+    item.method_names.push("run")
+    item.attributes.insert("run","run()")
+    assert item.__rich__().renderable.plain == "first\nsecond\nshown = 1"
+    item.methods = true
+    assert item.__rich__().renderable.plain.ends_with("shown = 1\nrun = run()")
     item.all = true
     assert item.__rich__().renderable.plain.contains("__special__ = 3")
 }

@@ -16,7 +16,7 @@ pub struct Task {
     pub stop_time: Option<f64> = .None
     pub finished_speed: Option<f64> = .None
     pub clock: Option<fn() -> f64> = .None
-    pub samples: Vec<ProgressSample> = []
+    pub samples: std.VecDeque<ProgressSample> = std.VecDeque.new<ProgressSample>()
 }
 
 pub fn Task.get_time(t: Task) -> f64 {
@@ -41,10 +41,12 @@ pub fn Task.percentage(t: Task) -> f64 {
 }
 pub fn Task.speed(t: Task) -> Option<f64> {
     if !t.started() || t.samples.len() < 2 { return .None }
-    let seconds = t.samples[t.samples.len()-1].timestamp - t.samples[0].timestamp
+    let .Some(first) = t.samples.front() else { return .None }
+    let .Some(last) = t.samples.back() else { return .None }
+    let seconds = last.timestamp-first.timestamp
     if seconds <= 0.0 { return .None }
     let completed = 0.0
-    for i in 1..t.samples.len() { completed += t.samples[i].completed }
+    for i in 1..t.samples.len() { if t.samples.get(i) is .Some(sample) { completed += sample.completed } }
     .Some(completed / seconds)
 }
 pub fn Task.time_remaining(t: Task) -> Option<f64> {
@@ -214,14 +216,12 @@ priv fn apply(mut task: Task, changes: Update, period: f64, advancing: bool = fa
     for key in changes.fields.keys() { task.fields.insert(key.clone(),changes.fields.lookup(key) ?? "") }
     let now = task.get_time()
     let sampling = advancing || task.completed > before
-    let count = task.samples.len()
-    let expired: u64 = if sampling && count >= 1000 { count - 999 } else { 0 }
-    while expired < count && task.samples[expired].timestamp < now-period { expired += 1 }
-    if expired > 0 {
-        task.samples.copy_within(0,expired,count-expired)
-        task.samples.truncate(count-expired)
+    while !task.samples.is_empty() {
+        let expired = if task.samples.front() is .Some(old) { old.timestamp < now-period } else { false }
+        if !expired && (!sampling || task.samples.len() < 1000) { break }
+        let _ = task.samples.pop_front()
     }
-    if sampling { task.samples.push(ProgressSample { timestamp: now, completed: task.completed-before }) }
+    if sampling { task.samples.push_back(ProgressSample { timestamp: now, completed: task.completed-before }) }
     if task.total is .Some(total) {
         if task.completed >= total && !task.finished() {
             task.finished_time = task.elapsed()
@@ -298,7 +298,9 @@ test "task lifecycle, stable IDs and speed sampling" {
     assert progress.finished()
     progress.reset(a)?
     assert !progress.finished()
-    let task = Task { id: a, description: "test", start_time: .Some(0.0), completed: 10.0, samples: [ProgressSample { timestamp: 1.0, completed: 6.0 }, ProgressSample { timestamp: 3.0, completed: 4.0 }] }
+    let task = Task { id: a, description: "test", start_time: .Some(0.0), completed: 10.0 }
+    task.samples.push_back(ProgressSample { timestamp: 1.0, completed: 6.0 })
+    task.samples.push_back(ProgressSample { timestamp: 3.0, completed: 4.0 })
     assert (task.speed() ?? 0.0) == 2.0
     assert (task.time_remaining() ?? 0.0) == 45.0
 }
@@ -323,14 +325,18 @@ test "custom columns, task fields and a supplied clock" {
 
 test "sample retention prunes expired entries and reserves capacity only on insert" {
     let task = Task { id: TaskID { value: 0 }, description: "sample", clock: .Some(sample_time) }
-    task.samples = Vec.filled(1000,ProgressSample { timestamp: 25.0, completed: 1.0 })
+    task.samples.clear()
+    for i in 0..1000 { task.samples.push_back(ProgressSample { timestamp: 25.0, completed: 1.0 }) }
     apply(mut task,Update { description: .Some("changed") },30.0)
     assert task.samples.len() == 1000
     apply(mut task,Update { advance: .Some(2.0) },30.0,true)
-    assert task.samples.len() == 1000 && task.samples[999].completed == 2.0
+    assert task.samples.len() == 1000
+    assert (if task.samples.back() is .Some(sample) { sample.completed } else { 0.0 }) == 2.0
     apply(mut task,Update {},1.0)
-    assert task.samples.len() == 1 && task.samples[0].completed == 2.0
-    task.samples = Vec.filled(1000,ProgressSample { timestamp: 26.0, completed: 1.0 })
+    assert task.samples.len() == 1
+    assert (if task.samples.front() is .Some(sample) { sample.completed } else { 0.0 }) == 2.0
+    task.samples.clear()
+    for i in 0..1000 { task.samples.push_back(ProgressSample { timestamp: 26.0, completed: 1.0 }) }
     apply(mut task,Update {},1.0)
     assert task.samples.len() == 1000
     apply(mut task,Update {},0.5)

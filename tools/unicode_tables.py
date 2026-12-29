@@ -13,11 +13,15 @@ from project import pinned_reference
 
 reference = pinned_reference()
 sys.path.insert(0, str(reference))
+from pygments.styles import STYLES
+from pygments.token import string_to_tokentype
 from rich._emoji_codes import EMOJI
 from rich._spinners import SPINNERS
 from rich._unicode_data import VERSIONS, load
 from rich.default_styles import DEFAULT_STYLES
+from rich.syntax import Syntax
 
+palettes = sorted((name for _, name, _ in STYLES.values()))
 driver = r"""
 namespace rich.audit
 pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
@@ -63,8 +67,25 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
         let value = std.json.encode(styles.lookup(key) ?? "")
         std.sys.Stdio.write_out("$name\n$value\n")?
     }
+    rich.syntax.check_palettes()?
 }
-"""
+
+namespace rich.syntax
+pub fn check_palettes() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let names: Vec<str> = PALETTES
+    for name in names {
+        let palette = theme_styles(name)
+        let keys = palette.keys()
+        keys.sort()
+        let encoded = std.json.encode(keys)
+        std.sys.Stdio.write_out("$encoded\n")?
+        for key in keys {
+            let value = std.json.encode(palette.lookup(key) ?? "")
+            std.sys.Stdio.write_out("$value\n")?
+        }
+    }
+}
+""".replace("PALETTES", json.dumps(palettes))
 
 with tempfile.TemporaryDirectory(prefix="rich-unicode-") as work:
     package = Path(work)
@@ -80,6 +101,7 @@ with tempfile.TemporaryDirectory(prefix="rich-unicode-") as work:
         "rich.spinner",
         "rich._spinners",
         "rich.default_styles",
+        "rich.syntax",
     }
     sections = re.split(
         r"(?m)(?=^namespace )",
@@ -139,6 +161,20 @@ for name, spec in SPINNERS.items():
 styles = {json.loads(next(lines)): json.loads(next(lines)) for _ in DEFAULT_STYLES}
 if styles != {key: str(style) for key, style in DEFAULT_STYLES.items()}:
     raise SystemExit("Default styles differ from Rich")
+for name in palettes:
+    theme = Syntax.get_theme(name)
+    keys = json.loads(next(lines))
+    if len(set(keys)) != 16 or "background" not in keys:
+        raise SystemExit(f"Incomplete syntax palette {name}")
+    for key in keys:
+        expected = (
+            theme.get_background_style()
+            if key == "background"
+            else theme.get_style_for_token(string_to_tokentype(key))
+        )
+        if json.loads(next(lines)) != str(expected):
+            raise SystemExit(f"Incorrect {key} style for {name}")
+print(f"Matched {len(palettes)} syntax palettes")
 if next(lines, None) is not None:
     raise SystemExit("Unexpected trailing data from native decoder")
 print(

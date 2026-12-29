@@ -9,11 +9,14 @@ from project import pinned_reference
 
 reference = pinned_reference()
 sys.path.insert(0, str(reference))
+from pygments.styles import STYLES
+from pygments.token import string_to_tokentype
 from rich import box
 from rich._emoji_codes import EMOJI
 from rich._spinners import SPINNERS
 from rich._unicode_data import VERSIONS, load
 from rich.color import ANSI_COLOR_NAMES
+from rich.syntax import Syntax
 
 
 def lit(s):
@@ -237,4 +240,48 @@ pub fn SPINNERS() -> Map<str,Animation> { rich.spinner.all_animations() }
     emit("    assert codes.len() == " + str(len(EMOJI)))
     emit('    assert (codes.lookup("rocket") ?? "") == "🚀"')
     emit("    assert SPINNERS().len() == " + str(len(SPINNERS)))
+    emit("}")
+
+    # The Blood lexer classifies spans into a fixed set of token categories.
+    # Resolve the corresponding Rich styles once for each installed palette.
+    tokens = (
+        "Token",
+        "Token.Keyword",
+        "Token.Keyword.Type",
+        "Token.Literal.String",
+        "Token.Comment",
+        "Token.Literal.Number",
+        "Token.Name.Constant",
+        "Token.Name.Function",
+        "Token.Name.Attribute",
+        "Token.Name.Variable",
+        "Token.Generic.Inserted",
+        "Token.Generic.Deleted",
+        "Token.Text.Whitespace",
+        "Token.Operator",
+        "Token.Name.Variable.Parameter",
+    )
+    emit("namespace rich.syntax")
+    emit("priv fn theme_styles(name: str) -> Map<str,str> {")
+    emit("    let packed = match name {")
+    for name in sorted(
+        (name for _, name, _ in STYLES.values()),
+        key=lambda item: (item == "default", item),
+    ):
+        theme = Syntax.get_theme(name)
+        palette = [str(theme.get_background_style())]
+        palette.extend(
+            str(theme.get_style_for_token(string_to_tokentype(key))) for key in tokens
+        )
+        label = "_" if name == "default" else lit(name)
+        emit("        " + label + " => " + lit("|".join(palette)))
+    emit("    }")
+    keys = ", ".join(map(lit, ("background", *tokens)))
+    emit("    let keys: Vec<str> = [" + keys + "]")
+    emit('    let styles = packed.split("|")')
+    emit("    let result: Map<str,str> = Map.new()")
+    emit(
+        "    for i in 0..keys.len() { result.insert(keys[i].clone(),styles[i].clone()) }"
+    )
+    emit("    result")
     emit("}")

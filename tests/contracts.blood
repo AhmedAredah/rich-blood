@@ -188,3 +188,26 @@ test "span order survives arbitrary cuts on multibyte text" {
     assert lines.lines[3].markup() == "[red][bold]bc[/red][/bold]"
     assert lines.lines[4].markup() == "[red]de[/red]"
 }
+
+test "empty renderables and multiline column widths match Rich" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 3)
+        c.begin_capture()
+        c.print(rich.table.Table.new())?
+        c.print(rich.tree.Tree.new("foo",hide_root: true))?
+        c.print(rich.columns.Columns.new(["a\nb","c"]))?
+        assert c.end_capture() == "\na c\nb  \n"
+    }
+}
+
+test "inline tags and disabled autolinks" {
+    let c = rich.console.Console.new(width: 60)
+    let md = rich.markdown.Markdown.new("<b>foo</b> <https://example.org>",hyperlinks: false)
+    assert md.__rich_console__(c,c.options())?.plain.trim() == "foo https://example.org (https://example.org)"
+}
+
+test "bare Markdown links stay plain and explicit email links include mailto" {
+    let c = rich.console.Console.new(width: 90)
+    let md = rich.markdown.Markdown.new("https://example.org <foo@example.org>",hyperlinks: false)
+    assert md.__rich_console__(c,c.options())?.plain.trim() == "https://example.org foo@example.org (mailto:foo@example.org)"
+}

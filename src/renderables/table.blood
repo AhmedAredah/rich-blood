@@ -29,7 +29,7 @@ impl CellContent for rich.rule.Rule { fn as_cell(value: Self) -> Cell { .Rule(va
 impl CellContent for rich.progress_bar.ProgressBar { fn as_cell(value: Self) -> Cell { .Bar(value.clone()) } }
 impl CellContent for rich.emoji.Emoji { fn as_cell(value: Self) -> Cell { .Emoji(value.clone()) } }
 impl CellContent for rich.json.JSON { fn as_cell(value: Self) -> Cell { .Json(value.clone()) } }
-impl CellContent for rich.__main__.ColorBox { fn as_cell(value: Self) -> Cell { .Colors(value.clone()) } }
+impl CellContent for rich.__main__.ColorBox { fn as_cell(value: Self) -> Cell { .Colors(value) } }
 impl rich.console.ConsoleRenderable for Cell {
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
         match value {
@@ -454,7 +454,7 @@ impl rich.console.ConsoleRenderable for Table {
             let selected = border.substitute(options,original.safe_box ?? console.safe_box)
             value.box = if original.show_header { .Some(selected.clone()) } else { .Some(selected.get_plain_headed_box()) }
         }
-        if value.columns.is_empty() { return rich.text.Text { end: "" } }
+        if value.columns.is_empty() { return rich.text.Text {} }
         let widths = widths_for(value,console,options.max_width)?
         let lines: Vec<rich.text.Text> = []
         if value.box is .Some(b) { if value.show_edge { lines.push(rich.text.Text { plain: b.get_top(widths), style: value.border_style.clone() }) } }

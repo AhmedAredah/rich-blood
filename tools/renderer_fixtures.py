@@ -9,6 +9,7 @@ from project import pinned_reference
 
 ref = pinned_reference()
 sys.path.insert(0, str(ref))
+from rich.__main__ import make_test_card
 from rich.console import Console
 from rich.markdown import Markdown
 from rich.syntax import Syntax
@@ -462,6 +463,13 @@ check(
         ),
     ],
 )
+
+for width in (80, 120):
+    check(
+        f"complete demonstration at {width} columns",
+        width,
+        [("rich.__main__.make_test_card()", make_test_card())],
+    )
 
 (root / "tests/reference/renderer_tests.blood").write_text(
     "\n".join(lines) + "\n", encoding="utf-8", newline="\n"

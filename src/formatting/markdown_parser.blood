@@ -5,6 +5,8 @@ priv struct InlineState {
     stack: Vec<str> = []
     links: Vec<str> = []
     images: Vec<(i64,str)> = []
+    source: str
+    cursor: u64 = 0
     hyperlinks: bool
     lexer: str
     theme: str
@@ -19,7 +21,7 @@ priv fn token_text(mut s: InlineState, content: str, style: str) {
 priv fn parse_inline(mut s: InlineState, event: md.Inline) {
     match event {
         .Text { text } => { token_text(mut s,utf8(text),"") }
-        .Html { text } => { token_text(mut s,utf8(text),"") }
+        .Html { .. } => {}
         .Code { text } => {
             if s.lexer.is_empty() { token_text(mut s,utf8(text),"markdown.code") }
             else {
@@ -37,10 +39,22 @@ priv fn parse_inline(mut s: InlineState, event: md.Inline) {
             s.stack.push(match tag { .Em => "markdown.em", .Strong => "markdown.strong", .Del => "markdown.s" })
         }
         .Close { .. } => { let _ = s.stack.pop() ?? "" }
-        .Autolink { text, safe, .. } => {
+        .Autolink { kind, text, safe } => {
             let address = utf8(text)
-            let style = if safe && s.hyperlinks { "link $address" } else { "markdown.link_url" }
-            token_text(mut s,address,style)
+            let explicit = false
+            let position: Option<u64> = try s.source[s.cursor..s.source.len()].find(address)
+            if position is .Some(relative) {
+                let start = s.cursor + relative
+                s.cursor = start + address.len()
+                explicit = start > 0 && s.source.byte(start-1) == 60 && s.cursor < s.source.len() && s.source.byte(s.cursor) == 62
+            }
+            if !explicit { token_text(mut s,address,"") }
+            else {
+                let dest = if kind is .Email { "mailto:$address" } else { address.clone() }
+                let style = if safe && s.hyperlinks { "link $dest" } else { "markdown.link" }
+                token_text(mut s,address,style)
+                if !s.hyperlinks { token_text(mut s," ($dest)","markdown.link_url") }
+            }
         }
         .Link { dest, safe, .. } => {
             let address = utf8(dest)
@@ -72,7 +86,7 @@ priv fn parse_inline(mut s: InlineState, event: md.Inline) {
     }
 }
 priv fn inlines_for(mut inlines: md.Inlines, source: [u8], value: Markdown, cell: bool) -> rich.text.Text {
-    let state = InlineState { hyperlinks: value.hyperlinks, lexer: value.inline_code_lexer.clone(),
+    let state = InlineState { source: utf8(source), hyperlinks: value.hyperlinks, lexer: value.inline_code_lexer.clone(),
         theme: if value.inline_code_theme.is_empty() { value.code_theme.clone() } else { value.inline_code_theme.clone() } }
     if cell { inlines.parse_cell(source, |ev| { parse_inline(mut state,ev) }) }
     else { inlines.parse(source, |ev| { parse_inline(mut state,ev) }) }

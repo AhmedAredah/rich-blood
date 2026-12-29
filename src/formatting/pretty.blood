@@ -2,6 +2,7 @@ namespace rich.pretty
 
 pub struct Node {
     pub string_value: Option<str> = .None
+    pub string_key: Option<str> = .None
     pub key_repr: str = ""
     pub value_repr: str = ""
     pub open_brace: str = ""
@@ -67,7 +68,23 @@ pub trait Represent { fn to_node(value: Self) -> Node from {} }
 impl Represent for Node { fn to_node(value: Self) -> Node { value.clone() } }
 impl Represent for str {
     fn to_node(value: Self) -> Node {
-        let escaped = value.replace("\\","\\\\").replace("\n","\\n").replace("\t","\\t").replace("\r","\\r")
+        let escaped = ""
+        for pair in std.text.char_indices(value) {
+            let cp = pair.1
+            match cp {
+                9 => escaped.push("\\t")
+                10 => escaped.push("\\n")
+                13 => escaped.push("\\r")
+                92 => escaped.push("\\\\")
+                _ => {
+                    if cp < 32 || (cp >= 127 && cp <= 160) || cp == 173 {
+                        let bytes: Vec<u8> = [cp.to_u8()]
+                        escaped.push("\\x")
+                        escaped.push(std.enc.hex_str(bytes))
+                    } else { std.text.push_scalar(mut escaped,cp) }
+                }
+            }
+        }
         if escaped.contains("'") && !escaped.contains("\"") { return Node { string_value: .Some(value.clone()), value_repr: "\"$escaped\"" } }
         let quoted = escaped.replace("'","\\'")
         Node { string_value: .Some(value.clone()), value_repr: "'$quoted'" }
@@ -100,6 +117,7 @@ impl<T: Represent + std.Clone> Represent for Map<str,T> {
         for key in value.keys() {
             if value.lookup(key) is .Some(v) {
                 let item = v.to_node()
+                item.string_key = .Some(key.clone())
                 item.key_repr = key.to_node().value_repr.clone()
                 item.last = root.children.len()+1 == value.len()
                 root.children.push(move item)
@@ -109,23 +127,25 @@ impl<T: Represent + std.Clone> Represent for Map<str,T> {
     }
 }
 
+priv fn truncated(raw: str, limit: u64, original: str) -> str {
+    let size = std.text.char_count(raw)
+    if size > limit {
+        let index: u64 = 0
+        for pair in std.text.char_indices(raw) {
+            if index == limit {
+                let short = raw[0..pair.0].clone()
+                let shown = short.to_node()
+                return "${shown.value_repr}+${size-limit}"
+            }
+            index += 1
+        }
+    }
+    original.clone()
+}
 priv fn limit_node(mut node: Node, depth: u64, max_length: Option<u64>, max_string: Option<u64>, max_depth: Option<u64>) {
     if max_string is .Some(limit) {
-        if node.string_value is .Some(raw) {
-            let size = std.text.char_count(raw)
-            if size > limit {
-                let index: u64 = 0
-                for pair in std.text.char_indices(raw) {
-                    if index == limit {
-                        let short = raw[0..pair.0].clone()
-                        let shown = short.to_node()
-                        node.value_repr = "${shown.value_repr}+${size-limit}"
-                        break
-                    }
-                    index += 1
-                }
-            }
-        }
+        if node.string_value is .Some(raw) { node.value_repr = truncated(raw,limit,node.value_repr) }
+        if node.string_key is .Some(raw) { node.key_repr = truncated(raw,limit,node.key_repr) }
     }
     if node.children.is_empty() { return }
     if max_depth is .Some(limit) {
@@ -269,14 +289,19 @@ pub struct ScopeOptions {
 }
 priv fn sort_key(key: str) -> str {
     let prefix = if key.starts_with("__") { "0" } else { "1" }
-    "$prefix${std.text.ascii_lower_str(key)}"
+    "$prefix${std.text.lower(key)}"
 }
 pub fn render_scope<T: rich.pretty.Represent + std.Clone>(scope: Map<str,T>, options: ScopeOptions = ScopeOptions {}) -> rich.panel.Panel<rich.table.Table> {
     let keys = scope.keys()
     if options.sort_keys {
+        let order: Vec<str> = []
+        for key in keys { order.push(sort_key(key)) }
         for i in 1..keys.len() {
             let j = i
-            while j > 0 && sort_key(keys[j]) < sort_key(keys[j-1]) {
+            while j > 0 && order[j] < order[j-1] {
+                let rank = order[j].clone()
+                order[j] = order[j-1].clone()
+                order[j-1] = move rank
                 let swap = keys[j].clone()
                 keys[j] = keys[j-1].clone()
                 keys[j-1] = move swap
@@ -300,3 +325,10 @@ pub fn render_scope<T: rich.pretty.Represent + std.Clone>(scope: Map<str,T>, opt
 
 namespace rich.pretty
 pub fn Node.__str__(node: Node) -> str { std.text.join(node.iter_tokens(),"") }
+
+test "pretty shortens both keys and values and escapes control characters" {
+    let data: Map<str,str> = Map.new()
+    data.insert("abcdef","abcdef")
+    assert pretty_repr(data,80,4,.None,.Some(2)) == "{'ab'+4: 'ab'+4}"
+    assert pretty_repr("\x01\x7f") == "'\\x01\\x7f'"
+}

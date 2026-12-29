@@ -2,6 +2,7 @@ namespace rich.rule
 
 pub struct Rule {
     pub title: str = ""
+    pub styled_title: Option<rich.text.Text> = .None
     pub characters: str = "─"
     pub style: str = "rule.line"
     pub end: str = "\n"
@@ -28,7 +29,7 @@ impl rich.console.ConsoleRenderable for Rule {
             result.append(fill(chars, width), value.style)
             return result
         }
-        let title = console.render_str(value.title.replace("\n", " "),style: "rule.text")?
+        let title = value.styled_title.clone() ?? console.render_str(value.title.replace("\n", " "),style: "rule.text")?
         title.expand_tabs()
         title.truncate(width - required, "ellipsis", false)
         let extra = width - title.cell_len()
@@ -77,7 +78,23 @@ pub fn Rule.new(title: str = "", characters: str = "─", style: str = "rule.lin
 @derive(Copy)
 pub struct InvalidRule {}
 pub fn Rule.__repr__(rule: Rule) -> str {
-    let title = rich.pretty.traverse(rule.title).value_repr.clone()
+    let title = if rule.styled_title is .Some(text) { text.__repr__() } else { rich.pretty.traverse(rule.title).value_repr.clone() }
     let characters = rich.pretty.traverse(rule.characters).value_repr.clone()
     "Rule($title, $characters)"
+}
+
+pub fn Rule.from_text(title: rich.text.Text, characters: str = "─", style: str = "rule.line", end: str = "\n", align: str = "center") -> Rule fails { InvalidRule } {
+    let rule = Rule.new(title.plain,characters,style,end,align)?
+    let label = title.clone()
+    label.plain = label.plain.replace("\n"," ")
+    rule.styled_title = .Some(move label)
+    rule
+}
+
+test "styled rule title preserves literal brackets and spans" {
+    let c = rich.console.Console.new(width: 11)
+    let rule = Rule.from_text(rich.text.Text.new("[a]","bold"))?
+    let line = rule.__rich_console__(c,c.options())?
+    assert line.plain == "─── [a] ───"
+    assert line.get_style_at_offset(c,5).attributes.lookup("bold") == .Some(true)
 }

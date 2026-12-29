@@ -66,12 +66,12 @@ impl rich.console.ConsoleRenderable for ProgressBar {
         rich.measure.Measurement { minimum: 4, maximum: options.max_width.to_i64() }
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
-        let width = std.num.min(value.width ?? options.max_width,options.max_width)
+        let width = if value.width == .Some(0) { options.max_width } else { std.num.min(value.width ?? options.max_width,options.max_width) }
         let ascii = options.legacy_windows || options.ascii_only()
         let bar = if ascii { "-" } else { "━" }
         let result = rich.text.Text { end: "" }
         if value.pulse || value.total.is_none() {
-            let time = value.animation_time ?? 0.0
+            let time = value.animation_time ?? console.get_time()
             let phase = ((time*15.0).to_i64()%20+20)%20
             let fade: Vec<f64> = [1.0,0.9755282581475768,0.9045084971874737,0.7938926261462366,0.6545084971874737,0.5,0.34549150281252633,0.2061073738537635,0.09549150281252633,0.024471741852423234,0.0]
             let theme = rich.terminal_theme.DEFAULT_TERMINAL_THEME()
@@ -140,4 +140,16 @@ namespace rich.bar
 test "constructor clamps bar endpoints" {
     let b = Bar.new(10.0,-5.0,12.0)
     assert b.begin == 0.0 && b.end == 10.0
+}
+
+namespace rich.progress_bar
+priv fn pulse_clock() -> f64 { 0.5 }
+test "zero width uses the available columns and pulse follows the console clock" {
+    let c = rich.console.Console.new(width: 16,no_color: .Some(true),get_time: .Some(pulse_clock))
+    let bar = ProgressBar.new(.Some(100.0),50.0,.Some(0))
+    assert bar.__rich_console__(c,c.options())?.plain == "━━━━━━━━"
+    bar.pulse = true
+    let timed = bar.__rich_console__(c,c.options())?.plain
+    bar.animation_time = .Some(0.0)
+    assert timed != bar.__rich_console__(c,c.options())?.plain
 }

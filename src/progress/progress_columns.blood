@@ -246,3 +246,7 @@ test "custom progress column cache and refresh on advance" {
     task.completed = 1.0
     assert c.__call__(task)?.plain == "after"
 }
+
+pub fn RenderableColumn.empty(table_column: Option<rich.table.Column> = .None) -> RenderableColumn<str> {
+    RenderableColumn.new("",table_column)
+}

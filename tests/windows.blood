@@ -1,0 +1,64 @@
+namespace rich._win32_console
+
+// A fixed 80-column screen with its cursor on row 3, column 5.
+priv layer TestScreen: Win32 {
+    fn standard_handle(id: i32) -> u64 fails { LegacyWindowsError } {
+        assert id == STDOUT
+        42
+    }
+    fn mode(handle: u64) -> u32 fails { LegacyWindowsError } {
+        assert handle == 42
+        ENABLE_VIRTUAL_TERMINAL_PROCESSING
+    }
+    fn buffer(handle: u64) -> CONSOLE_SCREEN_BUFFER_INFO fails { LegacyWindowsError } {
+        assert handle == 42
+        let size = COORD { x: 80, y: 25 }
+        CONSOLE_SCREEN_BUFFER_INFO {
+            dwSize: size, dwCursorPosition: COORD { x: 5, y: 3 },
+            wAttributes: 7, srWindow: (0,0,79,24), dwMaximumWindowSize: size
+        }
+    }
+    fn fill_character(handle: u64, character: u16, length: u32, start: COORD) -> u32 fails { LegacyWindowsError } {
+        assert handle == 42 && character == 32 && start.y == 3
+        assert (length == 75 && start.x == 5) || ((length == 80 || length == 5) && start.x == 0)
+        length
+    }
+    fn fill_attribute(handle: u64, attributes: u16, length: u32, start: COORD) -> u32 fails { LegacyWindowsError } {
+        assert handle == 42 && attributes == 7 && start.y == 3
+        assert (length == 75 && start.x == 5) || ((length == 80 || length == 5) && start.x == 0)
+        length
+    }
+    fn set_attribute(handle: u64, attributes: u16) fails { LegacyWindowsError } {
+        assert handle == 42 && (attributes == 4 || attributes == 7)
+    }
+    fn set_position(handle: u64, point: COORD) fails { LegacyWindowsError } {
+        assert handle == 42 && point.x == 8 && point.y == 2
+    }
+    fn cursor(handle: u64) -> CONSOLE_CURSOR_INFO fails { LegacyWindowsError } {
+        assert handle == 42
+        CONSOLE_CURSOR_INFO { dwSize: 32, bVisible: true }
+    }
+    fn set_cursor(handle: u64, info: CONSOLE_CURSOR_INFO) fails { LegacyWindowsError } {
+        assert handle == 42 && info.dwSize == 32 && !info.bVisible
+    }
+    fn title(text: str) fails { LegacyWindowsError } { assert text == "example" }
+}
+
+test "legacy rendering translates controls and uses screen buffer geometry" {
+    provide { TestScreen, std.sys.Stdio.Capture } {
+        let term = LegacyWindowsTerm.new()?
+        assert GetConsoleMode(term.handle)? == 4
+        assert term.cursor_position()?.col == 5 && term.screen_size()?.row == 25
+        term.erase_line()?
+        term.erase_start_of_line()?
+        term.erase_end_of_line()?
+        let segments: Vec<rich.segment.Segment> = [
+            rich.control.Control.move_to(9,3).segment(),
+            rich.control.Control.show_cursor(false).segment(),
+            rich.control.Control.title("example").segment(),
+            rich.segment.Segment { text: "red", style: "red" }
+        ]
+        rich._windows_renderer.legacy_windows_render(segments,term)?
+        assert (try term.set_title(std.text.repeat("x",255))).is_err()
+    }
+}

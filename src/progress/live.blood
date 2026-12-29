@@ -13,6 +13,7 @@ pub struct Live<T> {
     pub provider: Option<fn() -> T> = .None
     pub last_refresh: f64 = 0.0
     pub is_started: bool = false
+    priv nested: bool = false
     priv owns_screen: bool = false
     pub last_render_height: u64 = 0
 }
@@ -30,6 +31,7 @@ pub struct LiveOptions<T> {
 }
 priv fn default_options<T>() -> LiveOptions<T> { LiveOptions<T> {} }
 pub fn Live.new<T: std.Clone>(renderable: T, options: LiveOptions<T> = default_options()) -> Live<T> {
+    assert options.refresh_per_second > 0.0
     Live<T> {
         renderable: renderable.clone(),
         console: options.console.clone(),
@@ -72,6 +74,7 @@ pub fn Live.write<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<
 }
 
 pub fn Live.refresh<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+    if live.nested && !live.console.has_live_frame() { return }
     live.last_refresh = live.console.get_time()
     let render = rich.live_render.LiveRender<T> { renderable: live.get_renderable(), last_render_height: live.last_render_height, vertical_overflow: live.vertical_overflow.clone() }
     if live.console.is_terminal() && !live.console.is_dumb_terminal() && live.console.is_interactive() {
@@ -85,7 +88,18 @@ pub fn Live.refresh<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Liv
 pub fn Live.start<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, refresh: bool = false) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
     if live.is_started { return }
     let active = live.clone()
-    let _ = live.console.set_live(active)
+    live.nested = !live.console.set_live(active)
+    if live.nested {
+        live.last_render_height = live.console.live_height()
+        live.is_started = true
+        errdefer {
+            live.is_started = false
+            live.nested = false
+            if (try live.console.clear_live()).is_err() { live.last_render_height = 0 }
+        }
+        stage_pending(mut live)?
+        return
+    }
     live.last_refresh = live.console.get_time()
     errdefer {
         live.is_started = false
@@ -98,10 +112,25 @@ pub fn Live.start<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<
     let _ = live.console.show_cursor(false)?
     live.is_started = true
     if refresh { live.refresh()? }
+    else { stage_pending(mut live)? }
+}
+priv fn stage_pending<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) fails { rich.errors.MarkupError } {
+    if !live.is_started || !live.console.is_terminal() || !live.console.is_interactive() { return }
+    let pending = rich.live_render.LiveRender<T> { renderable: live.get_renderable(), vertical_overflow: live.vertical_overflow.clone() }
+    let frame = pending.render(live.console)?
+    live.console.stage_frame(frame)
 }
 pub fn Live.update<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, renderable: T, refresh: bool = false) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+    if renderable.render_kind() is .String {
+        let _ = renderable.__rich_console__(live.console,live.console.options())?
+    }
     live.renderable = renderable.clone()
-    if refresh { live.refresh()? } else { live.tick()? }
+    if refresh { live.refresh()? }
+    else {
+        let previous = live.last_refresh
+        live.tick()?
+        if live.last_refresh == previous { stage_pending(mut live)? }
+    }
 }
 // Preserve the original failure while attempting both independent cleanup operations.
 priv fn restore_terminal(mut console: rich.console.Console, owned: bool) needs { std.sys.Stdio } {
@@ -117,6 +146,11 @@ pub fn Live.stop<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T
     live.is_started = false
     // The caller may already have detached this live display.
     if (try live.console.clear_live()).is_err() { live.last_render_height = 0 }
+    if live.nested {
+        live.nested = false
+        if !live.transient { let frame = live.get_renderable(); live.console.print(frame)? }
+        return
+    }
     live.vertical_overflow = "visible"
     let alt = live.owns_screen
     live.owns_screen = false
@@ -270,8 +304,9 @@ pub fn write_frame<T: rich.console.ConsoleRenderable + std.Clone>(mut console: r
     let control = if console.is_alt_screen() { rich.control.Control.home() } else { current.position_cursor() }
     console.control(control)?
     let text = current.render(console)?
-    console.print_text(text)?
-    current.last_render_height
+    let output = console.live_frame(text)
+    console.print_text(output)?
+    if output.plain.len() == text.plain.len() { current.last_render_height } else { output.plain.split("\n").len() }
 }
 
 namespace rich.live
@@ -311,5 +346,97 @@ test "terminal compatibility, interactivity and final live frames" {
         let override = rich.console.Console.new(_environ: env.clone(),force_interactive: .Some(true))
         assert override.is_interactive() && override.color_system == "truecolor"
         assert !rich.console.Console.new(_environ: env,force_terminal: .Some(false)).is_terminal()
+    }
+}
+
+pub fn Live.empty(options: LiveOptions<str> = default_options()) -> Live<str> { Live.new("",options) }
+
+test "nested live leaves cursor and terminal ownership with the outer display" {
+    provide { std.sys.Host } {
+        let first = Live.empty()
+        let c = rich.console.Console.new(force_terminal: .Some(true))
+        assert c.set_live(first)
+        let second = Live.new("inner",console: c)
+        second.console.begin_capture()
+        second.start(true)?
+        second.refresh()?
+        second.stop()?
+        assert second.console.end_capture() == "inner\n"
+        second.console.clear_live()?
+    }
+}
+
+test "inner refresh redraws the captured outer frame and its updated content" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(force_terminal: .Some(true),highlight: false)
+        let outer = Live.new("outer",console: c)
+        outer.console.begin_capture()
+        outer.start(true)?
+        let inner = Live.new("inner",console: outer.console.clone())
+        inner.start(true)?
+        inner.update("changed",true)?
+        assert inner.console.end_capture().ends_with("\r\x1b[2Kouter\nchanged")
+        inner.console.begin_capture()
+        inner.stop()?
+        assert inner.console.end_capture() == "changed\n"
+        outer.stop()?
+        let _ = outer.console.end_capture()
+    }
+}
+
+test "first nested update paints an outer display started without refresh" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(force_terminal: .Some(true),highlight: false)
+        let outer = Live.new("outer",console: c)
+        outer.console.begin_capture()
+        outer.start()?
+        let inner = Live.new("inner",console: outer.console.clone())
+        inner.start(true)?
+        inner.update("changed",true)?
+        assert inner.console.end_capture() == "\x1b[?25louter\nchanged"
+        outer.stop()?
+        let _ = outer.console.end_capture()
+    }
+}
+
+test "deferred outer updates, empty frames and providers participate in nested refresh" {
+    provide { std.sys.Host } {
+        for mode in 0..3 {
+            let c = rich.console.Console.new(force_terminal: .Some(true),highlight: false)
+            let outer = Live.new("",console: c,auto_refresh: false)
+            if mode == 2 { outer.provider = .Some(current_frame) }
+            outer.console.begin_capture()
+            outer.start()?
+            if mode == 1 { outer.update("new")? }
+            let inner = Live.new("inner",console: outer.console.clone(),auto_refresh: false)
+            inner.start(true)?
+            inner.update("changed")?
+            assert inner.console.end_capture() == "\x1b[?25l"
+            inner.console.begin_capture()
+            inner.refresh()?
+            let expected = if mode == 0 { "" } else if mode == 1 { "new" } else { "callback" }
+            assert inner.console.end_capture() == "$expected\nchanged"
+            outer.stop()?
+            let _ = outer.console.end_capture()
+        }
+    }
+}
+
+test "three nested levels preserve the middle frame and reject malformed updates" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(force_terminal: .Some(true),highlight: false)
+        let outer = Live.new("outer",console: c,auto_refresh: false)
+        outer.console.begin_capture()
+        outer.start()?
+        let middle = Live.new("middle",console: outer.console.clone(),auto_refresh: false)
+        middle.start()?
+        let invalid: Option<()> = try middle.update("[/bad]")
+        assert invalid.is_none() && middle.renderable == "middle"
+        let inner = Live.new("inner",console: middle.console.clone(),auto_refresh: false)
+        inner.start()?
+        inner.refresh()?
+        assert inner.console.end_capture() == "\x1b[?25louter\nmiddle\ninner"
+        outer.stop()?
+        let _ = outer.console.end_capture()
     }
 }

@@ -1,5 +1,6 @@
 """Check the opt-in Win32 package without enabling FFI in the main library."""
 
+import os
 import re
 import shutil
 import subprocess
@@ -30,9 +31,28 @@ pub fn main() fails { rich._win32_console.LegacyWindowsError } {
 """
 
 
-def cross_check(workspace):
+# The cross-compilation probe calls every operation and must never run.
+# Native runs inspect the attached console without writing or moving its cursor.
+READ_ONLY_PROBE = """namespace probe
+pub fn main() fails { rich._win32_console.LegacyWindowsError } {
+    provide { rich_win32.Kernel, rich_win32.Native } {
+        let term = rich._win32_console.LegacyWindowsTerm.new()?
+        let _ = rich._win32_console.GetConsoleMode(term.handle)?
+        let size = term.screen_size()?
+        let point = term.cursor_position()?
+        let cursor = rich._win32_console.Win32.cursor(term.handle)?
+        assert size.row > 0 && size.col > 0
+        assert point.row >= 0 && point.row < size.row
+        assert point.col >= 0 && point.col < size.col
+        assert cursor.dwSize > 0
+    }
+}
+"""
+
+
+def prepare_probe(workspace, source):
     probe = workspace / "probe"
-    probe.mkdir()
+    probe.mkdir(exist_ok=True)
     (workspace / "workspace.blood").write_text(
         'Workspace { members: ["probe", "rich", "rich_win32"] }\n', encoding="utf-8"
     )
@@ -40,7 +60,27 @@ def cross_check(workspace):
         'Package { name: "probe", entry: "probe.main", deps: [Dep { name: "rich" }, Dep { name: "rich_win32", allow_ffi: true }] }\n',
         encoding="utf-8",
     )
-    (probe / "main.blood").write_text(PROBE, encoding="utf-8")
+    (probe / "main.blood").write_text(source, encoding="utf-8")
+
+
+def native_check(workspace):
+    prepare_probe(workspace, READ_ONLY_PROBE)
+    subprocess.run(["blood", "check"], cwd=workspace, check=True)
+    if os.name == "nt" and sys.stdout.isatty():
+        executable = workspace / "console-check.exe"
+        subprocess.run(
+            ["blood", "build", "probe.main", "-o", executable],
+            cwd=workspace,
+            check=True,
+        )
+        subprocess.run([executable], cwd=workspace, check=True)
+        print("Verified the attached Windows console")
+    else:
+        print("Native console probe requires a Windows TTY. Type check passed.")
+
+
+def cross_check(workspace):
+    prepare_probe(workspace, PROBE)
     subprocess.run(
         [
             "blood",
@@ -92,5 +132,6 @@ with tempfile.TemporaryDirectory(prefix="rich-win32-") as directory:
     )
     subprocess.run(["blood", "check"], cwd=workspace, check=True)
     subprocess.run(["blood", "test", "rich_win32"], cwd=workspace, check=True)
+    native_check(workspace)
     if "--cross" in sys.argv:
         cross_check(workspace)

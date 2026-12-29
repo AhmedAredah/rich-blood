@@ -39,10 +39,36 @@ priv fn write_output(mut c: Console, text: str) needs { std.sys.Stdio } fails { 
     else if !std.sys.Stdio.write_out_or_broken_pipe(text)? { c.on_broken_pipe() }
 }
 pub fn Console.set_live<T>(mut c: Console, live: rich.live.Live<T>) -> bool {
-    c.live_stack.push(live.screen)
+    c.live_stack.push(.None)
     c.live_stack.len() == 1
 }
-pub fn Console.clear_live(mut c: Console) fails { NotFound } { let _ = c.live_stack.pop()? }
+pub fn Console.live_height(c: Console) -> u64 { c.displayed_height }
+pub fn Console.has_live_frame(c: Console) -> bool {
+    !c.live_stack.is_empty() && c.live_stack[0].is_some()
+}
+pub fn Console.stage_frame(mut c: Console, frame: rich.text.Text) {
+    if !c.live_stack.is_empty() { c.live_stack[c.live_stack.len()-1] = .Some(frame.clone()) }
+}
+pub fn Console.live_frame(mut c: Console, frame: rich.text.Text) -> rich.text.Text {
+    if c.live_stack.is_empty() { return frame.clone() }
+    c.stage_frame(frame)
+    if c.live_stack.len() == 1 {
+        c.displayed_height = frame.plain.split("\n").len()
+        return frame.clone()
+    }
+    let joined = rich.text.Text.new()
+    for i in 0..c.live_stack.len() {
+        if i > 0 { joined.append("\n") }
+        if c.live_stack[i] is .Some(item) { joined.append_text(item) }
+    }
+    c.displayed_height = joined.plain.split("\n").len()
+    joined.end = ""
+    joined
+}
+pub fn Console.clear_live(mut c: Console) fails { NotFound } {
+    let _ = c.live_stack.pop()?
+    if c.live_stack.is_empty() { c.displayed_height = 0 }
+}
 
 pub fn Console.from_environment() -> Console needs { std.sys.Stdio,std.sys.Env } {
     let settings = ConsoleSettings {}
@@ -83,7 +109,7 @@ pub fn RenderHook.process_renderables(hook: RenderHook, renderables: Vec<rich.te
     let process = hook.process
     process(renderables.clone()).clone()
 }
-pub fn Console.push_render_hook(mut c: Console, hook: RenderHook) { c.hooks.push(hook.clone()) }
+pub fn Console.push_render_hook(mut c: Console, hook: RenderHook) { c.hooks.push(hook) }
 pub fn Console.pop_render_hook(mut c: Console) fails { NotFound } { let _ = c.hooks.pop()? }
 
 priv fn prefix_items(items: Vec<rich.text.Text>) -> Vec<rich.text.Text> {

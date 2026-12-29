@@ -1,0 +1,75 @@
+namespace rich._inspect
+
+/// Blood has no Python class objects. A descriptor preserves the module and
+/// qualified name and can represent a class supplied by a host.
+@derive(Eq)
+pub struct TypeInfo {
+    pub module: str
+    pub qualname: str
+    pub ancestors: Vec<TypeInfo> = []
+}
+
+pub trait TypeHierarchy {
+    fn class_info(obj: Self) -> TypeInfo from {}
+}
+impl TypeHierarchy for TypeInfo {
+    fn class_info(obj: Self) -> TypeInfo { obj.clone() }
+}
+priv fn builtin(name: str) -> TypeInfo {
+    TypeInfo { module: "builtins", qualname: name.clone() }
+}
+impl TypeHierarchy for str {
+    fn class_info(obj: Self) -> TypeInfo { builtin("str") }
+}
+impl TypeHierarchy for i64 {
+    fn class_info(obj: Self) -> TypeInfo { builtin("int") }
+}
+impl TypeHierarchy for u64 {
+    fn class_info(obj: Self) -> TypeInfo { builtin("int") }
+}
+impl TypeHierarchy for f64 {
+    fn class_info(obj: Self) -> TypeInfo { builtin("float") }
+}
+impl TypeHierarchy for bool {
+    fn class_info(obj: Self) -> TypeInfo {
+        TypeInfo { module: "builtins", qualname: "bool", ancestors: [builtin("int")] }
+    }
+}
+impl<T> TypeHierarchy for Vec<T> {
+    fn class_info(obj: Self) -> TypeInfo { builtin("list") }
+}
+impl<T> TypeHierarchy for Map<str,T> {
+    fn class_info(obj: Self) -> TypeInfo { builtin("dict") }
+}
+
+pub fn get_object_types_mro<T: TypeHierarchy>(obj: T) -> Vec<TypeInfo> {
+    let info = obj.class_info()
+    let result: Vec<TypeInfo> = [info.clone()]
+    for ancestor in info.ancestors { result.push(ancestor.clone()) }
+    let last = result[result.len()-1]
+    if last.module != "builtins" || last.qualname != "object" { result.push(builtin("object")) }
+    result
+}
+pub fn get_object_types_mro_as_strings<T: TypeHierarchy>(obj: T) -> Vec<str> {
+    let names: Vec<str> = []
+    for item in get_object_types_mro(obj) { names.push("${item.module}.${item.qualname}") }
+    names
+}
+pub fn is_object_one_of_types<T: TypeHierarchy>(obj: T, fully_qualified_types_names: Vec<str>) -> bool {
+    for name in get_object_types_mro_as_strings(obj) {
+        if fully_qualified_types_names.contains(name) { return true }
+    }
+    false
+}
+
+test "class descriptors carry the ordered ancestor names" {
+    let strings: Vec<str> = ["builtins.str","builtins.object"]
+    assert get_object_types_mro_as_strings("hi") == strings
+    let base = TypeInfo { module: "example", qualname: "Foo" }
+    let child = TypeInfo { module: "example", qualname: "FooSubclass", ancestors: [base.clone()] }
+    let classes = get_object_types_mro(child)
+    assert classes.len() == 3 && classes[1] == base
+    assert is_object_one_of_types(child,["builtins.str","example.Foo"])
+    assert !is_object_one_of_types(base,["example.FooSubclass"])
+    assert is_object_one_of_types(true,["builtins.int"])
+}

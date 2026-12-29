@@ -54,7 +54,7 @@ pub fn Syntax.new(code: str, lexer: str, options: SyntaxOptions = SyntaxOptions 
         padding: options.padding.clone(),
     }
 }
-pub fn Syntax.get_theme(name: str) -> SyntaxTheme { SyntaxTheme { name: name.clone(), styles: if name == "ansi_light" { ANSI_LIGHT() } else if name == "ansi_dark" { ANSI_DARK() } else { Map.new() } } }
+pub fn Syntax.get_theme(name: str) -> SyntaxTheme { SyntaxTheme { name: name.clone(), styles: if name == "ansi_light" { ANSI_LIGHT() } else if name == "ansi_dark" { ANSI_DARK() } else { theme_styles(name) } } }
 pub fn Syntax.guess_lexer(path: str, code: str = "") -> str {
     let parts = path.split(".")
     let ext = std.text.ascii_lower_str(parts[parts.len()-1])
@@ -67,7 +67,7 @@ pub fn Syntax.guess_lexer(path: str, code: str = "") -> str {
         "kt" => "kotlin"
         "yml" => "yaml"
         "md" => "markdown"
-        "html" => if code.contains("{%") { "html+django" } else { "html" }
+        "html" => if code.contains("<%=") { "rhtml" } else if code.contains("{%") || (code.contains("{{") && code.contains("}}")) { "html+django" } else { "html" }
         "c" | "json" | "yaml" | "swift" | "sql" | "toml" | "blood" | "diff" | "css" | "cpp" => ext.clone()
         _ => "default"
     }
@@ -114,13 +114,17 @@ pub fn SyntaxTheme.get_style_for_token(s: SyntaxTheme, token_type: syntax.Tone) 
             .Constant => "Token.Name.Constant"
             .Function => "Token.Name.Function"
             .Property => "Token.Name.Attribute"
-            .Variable | .Parameter => "Token.Name.Variable"
+            .Variable => "Token.Name.Variable"
+            .Parameter => "Token.Name.Variable.Parameter"
+            .Operator => "Token.Operator"
             .Addition => "Token.Generic.Inserted"
             .Deletion => "Token.Generic.Deleted"
             .Space => "Token.Text.Whitespace"
             _ => "Token"
         }
-        return s.styles.lookup(token) ?? ""
+        if s.styles.lookup(token) is .Some(style) { return style.clone() }
+        let theme = ANSISyntaxTheme { style_map: s.styles.clone() }
+        return theme.get_style_for_token(token)
     }
     match token_type {
         .Keyword | .Type => "#66d9ef"
@@ -133,7 +137,7 @@ pub fn SyntaxTheme.get_style_for_token(s: SyntaxTheme, token_type: syntax.Tone) 
         _ => "#f8f8f2"
     }
 }
-pub fn SyntaxTheme.get_background_style(s: SyntaxTheme) -> str { if s.name.starts_with("ansi") { "" } else { "on #272822" } }
+pub fn SyntaxTheme.get_background_style(s: SyntaxTheme) -> str { if s.name == "ansi_dark" || s.name == "ansi_light" { "" } else { s.styles.lookup("background") ?? "on #272822" } }
 pub fn ANSISyntaxTheme.get_style_for_token(s: ANSISyntaxTheme, token_type: str) -> str {
     let parts = token_type.split(".")
     while !parts.is_empty() {
@@ -167,12 +171,19 @@ pub fn Syntax.highlight(s: Syntax, code: str, line_range: Option<(Option<u64>,Op
         row.expand_tabs(s.tab_size)
         let tokens: Vec<syntax.Span> = []
         syntax.lex_line(mut lexer,row.plain,mut tokens)
+        let offset: u64 = 0
+        let column: i64 = 0
         for token in tokens {
             if i+1 < (bounds.0 ?? 1) { continue }
-            let a = std.text.char_count(row.plain[0..token.start]).to_i64()
-            let b = std.text.char_count(row.plain[0..token.end]).to_i64()
-            row.stylize(theme.get_style_for_token(token.tone),a,.Some(b))
+            if token.start < offset { offset = 0; column = 0 }
+            let a = column + std.text.char_count(row.plain[offset..token.start]).to_i64()
+            let b = a + std.text.char_count(row.plain[token.start..token.end]).to_i64()
+            offset = token.end
+            column = b
+            let ink = theme.get_style_for_token(token.tone)
+            if a < b && !ink.is_empty() { row.spans.push(rich.text.Span { start: a, end: b, style: move ink }) }
         }
+        if !s.background_color.is_empty() { row.stylize("on ${s.background_color}") }
         for item in s.ranges {
             if i+1 >= item.1.0 && i+1 <= item.2.0 {
                 let start: i64 = if i+1 == item.1.0 { item.1.1.to_i64() } else { 0 }
@@ -257,6 +268,8 @@ test "syntax lexer and token offsets" {
     let text = s.highlight(s.code)
     assert text.plain == s.code
     assert !text.spans.is_empty()
+    assert Syntax.guess_lexer("app.html","<%= @foo %>") == "rhtml"
+    assert Syntax.guess_lexer("app.html","{{something|filter:3}}") == "html+django"
     assert Syntax.guess_lexer("app.py","") == "python"
 }
 
@@ -285,4 +298,23 @@ test "line ranges leave the prefix unstyled and stop after the last requested li
     assert text.plain == "1\n2\n"
     assert text.spans[0].start == 2
     assert text.spans[0].style == "bold"
+}
+
+test "Pygments palettes resolve token and background styles by name" {
+    let native = Syntax.get_theme("native")
+    assert native.get_background_style() == "on #202020"
+    assert native.get_style_for_token(.Keyword) == "bold not italic not underline #6ebf26 on #202020"
+    assert Syntax.get_theme("missing").get_background_style() == "on #f8f8f8"
+}
+
+test "background override covers highlighted tokens and padding" {
+    let c = rich.console.Console.new(width: 16,force_terminal: .Some(true),color_system: "truecolor")
+    let code = Syntax.new("x = 1","python",padding: [1,3],background_color: "red")
+    let output = code.__rich_console__(c,c.options())?
+    let red = rich.style.Style.parse("on red")?.bgcolor
+    for offset in 0..output.len() {
+        assert output.get_style_at_offset(c,offset).bgcolor == red
+    }
+    let ansi = c.format(output)
+    assert ansi.contains("\x1b[41m") && !ansi.contains("48;2;39;40;34")
 }

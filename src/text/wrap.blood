@@ -79,8 +79,9 @@ pub fn Lines.justify(mut l: Lines, console: rich.console.Console, width: u64, ju
                     let extra: u64 = if j > gaps - spaces % gaps { 1 } else { 0 }
                     let prev = pieces.lines[j-1].get_style_at_offset(console,-1)
                     let next = pieces.lines[j].get_style_at_offset(console,0)
-                    let style = if prev.__eq__(next) { prev.__str__() } else { l.lines[i].style.clone() }
-                    line.append(std.text.repeat(" ",spaces/gaps+extra),style)
+                    let gap = std.text.repeat(" ",spaces/gaps+extra)
+                    if prev.__eq__(next) { line.append(gap,prev.__str__()) }
+                    else { line.append(gap,l.lines[i].style) }
                 }
                 line.append_text(pieces.lines[j])
             }

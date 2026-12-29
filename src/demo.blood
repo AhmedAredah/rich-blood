@@ -62,13 +62,16 @@ pub fn make_test_card() -> rich.table.Table {
     table.add_row(["Styles","All ansi styles: [bold]bold[/], [dim]dim[/], [italic]italic[/italic], [underline]underline[/], [strike]strikethrough[/], [reverse]reverse[/], and even [blink]blink[/]."])
     let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Quisque in metus sed sapien ultricies pretium a at justo. Maecenas luctus velit et auctor maximus."
     let sample = rich.table.Table.grid([],[1])
-    sample.add_column("",justify: "left",style: "green")
-    sample.add_column("",justify: "center",style: "yellow")
-    sample.add_column("",justify: "right",style: "blue")
-    sample.add_column("",justify: "full",style: "red")
-    sample.add_row([lorem.clone(),lorem.clone(),lorem.clone(),lorem.clone()])
+    let examples: Vec<rich.text.Text> = [
+        rich.text.Text.new(lorem,"green","left"),
+        rich.text.Text.new(lorem,"yellow","center"),
+        rich.text.Text.new(lorem,"blue","right"),
+        rich.text.Text.new(lorem,"red","full")
+    ]
+    sample.add_row(examples)
     let wrapping = rich.table.Table.grid()
     wrapping.add_row(["Word wrap text. Justify [green]left[/], [yellow]center[/], [blue]right[/] or [red]full[/]."])
+    wrapping.add_row([""])
     wrapping.add_row([sample])
     pair(mut table,"Text",.Grid(wrapping))
     table.add_row(["Asian\nlanguage\nsupport",":flag_for_china:  该库支持中文，日文和韩文文本！\n:flag_for_japan:  ライブラリは中国語、日本語、韓国語のテキストをサポートしています\n:flag_for_south_korea:  이 라이브러리는 중국어, 일본어 및 한국어 텍스트를 지원합니다"])
@@ -92,11 +95,12 @@ pub fn make_test_card() -> rich.table.Table {
                 rich.pretty.Node { value_repr: "'Paul Atreides'" },rich.pretty.Node { value_repr: "'Vladimir Harkonnen'" },rich.pretty.Node { value_repr: "'Thufir Hawat'", last: true }
             ] }
         ] },
-        rich.pretty.Node { key_repr: "'atomic'", value_repr: "(False, True, None)", last: true }
+        rich.pretty.Node { key_repr: "'atomic'", open_brace: "(", close_brace: ")", is_tuple: true, last: true, children: [
+            rich.pretty.Node { value_repr: "False" },rich.pretty.Node { value_repr: "True" },rich.pretty.Node { value_repr: "None", last: true }
+        ] }
     ] }
-    let data = rich.text.Text.new(pretty.render(30)).with_indent_guides()
-    rich.highlighter.highlight_repr(mut data)
-    pair(mut table,"Syntax\nhighlighting\n&\npretty\nprinting",.Grid(comparison(.Syntax(code),.Text(data))))
+    let data = rich.pretty.Pretty.new(pretty,indent_guides: true)
+    pair(mut table,"Syntax\nhighlighting\n&\npretty\nprinting",.Grid(comparison(.Syntax(code),.Pretty(data))))
     let source = "# Markdown\n\nSupports much of the *markdown* __syntax__!\n\n- Headers\n- Basic formatting: **bold**, *italic*, `code`\n- Block quotes\n- Lists, and more...\n    "
     pair(mut table,"Markdown",.Grid(comparison(.Raw("[cyan]$source"),.Markdown(rich.markdown.Markdown.new(source)))))
     table.add_row(["+more!","Progress bars, columns, styled logging handler, tracebacks, etc..."])

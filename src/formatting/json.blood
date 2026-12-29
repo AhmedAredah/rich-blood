@@ -65,6 +65,30 @@ priv fn extended_numbers(raw: str, mut numbers: Map<str,str>) -> str {
     output
 }
 
+priv fn number_repr(raw: str, allow_nan: bool) -> str fails { std.json.Bad } {
+    if raw == "-0" { return "0" }
+    if !raw.contains(".") && !raw.contains("e") && !raw.contains("E") { return raw.clone() }
+    let parsed: Option<f64> = try std.num.parse_f64(raw)
+    if parsed is .Some(value) {
+        let shown = ""
+        std.text.push_f64_shortest(mut shown,value)
+        if shown == "inf" || shown == "-inf" {
+            if !allow_nan { fail invalid_data(0,"finite number") }
+            return if shown == "inf" { "Infinity" } else { "-Infinity" }
+        }
+        if shown.contains("e") {
+            let parts = shown.split("e")
+            let sign = if parts[1].starts_with("-") { "-" } else { "+" }
+            let digits = parts[1].replace("-","").replace("+","")
+            let pad = if digits.len() == 1 { "0" } else { "" }
+            let mantissa = parts[0].clone()
+            return "${mantissa}e$sign$pad$digits"
+        }
+        return shown
+    }
+    fail invalid_data(0,"number")
+}
+
 priv fn format_value(input: std.json.Value, depth: u64, options: JSONOptions, numbers: Map<str,str>) -> str fails { std.json.Bad } {
     let parts: Vec<str> = []
     match input {
@@ -89,7 +113,7 @@ priv fn format_value(input: std.json.Value, depth: u64, options: JSONOptions, nu
             }
             collection("{","}",parts,depth,options)
         }
-        .Number { value } => numbers.lookup(value.text) ?? value.text.clone()
+        .Number { value } => numbers.lookup(value.text) ?? number_repr(value.text,options.allow_nan)?
         _ => scalar(input.encode(),options)?
     }
 }
@@ -236,6 +260,11 @@ test "JSON graph permits shared subtrees and detects back edges" {
     assert (try JSON.from_graph(graph,check_circular: false)).is_err()
 }
 
+test "JSON normalizes floats and negative zero while preserving large integers" {
+    let value = JSON.new("[-0,1.00,1e2,123456789012345678901234567890]",indent: .None)?
+    assert value.text.plain == "[0, 1.0, 100.0, 123456789012345678901234567890]"
+}
+
 namespace rich.console
 pub struct PrintJSONOptions {
     pub data: std.json.Value = .Null
@@ -248,16 +277,28 @@ pub struct PrintJSONOptions {
     pub r#default: Option<fn(rich.json.CustomValue) -> std.json.Value> = .None
     pub sort_keys: bool = false
 }
-pub fn Console.print_json(mut c: Console, json: str = "", options: PrintJSONOptions = PrintJSONOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, std.json.Bad } {
+pub fn Console.print_json(mut c: Console, json: str = "null", options: PrintJSONOptions = PrintJSONOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, std.json.Bad } {
     let config = rich.json.JSONOptions { indent: options.indent, highlight: options.highlight, skip_keys: options.skip_keys, ensure_ascii: options.ensure_ascii, check_circular: options.check_circular, allow_nan: options.allow_nan, r#default: options.r#default, sort_keys: options.sort_keys }
-    let raw = if json.is_empty() { options.data.encode() } else { json.clone() }
+    let raw = if json == "null" { options.data.encode() } else { json.clone() }
     let value = rich.json.JSON.new(raw,config)?
     c.print_text(value.text)?
 }
 
 namespace rich
-pub fn print_json(json: str = "", options: rich.console.PrintJSONOptions = rich.console.PrintJSONOptions {}) needs { std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, std.json.Bad } {
+pub fn print_json(json: str = "null", options: rich.console.PrintJSONOptions = rich.console.PrintJSONOptions {}) needs { std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, std.json.Bad } {
     let c = get_console()
     c.print_json(json,options)?
     ConsoleState.save(c)
+}
+
+test "omitting JSON uses data while an empty source must fail" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.begin_capture()
+        c.print_json()?
+        let empty: Option<()> = try c.print_json("")
+        let nul: Option<()> = try c.print_json("\x00")
+        assert empty.is_none() && nul.is_none()
+        assert c.end_capture() == "null\n"
+    }
 }

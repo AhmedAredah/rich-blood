@@ -86,6 +86,7 @@ impl rich.console.ConsoleRenderable for Tree {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let lines: Vec<rich.text.Text> = []
         visit(value,rich.text.Text {},rich.style.Style.null(),rich.style.Style.null(),true,true,options,console,mut lines)?
+        if lines.is_empty() { return rich.text.Text { end: "" } }
         rich.text.Text.new("\n").join(lines)
     }
 }

@@ -70,7 +70,7 @@ impl rich.console.ConsoleRenderable for Columns {
         for i in 0..n {
             let w = if value.content.lookup(i) is .Some(item) {
                 item.__rich_measure__(console,options)?.maximum.to_u64()
-            } else { console.render_str(value.renderables[i])?.cell_len() }
+            } else { console.render_str(value.renderables[i])?.measure_content(console,options).maximum.to_u64() }
             largest = std.num.max(largest,w)
             widths.push(w)
         }

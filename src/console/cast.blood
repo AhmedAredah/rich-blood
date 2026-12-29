@@ -15,7 +15,7 @@ impl RichCast<i64> for i64 {
     fn __rich__(value: Self) -> i64 { value }
 }
 impl RichCast<rich.__main__.ColorBox> for rich.__main__.ColorBox {
-    fn __rich__(value: Self) -> rich.__main__.ColorBox { value.clone() }
+    fn __rich__(value: Self) -> rich.__main__.ColorBox { value }
 }
 impl<T: std.Clone> RichCast<rich.align.Align<T>> for rich.align.Align<T> {
     fn __rich__(value: Self) -> rich.align.Align<T> { value.clone() }
@@ -33,7 +33,7 @@ impl<T: std.Clone> RichCast<rich.console.Group<T>> for rich.console.Group<T> {
     fn __rich__(value: Self) -> rich.console.Group<T> { value.clone() }
 }
 impl RichCast<rich.console.NewLine> for rich.console.NewLine {
-    fn __rich__(value: Self) -> rich.console.NewLine { value.clone() }
+    fn __rich__(value: Self) -> rich.console.NewLine { value }
 }
 impl RichCast<rich.console.ScreenUpdate> for rich.console.ScreenUpdate {
     fn __rich__(value: Self) -> rich.console.ScreenUpdate { value.clone() }
@@ -69,7 +69,7 @@ impl RichCast<rich.markdown.Heading> for rich.markdown.Heading {
     fn __rich__(value: Self) -> rich.markdown.Heading { value.clone() }
 }
 impl RichCast<rich.markdown.HorizontalRule> for rich.markdown.HorizontalRule {
-    fn __rich__(value: Self) -> rich.markdown.HorizontalRule { value.clone() }
+    fn __rich__(value: Self) -> rich.markdown.HorizontalRule { value }
 }
 impl RichCast<rich.markdown.ImageItem> for rich.markdown.ImageItem {
     fn __rich__(value: Self) -> rich.markdown.ImageItem { value.clone() }

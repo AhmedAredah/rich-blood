@@ -4,6 +4,8 @@ pub struct Panel<T> {
     pub renderable: T
     pub box: rich.box.Box = rich.box.ROUNDED()
     pub title: str = ""
+    pub styled_title: Option<rich.text.Text> = .None
+    pub styled_subtitle: Option<rich.text.Text> = .None
     pub title_align: str = "center"
     pub subtitle: str = ""
     pub subtitle_align: str = "center"
@@ -20,6 +22,8 @@ pub struct Panel<T> {
 pub struct PanelOptions {
     pub box: rich.box.Box = rich.box.ROUNDED()
     pub title: str = ""
+    pub styled_title: Option<rich.text.Text> = .None
+    pub styled_subtitle: Option<rich.text.Text> = .None
     pub title_align: str = "center"
     pub subtitle: str = ""
     pub subtitle_align: str = "center"
@@ -37,6 +41,8 @@ pub fn Panel.new<T: std.Clone>(renderable: T, options: PanelOptions = PanelOptio
         renderable: renderable.clone(),
         box: options.box.clone(),
         title: options.title.clone(),
+        styled_title: options.styled_title.clone(),
+        styled_subtitle: options.styled_subtitle.clone(),
         title_align: options.title_align.clone(),
         subtitle: options.subtitle.clone(),
         subtitle_align: options.subtitle_align.clone(),
@@ -53,6 +59,8 @@ pub fn Panel.new<T: std.Clone>(renderable: T, options: PanelOptions = PanelOptio
 pub struct FitOptions {
     pub box: rich.box.Box = rich.box.ROUNDED()
     pub title: str = ""
+    pub styled_title: Option<rich.text.Text> = .None
+    pub styled_subtitle: Option<rich.text.Text> = .None
     pub title_align: str = "center"
     pub subtitle: str = ""
     pub subtitle_align: str = "center"
@@ -69,6 +77,8 @@ pub fn Panel.fit<T: std.Clone>(renderable: T, options: FitOptions = FitOptions {
         renderable: renderable.clone(),
         box: options.box.clone(),
         title: options.title.clone(),
+        styled_title: options.styled_title.clone(),
+        styled_subtitle: options.styled_subtitle.clone(),
         title_align: options.title_align.clone(),
         subtitle: options.subtitle.clone(),
         subtitle_align: options.subtitle_align.clone(),
@@ -83,15 +93,18 @@ pub fn Panel.fit<T: std.Clone>(renderable: T, options: FitOptions = FitOptions {
     }
 }
 
-priv fn edge(parts: Vec<str>, width: u64, title: rich.text.Text, align: str) -> str {
+priv fn edge(parts: Vec<str>, width: u64, title: rich.text.Text, align: str, style: str) -> rich.text.Text {
     let center = title.clone()
     if title.plain.is_empty() || width <= 4 {
         let rule = std.text.repeat(parts[1], width - 2)
-        return "${parts[0]}$rule${parts[3]}"
+        return rich.text.Text.new("${parts[0]}$rule${parts[3]}",style)
     }
     center.pad(1, " ")
     center.align(align, width - 4, parts[1])
-    "${parts[0]}${parts[1]}${center.plain}${parts[1]}${parts[3]}"
+    let line = rich.text.Text.new("${parts[0]}${parts[1]}",style)
+    line.append_text(center)
+    line.append("${parts[1]}${parts[3]}","")
+    line
 }
 
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Panel<T> {
@@ -101,8 +114,8 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Panel
         let inner = options.update_width(options.max_width - std.num.min(margin,options.max_width))
         let measured = rich.measure.Measurement.get(console,inner,value.renderable)?
         let content = measured.maximum.to_u64()
-        if !value.title.is_empty() {
-            let title = console.render_str(value.title)?
+        if value.styled_title.is_some() || !value.title.is_empty() {
+            let title = value.styled_title.clone() ?? console.render_str(value.title,markup: .Some(true))?
             content = std.num.max(content,std.num.min(inner.max_width,title.cell_len()+2))
         }
         let width = (value.width ?? (content+margin)).to_i64()
@@ -115,8 +128,10 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Panel
         let margin = pad.1 + pad.3 + 2
         let available = width - std.num.min(margin, width)
         let child = value.renderable.__rich_console__(console, options.update_width(available))?
-        let title = console.render_str(value.title.replace("\n", " "))?
-        let subtitle = console.render_str(value.subtitle.replace("\n", " "))?
+        let title = value.styled_title.clone() ?? console.render_str(value.title.replace("\n", " "),markup: .Some(true))?
+        let subtitle = value.styled_subtitle.clone() ?? console.render_str(value.subtitle.replace("\n", " "),markup: .Some(true))?
+        title.plain = title.plain.replace("\n"," ")
+        subtitle.plain = subtitle.plain.replace("\n"," ")
         let lines = child.split("\n",false,true)
         if !value.expand {
             let natural = margin
@@ -129,7 +144,7 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Panel
         let border = value.box.substitute(options,value.safe_box ?? console.safe_box)
         let middle = border.parts(3)
         let result = rich.text.Text { style: value.style.clone() }
-        result.append(edge(border.parts(0), width, title, value.title_align), value.border_style)
+        result.append_text(edge(border.parts(0), width, title, value.title_align, value.border_style))
         let rows: Vec<rich.text.Text> = []
         for i in 0..pad.0 { rows.push(rich.text.Text {}) }
         for line in lines.lines {
@@ -150,7 +165,7 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Panel
             result.append(middle[3], value.border_style)
         }
         result.append("\n", "")
-        result.append(edge(border.parts(7), width, subtitle, value.subtitle_align), value.border_style)
+        result.append_text(edge(border.parts(7), width, subtitle, value.subtitle_align, value.border_style))
         result
     }
 }
@@ -168,4 +183,12 @@ test "panel fit and multiline title" {
         c.print(panel)?
         assert c.end_capture() == "╭─ test ─╮\n│ a      │\n│ b      │\n╰────────╯\n"
     }
+}
+
+test "title markup overrides the surrounding border color" {
+    let c = rich.console.Console.new(width: 11)
+    let panel = Panel.new("body",title: "[red]abc[/]",border_style: "blue")
+    let output = panel.__rich_console__(c,c.options())?
+    assert output.get_style_at_offset(c,0).color == rich.style.Style.parse("blue")?.color
+    assert output.get_style_at_offset(c,5).color == rich.style.Style.parse("red")?.color
 }

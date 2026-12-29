@@ -10,7 +10,7 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 
 | Callable | Parameter | Python | Blood | Review |
 |---|---|---|---|---|
-| `rich.print_json` | `json` | `None` | `""` | `Different literal` |
+| `rich.print_json` | `json` | `None` | `"null"` | `Different literal` |
 | `rich.print_json` | `data` | `None` | `.Null` | `Expression` |
 | `rich.inspect` | `title` | `None` | `""` | `Different literal` |
 | `rich.align.Align.__init__` | `style` | `None` | `""` | `Different literal` |
@@ -56,7 +56,7 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.console.Console.print` | `justify` | `None` | `""` | `Different literal` |
 | `rich.console.Console.print` | `overflow` | `None` | `""` | `Different literal` |
 | `rich.console.Console.print` | `width` | `None` | `0` | `Different literal` |
-| `rich.console.Console.print_json` | `json` | `None` | `""` | `Different literal` |
+| `rich.console.Console.print_json` | `json` | `None` | `"null"` | `Different literal` |
 | `rich.console.Console.print_json` | `data` | `None` | `.Null` | `Expression` |
 | `rich.console.Console.print_exception` | `theme` | `None` | `"ansi_dark"` | `Different literal` |
 | `rich.console.Console.print_exception` | `suppress` | `()` | `[]` | `Different literal` |

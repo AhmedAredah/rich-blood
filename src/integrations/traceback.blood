@@ -204,6 +204,7 @@ priv fn stack_text(t: Traceback, stack: Stack, width: u64, console: rich.console
             for j in start..end {
                 let syntax = rich.syntax.Syntax.new(source[j],lexer,theme: t.theme.clone(),indent_guides: t.indent_guides)
                 let code = syntax.highlight(source[j])
+                if t.indent_guides { code = code.with_indent_guides(.Some(syntax.tab_size),"│","dim") }
                 let rows: Vec<rich.text.Text> = []
                 if t.word_wrap { rows = code.wrap(console,limit).lines.clone() }
                 else { code.truncate(limit,"ellipsis",false); rows.push(move code) }
@@ -221,8 +222,16 @@ priv fn stack_text(t: Traceback, stack: Stack, width: u64, console: rich.console
                 if t.locals_hide_dunder && key.starts_with("__") { continue }
                 if t.locals_hide_sunder && key.starts_with("_") { continue }
                 if frame.locals.lookup(key) is .Some(value) {
-                    result.append("  $key = ","cyan")
-                    result.append(rich.pretty.pretty_repr(value,width,4,.Some(t.locals_max_length),.Some(t.locals_max_string),t.locals_max_depth),"")
+                    let prefix = "  $key = "
+                    let margin = rich.cells.cell_len(prefix)
+                    let available = std.num.max(1,width-std.num.min(width,margin))
+                    let raw = rich.pretty.pretty_repr(value,available,4,.Some(t.locals_max_length),.Some(t.locals_max_string),t.locals_max_depth)
+                    let rows = rich.text.Text.new(raw).wrap(console,available,"",t.locals_overlow)
+                    result.append(prefix,"cyan")
+                    for i in 0..rows.lines.len() {
+                        if i > 0 { result.append("\n"); result.append(std.text.repeat(" ",margin)) }
+                        result.append_text(rows.lines[i])
+                    }
                     result.append("\n","")
                 }
             }
@@ -239,7 +248,7 @@ impl rich.console.ConsoleRenderable for Traceback {
         for index in 0..value.trace.stacks.len() {
             let stack = value.trace.stacks[value.trace.stacks.len()-1-index]
             if !stack.frames.is_empty() {
-                let body = stack_text(value,stack,width,console)
+                let body = stack_text(value,stack,std.num.max(1,width-std.num.min(width,4)),console)
                 let panel = rich.panel.Panel.new(body)
                 panel.title = "Traceback (most recent call last)"
                 panel.border_style = "red"
@@ -357,4 +366,18 @@ test "traceback context window, wrapping and syntax highlighting" {
     trace.word_wrap = false
     let clipped = stack_text(trace,trace.trace.stacks[0],40,rich.console.Console.new())
     assert !clipped.plain.contains("before") && clipped.plain.contains("…")
+}
+
+test "locals overflow and source guides change traceback rendering" {
+    let frame = Frame { filename: "app.py", lineno: 1, name: "f", source: ["    return x"] }
+    frame.locals.insert("x",rich.pretty.traverse("abcdefghijklmnop"))
+    let report = Traceback.from_exception("Error","x",[frame],show_locals: true,indent_guides: true,locals_overflow: "ellipsis")
+    let c = rich.console.Console.new()
+    let text = stack_text(report,report.trace.stacks[0],18,c)
+    assert text.plain.contains("│") && text.plain.contains("…")
+    report.indent_guides = false
+    report.locals_overlow = "fold"
+    let folded = stack_text(report,report.trace.stacks[0],18,c)
+    assert !folded.plain.contains("│") && !folded.plain.contains("…")
+    assert folded.plain.contains("mnop")
 }

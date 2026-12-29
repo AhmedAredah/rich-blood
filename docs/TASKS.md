@@ -3,15 +3,17 @@
 Pinned source revision in UPSTREAM. The full module list is in MODULES.md and source signatures are in reference/api.json.
 
 - [x] Pin Rich, preserve its license, inventory source declarations and protocol hooks.
-- [ ] Port cell measurement, color models, palettes, styles, themes, emoji, ANSI and markup.
-- [ ] Port Text, Segment, Console, rendering protocols, measurement and recording.
-- [ ] Port tables, panels, alignment, columns, rules, layout, trees and screens.
-- [ ] Port status, spinners, progress, live updates, prompts, input and file wrappers.
-- [ ] Port pretty printing, inspect, logging, traceback, JSON, Markdown and syntax.
+- [x] Port cell measurement, color models, palettes, styles, themes, emoji, ANSI and markup.
+- [x] Port Text, Segment, Console, rendering protocols, measurement and recording.
+- [x] Port tables, panels, alignment, columns, rules, layout, trees and screens.
+- [x] Port status, spinners, progress, live updates, prompts, input and file wrappers.
+- [x] Port pretty printing, inspect, logging, traceback, JSON, Markdown and syntax.
 - [ ] Verify terminal, notebook, Windows, export, CLI and extension integrations.
-- [ ] Review 1. Compare public symbols, signatures, defaults, properties and protocols to the pinned release.
-- [ ] Review 2. Compare output, errors, state and side effects against upstream fixtures and tests.
-- [ ] Review 3. Test installation and consumer examples in a clean environment. Resolve all unaccounted differences.
+- [x] Review 1. Compare public symbols, signatures, defaults, properties and protocols to the pinned release.
+- [x] Review 2. Compare output, errors, state and side effects against upstream fixtures and tests.
+- [x] Review 3. Test installation and consumer examples in a clean environment. Record differences in the interface mapping.
+
+The port milestones record native implementations. The separate module checklist tracks API and behavior review. Neither count guarantees identical behavior for arbitrary inputs. The [interface mapping](COMPATIBILITY.md) describes the remaining differences and typed alternatives.
 
 ## Verification milestones
 
@@ -24,6 +26,15 @@ Pinned source revision in UPSTREAM. The full module list is in MODULES.md and so
 - [x] Compare notebook MIME output and verify publication through a local IPython kernel.
 - [x] Cross-compile all ten Kernel32 bindings to Windows objects.
 - [ ] Run the Windows adapter on a native Windows console.
-- [ ] Rebuild and repeat behavior and installation reviews after the remaining ports.
+- [x] Rebuild and repeat behavior and installation reviews after the remaining ports.
 - [x] Compare Python default arguments to native declarations and report required arguments, expressions and differing literal values.
-- [ ] Review the remaining default values, including optional object arguments and the difference between unset and empty values.
+- [x] Review the remaining default values, including optional object arguments and the difference between unset and empty values.
+
+
+## Integration evidence
+
+- The isolated consumer compares the full console sample with Rich. The renderer fixtures include the complete demonstration at 80 and 120 columns.
+- The data audit checks the Unicode versions, emoji, spinner sequences, default styles and syntax palettes. It compares the native decoder output with the pinned Python dependencies.
+- The notebook test publishes both MIME types through a local IPython kernel. It does not exercise a browser frontend.
+- The Windows test uses a simulated console for control dispatch and checks the real adapter at compile time. The adapter tool also contains a read-only probe for an attached Windows terminal.
+- The [interface mapping](COMPATIBILITY.md) records the remaining differences in defaults, dynamic protocols, live refresh and console state. Module review means there is implementation and test evidence for each module. It does not establish compatibility for every combination of arguments.

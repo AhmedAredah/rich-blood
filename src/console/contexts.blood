@@ -15,7 +15,7 @@ pub struct OptionsUpdate {
     pub markup: Option<bool> = .None
     pub height: Option<Option<u64>> = .None
 }
-pub fn ConsoleOptions.update(o: ConsoleOptions, changes: OptionsUpdate) -> ConsoleOptions {
+pub fn ConsoleOptions.update(o: ConsoleOptions, changes: OptionsUpdate = OptionsUpdate {}) -> ConsoleOptions {
     let next = o.clone()
     if changes.width is .Some(width) { next = next.update_width(width) }
     if changes.min_width is .Some(low) { next.min_width = low }

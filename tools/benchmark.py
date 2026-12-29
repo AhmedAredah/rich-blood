@@ -38,6 +38,22 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
             let mode = if overlap { "reverse with overlap" } else { "disjoint" }
             std.sys.Stdio.write_out("$count pairs ($mode), median ${timings[4]} ns\n")?
         }
+        let code = std.text.repeat("x = '界'; ",count)
+        let syntax = rich.syntax.Syntax.new(code,"python")
+        let syntax_ns: Vec<u64> = []
+        let length = std.text.char_count(code).to_i64()
+        for trial in 0..10 {
+            let begin = std.perf.now_ns()
+            let highlighted = syntax.highlight(code)
+            let elapsed = std.perf.now_ns()-begin
+            if trial > 0 { syntax_ns.push(elapsed) }
+            assert highlighted.plain == code && highlighted.spans.len() >= count
+            for span in highlighted.spans {
+                assert span.start >= 0 && span.start < span.end && span.end <= length
+            }
+        }
+        syntax_ns.sort()
+        std.sys.Stdio.write_out("$count statements, median highlight ${syntax_ns[4]} ns\n")?
         let dense = rich.text.Text.new(std.text.repeat("x界\n",count))
         let cuts: Vec<u64> = []
         for i in 0..count {
