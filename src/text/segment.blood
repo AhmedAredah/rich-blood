@@ -7,17 +7,25 @@ pub enum ControlType {
     ERASE_IN_LINE, SET_WINDOW_TITLE
 }
 pub struct ControlCode { pub code: ControlType, pub parameters: Vec<str> = [] }
-pub struct Segment { pub styled: bool = false, pub text: str, pub style: str = "", pub control: Vec<ControlCode> = [] }
+pub struct Segment { pub styled: bool = false, pub text: str, pub style: str = "", pub control: Vec<ControlCode> = [], pub meta: Vec<rich.text.MetaEntry> = [], pub explicit: bool = false }
 pub struct Segments { pub segments: Vec<Segment>, pub new_lines: bool = false }
 pub struct SegmentLines { pub lines: Vec<Vec<Segment>>, pub new_lines: bool = false }
 
 pub fn Segment.is_control(s: Segment) -> bool { !s.control.is_empty() }
 pub fn Segment.cell_length(s: Segment) -> u64 { if s.is_control() { 0 } else { rich.cells.cell_len(s.text, "auto") } }
 pub fn Segment.line() -> Segment { Segment { text: "\n" } }
+pub fn Segment.resolve_style(s: Segment, console: rich.console.Console) -> rich.style.Style {
+    let layer = if s.explicit { rich.style.Style.parse(s.style) ?? rich.style.Style.null() }
+        else { console.get_style(s.style) ?? rich.style.Style.null() }
+    for field in s.meta { layer.meta.insert(field.key.clone(),field.value.clone()) }
+    layer
+}
+priv fn with_text(s: Segment, move text: str) -> Segment {
+    Segment { text: move text, style: s.style.clone(), styled: s.styled, control: s.control.clone(), meta: s.meta.clone(), explicit: s.explicit }
+}
 pub fn Segment.split_cells(s: Segment, cut: i64) -> (Segment, Segment) {
     let parts = rich.cells.split_text(s.text, cut, "auto")
-    (Segment { text: parts.0.clone(), style: s.style.clone(), control: s.control.clone() },
-     Segment { text: parts.1.clone(), style: s.style.clone(), control: s.control.clone() })
+    (with_text(s,parts.0.clone()),with_text(s,parts.1.clone()))
 }
 
 pub fn Segment.get_line_length(line: Vec<Segment>) -> u64 {
@@ -48,7 +56,7 @@ pub fn Segment.simplify(segments: Vec<Segment>) -> Vec<Segment> {
     let out: Vec<Segment> = []
     for s in segments {
         let n = out.len()
-        if n > 0 && !s.is_control() && !out[n-1].is_control() && out[n-1].style == s.style {
+        if n > 0 && !s.is_control() && !out[n-1].is_control() && out[n-1].style == s.style && out[n-1].explicit == s.explicit && out[n-1].meta == s.meta {
             out[n-1].text.push(s.text)
         } else { out.push(s.clone()) }
     }
@@ -63,7 +71,7 @@ pub fn Segment.split_lines_terminator(segments: Vec<Segment>) -> Vec<(Vec<Segmen
         let pieces = s.text.split("\n")
         for i in 0..pieces.len() {
             if i > 0 { result.push((std.mem.take(mut line), true)) }
-            if !pieces[i].is_empty() { line.push(Segment { text: pieces[i].clone(), style: s.style.clone() }) }
+            if !pieces[i].is_empty() { line.push(with_text(s,pieces[i].clone())) }
         }
     }
     if !line.is_empty() { result.push((move line, false)) }
@@ -89,7 +97,7 @@ pub fn Segment.adjust_line_length(line: Vec<Segment>, length: u64, style: str = 
         let width = s.cell_length()
         if used + width < length || s.is_control() { out.push(s.clone()); used += width }
         else {
-            out.push(Segment { text: rich.cells.set_cell_size(s.text, length - used, "auto"), style: s.style.clone() })
+            out.push(with_text(s,rich.cells.set_cell_size(s.text,length-used)))
             break
         }
     }
@@ -116,9 +124,22 @@ test "segment line breaks, half cells and padding" {
 }
 
 pub fn Segment.apply_style(segments: Vec<Segment>, style: str = "", post_style: str = "") -> Vec<Segment> {
+    apply_style_in(rich.console.Console.new(),segments,style,post_style)
+}
+
+pub fn apply_style_in(console: rich.console.Console, segments: Vec<Segment>, style: str, post_style: str = "") -> Vec<Segment> {
     let result = segments.clone()
+    if style.is_empty() && post_style.is_empty() { return result }
     for i in 0..result.len() {
         if result[i].is_control() { continue }
+        if result[i].explicit {
+            let base = console.get_style(style) ?? rich.style.Style.null()
+            let top = console.get_style(post_style) ?? rich.style.Style.null()
+            let resolved = rich.style.Style.combine([base,segments[i].resolve_style(console),top])
+            result[i].style = resolved.__str__()
+            result[i].meta = rich.text.meta_entries(resolved.meta)
+            continue
+        }
         let combined = "$style ${result[i].style} $post_style"
         result[i].style = combined.trim()
     }
@@ -205,6 +226,10 @@ pub fn Segment.divide(segments: Vec<Segment>, cuts: Vec<u64>) -> Vec<Vec<Segment
 }
 
 impl rich.console.ConsoleRenderable for Segments {
+    fn has_controls(value: Self) -> bool {
+        for item in value.segments { if item.is_control() { return true } }
+        false
+    }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let result: Vec<Segment> = []
         for item in value.segments {
@@ -214,15 +239,14 @@ impl rich.console.ConsoleRenderable for Segments {
         result
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
-        let result = rich.text.Text { end: "" }
-        for segment in value.segments {
-            result.append(segment.text,segment.style)
-            if value.new_lines { result.append("\n","") }
-        }
-        result
+        rich.text.from_segments(value.render_segments(console,options)?)
     }
 }
 impl rich.console.ConsoleRenderable for SegmentLines {
+    fn has_controls(value: Self) -> bool {
+        for row in value.lines { for item in row { if item.is_control() { return true } } }
+        false
+    }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let result: Vec<Segment> = []
         for line in value.lines {
@@ -232,12 +256,7 @@ impl rich.console.ConsoleRenderable for SegmentLines {
         result
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
-        let result = rich.text.Text { end: "" }
-        for line in value.lines {
-            for s in line { result.append(s.text,s.style) }
-            if value.new_lines { result.append("\n","") }
-        }
-        result
+        rich.text.from_segments(value.render_segments(console,options)?)
     }
 }
 
@@ -269,5 +288,25 @@ impl rich.repr.RichReprResult for Segment {
             args.push(rich.repr.Argument { value: "[$values]" })
         }
         args
+    }
+}
+
+test "control segments remain terminal only and named styles combine with explicit spans" {
+    provide { std.sys.Host } {
+        let items = Segments { segments: [rich.control.Control.home().segment(),Segment { text: "x" }] }
+        let c = rich.console.Console.new(force_terminal: .Some(true))
+        c.begin_capture()
+        c.print(items)?
+        assert c.end_capture() == "\x1b[Hx"
+        let plain = rich.console.Console.new(force_terminal: .Some(false))
+        plain.begin_capture()
+        plain.print(items)?
+        assert plain.end_capture() == "x"
+        let names: Map<str,str> = Map.new()
+        names.insert("outer","bold blue")
+        names.insert("red","green")
+        c.push_theme(rich.theme.Theme.new(names)?)
+        let result = apply_style_in(c,[Segment { text: "a", style: "red", explicit: true }],"outer")
+        assert result[0].resolve_style(c).__str__() == "bold red"
     }
 }

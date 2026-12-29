@@ -15,29 +15,34 @@ priv fn highlight_span(mut text: Text, span: regex.Span, style: str, mut offset:
 }
 
 pub trait HighlightPattern {
-    fn apply_pattern(pattern: Self, mut text: Text, style: str, prefix: str, callback: Option<fn(str) -> Option<rich.style.Style>>) -> u64 fails { regex.Refused }
+    fn apply_pattern(pattern: Self, mut text: Text, style: str, prefix: str, callback: Option<fn(str) -> Option<rich.style.Style>>, explicit: Option<Span>) -> u64 fails { regex.Refused }
 }
 impl HighlightPattern for str {
-    fn apply_pattern(pattern: Self, mut text: Text, style: str, prefix: str, callback: Option<fn(str) -> Option<rich.style.Style>>) -> u64 fails { regex.Refused } {
+    fn apply_pattern(pattern: Self, mut text: Text, style: str, prefix: str, callback: Option<fn(str) -> Option<rich.style.Style>>, explicit: Option<Span>) -> u64 fails { regex.Refused } {
         let matcher = regex.compile_pcre(pattern)?
-        text.highlight_matcher(matcher,style,prefix,callback,.Some(pattern.clone()))?
+        text.highlight_matcher(matcher,style,prefix,callback,.Some(pattern.clone()),explicit)?
     }
 }
 impl HighlightPattern for regex.PcreMatcher {
-    fn apply_pattern(pattern: Self, mut text: Text, style: str, prefix: str, callback: Option<fn(str) -> Option<rich.style.Style>>) -> u64 fails { regex.Refused } {
-        text.highlight_matcher(pattern,style,prefix,callback)?
+    fn apply_pattern(pattern: Self, mut text: Text, style: str, prefix: str, callback: Option<fn(str) -> Option<rich.style.Style>>, explicit: Option<Span>) -> u64 fails { regex.Refused } {
+        text.highlight_matcher(pattern,style,prefix,callback,.None,explicit)?
     }
 }
 
 pub fn Text.highlight_regex<P: HighlightPattern>(mut text: Text, re_highlight: P, style: str = "", style_prefix: str = "") -> u64 fails { regex.Refused } {
-    re_highlight.apply_pattern(mut text,style,style_prefix,.None)?
+    re_highlight.apply_pattern(mut text,style,style_prefix,.None,.None)?
+}
+
+pub fn Text.highlight_regex_style<P: HighlightPattern>(mut text: Text, re_highlight: P, style: rich.style.Style, style_prefix: str = "") -> u64 fails { regex.Refused } {
+    let template = style.styled_span(0,0)
+    re_highlight.apply_pattern(mut text,"",style_prefix,.None,template)?
 }
 
 pub fn Text.highlight_regex_with<P: HighlightPattern>(mut text: Text, re_highlight: P, style: fn(str) -> Option<rich.style.Style>, style_prefix: str = "") -> u64 fails { regex.Refused } {
-    re_highlight.apply_pattern(mut text,"",style_prefix,.Some(style))?
+    re_highlight.apply_pattern(mut text,"",style_prefix,.Some(style),.None)?
 }
 
-pub fn Text.highlight_matcher(mut text: Text, matcher: regex.PcreMatcher, style: str, style_prefix: str, callback: Option<fn(str) -> Option<rich.style.Style>> = .None, source: Option<str> = .None) -> u64 fails { regex.Refused } {
+pub fn Text.highlight_matcher(mut text: Text, matcher: regex.PcreMatcher, style: str, style_prefix: str, callback: Option<fn(str) -> Option<rich.style.Style>> = .None, source: Option<str> = .None, explicit: Option<Span> = .None) -> u64 fails { regex.Refused } {
     let offset = Offset {}
     let names = matcher.capture_names()
     let input = std.bytes.of_str(text.plain)
@@ -69,14 +74,18 @@ pub fn Text.highlight_matcher(mut text: Text, matcher: regex.PcreMatcher, style:
                 if selected is .Some(layer) {
                     if whole.hi > whole.lo {
                         highlight_span(mut text,whole,layer.__str__(),mut offset)
-                        let keys = layer.meta.keys()
-                        keys.sort()
                         let index = text.spans.len()-1
-                        for key in keys {
-                            text.spans[index].meta.push(MetaEntry { key: key.clone(), value: layer.meta.lookup(key) ?? "" })
-                        }
+                        text.spans[index].meta = meta_entries(layer.meta)
+                        text.spans[index].explicit = true
                     }
                 }
+            }
+        } else if explicit is .Some(layer) {
+            if whole.hi > whole.lo && text.plain.is_char_boundary(whole.lo) && text.plain.is_char_boundary(whole.hi) {
+                highlight_span(mut text,whole,layer.style,mut offset)
+                let index = text.spans.len()-1
+                text.spans[index].meta = layer.meta.clone()
+                text.spans[index].explicit = true
             }
         } else if !style.is_empty() && whole.hi > whole.lo { highlight_span(mut text,whole,style,mut offset) }
         for i in 1..std.num.min(groups.len(),names.len()+1) {
@@ -105,7 +114,8 @@ priv fn fold_word(value: str) -> str {
     folded.replace("ﬅ","ﬆ").replace("ΐ","ΐ").replace("ΰ","ΰ")
 }
 
-pub fn Text.highlight_words(mut text: Text, words: Vec<str>, style: str, case_sensitive: bool = true) -> u64 {
+pub fn Text.highlight_words<S: SpanStyle>(mut text: Text, words: Vec<str>, style: S, case_sensitive: bool = true) -> u64 {
+    let template = style.styled_span(0,0) ?? Span { start: 0, end: 0, style: "" }
     let plain = if case_sensitive { text.plain.clone() } else { fold_word(text.plain) }
     let needles: Vec<str> = []
     for word in words { needles.push(if case_sensitive { word.clone() } else { fold_word(word) }) }
@@ -136,12 +146,14 @@ pub fn Text.highlight_words(mut text: Text, words: Vec<str>, style: str, case_se
                 index = following[index]
             }
             if empty < index {
-                text.spans.push(Span { start: position, end: position, style: style.clone() })
+                text.spans.push(template.r#move(position))
                 count += 1
             }
             if index < limit {
                 let end = position+std.text.char_count(needles[index]).to_i64()
-                text.spans.push(Span { start: position, end, style: style.clone() })
+                let styled = template.r#move(position)
+                styled.end = end
+                text.spans.push(move styled)
                 count += 1
                 through = i+needles[index].len()
             }
@@ -149,7 +161,7 @@ pub fn Text.highlight_words(mut text: Text, words: Vec<str>, style: str, case_se
         position += 1
     }
     if empty < limit {
-        text.spans.push(Span { start: position, end: position, style: style.clone() })
+        text.spans.push(template.r#move(position))
         count += 1
     }
     count

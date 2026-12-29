@@ -8,7 +8,7 @@ priv fn html_fragment(c: Console, segments: Vec<rich.segment.Segment>, theme: ri
         if segment.is_control() { continue }
         let text = html.escape_text(segment.text).replace("\"","&quot;").replace("'","&#x27;")
         if !segment.style.is_empty() {
-            let style = c.get_style(segment.style) ?? rich.style.Style.null()
+            let style = segment.resolve_style(c)
             let css = style.get_html_style(theme)
             let link = html.escape_attr(style.link)
             if inline_styles {
@@ -116,7 +116,7 @@ priv fn svg_id(c: Console, segments: Vec<rich.segment.Segment>, title: str) -> s
         let text = rich.pretty.pretty_repr(segment.text)
         if segment.style.is_empty() && !segment.styled { input.push("Segment($text)") }
         else {
-            let style = c.get_style(segment.style) ?? rich.style.Style.null()
+            let style = segment.resolve_style(c)
             let repr = rich.repr.auto("Style",style,false)
             input.push("Segment($text, $repr)")
         }
@@ -155,7 +155,7 @@ pub fn Console.export_svg(mut c: Console, title: str = "Rich", theme: rich.termi
         }
         let x: u64 = 0
         for segment in rows[y] {
-            let style = c.get_style(segment.style) ?? rich.style.Style.null()
+            let style = segment.resolve_style(c)
             let pair = svg_style(style,theme)
             let n = classes.lookup(pair.0) ?? (classes.len()+1)
             if !classes.contains(pair.0) {
@@ -268,7 +268,7 @@ pub fn display(segments: Vec<rich.segment.Segment>, text: str) -> JupyterRendera
     for s in rich.segment.Segment.simplify(segments) {
         if s.is_control() { continue }
         let value = s.text.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
-        let style = c.get_style(s.style) ?? rich.style.Style.null()
+        let style = s.resolve_style(c)
         let rule = style.get_html_style(theme)
         if !rule.is_empty() { value = "<span style=\"$rule\">$value</span>" }
         if !style.link.is_empty() { value = "<a href=\"${html.escape_attr(style.link)}\" target=\"_blank\">$value</a>" }

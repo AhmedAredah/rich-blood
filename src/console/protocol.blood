@@ -9,6 +9,7 @@ pub trait ConsoleRenderable {
     fn conversion_type(value: Self) -> str from {} { "" }
     fn render_kind(value: Self) -> RenderKind { .Protocol }
     fn is_sequence(value: Self) -> bool { false }
+    fn has_controls(value: Self) -> bool { false }
     fn uses_print_end(value: Self) -> bool { !(value.render_kind() is .Protocol) }
     fn print_item(value: Self, console: Console, options: ConsoleOptions) -> (rich.text.Text,bool) from {} fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let inline = value.uses_print_end()

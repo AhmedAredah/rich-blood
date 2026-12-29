@@ -134,7 +134,7 @@ pub fn Text.divide(t: Text, offsets: Vec<u64>) -> rich.containers.Lines {
             let left = std.num.max(span.start,bounds[lo])
             let right = std.num.min(span.end,bounds[lo+1])
             if left < right {
-                result.lines[lo].spans.push(Span { start: left-bounds[lo], end: right-bounds[lo], style: span.style.clone(), meta: span.meta.clone() })
+                result.lines[lo].spans.push(Span { start: left-bounds[lo], end: right-bounds[lo], style: span.style.clone(), meta: span.meta.clone(), explicit: span.explicit })
             }
             lo += 1
         }

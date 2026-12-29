@@ -118,7 +118,7 @@ namespace rich.styled
 pub struct Styled<T> { pub renderable: T, pub style: str }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Styled<T> {
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
-        rich.segment.Segment.apply_style(value.renderable.render_segments(console,options)?,value.style)
+        rich.segment.apply_style_in(console,value.renderable.render_segments(console,options)?,value.style)
     }
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         rich.measure.Measurement.get(console,options,value.renderable)?

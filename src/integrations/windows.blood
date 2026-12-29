@@ -205,7 +205,7 @@ priv fn write_legacy(buffer: Vec<rich.segment.Segment>, term: rich._win32_consol
         if !segment.is_control() {
             if !styled || segment.style.is_empty() { term.write_text(segment.text)? }
             else {
-                let style = console.get_style(segment.style) ?? rich.style.Style.null()
+                let style = segment.resolve_style(console)
                 if console.no_color { style = style.without_color() }
                 term.write_styled(segment.text,style)?
             }
@@ -282,7 +282,7 @@ pub fn windows_render(buffer: Vec<rich.segment.Segment>, console: rich.console.C
             if !segment.is_control() { text.push(segment.text) }
         } else if segment.is_control() { text.push(segment.text) }
         else {
-            let style = console.get_style(segment.style) ?? rich.style.Style.null()
+            let style = segment.resolve_style(console)
             if console.no_color { style = style.without_color() }
             text.push(style.render(segment.text,destination.1,false))
         }

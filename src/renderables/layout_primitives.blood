@@ -150,7 +150,7 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Align
         child.height = .None
         let segments: Vec<rich.segment.Segment> = if child.max_width == 0 { [] } else { value.renderable.render_segments(console,child)? }
         align_segments(segments,options,value.align,AlignOptions {
-            style: value.style.clone(), vertical: value.vertical.clone(),
+            style: if value.style.is_empty() { "" } else { (console.get_style(value.style) ?? rich.style.Style.null()).__str__() }, vertical: value.vertical.clone(),
             pad: value.pad, width: value.width, height: value.height
         })
     }
@@ -213,7 +213,7 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Verti
         let out = rich.text.Text { end: "" }
         for i in 0..(gap/2) { out.append(blank,value.style); out.append("\n","") }
         for row in rows {
-            for segment in row { out.append(segment.text,segment.style) }
+            let _ = out.append_text(rich.text.from_segments(row))
             out.append("\n","")
         }
         for i in (gap/2)..gap { out.append(blank,value.style); out.append("\n","") }

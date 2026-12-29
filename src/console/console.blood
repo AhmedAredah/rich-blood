@@ -261,7 +261,7 @@ pub fn Console.render_spans(c: Console, text: rich.text.Text) -> Vec<rich.segmen
     events.sort_by(|a: (i64,u64), b: (i64,u64)| -> std.Ordering { a.0.cmp(b.0) })
     let active: Vec<u64> = []
     let cursor: u64 = 0
-    let previous = text.style.trim()
+    let previous = rich.segment.Segment { text: "", style: text.style.trim() }
     let start: u64 = 0
     let index: i64 = 0
     for item in std.text.char_indices(text.plain) {
@@ -277,16 +277,32 @@ pub fn Console.render_spans(c: Console, text: rich.text.Text) -> Vec<rich.segmen
             // Original insertion order determines precedence for overlapping spans.
             kept.sort()
             active = move kept
-            let combined = text.style.clone()
-            for id in active { combined.push(" "); combined.push(text.spans[id].style) }
-            let style = combined.trim()
-            if item.0 > start { result.push(rich.segment.Segment { text: text.plain[start..item.0].clone(), style: previous.clone() }) }
-            previous = move style
+            if item.0 > start {
+                previous.text = text.plain[start..item.0].clone()
+                result.push(move previous)
+            }
+            let explicit = false
+            let has_meta = false
+            for id in active {
+                if text.spans[id].explicit { explicit = true }
+                if !text.spans[id].meta.is_empty() { has_meta = true }
+            }
+            if explicit || has_meta {
+                let layers: Vec<rich.style.Style> = [c.get_style(text.style) ?? rich.style.Style.null()]
+                for id in active { layers.push(text.spans[id].resolve_style(c)) }
+                let style = rich.style.Style.combine(layers)
+                previous = rich.segment.Segment { text: "", style: style.__str__(), explicit: true, meta: rich.text.meta_entries(style.meta) }
+            } else {
+                let combined = text.style.clone()
+                for id in active { combined.push(" "); combined.push(text.spans[id].style) }
+                previous = rich.segment.Segment { text: "", style: combined.trim() }
+            }
             start = item.0
         }
         index += 1
     }
-    result.push(rich.segment.Segment { text: text.plain[start..text.plain.len()].clone(), style: previous.clone() })
+    previous.text = text.plain[start..text.plain.len()].clone()
+    result.push(move previous)
     result
 }
 
@@ -311,7 +327,7 @@ pub fn Console.format(c: Console, text: rich.text.Text) -> str {
 priv fn format_segments(c: Console, segments: Vec<rich.segment.Segment>) -> str {
     let output = ""
     for s in segments {
-        let style = c.get_style(s.style) ?? rich.style.Style.null()
+        let style = s.resolve_style(c)
         if c.no_color { style = style.without_color() }
         output.push(style.render(s.text, c.color_system, c.legacy_windows))
     }
@@ -340,7 +356,7 @@ pub fn Console.print_text(mut c: Console, text: rich.text.Text) needs { std.sys.
             for i in 0..pieces.len() {
                 if i > 0 { c.recorded_segments.push(rich.segment.Segment.line()) }
                 if !pieces[i].is_empty() {
-                    c.recorded_segments.push(rich.segment.Segment { text: pieces[i].clone(), style: seg.style.clone(), styled: has_spans })
+                    c.recorded_segments.push(rich.segment.Segment { text: pieces[i].clone(), style: seg.style.clone(), styled: has_spans, explicit: seg.explicit, meta: seg.meta.clone() })
                 }
             }
         }
@@ -411,6 +427,25 @@ priv fn print_content<T: ConsoleRenderable>(objects: T, c: Console, options: Con
     .Some(objects.__rich_console__(c,options)?)
 }
 
+priv fn print_control_segments(mut c: Console, segments: Vec<rich.segment.Segment>, options: ConsoleOptions, crop: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if c.quiet || options.max_width == 0 { return }
+    let remaining = options.max_width
+    for item in segments {
+        if item.is_control() {
+            c.control(rich.control.Control { text: item.text.clone(), codes: item.control.clone() })?
+            continue
+        }
+        let parts = rich.segment.Segment.split_lines_terminator([item.clone()])
+        for pair in parts {
+            let line = if crop { rich.segment.Segment.adjust_line_length(pair.0,remaining,"",false) } else { pair.0.clone() }
+            let text = rich.text.from_segments(line)
+            if pair.1 { text.end = "\n"; remaining = options.max_width }
+            else { remaining -= std.num.min(remaining,rich.segment.Segment.get_line_length(line)) }
+            c.print_text(text)?
+        }
+    }
+}
+
 pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: PrintOptions = PrintOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let options = c.options()
     if config.width != std.u64.MAX { options = options.update_width(std.num.min(c.width,config.width)) }
@@ -424,6 +459,12 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
     if soft_wrap {
         options.no_wrap = .Some(config.no_wrap ?? true)
         if options.overflow.is_empty() { options.overflow = "ignore" }
+    }
+    if objects.has_controls() {
+        let segments = objects.render_segments(c,options)?
+        if !config.style.is_empty() { segments = rich.segment.apply_style_in(c,segments,config.style) }
+        print_control_segments(mut c,segments,options,config.crop && !soft_wrap)?
+        return
     }
     let align = config.justify == "left" || config.justify == "center" || config.justify == "right"
     let output_text = if config.emoji.is_some() || config.markup.is_some() || config.highlight.is_some() {

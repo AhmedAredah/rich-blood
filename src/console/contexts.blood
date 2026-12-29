@@ -111,7 +111,7 @@ impl ConsoleRenderable for ScreenUpdate {
         let output = rich.text.Text { end: "" }
         for i in 0..value.lines.len() {
             output.plain.push(rich.control.Control.move_to(value.x.to_i64(),(value.y+i).to_i64()).text)
-            for seg in value.lines[i] { output.append(seg.text,seg.style) }
+            let _ = output.append_text(rich.text.from_segments(value.lines[i]))
         }
         output
     }

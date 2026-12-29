@@ -170,7 +170,7 @@ impl rich.console.ConsoleRenderable for Layout {
             let offset = item.1.r#region.y.to_u64()
             for i in 0..item.1.render.len() {
                 if offset+i >= height { break }
-                for seg in item.1.render[i] { rows[offset+i].append(seg.text,seg.style) }
+                let _ = rows[offset+i].append_text(rich.text.from_segments(item.1.render[i]))
             }
         }
         rich.text.Text.new("\n").join(rows)
