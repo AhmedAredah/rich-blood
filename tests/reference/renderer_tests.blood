@@ -547,6 +547,59 @@ test "reference bar at 19" {
     }
 }
 
+test "reference styled tree labels" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(force_terminal: true, color_system: "standard", highlight: false)
+        c.width = 20
+        c.begin_capture()
+        c.print(rich.tree.Tree.new("[bold]root[/]"))?
+        assert c.end_capture() == "\x1b[1mroot\x1b[0m\n"
+        c.begin_capture()
+        c.print(rich.tree.Tree.new("[red]a[/]界[blue]b[/]"))?
+        assert c.end_capture() == "\x1b[31ma\x1b[0m界\x1b[34mb\x1b[0m\n"
+        c.begin_capture()
+        c.print(rich.tree.Tree.new("[italic]two\nlines[/]"))?
+        assert c.end_capture() == "\x1b[3mtwo\x1b[0m\n\x1b[3mlines\x1b[0m\n"
+    }
+}
+
+test "reference styled rule alignment" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(force_terminal: true, color_system: "standard", highlight: false)
+        c.width = 15
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("[bold]R[/]", "─", "rule.line", "\n", "left")?)?
+        assert c.end_capture() == "\x1b[1mR\x1b[0m \x1b[92m─────────────\x1b[0m\n"
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("[bold]R[/]", "─", "rule.line", "\n", "center")?)?
+        assert c.end_capture() == "\x1b[92m────── \x1b[0m\x1b[1mR\x1b[0m\x1b[92m ──────\x1b[0m\n"
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("[bold]R[/]", "─", "rule.line", "\n", "right")?)?
+        assert c.end_capture() == "\x1b[92m─────────────\x1b[0m \x1b[1mR\x1b[0m\n"
+    }
+}
+
+test "reference inherited tree styles" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 20, height: 5, highlight: false, force_terminal: true, color_system: "standard")
+        let item = rich.tree.Tree.new("Root",style: "bold",guide_style: "bold red")
+        let _ = item.add("a",style: "blue",guide_style: "green")
+        c.begin_capture()
+        c.print(item)?
+        assert c.end_capture() == "\x1b[1mRoot\x1b[0m\n\x1b[31m┗━━ \x1b[0m\x1b[1;34ma\x1b[0m\n"
+    }
+}
+
+test "reference layout placeholder" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 30, height: 5, highlight: false)
+        let item = rich.layout.Layout { name: "main" }
+        c.begin_capture()
+        c.print(item)?
+        assert c.end_capture() == "╭───── 'main' (30 x 5) ──────╮\n│                            │\n│    Layout(name='main')     │\n│                            │\n╰────────────────────────────╯\n"
+    }
+}
+
 test "reference table ratio at 13" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(width: 13, highlight: false)

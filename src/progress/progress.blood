@@ -193,7 +193,7 @@ pub struct Update {
     pub fields: Map<str,str> = Map.new()
 }
 
-priv fn apply(mut task: Task, changes: Update, period: f64) {
+priv fn apply(mut task: Task, changes: Update, period: f64, advancing: bool = false) {
     let before = task.completed
     if changes.total is .Some(total) {
         if task.total != changes.total { task.samples.clear(); task.finished_time = .None; task.finished_speed = .None }
@@ -205,14 +205,22 @@ priv fn apply(mut task: Task, changes: Update, period: f64) {
     if changes.visible is .Some(visible) { task.visible = visible }
     for key in changes.fields.keys() { task.fields.insert(key.clone(),changes.fields.lookup(key) ?? "") }
     let now = task.get_time()
-    while !task.samples.is_empty() && (task.samples[0].timestamp < now-period || task.samples.len() >= 1000) {
-        let _ = task.samples.remove(0) ?? ProgressSample { timestamp: now, completed: 0.0 }
+    let sampling = advancing || task.completed > before
+    let count = task.samples.len()
+    let expired: u64 = if sampling && count >= 1000 { count - 999 } else { 0 }
+    while expired < count && task.samples[expired].timestamp < now-period { expired += 1 }
+    if expired > 0 {
+        for i in expired..count {
+            let sample = task.samples[i]
+            task.samples[i-expired] = sample
+        }
+        task.samples.truncate(count-expired)
     }
-    if task.completed > before { task.samples.push(ProgressSample { timestamp: now, completed: task.completed-before }) }
+    if sampling { task.samples.push(ProgressSample { timestamp: now, completed: task.completed-before }) }
     if task.total is .Some(total) {
         if task.completed >= total && !task.finished() {
             task.finished_time = task.elapsed()
-            task.finished_speed = task.speed()
+            if advancing { task.finished_speed = task.speed() }
         }
     }
 }
@@ -228,7 +236,9 @@ priv fn apply_changes(mut p: Progress, task_id: TaskID, changes: Update) fails {
     apply(mut p.tasks[i],changes,period)
 }
 pub fn Progress.advance(mut p: Progress, task_id: TaskID, advance: f64 = 1.0) fails { NotFound } {
-    apply_changes(mut p,task_id,Update { advance: .Some(advance) })?
+    let i = find_task(p,task_id)?
+    let period = p.speed_estimate_period
+    apply(mut p.tasks[i],Update { advance: .Some(advance) },period,true)
 }
 pub struct ResetOptions {
     pub start: bool = true
@@ -239,18 +249,36 @@ pub struct ResetOptions {
     pub fields: Map<str,str> = Map.new()
 }
 pub fn Progress.reset(mut p: Progress, task_id: TaskID, options: ResetOptions = ResetOptions {}) fails { NotFound } {
-    let start = options.start
-    let changes = Update { total: options.total, completed: .Some(options.completed), visible: options.visible, description: options.description.clone(), fields: options.fields.clone() }
     let i = find_task(p,task_id)?
     let task = p.tasks[i].clone()
     task.samples.clear()
     task.finished_time = .None
     task.finished_speed = .None
-    task.start_time = if start { .Some(task.get_time()) } else { .None }
+    task.start_time = if options.start { .Some(task.get_time()) } else { .None }
     task.stop_time = .None
-    task.completed = changes.completed ?? 0.0
-    apply(mut task,changes,p.speed_estimate_period)
+    task.completed = options.completed
+    if options.total.is_some() { task.total = options.total }
+    if options.visible is .Some(visible) { task.visible = visible }
+    if options.description is .Some(description) { task.description = description.clone() }
+    if !options.fields.is_empty() { task.fields = options.fields.clone() }
     p.tasks[i] = move task
+}
+
+test "reset replaces supplied fields without finishing or sampling" {
+    let p = Progress.new([],get_time: .Some(sample_time))
+    let fields: Map<str,str> = Map.new()
+    fields.insert("old","old")
+    let id = p.add_task("x",true,.Some(1.0),1.0,true,fields)
+    fields.clear()
+    fields.insert("new","v")
+    p.reset(id,completed: 1.0,fields: fields)?
+    assert !p.finished()
+    assert p.tasks[0].fields.len() == 1
+    assert (p.tasks[0].fields.lookup("new") ?? "") == "v"
+    assert p.tasks[0].samples.is_empty()
+    p.advance(id,-1.0)?
+    p.advance(id,0.0)?
+    assert p.tasks[0].samples.len() == 2
 }
 
 test "task lifecycle, stable IDs and speed sampling" {
@@ -282,6 +310,19 @@ test "custom columns, task fields and a supplied clock" {
     assert group.renderables.len() == 1
     let table = group.renderables[0]
     assert table.columns.len() == 2
-    assert table.columns[0].cells[0].contains("Copy files")
-    assert table.columns[1].cells[0].contains("5/10")
+    let cell0 = table.columns[0].renderables.lookup(0) ?? rich.table.Cell.Raw("")
+    assert cell0.__rich_console__(progress.console,progress.console.options())?.plain.contains("Copy files")
+    let cell1 = table.columns[1].renderables.lookup(0) ?? rich.table.Cell.Raw("")
+    assert cell1.__rich_console__(progress.console,progress.console.options())?.plain.contains("5/10")
+}
+
+test "sample retention prunes expired entries and reserves capacity only on insert" {
+    let task = Task { id: TaskID { value: 0 }, description: "sample", clock: .Some(sample_time) }
+    task.samples = Vec.filled(1000,ProgressSample { timestamp: 25.0, completed: 1.0 })
+    apply(mut task,Update { description: .Some("changed") },30.0)
+    assert task.samples.len() == 1000
+    apply(mut task,Update { advance: .Some(2.0) },30.0,true)
+    assert task.samples.len() == 1000 && task.samples[999].completed == 2.0
+    apply(mut task,Update {},1.0)
+    assert task.samples.len() == 1 && task.samples[0].completed == 2.0
 }

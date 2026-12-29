@@ -1,4 +1,5 @@
 """Build a separate application using the library and compare its stdout to Rich."""
+
 import io
 import shutil
 import subprocess
@@ -8,6 +9,7 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 from project import pinned_reference
+
 reference = pinned_reference()
 sys.path.insert(0, str(reference))
 from rich.console import Console
@@ -27,13 +29,21 @@ with tempfile.TemporaryDirectory(prefix="rich-consumer-") as directory:
     workspace = Path(directory)
     library = workspace / "rich"
     from project import copy_library
+
     copy_library(library)
     shutil.copyfile(root / "package.lock", workspace / "package.lock")
-    (workspace / "workspace.blood").write_text('Workspace { members: ["app", "rich"] }\n')
+    (workspace / "workspace.blood").write_text(
+        'Workspace { members: ["app", "rich"] }\n', encoding="utf-8", newline="\n"
+    )
     app = workspace / "app"
     app.mkdir()
-    (app / "package.blood").write_text('Package { name: "app", entry: "app.main", deps: [Dep { name: "rich" }] }\n')
-    (app / "main.blood").write_text('''namespace app
+    (app / "package.blood").write_text(
+        'Package { name: "app", entry: "app.main", deps: [Dep { name: "rich" }] }\n',
+        encoding="utf-8",
+        newline="\n",
+    )
+    (app / "main.blood").write_text(
+        """namespace app
 pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
     let console = rich.console.Console.new(width: 28, highlight: false)
     console.print("[bold]Welcome[/] :rocket:")?
@@ -42,10 +52,22 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.Markup
     table.add_row(["answer","42"])
     console.print(table)?
 }
-''')
-    subprocess.run(["blood","build","app.main","-o","./demo"],cwd=workspace,check=True)
-    actual = subprocess.check_output([workspace / "demo"],cwd=workspace,text=True)
+""",
+        encoding="utf-8",
+        newline="\n",
+    )
+    subprocess.run(
+        ["blood", "build", "app.main", "-o", "./demo"], cwd=workspace, check=True
+    )
+    actual = subprocess.check_output([workspace / "demo"], cwd=workspace, text=True)
     if actual != expected:
         import difflib
-        raise SystemExit("".join(difflib.unified_diff(expected.splitlines(True),actual.splitlines(True),"Rich","Blood")))
-    print(actual,end="")
+
+        raise SystemExit(
+            "".join(
+                difflib.unified_diff(
+                    expected.splitlines(True), actual.splitlines(True), "Rich", "Blood"
+                )
+            )
+        )
+    print(actual, end="")

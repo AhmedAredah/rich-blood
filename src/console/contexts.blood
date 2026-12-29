@@ -78,7 +78,7 @@ pub fn PagerContext.__exit__(mut ctx: PagerContext, exc_type: Option<str> = .Non
         ctx.console.print_text(rich.text.Text { plain: captured, end: "" })?
         return
     }
-    let value = if ctx.styles { captured.clone() } else { rich.text.Text.from_ansi(captured).plain.clone() }
+    let value = pager_text(captured,ctx.styles,ctx.links)
     ctx.pager.show(value)?
 }
 
@@ -123,5 +123,80 @@ test "a failing pager context releases its buffer without starting the pager" {
         pager.console.print("partial")?
         pager.__exit__(.Some("Error"),.Some("cancelled"),.None)?
         assert pager.console.end_capture() == "partial\n"
+    }
+}
+
+/// Run the block against this console and unwind the capture on every exit path.
+pub fn Console.capture_with(mut c: Console, body: |mut Console| -> () fails E) -> str needs { std.sys.Stdio } fails E {
+    c.begin_capture()
+    errdefer { let _ = c.end_capture() }
+    body(mut c)?
+    c.end_capture()
+}
+
+pub fn Console.with_theme(mut c: Console, theme: rich.theme.Theme, body: |mut Console| -> () fails E, inherit: bool = true) needs { std.sys.Stdio } fails E {
+    c.push_theme(theme,inherit)
+    defer { let _ = try c.pop_theme() }
+    body(mut c)?
+}
+
+priv fn pager_text(captured: str, styles: bool, links: bool) -> str {
+    if styles && links { return captured.clone() }
+    let output = ""
+    let start: u64 = 0
+    let i: u64 = 0
+    while i + 1 < captured.len() {
+        if captured.byte(i) != 27 { i += 1; continue }
+        let kind = captured.byte(i+1)
+        if !links && kind == 93 && i+3 < captured.len() && captured.byte(i+2) == 56 && captured.byte(i+3) == 59 {
+            output.push(captured[start..i])
+            i += 4
+            while i < captured.len() {
+                if captured.byte(i) == 7 { i += 1; break }
+                if captured.byte(i) == 27 && i+1 < captured.len() && captured.byte(i+1) == 92 { i += 2; break }
+                i += 1
+            }
+            start = i
+        } else if !styles && kind == 91 {
+            let end = i+2
+            while end < captured.len() && captured.byte(end) >= 32 && captured.byte(end) < 64 { end += 1 }
+            if end < captured.len() && captured.byte(end) == 109 {
+                output.push(captured[start..i])
+                i = end+1
+                start = i
+            } else { i += 2 }
+        } else { i += 1 }
+    }
+    output.push(captured[start..captured.len()])
+    output
+}
+
+test "pager links and SGR are independent" {
+    let start = "\x1b]8;id=1;https://example.org\x1b\\"
+    let end = "\x1b]8;;\x07"
+    let colored = "\x1b[31m界\x1b[0m"
+    let line = "$start$colored$end"
+    assert pager_text(line,true,false) == colored
+    assert pager_text(line,false,false) == "界"
+    assert pager_text(line,false,true) == "${start}界$end"
+    assert pager_text(line,true,true) == line
+}
+
+test "scoped capture mutates and unwinds the original console" {
+    provide { std.sys.Host } {
+        let c = Console.new()
+        c.begin_capture()
+        let text = c.capture_with({ mut console: Console =>
+            console.width = 33
+            console.print("inner")?
+        })?
+        assert text == "inner\n"
+        assert c.width == 33
+        let failed = try c.capture_with({ mut console: Console =>
+            let _ = console.render_str("[/bad]")?
+        })
+        assert failed.is_err()
+        c.print("outer")?
+        assert c.end_capture() == "outer\n"
     }
 }

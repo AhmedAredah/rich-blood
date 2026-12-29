@@ -187,7 +187,7 @@ pub fn Table.grid(headers: Vec<str> = [], padding: Vec<u64> = [0], collapse_padd
 pub struct ColumnOptions {
     pub footer: str = ""
     pub header_style: str = ""
-    pub highlight: bool = false
+    pub highlight: Option<bool> = .None
     pub footer_style: str = ""
     pub style: str = ""
     pub justify: str = "left"
@@ -203,7 +203,7 @@ pub fn Table.add_column(mut t: Table, header: str = "", config: ColumnOptions = 
     let column = Column {
         footer: config.footer.clone(),
         header_style: config.header_style.clone(),
-        highlight: config.highlight,
+        highlight: config.highlight ?? t.highlight,
         footer_style: config.footer_style.clone(),
         style: config.style.clone(),
         justify: config.justify.clone(),
@@ -265,8 +265,9 @@ priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> V
         if t.show_header { texts.push(col.header.clone()) }
         if t.show_footer { texts.push(col.footer.clone()) }
         let natural: u64 = 0
-        for text in texts {
-            let parsed = rich.text.Text.from_markup(text) ?? rich.text.Text.new(text)
+        for j in 0..texts.len() {
+            if col.renderables.lookup(j).is_some() { continue }
+            let parsed = console.render_str(texts[j],highlight: .Some(col.highlight))?
             for line in parsed.plain.split("\n") { natural = std.num.max(natural, rich.cells.cell_len(line, "auto")) }
         }
         for index in col.renderables.keys() {
@@ -352,22 +353,21 @@ priv fn row_lines(t: Table, console: rich.console.Console, widths: Vec<u64>, row
     for i in 0..widths.len() {
         let col = t.columns[i]
         let raw = match level { "head" => col.header.clone(), "foot" => col.footer.clone(), _ => col.cells[row].clone() }
-        let parsed = rich.text.Text.from_markup(raw) ?? rich.text.Text.new(raw)
         let pad = margins(t,i)
         let available = widths[i] - std.num.min(widths[i], pad.0 + pad.1)
-        if level == "row" {
-            if col.renderables.lookup(row) is .Some(cell) {
-                parsed = cell.__rich_console__(console,console.options().update_width(available))?
-            }
-        }
+        let parsed = if level == "row" && col.renderables.lookup(row).is_some() {
+            let cell = col.renderables.lookup(row) ?? Cell.Raw("")
+            if cell is .Text(text) { text.clone() } else { cell.__rich_console__(console,console.options().update_width(available))? }
+        } else { console.render_str(raw,highlight: .Some(col.highlight))? }
         let parts = parsed.wrap(console,available,"",col.overflow,parsed.tab_size,col.no_wrap).lines.clone()
         height = std.num.max(height,parts.len())
         columns.push(move parts)
     }
     let out: Vec<rich.text.Text> = []
-    let top = if t.collapse_padding && row > 0 { 0 } else { p.0 }
-    let bottom = if !t.pad_edge && row + 1 == t.rows.len() { 0 } else { p.2 }
-    let before = if !t.pad_edge && row == 0 { 0 } else { top }
+    let first = level == "head" || (!t.show_header && (level == "row" && row == 0 || t.rows.is_empty()))
+    let last = level == "foot" || (!t.show_footer && (level == "row" && row + 1 == t.rows.len() || t.rows.is_empty()))
+    let before = if !t.pad_edge && first { 0 } else { p.0 }
+    let bottom = if !t.pad_edge && last { 0 } else if t.collapse_padding && !last { p.0 - std.num.min(p.0,p.2) } else { p.2 }
     for y in 0..(height + before + bottom) {
         let line = rich.text.Text {}
         if t.show_edge { line.append(mut_parts[0],t.border_style) }
@@ -398,10 +398,11 @@ priv fn row_lines(t: Table, console: rich.console.Console, widths: Vec<u64>, row
     out
 }
 
-priv fn label(text: str, width: u64, justify: str) -> str {
-    let title = rich.text.Text.from_markup(text) ?? rich.text.Text.new(text)
-    title.align(justify,width," ")
-    title.plain.clone()
+priv fn label(console: rich.console.Console, text: str, width: u64, justify: str, style: str) -> rich.text.Text fails { rich.errors.MarkupError } {
+    let title = console.render_str(text,style: style.clone(),highlight: .Some(false))?
+    let rows = title.wrap(console,width).lines.clone()
+    for i in 0..rows.len() { rows[i].align(justify,width," ") }
+    rich.text.Text.new("\n").join(rows)
 }
 
 impl rich.console.ConsoleRenderable for Table {
@@ -419,8 +420,9 @@ impl rich.console.ConsoleRenderable for Table {
             let values = col.cells.clone()
             if value.show_header { values.push(col.header.clone()) }
             if value.show_footer { values.push(col.footer.clone()) }
-            for content in values {
-                let text = console.render_str(content)?
+            for j in 0..values.len() {
+                if col.renderables.lookup(j).is_some() { continue }
+                let text = console.render_str(values[j],highlight: .Some(col.highlight))?
                 let m = text.measure_content(console,options)
                 words = std.num.max(words,m.minimum.to_u64())
             }
@@ -467,9 +469,9 @@ impl rich.console.ConsoleRenderable for Table {
         if value.box is .Some(b) { if value.show_edge { lines.push(rich.text.Text { plain: b.get_bottom(widths), style: value.border_style.clone() }) } }
         let width = if lines.is_empty() { 0 } else { lines[0].cell_len() }
         let result = rich.text.Text { style: value.style.clone() }
-        if !value.title.is_empty() { result.append(label(value.title,width,value.title_justify), value.title_style); result.append("\n","") }
+        if !value.title.is_empty() { result.append_text(label(console,value.title,width,value.title_justify,value.title_style)?); result.append("\n","") }
         result.append_text(rich.text.Text.new("\n").join(lines))
-        if !value.caption.is_empty() { result.append("\n",""); result.append(label(value.caption,width,value.caption_justify),value.caption_style) }
+        if !value.caption.is_empty() { result.append("\n",""); result.append_text(label(console,value.caption,width,value.caption_justify,value.caption_style)?) }
         result
     }
 }
@@ -503,4 +505,25 @@ test "nested grids retain styled text and defer layout until rendering" {
     let result = outer.__rich_console__(console,console.options())?
     assert result.plain == "key value"
     assert !result.spans.is_empty()
+}
+
+test "table markup switches, malformed cells and no-wrap typed text" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(markup: false,emoji: false)
+        let grid = Table.grid()
+        grid.add_row(["[red]A[/] :smile:"])
+        c.begin_capture()
+        c.print(grid)?
+        assert c.end_capture() == "[red]A[/] :smile:\n"
+        let invalid = Table.grid()
+        invalid.add_row(["[/red]"])
+        c.markup = true
+        assert (try invalid.__rich_console__(c,c.options())).is_err()
+        let narrow = Table.grid()
+        narrow.add_column("",width: .Some(5),no_wrap: true)
+        narrow.add_row([rich.text.Text.new("abcdefghij")])
+        c.begin_capture()
+        c.print(narrow)?
+        assert c.end_capture() == "abcd…\n"
+    }
 }

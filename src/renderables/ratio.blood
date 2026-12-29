@@ -22,14 +22,12 @@ pub fn ratio_resolve(total: i64, edges: Vec<Edge>) -> Vec<i64> {
             }
             break
         }
-        let fixed = false
-        for i in 0..edges.len() {
+        let fixed = for i in 0..edges.len() {
             if sizes[i] == -1 && space * edges[i].ratio <= edges[i].minimum_size * ratio {
                 sizes[i] = edges[i].minimum_size
-                fixed = true
-                break
+                break true
             }
-        }
+        } else { false }
         if fixed { continue }
         let carry: i64 = 0
         for i in 0..edges.len() {

@@ -11,3 +11,5 @@
 __pycache__/
 .pytest_cache/
 /rich-demo
+
+.ruff_cache/

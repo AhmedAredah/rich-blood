@@ -180,8 +180,8 @@ pub fn Progress.make_tasks_table(p: Progress, tasks: Vec<Task>) -> rich.table.Ta
     }
     for task in tasks {
         if !task.visible { continue }
-        let cells: Vec<str> = []
-        for spec in p.columns { cells.push(column_text(spec,task,p.console)?.markup()) }
+        let cells: Vec<rich.text.Text> = []
+        for spec in p.columns { cells.push(column_text(spec,task,p.console)?) }
         table.add_row(cells)
     }
     table

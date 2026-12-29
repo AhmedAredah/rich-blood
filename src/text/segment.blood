@@ -62,11 +62,11 @@ pub fn Segment.split_lines_terminator(segments: Vec<Segment>) -> Vec<(Vec<Segmen
         if s.is_control() || !s.text.contains("\n") { line.push(s.clone()); continue }
         let pieces = s.text.split("\n")
         for i in 0..pieces.len() {
-            if i > 0 { result.push((line.clone(), true)); line.clear() }
+            if i > 0 { result.push((std.mem.take(mut line), true)) }
             if !pieces[i].is_empty() { line.push(Segment { text: pieces[i].clone(), style: s.style.clone() }) }
         }
     }
-    if !line.is_empty() { result.push((line.clone(), false)) }
+    if !line.is_empty() { result.push((move line, false)) }
     result
 }
 

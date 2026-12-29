@@ -58,3 +58,25 @@ The standard `JSON.new`, `JSON.from_data` and print paths accept the same option
 `Text.append`, `append_text` and `append_tokens` return a borrowed view of the updated text. Use `set_plain` for Rich's property setter behavior, including control stripping and span trimming. A direct assignment to the public field cannot invoke a setter in Blood.
 
 The loop helpers accept vectors and return vectors of flagged values. `pick_bool` raises a typed `EmptySelection` failure for an empty vector. File adapters implement `FileLike.try_fileno`, which lets `get_fileno` map a failing operation to an absent value. The native timer uses monotonic elapsed time.
+
+## State and ownership
+
+Blood owns values stored inside other values. A `Console.capture()` object therefore owns a console. Call `capture.__enter__()`, write to `capture.console`, then call `capture.__exit__()` and `capture.get()`. To operate on the original console and guarantee cleanup when the operation fails, use a scoped block.
+
+```blood
+let output = console.capture_with({ mut target: rich.console.Console =>
+    target.print("[bold]Ready[/]")?
+})?
+```
+
+`console.with_theme(theme, body)` likewise runs the block on the original console. An explicit `begin_capture()` and `end_capture()` pair also uses that console. A call to `rich.get_console()` returns a snapshot. Use the `ConfiguredConsole` provider for persistent module-level operations.
+
+`layout.get(name)` and `layout.__getitem__(name)` return snapshots. Use `layout.update_named(name, value)` to change the corresponding node in the original layout. It returns false when the name is absent. A layout literal such as `rich.layout.Layout { name: "body" }` displays the size placeholder. Pass an empty string to `Layout.new("")` to leave the area blank. Use `Layout.from_renderable(value)` for typed content. `Layout.render` returns a map for the supplied dimensions. Ordinary rendering borrows the layout and cannot assign the map back to its field.
+
+`Tree.new` and `Tree.add` take strings or values implementing `rich.table.CellContent`. A child index identifies its position in the owned `children` vector. `Columns.new` accepts strings. For typed items use `Columns.from_renderables` or `add_renderable`. The typed constructors let Blood infer a concrete element type even when the ordinary constructor has an empty default.
+
+`Progress.get_renderable()` returns a group of tables. Task updates, start, stop and refresh that perform terminal writes require a standard I/O provider and propagate failures with `?`. Auto-refresh is cooperative. The elapsed interval is evaluated on updates or when the application calls `tick()` on a live display.
+
+## Traceback input
+
+Supply the whole source file as a vector of lines in `Frame.source` for contextual rendering. Line numbers start at one. If the file is unavailable, provide the current statement as `Frame.line`. The formatter uses the configured context radius, theme, code width and wrapping policy. It never opens an arbitrary path while rendering.

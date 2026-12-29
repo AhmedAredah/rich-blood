@@ -64,9 +64,9 @@ priv fn extended_numbers(raw: str, mut numbers: Map<str,str>) -> str {
     output
 }
 
-priv fn format_value(value: std.json.Value, depth: u64, options: JSONOptions, numbers: Map<str,str>) -> str fails { std.json.Bad } {
+priv fn format_value(input: std.json.Value, depth: u64, options: JSONOptions, numbers: Map<str,str>) -> str fails { std.json.Bad } {
     let parts: Vec<str> = []
-    match value {
+    match input {
         .List { items } => {
             for i in 0..items.len() { parts.push(format_value(items.get(i),depth+1,options,numbers)?) }
             collection("[","]",parts,depth,options)
@@ -89,7 +89,7 @@ priv fn format_value(value: std.json.Value, depth: u64, options: JSONOptions, nu
             collection("{","}",parts,depth,options)
         }
         .Number { value } => numbers.lookup(value.text) ?? value.text.clone()
-        _ => scalar(value.encode(),options)?
+        _ => scalar(input.encode(),options)?
     }
 }
 

@@ -49,3 +49,9 @@ For a full local review, run `python tools/verify.py`. It regenerates data, refe
 The lint configuration allows `unwired_export` because library operations can be called exclusively by downstream applications. The public API inventory and consumer tests cover exports separately. All other lint rules retain their default settings.
 
 Run `python tools/unicode_tables.py` to compare the complete decoded Unicode data with Python. This builds a separate Blood package using the production decoder and the packed data, then checks every interval and variation selector in version order. It also compares every emoji lookup, spinner interval and frame, and default style.
+
+## Source layout
+
+The package manifest is at the repository root. Library code lives under [src](src), with the generated data in [src/generated](src/generated). Small unit tests live beside the implementation. The differential cases under [tests/reference](tests/reference) come from the pinned Python package. The optional Windows adapter has its own manifest. The [reference reports](docs/reference) record declarations and parameter differences separately from the behavioral checklist.
+
+Run `ruff check tools` and `ruff format --check tools` for the Python tooling. Run `python tools/benchmark.py` to build an isolated consumer and measure disjoint and overlapping styles on Unicode text. The benchmark checks segment boundaries and style precedence, warms up once and reports the median of nine runs for each size.

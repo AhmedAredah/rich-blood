@@ -53,21 +53,29 @@ pub fn Text.stylize(mut t: Text, style: str, start: i64 = 0, end: Option<i64> = 
 }
 
 pub fn Text.stylize_before(mut t: Text, style: str, start: i64 = 0, end: Option<i64> = .None) {
+    if style.is_empty() { return }
     let old = std.mem.take(mut t.spans)
     t.stylize(style, start, end)
     for span in old { t.spans.push(span.clone()) }
 }
 
 pub fn Text.append(mut t: Text, text: str, style: str = "") -> view Text from { t } {
-    let start = t.len()
-    t.plain.push(rich.control.strip_control_codes(text))
-    t.stylize(style, start, .None)
+    let clean = rich.control.strip_control_codes(text)
+    if !style.is_empty() && !clean.is_empty() {
+        let start = t.len()
+        t.spans.push(Span { start, end: start + std.text.char_count(clean).to_i64(), style: style.clone() })
+    }
+    t.plain.push(clean)
     t
 }
 
 pub fn Text.append_text(mut t: Text, text: Text) -> view Text from { t } {
-    let start = t.len()
-    t.append(text.plain, text.style)
+    let start = if text.spans.is_empty() && text.style.is_empty() { 0 } else { t.len() }
+    let clean = rich.control.strip_control_codes(text.plain)
+    if !text.style.is_empty() && !clean.is_empty() {
+        t.spans.push(Span { start, end: start + std.text.char_count(clean).to_i64(), style: text.style.clone() })
+    }
+    t.plain.push(clean)
     for span in text.spans { t.spans.push(span.r#move(start)) }
     t
 }

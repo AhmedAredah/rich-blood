@@ -1,6 +1,7 @@
 namespace rich.columns
 pub struct Columns {
     pub renderables: Vec<str> = []
+    pub content: Map<u64,rich.table.Cell> = Map.new()
     pub padding: Vec<u64> = [0,1]
     pub width: Option<u64> = .None
     pub expand: bool = false
@@ -35,7 +36,20 @@ pub fn Columns.new(renderables: Vec<str> = [], options: ColumnsOptions = Columns
     columns.renderables = renderables.clone()
     columns
 }
-pub fn Columns.add_renderable(mut c: Columns, renderable: str) { c.renderables.push(renderable.clone()) }
+pub fn Columns.from_renderables<T: rich.table.CellContent>(renderables: [T], options: ColumnsOptions = ColumnsOptions {}) -> Columns {
+    let columns = Columns.new([],options)
+    for item in renderables { columns.add_renderable(item) }
+    columns
+}
+pub fn Columns.add_renderable<T: rich.table.CellContent>(mut c: Columns, renderable: T) {
+    let item = renderable.as_cell()
+    if item is .Raw(raw) { c.renderables.push(raw.clone()) }
+    else {
+        let index = c.renderables.len()
+        c.content.insert(index,move item)
+        c.renderables.push("")
+    }
+}
 
 priv fn position(n: u64, count: u64, row: u64, col: u64, down: bool) -> u64 {
     if !down { return row * count + col }
@@ -53,9 +67,10 @@ impl rich.console.ConsoleRenderable for Columns {
         let gap = std.num.max(p.1,p.3)
         let widths: Vec<u64> = []
         let largest: u64 = 0
-        for item in value.renderables {
-            let text = console.render_str(item)?
-            let w = text.cell_len()
+        for i in 0..n {
+            let w = if value.content.lookup(i) is .Some(item) {
+                item.__rich_measure__(console,options)?.maximum.to_u64()
+            } else { console.render_str(value.renderables[i])?.cell_len() }
             largest = std.num.max(largest,w)
             widths.push(w)
         }
@@ -87,11 +102,11 @@ impl rich.console.ConsoleRenderable for Columns {
             table.columns[col].width = value.width
         }
         for row in 0..((n + count - 1) / count) {
-            let cells: Vec<str> = []
+            let cells: Vec<rich.table.Cell> = []
             for j in 0..count {
                 let col = if value.right_to_left { count - 1 - j } else { j }
                 let i = position(n,count,row,col,value.column_first)
-                if i < n { cells.push(value.renderables[i].clone()) } else { cells.push("") }
+                if i < n { cells.push(value.content.lookup(i) ?? rich.table.Cell.Raw(value.renderables[i].clone())) } else { cells.push(.Raw("")) }
             }
             table.add_row(cells)
         }
@@ -110,4 +125,13 @@ test "column order and cell spacing" {
         c.print(columns)?
         assert c.end_capture() == "aa bbbb\ncc d   \naa   cc\nbbbb d \n"
     }
+}
+
+test "columns retain nested styled renderables" {
+    let c = rich.console.Console.new()
+    let columns = Columns.from_renderables([rich.text.Text.new("Left","bold")])
+    columns.add_renderable(rich.text.Text.new("Right","red"))
+    let text = columns.__rich_console__(c,c.options())?
+    assert text.plain == "Left Right"
+    assert !text.spans.is_empty()
 }

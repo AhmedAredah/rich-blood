@@ -1,13 +1,15 @@
 """Capture the source contract, including overloads, descriptors and protocol hooks."""
+
 import ast
 import json
-from pathlib import Path
-import subprocess
 import sys
+from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 from project import pinned_reference
+
 source = pinned_reference()
+
 
 def entries(nodes, prefix=""):
     for node in nodes:
@@ -22,37 +24,75 @@ def entries(nodes, prefix=""):
             if node.name.startswith("_") and not node.name.endswith("__"):
                 continue
             name = prefix + node.name
-            row = dict(name=name, kind=type(node).__name__, decorators=list(map(ast.unparse,node.decorator_list)))
+            row = {
+                "name": name,
+                "kind": type(node).__name__,
+                "decorators": list(map(ast.unparse, node.decorator_list)),
+            }
             if isinstance(node, ast.ClassDef):
-                yield dict(row, bases=list(map(ast.unparse,node.bases)))
-                yield from entries(node.body, name+".")
+                yield dict(row, bases=list(map(ast.unparse, node.bases)))
+                yield from entries(node.body, name + ".")
             else:
-                yield dict(row, args=ast.unparse(node.args), returns=ast.unparse(node.returns) if node.returns else "")
-        elif isinstance(node, (ast.Assign,ast.AnnAssign)):
-            for target in node.targets if isinstance(node,ast.Assign) else [node.target]:
-                if isinstance(target,ast.Name) and not target.id.startswith("_"):
-                    yield dict(name=prefix+target.id,kind="field",declaration=ast.unparse(node))
-        elif isinstance(node,ast.ImportFrom):
+                yield dict(
+                    row,
+                    args=ast.unparse(node.args),
+                    returns=ast.unparse(node.returns) if node.returns else "",
+                )
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            for target in (
+                node.targets if isinstance(node, ast.Assign) else [node.target]
+            ):
+                if isinstance(target, ast.Name) and not target.id.startswith("_"):
+                    yield {
+                        "name": prefix + target.id,
+                        "kind": "field",
+                        "declaration": ast.unparse(node),
+                    }
+        elif isinstance(node, ast.ImportFrom):
             for alias in node.names:
-                if alias.asname == alias.name or (node.module == "_extension" and node.level):
-                    yield dict(name=prefix+alias.name,kind="export",declaration=ast.unparse(node))
+                if alias.asname == alias.name or (
+                    node.module == "_extension" and node.level
+                ):
+                    yield {
+                        "name": prefix + alias.name,
+                        "kind": "export",
+                        "declaration": ast.unparse(node),
+                    }
+
 
 inventory = {}
-tasks = ["# Conversion checklist", "", "Each module requires a public API review and output or behavior tests. Generated data belongs to the module that consumes it.", ""]
-for path in sorted((source/"rich").rglob("*.py")):
-    module = ".".join(path.relative_to(source).with_suffix("").parts).removesuffix(".__init__")
-    items = list(entries(ast.parse(path.read_text()).body))
+tasks = [
+    "# Conversion checklist",
+    "",
+    "Each module requires a public API review and output or behavior tests. Generated data belongs to the module that consumes it.",
+    "",
+]
+for path in sorted((source / "rich").rglob("*.py")):
+    module = ".".join(path.relative_to(source).with_suffix("").parts).removesuffix(
+        ".__init__"
+    )
+    items = list(entries(ast.parse(path.read_text(encoding="utf-8")).body))
     inventory[module] = items
     tasks.append(f"- [ ] `{module}` ({len(items)} declarations)")
-for file, data in [("api.json", json.dumps(inventory,indent=2,ensure_ascii=False)), ("MODULES.md","\n".join(tasks))]:
+for file, data in [
+    ("api.json", json.dumps(inventory, indent=2, ensure_ascii=False)),
+    ("MODULES.md", "\n".join(tasks)),
+]:
     output = root / ("docs" if file == "MODULES.md" else "docs/reference") / file
     if "--check" in sys.argv:
-        if not ((output.read_text().replace("[x]", "[ ]") if file=="MODULES.md" else output.read_text()) == data+"\n"):
-            raise SystemExit(str(file))
+        current = output.read_text(encoding="utf-8")
+        if file == "MODULES.md":
+            current = current.replace("[x]", "[ ]")
+        if current != data + "\n":
+            raise SystemExit(f"Stale inventory in {output}")
     else:
         if file == "MODULES.md" and output.exists():
-            done = {line.split("`")[1] for line in output.read_text().splitlines() if line.startswith("- [x]")}
+            done = {
+                line.split("`")[1]
+                for line in output.read_text(encoding="utf-8").splitlines()
+                if line.startswith("- [x]")
+            }
             for module in done:
-                data=data.replace(f"- [ ] `{module}`", f"- [x] `{module}`")
-        output.write_text(data+"\n")
-print(len(inventory),"modules,",sum(map(len,inventory.values())),"declarations")
+                data = data.replace(f"- [ ] `{module}`", f"- [x] `{module}`")
+        output.write_text(data + "\n", encoding="utf-8", newline="\n")
+print(len(inventory), "modules,", sum(map(len, inventory.values())), "declarations")

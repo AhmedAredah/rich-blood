@@ -9,6 +9,8 @@ pub struct ColumnSplitter { pub name: str = "column" }
 
 pub struct Layout {
     pub renderable: str = ""
+    pub content: Option<rich.table.Cell> = .None
+    pub placeholder: bool = true
     pub name: str = ""
     pub size: Option<i64> = .None
     pub minimum_size: i64 = 1
@@ -26,15 +28,21 @@ pub struct LayoutOptions {
     pub ratio: i64 = 1
     pub visible: bool = true
 }
-pub fn Layout.new(renderable: str = "", options: LayoutOptions = LayoutOptions {}) -> Layout {
+pub fn Layout.new(renderable: str = "\x00", options: LayoutOptions = LayoutOptions {}) -> Layout {
     Layout {
-        renderable: renderable.clone(),
+        renderable: if renderable == "\x00" { "" } else { renderable.clone() },
+        placeholder: renderable == "\x00",
         name: options.name.clone(),
         size: options.size,
         minimum_size: options.minimum_size,
         ratio: options.ratio,
         visible: options.visible,
     }
+}
+pub fn Layout.from_renderable<T: rich.table.CellContent>(renderable: T, options: LayoutOptions = LayoutOptions {}) -> Layout {
+    let layout = Layout.new("",options)
+    layout.update(renderable)
+    layout
 }
 pub fn Layout.get(l: Layout, name: str) -> Option<Layout> {
     if l.name == name { return .Some(l.clone()) }
@@ -44,7 +52,18 @@ pub fn Layout.get(l: Layout, name: str) -> Option<Layout> {
     }
     .None
 }
-pub fn Layout.update(mut l: Layout, renderable: str) { l.renderable = renderable.clone() }
+pub fn Layout.update<T: rich.table.CellContent>(mut l: Layout, renderable: T) {
+    l.placeholder = false
+    let item = renderable.as_cell()
+    if item is .Raw(text) { l.renderable = text.clone(); l.content = .None }
+    else { l.renderable = ""; l.content = .Some(move item) }
+}
+/// Update the owned descendant in place. A lookup returns a value snapshot.
+pub fn Layout.update_named<T: rich.table.CellContent>(mut l: Layout, name: str, renderable: T) -> bool {
+    if l.name == name { l.update(renderable); return true }
+    for i in 0..l.children.len() { if l.children[i].update_named(name,renderable) { return true } }
+    false
+}
 pub fn Layout.unsplit(mut l: Layout) { l.children.clear() }
 pub fn Layout.add_split(mut l: Layout, layouts: Vec<Layout>) { for child in layouts { l.children.push(child.clone()) } }
 pub fn Layout.split_row(mut l: Layout, layouts: Vec<Layout>) { l.children = layouts.clone(); l.splitter = "row" }
@@ -79,7 +98,16 @@ priv fn collect(l: Layout, c: rich.console.Console, area: rich.region.Region, mu
     let parts = divide(l.children,area,l.splitter == "row")
     if parts.is_empty() {
         let opts = c.options().update_dimensions(area.width.to_u64(),area.height.to_u64())
-        let lines = c.render_lines(l.renderable,.Some(opts),"",true,false)?
+        let lines = if l.content is .Some(cell) { c.render_lines(cell,.Some(opts))? }
+            else if l.placeholder && l.renderable.is_empty() {
+                let dimensions = "(${area.width} x ${area.height})"
+                let title = if l.name.is_empty() { dimensions.clone() } else { "${rich.pretty.traverse(l.name).value_repr} $dimensions" }
+                let inner = std.num.max(0,area.height-2).to_u64()
+                let label = rich.text.Text.new(rich.repr.auto("Layout",l))
+                let centered = rich.align.Align.center(label,vertical: "middle",height: .Some(inner))
+                let panel = rich.panel.Panel.new(centered,title: title,border_style: "blue",height: .Some(area.height.to_u64()))
+                c.render_lines(panel,.Some(opts))?
+            } else { c.render_lines(l.renderable,.Some(opts))? }
         map.entries.push((l.name.clone(),LayoutRender { r#region: area, render: lines }))
     } else {
         for part in parts { collect(part.0,c,part.1,mut map)? }
@@ -171,4 +199,13 @@ impl Splitter for ColumnSplitter {
     fn divide(s: Self, children: Vec<Layout>, r#region: rich.region.Region) -> Vec<(Layout,rich.region.Region)> {
         divide(children,r#region,false)
     }
+}
+
+
+test "named updates reach the owned descendant" {
+    let root = Layout {}
+    root.split_column([Layout.new("old",name: "body")])
+    assert root.update_named("body",rich.text.Text.new("new","bold"))
+    assert root.children[0].content.is_some()
+    assert !root.update_named("missing","unused")
 }

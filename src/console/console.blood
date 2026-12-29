@@ -177,31 +177,74 @@ pub fn Console.render<T: ConsoleRenderable>(c: Console, renderable: T, options: 
 
 pub fn Console.render_spans(c: Console, text: rich.text.Text) -> Vec<rich.segment.Segment> {
     let result: Vec<rich.segment.Segment> = []
-    let previous = ""
+    if text.plain.is_empty() { return result }
+    if text.spans.is_empty() {
+        result.push(rich.segment.Segment { text: text.plain.clone(), style: text.style.trim() })
+        return result
+    }
+    // Offsets count Unicode scalars. Slice at byte positions only after walking the text.
+    let events: Vec<(i64,u64)> = []
+    for i in 0..text.spans.len() {
+        let span = text.spans[i]
+        if span.end <= 0 || span.start >= span.end { continue }
+        events.push((std.num.max(0,span.start),i))
+        events.push((span.end,i))
+    }
+    events.sort_by(|a: (i64,u64), b: (i64,u64)| -> std.Ordering { a.0.cmp(b.0) })
+    let active: Vec<u64> = []
+    let cursor: u64 = 0
+    let previous = text.style.trim()
     let start: u64 = 0
     let index: i64 = 0
     for item in std.text.char_indices(text.plain) {
-        let active = text.style.clone()
-        for span in text.spans {
-            if span.start <= index && index < span.end { active.push(" "); active.push(span.style) }
-        }
-        if active != previous {
-            if item.0 > start { result.push(rich.segment.Segment { text: text.plain[start..item.0].clone(), style: previous.trim() }) }
-            previous = move active
-            start = item.0
+        if cursor == events.len() { break }
+        if events[cursor].0 == index {
+            let kept: Vec<u64> = []
+            for id in active { if text.spans[id].end > index { kept.push(id) } }
+            while cursor < events.len() && events[cursor].0 == index {
+                let id = events[cursor].1
+                if text.spans[id].end > index { kept.push(id) }
+                cursor += 1
+            }
+            // Original insertion order determines precedence for overlapping spans.
+            kept.sort()
+            active = move kept
+            let combined = text.style.clone()
+            for id in active { combined.push(" "); combined.push(text.spans[id].style) }
+            let style = combined.trim()
+            if style != previous {
+                if item.0 > start { result.push(rich.segment.Segment { text: text.plain[start..item.0].clone(), style: previous.clone() }) }
+                previous = move style
+                start = item.0
+            }
         }
         index += 1
     }
-    if start < text.plain.len() {
-        result.push(rich.segment.Segment { text: text.plain[start..text.plain.len()].clone(), style: previous.trim() })
-    }
+    result.push(rich.segment.Segment { text: text.plain[start..text.plain.len()].clone(), style: previous.clone() })
     result
+}
+
+test "span boundaries keep insertion order across multibyte characters" {
+    let c = Console {}
+    let t = rich.text.Text.new("x界éab","bold")
+    t.stylize("red",2,.Some(4))
+    t.stylize("blue",1,.Some(3))
+    let segments = c.render_spans(t)
+    assert segments.len() == 5
+    assert segments[2].text == "é"
+    assert segments[2].style == "bold red blue"
+    assert segments[3].style == "bold red"
+    assert segments[4].style == "bold"
 }
 
 pub fn Console.format(c: Console, text: rich.text.Text) -> str {
     if c.color_system.is_empty() { return text.plain.clone() }
+    format_segments(c,c.render_spans(text))
+}
+
+priv fn format_segments(c: Console, segments: Vec<rich.segment.Segment>) -> str {
     let output = ""
-    for s in c.render_spans(text) {
+    for s in segments {
         let style = c.get_style(s.style) ?? rich.style.Style.null()
         if c.no_color { style = style.without_color() }
         output.push(style.render(s.text, c.color_system, c.legacy_windows))
@@ -218,12 +261,15 @@ priv fn emit(mut c: Console, plain: str, styled: str) needs { std.sys.Stdio } fa
 }
 
 pub fn Console.print_text(mut c: Console, text: rich.text.Text) needs { std.sys.Stdio } fails { std.sys.IoError } {
-    let styled = c.format(text)
+    if c.quiet { return }
+    let recording = c.record && c.captures.is_empty()
+    let segments: Vec<rich.segment.Segment> = if recording || !c.color_system.is_empty() { c.render_spans(text) } else { [] }
+    let styled = if c.color_system.is_empty() { text.plain.clone() } else { format_segments(c,segments) }
     emit(mut c, "${text.plain}${text.end}", "$styled${text.end}")?
-    if c.record && !c.quiet && c.captures.is_empty() {
+    if recording {
         let _ = c.recorded_segments.pop() ?? rich.segment.Segment.line()
         let has_spans = !text.spans.is_empty()
-        for seg in c.render_spans(text) {
+        for seg in segments {
             let pieces = seg.text.split("\n")
             for i in 0..pieces.len() {
                 if i > 0 { c.recorded_segments.push(rich.segment.Segment.line()) }
@@ -255,10 +301,9 @@ pub struct PrintOptions {
 
 priv fn crop_output(mut text: rich.text.Text, width: u64) {
     let lines = text.plain.split("\n")
-    let changed = false
-    for line in lines {
-        if rich.cells.cell_len(line,"auto") > width { changed = true; break }
-    }
+    let changed = for line in lines {
+        if rich.cells.cell_len(line,"auto") > width { break true }
+    } else { false }
     if changed {
         let parts = text.split("\n",false,true)
         for i in 0..parts.lines.len() { parts.lines[i].truncate(width,"crop") }

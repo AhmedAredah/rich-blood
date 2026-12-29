@@ -7,6 +7,7 @@ pub struct Frame {
     pub lineno: u64
     pub name: str
     pub line: str = ""
+    pub source: Vec<str> = []
     pub locals: Map<str,rich.pretty.Node> = Map.new()
     pub last_instruction: Option<((u64,u64),(u64,u64))> = .None
 }
@@ -170,7 +171,7 @@ pub fn Traceback.from_exception(exc_type: str, exc_value: str, traceback: Vec<Fr
     )
 }
 
-priv fn stack_text(t: Traceback, stack: Stack, width: u64) -> rich.text.Text {
+priv fn stack_text(t: Traceback, stack: Stack, width: u64, console: rich.console.Console) -> rich.text.Text {
     let result = rich.text.Text {}
     let count = stack.frames.len()
     let limit = if t.max_frames == 0 { count } else { std.num.max(4,t.max_frames) }
@@ -184,13 +185,33 @@ priv fn stack_text(t: Traceback, stack: Stack, width: u64) -> rich.text.Text {
         result.append(" in ","")
         result.append(frame.name,"bold green")
         result.append("\n","")
-        let hidden = false
-        for path in t.suppress { if frame.filename.starts_with(path) { hidden = true; break } }
+        let hidden = for path in t.suppress { if frame.filename.starts_with(path) { break true } } else { false }
         if hidden { continue }
-        if !frame.line.is_empty() {
-            let code = rich.text.Text.new(frame.line)
-            code.truncate(t.code_width ?? width,"ellipsis",false)
-            result.append("❱ ${code.plain}\n","")
+        let source = frame.source.clone()
+        let current = if frame.lineno > 0 { frame.lineno-1 } else { 0 }
+        if current >= source.len() {
+            source.clear()
+            if !frame.line.is_empty() { source.push(frame.line.clone()) }
+            current = 0
+        }
+        if !source.is_empty() {
+            let start = current - std.num.min(current,t.extra_lines)
+            let end = current + 1 + std.num.min(t.extra_lines,source.len()-current-1)
+            let lexer = rich.syntax.Syntax.guess_lexer(frame.filename,source[current])
+            let available = std.num.max(1,width-std.num.min(width,6))
+            let limit = std.num.max(1,std.num.min(available,t.code_width ?? available))
+            for j in start..end {
+                let syntax = rich.syntax.Syntax.new(source[j],lexer,theme: t.theme.clone(),indent_guides: t.indent_guides)
+                let code = syntax.highlight(source[j])
+                let rows: Vec<rich.text.Text> = []
+                if t.word_wrap { rows = code.wrap(console,limit).lines.clone() }
+                else { code.truncate(limit,"ellipsis",false); rows.push(move code) }
+                for k in 0..rows.len() {
+                    if j == current && k == 0 { result.append("❱ ","red") } else { result.append("  ") }
+                    result.append_text(rows[k])
+                    result.append("\n")
+                }
+            }
         }
         if t.show_locals {
             let keys = frame.locals.keys()
@@ -217,7 +238,7 @@ impl rich.console.ConsoleRenderable for Traceback {
         for index in 0..value.trace.stacks.len() {
             let stack = value.trace.stacks[value.trace.stacks.len()-1-index]
             if !stack.frames.is_empty() {
-                let body = stack_text(value,stack,width)
+                let body = stack_text(value,stack,width,console)
                 let panel = rich.panel.Panel.new(body)
                 panel.title = "Traceback (most recent call last)"
                 panel.border_style = "red"
@@ -322,4 +343,17 @@ test "trace extraction filters local names and nested groups keep their notes" {
     assert text.plain.contains("Sub-exception #1")
     assert text.plain.contains("[NOTE] check input")
     assert text.plain.contains("answer = ")
+}
+
+test "traceback context window, wrapping and syntax highlighting" {
+    let frame = Frame { filename: "example.py", lineno: 3, name: "parse", source: ["hidden","before","return 12345678","after","hidden"] }
+    let trace = Traceback.from_exception("ValueError","x",[frame],code_width: .Some(8),extra_lines: 1,word_wrap: true)
+    let text = stack_text(trace,trace.trace.stacks[0],40,rich.console.Console.new())
+    assert text.plain.contains("before") && text.plain.contains("after")
+    assert !text.plain.contains("hidden")
+    assert text.plain.contains("12345678") && !text.plain.contains("…")
+    trace.extra_lines = 0
+    trace.word_wrap = false
+    let clipped = stack_text(trace,trace.trace.stacks[0],40,rich.console.Console.new())
+    assert !clipped.plain.contains("before") && clipped.plain.contains("…")
 }

@@ -1,8 +1,9 @@
 """Package and reference paths shared by the verification tools."""
+
 import os
-from pathlib import Path
 import shutil
 import subprocess
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -13,10 +14,15 @@ def pinned_reference():
     def git(*args):
         return subprocess.check_output(["git", *args], cwd=path, text=True).strip()
 
-    if git("rev-parse", "HEAD") != (ROOT / "UPSTREAM").read_text().strip():
+    if (
+        git("rev-parse", "HEAD")
+        != (ROOT / "UPSTREAM").read_text(encoding="utf-8").strip()
+    ):
         raise SystemExit("Check out the Rich revision recorded in UPSTREAM")
     if git("status", "--porcelain", "--untracked-files=all", "--", "rich"):
-        raise SystemExit(f"Modified or untracked reference sources under {path / 'rich'}")
+        raise SystemExit(
+            f"Modified or untracked reference sources under {path / 'rich'}"
+        )
     return path
 
 

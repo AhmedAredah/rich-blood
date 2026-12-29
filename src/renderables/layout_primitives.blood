@@ -121,9 +121,9 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Align
         let width = options.max_width
         let limit = std.num.min(width, value.width ?? width)
         let inner = value.renderable.__rich_console__(console, options.update_width(limit))?
-        let lines = inner.plain.split("\n")
+        let lines = inner.split("\n",false,true).lines.clone()
         let natural: u64 = 0
-        for line in lines { natural = std.num.max(natural, rich.cells.cell_len(line, "auto")) }
+        for line in lines { natural = std.num.max(natural, line.cell_len()) }
         natural = std.num.min(natural, limit)
         let extra = width - natural
         let left: u64 = match value.align { "center" => extra / 2, "right" => extra, _ => 0 }
@@ -131,16 +131,19 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Align
         let gap = height - std.num.min(height, lines.len())
         let top: u64 = match value.vertical { "bottom" => gap, "middle" => gap / 2, _ => 0 }
         let blank = if value.pad { std.text.repeat(" ", width) } else { "" }
-        let rows: Vec<str> = []
-        for i in 0..top { rows.push(blank.clone()) }
+        let rows: Vec<rich.text.Text> = []
+        for i in 0..top { rows.push(rich.text.Text.new(blank)) }
         for line in lines {
-            let row = std.text.repeat(" ", left)
-            row.push(rich.cells.set_cell_size(line, natural, "auto"))
-            if value.pad { row.push(std.text.repeat(" ", extra - left)) }
+            let row = line.clone()
+            row.truncate(natural,"crop",true)
+            row.pad_left(left)
+            if value.pad { row.pad_right(extra-left) }
             rows.push(move row)
         }
-        for i in top..gap { rows.push(blank.clone()) }
-        rich.text.Text { plain: std.text.join(rows, "\n"), style: value.style.clone() }
+        for i in top..gap { rows.push(rich.text.Text.new(blank)) }
+        let result = rich.text.Text.new("\n").join(rows)
+        result.stylize_before(value.style)
+        result
     }
 }
 

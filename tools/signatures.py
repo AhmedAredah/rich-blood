@@ -1,12 +1,13 @@
 """Audit parameter names and ordering independently of declaration coverage."""
+
 import ast
-from collections import Counter
 import json
-from pathlib import Path
 import re
+from collections import Counter
+from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
-contract = json.loads((root / "docs/reference/api.json").read_text())
+contract = json.loads((root / "docs/reference/api.json").read_text(encoding="utf-8"))
 native = {}
 services = set()
 structs = {}
@@ -18,10 +19,15 @@ option_defaults = {}
 default_rows = []
 default_counts = Counter()
 
+
 def compare_defaults(name, params, native_values):
     positional = params.posonlyargs + params.args
     sources = [(a.arg, d) for a, d in zip(positional[::-1], params.defaults[::-1])]
-    sources.extend((a.arg, d) for a, d in zip(params.kwonlyargs, params.kw_defaults) if d is not None)
+    sources.extend(
+        (a.arg, d)
+        for a, d in zip(params.kwonlyargs, params.kw_defaults)
+        if d is not None
+    )
     for key, node in sources:
         expected = ast.unparse(node)
         raw = native_values.get(key, "")
@@ -33,50 +39,65 @@ def compare_defaults(name, params, native_values):
             candidate = raw.strip()
             if candidate.startswith(".Some(") and candidate.endswith(")"):
                 candidate = candidate[6:-1]
-            candidate = {"true":"True", "false":"False", ".None":"None"}.get(candidate, candidate)
+            candidate = {"true": "True", "false": "False", ".None": "None"}.get(
+                candidate, candidate
+            )
             try:
                 left, right = ast.literal_eval(node), ast.literal_eval(candidate)
-                status = "Matching literal" if type(left) == type(right) and left == right else "Different literal"
+                status = (
+                    "Matching literal"
+                    if type(left) == type(right) and left == right
+                    else "Different literal"
+                )
             except (SyntaxError, ValueError):
                 status = "Expression"
         default_counts[status] += 1
         if status != "Matching literal":
             row = (name, key, expected, raw or "—", status)
-            default_rows.append("| " + " | ".join("`" + item.replace("|","&#124;") + "`" for item in row) + " |")
+            default_rows.append(
+                "| "
+                + " | ".join("`" + item.replace("|", "&#124;") + "`" for item in row)
+                + " |"
+            )
+
 
 for source in sorted((root / "src").rglob("*.blood")):
     struct = None
-    for line in source.read_text().splitlines():
+    for line in source.read_text(encoding="utf-8").splitlines():
         if line.startswith("namespace "):
             namespace = line.split()[1]
-        if declaration := re.match(r"pub struct (\w+)",line):
+        if declaration := re.match(r"pub struct (\w+)", line):
             struct = namespace + "." + declaration[1]
             structs[struct] = []
             struct_defaults[struct] = {}
         if struct:
-            for field in re.findall(r"\bpub (?:r#)?(\w+):",line):
+            for field in re.findall(r"\bpub (?:r#)?(\w+):", line):
                 structs[struct].append(field)
-                fields.add(struct+"."+field)
-                field_text = re.split(r",\s*pub | }$", line.split(field+":", 1)[-1], maxsplit=1)[0]
+                fields.add(struct + "." + field)
+                field_text = re.split(
+                    r",\s*pub | }$", line.split(field + ":", 1)[-1], maxsplit=1
+                )[0]
                 struct_defaults[struct][field] = field_text.partition("=")[2].strip()
-            if line.startswith("}") or (line.startswith("pub struct ") and line.endswith("}")):
+            if line.startswith("}") or (
+                line.startswith("pub struct ") and line.endswith("}")
+            ):
                 struct = None
 
 for path in sorted((root / "src").rglob("*.blood")):
     namespace = owner = None
-    for line in path.read_text().splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         if line.startswith("namespace "):
             namespace = line.split()[1]
             owner = None
         if line.startswith("}"):
             owner = None
-        if match := re.match(r"impl(?:<.*?>)? [\w.]+(?:<.+?>)? for ([\w.]+)",line):
+        if match := re.match(r"impl(?:<.*?>)? [\w.]+(?:<.+?>)? for ([\w.]+)", line):
             owner = match[1] if "." in match[1] else f"{namespace}.{match[1]}"
-        elif match := re.match(r"pub (?:trait|service) (\w+)",line):
+        elif match := re.match(r"pub (?:trait|service) (\w+)", line):
             owner = f"{namespace}.{match[1]}"
             if line.startswith("pub service "):
                 services.add(owner)
-        match = re.match(r"(pub |    )fn ([\w.#]+)(?:<.*?>)?\(",line)
+        match = re.match(r"(pub |    )fn ([\w.#]+)(?:<.*?>)?\(", line)
         if not match:
             continue
         prefix = namespace if match[1] == "pub " else owner
@@ -88,65 +109,78 @@ for path in sorted((root / "src").rglob("*.blood")):
         quoted = False
         start = match.end()
         depth = 0
-        for index in range(start,len(line)):
+        for index in range(start, len(line)):
             char = line[index]
-            if char == '"' and line[index-1] != "\\":
+            if char == '"' and line[index - 1] != "\\":
                 quoted = not quoted
             if quoted:
                 continue
             if depth == 0 and char in ",)":
                 field = line[start:index].partition(":")[0].strip()
                 if field:
-                    types.append(line[start:index].partition(":")[2].partition("=")[0].strip())
-                    args.append(field.split()[-1].replace("r#",""))
+                    types.append(
+                        line[start:index].partition(":")[2].partition("=")[0].strip()
+                    )
+                    args.append(field.split()[-1].replace("r#", ""))
                     values[args[-1]] = line[start:index].partition("=")[2].strip()
                 start = index + 1
                 if char == ")":
                     break
             elif char in "(<[":
                 depth += 1
-            elif char in ")]>" and line[index-1] != "-":
+            elif char in ")]>" and line[index - 1] != "-":
                 depth -= 1
-        key = prefix+"."+match[2].replace("r#","")
+        key = prefix + "." + match[2].replace("r#", "")
         native[key] = args
         defaults[key] = values
         if types and args[-1] in {"config", "options", "settings", "changes"}:
             typename = types[-1].partition("<")[0]
             if "." not in typename:
-                typename = namespace+"."+typename
+                typename = namespace + "." + typename
             if typename in structs and not typename.endswith(".ConsoleOptions"):
                 options[key] = structs[typename]
                 option_defaults[key] = struct_defaults[typename]
 
 counts = Counter()
 rows = []
-for mod,entries in contract.items():
+for mod, entries in contract.items():
     if mod.startswith("rich._"):
         continue
     for entry in entries:
         if "args" not in entry:
             continue
         name = mod + "." + entry["name"]
-        key = name.removesuffix("__init__")+"new" if name.endswith(".__init__") else name
+        key = (
+            name.removesuffix("__init__") + "new"
+            if name.endswith(".__init__")
+            else name
+        )
         if any(d.endswith(".setter") for d in entry["decorators"]):
             owner, prop = key.rsplit(".", 1)
             if f"{owner}.set_{prop}" in native:
                 key = f"{owner}.set_{prop}"
-        params = ast.parse(f'def f({entry["args"]}): pass').body[0].args
+        params = ast.parse(f"def f({entry['args']}): pass").body[0].args
         names = [p.arg for p in params.posonlyargs + params.args]
-        if params.vararg: names.append(params.vararg.arg)
+        if params.vararg:
+            names.append(params.vararg.arg)
         names += [p.arg for p in params.kwonlyargs]
-        if params.kwarg: names.append(params.kwarg.arg)
+        if params.kwarg:
+            names.append(params.kwarg.arg)
         receiver = names and names[0] == "self" and not name.endswith(".__init__")
-        if names and names[0] in ("self","cls"): names.pop(0)
-        if key in fields and any(d == "property" or d.endswith(".setter") for d in entry["decorators"]):
+        if names and names[0] in ("self", "cls"):
+            names.pop(0)
+        if key in fields and any(
+            d == "property" or d.endswith(".setter") for d in entry["decorators"]
+        ):
             status = "Field access"
             args = []
         elif key not in native:
             status = "No function"
             args = []
         else:
-            args = native[key][int(bool(receiver) and key.rpartition(".")[0] not in services):]
+            args = native[key][
+                int(bool(receiver) and key.rpartition(".")[0] not in services) :
+            ]
             if key in options and args and args != names:
                 args = args[:-1] + options[key]
                 if args == names:
@@ -161,24 +195,43 @@ for mod,entries in contract.items():
                 status = "Different names or order"
             else:
                 status = "Different count"
-        compare_defaults(name, params, {**defaults.get(key, {}), **option_defaults.get(key, {})})
+        compare_defaults(
+            name, params, {**defaults.get(key, {}), **option_defaults.get(key, {})}
+        )
         counts[status] += 1
         if status != "Same names":
+
             def show(items):
                 return ", ".join(f"`{item}`" for item in items) or "—"
+
             rows.append(f"| `{name}` | {show(names)} | {show(args)} | {status} |")
 
-header = ["# Parameter review","",
+header = [
+    "# Parameter review",
+    "",
     "This comparison maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.",
-    "", *[f"- {name} — {count}" for name,count in sorted(counts.items())], "",
+    "",
+    *[f"- {name} — {count}" for name, count in sorted(counts.items())],
+    "",
     "| Callable | Python parameters | Blood parameters | Review |",
-    "|---|---|---|---|"]
-(root/"docs/reference"/"SIGNATURES.md").write_text("\n".join(header+rows)+"\n")
+    "|---|---|---|---|",
+]
+(root / "docs/reference" / "SIGNATURES.md").write_text(
+    "\n".join(header + rows) + "\n", encoding="utf-8", newline="\n"
+)
 print(dict(counts))
 
-summary = ["# Parameter defaults", "",
-    "Each Python default is compared with the Blood parameter or its labeled option. Overloads are counted separately. Matching literals have identical types and values after unwrapping an optional value. Expressions and alternative representations such as an empty style string for None need manual review. A required Blood argument can also indicate an overload or a typed context parameter.", "",
-    *[f"- {name} — {count}" for name, count in sorted(default_counts.items())], "",
-    "| Callable | Parameter | Python | Blood | Review |", "|---|---|---|---|---|"]
-(root/"docs/reference"/"DEFAULTS.md").write_text("\n".join(summary+default_rows)+"\n")
+summary = [
+    "# Parameter defaults",
+    "",
+    "Each Python default is compared with the Blood parameter or its labeled option. Overloads are counted separately. Matching literals have identical types and values after unwrapping an optional value. Expressions and alternative representations such as an empty style string for None need manual review. A required Blood argument can also indicate an overload or a typed context parameter.",
+    "",
+    *[f"- {name} — {count}" for name, count in sorted(default_counts.items())],
+    "",
+    "| Callable | Parameter | Python | Blood | Review |",
+    "|---|---|---|---|---|",
+]
+(root / "docs/reference" / "DEFAULTS.md").write_text(
+    "\n".join(summary + default_rows) + "\n", encoding="utf-8", newline="\n"
+)
 print(dict(default_counts))

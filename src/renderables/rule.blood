@@ -27,13 +27,15 @@ impl rich.console.ConsoleRenderable for Rule {
             result.append(fill(chars, width), value.style)
             return result
         }
-        let title = console.render_str(value.title.replace("\n", " "))?
+        let title = console.render_str(value.title.replace("\n", " "),style: "rule.text")?
+        title.expand_tabs()
         title.truncate(width - required, "ellipsis", false)
         let extra = width - title.cell_len()
         let left: u64 = match value.align { "left" => 0, "right" => extra, _ => extra / 2 }
-        if left > 0 { result.append(fill(chars, left - 1), value.style); result.append(" ", "") }
+        let gap = if value.align == "center" { value.style.clone() } else { "" }
+        if left > 0 { result.append(fill(chars, left - 1), value.style); result.append(" ", gap) }
         result.append_text(title)
-        if extra > left { result.append(" ", ""); result.append(fill(chars, extra - left - 1), value.style) }
+        if extra > left { result.append(" ", gap); result.append(fill(chars, extra - left - 1), value.style) }
         result
     }
 }

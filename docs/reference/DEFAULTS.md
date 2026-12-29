@@ -2,9 +2,9 @@
 
 Each Python default is compared with the Blood parameter or its labeled option. Overloads are counted separately. Matching literals have identical types and values after unwrapping an optional value. Expressions and alternative representations such as an empty style string for None need manual review. A required Blood argument can also indicate an overload or a typed context parameter.
 
-- Different literal — 171
+- Different literal — 170
 - Expression — 62
-- Matching literal — 641
+- Matching literal — 642
 - No named parameter — 3
 - Required in Blood — 3
 
@@ -79,7 +79,7 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.control.strip_control_codes` | `_translate_table` | `_CONTROL_STRIP_TRANSLATE` | `STRIP_CONTROL_CODES()` | `Expression` |
 | `rich.control.escape_control_codes` | `_translate_table` | `CONTROL_ESCAPE` | `CONTROL_ESCAPE()` | `Expression` |
 | `rich.emoji.Emoji.__init__` | `variant` | `None` | `""` | `Different literal` |
-| `rich.layout.Layout.__init__` | `renderable` | `None` | `""` | `Different literal` |
+| `rich.layout.Layout.__init__` | `renderable` | `None` | `"\x00"` | `Different literal` |
 | `rich.layout.Layout.__init__` | `name` | `None` | `""` | `Different literal` |
 | `rich.live.Live.__init__` | `renderable` | `None` | `—` | `Required in Blood` |
 | `rich.live.Live.__init__` | `console` | `None` | `rich.console.default_console()` | `Expression` |
@@ -194,7 +194,6 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.table.Table.__init__` | `caption_style` | `None` | `"italic"` | `Different literal` |
 | `rich.table.Table.grid` | `padding` | `0` | `[0]` | `Different literal` |
 | `rich.table.Table.add_column` | `header_style` | `None` | `""` | `Different literal` |
-| `rich.table.Table.add_column` | `highlight` | `None` | `false` | `Different literal` |
 | `rich.table.Table.add_column` | `footer_style` | `None` | `""` | `Different literal` |
 | `rich.table.Table.add_column` | `style` | `None` | `""` | `Different literal` |
 | `rich.table.Table.add_row` | `style` | `None` | `""` | `Different literal` |

@@ -105,6 +105,8 @@ pub struct Reader {
     priv path: Option<str> = .None
     priv data: Vec<u8> = []
     priv length: u64
+    priv pending: Vec<u8> = []
+    priv cursor: u64 = 0
     priv position: u64 = 0
 }
 priv fn reader_task(mut p: Progress, total: Option<u64>, task_id: Option<TaskID>, description: str) -> TaskID fails { NotFound } {
@@ -206,6 +208,8 @@ pub fn Reader.seek(mut r: Reader, offset: i64, whence: i64 = 0) -> u64 fails { s
     if r.closed || whence < 0 || whence > 2 { fail std.sys.io(.Invalid,"seek") }
     let start: i64 = match whence { 1 => r.position.to_i64(), 2 => r.length.to_i64(), _ => 0 }
     if offset < -start { fail std.sys.io(.Invalid,"seek") }
+    r.pending.clear()
+    r.cursor = 0
     r.position = (start+offset).to_u64()
     let id = r.task_id
     let target = r.position.to_f64()
@@ -214,10 +218,17 @@ pub fn Reader.seek(mut r: Reader, offset: i64, whence: i64 = 0) -> u64 fails { s
 }
 pub fn Reader.read(mut r: Reader, size: i64 = -1) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError,NotFound } {
     if r.closed { fail std.sys.io(.Invalid,"read") }
-    if r.position >= r.length || size == 0 { return [] }
+    if r.position >= r.length || size == 0 { let id = r.task_id; r.progress.advance(id,0.0)?; return [] }
     let available = r.length - r.position
     let n = if size < 0 { available } else { std.num.min(available,size.to_u64()) }
-    let bytes = r.block(n)?
+    let bytes: Vec<u8> = []
+    let buffered = std.num.min(n,r.pending.len()-r.cursor)
+    for i in 0..buffered { bytes.push(r.pending[r.cursor+i]) }
+    if buffered < n {
+        let rest = r.block(n-buffered,buffered)?
+        if buffered == 0 { bytes = move rest } else { for byte in rest { bytes.push(byte) } }
+    }
+    r.cursor += buffered
     let id = r.task_id
     r.position += bytes.len()
     r.progress.advance(id,bytes.len().to_f64())?
@@ -248,14 +259,14 @@ test "tracked reads, seeking and end of file" {
     }
 }
 
-priv fn Reader.block(r: Reader, n: u64) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
+priv fn Reader.block(r: Reader, n: u64, offset: u64 = 0) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
     let bytes: Vec<u8> = []
     if r.path is .Some(path) {
         let fd = std.sys.Fs.open(path,.Read)?
         defer std.sys.Fs.close_quiet(move fd)
-        bytes = std.sys.Fs.read_exact_at(fd,r.position,n)?
+        bytes = std.sys.Fs.read_exact_at(fd,r.position+offset,n)?
     } else {
-        for i in r.position..(r.position+n) { bytes.push(r.data[i]) }
+        for i in (r.position+offset)..(r.position+offset+n) { bytes.push(r.data[i]) }
     }
     bytes
 }
@@ -272,21 +283,31 @@ pub fn Reader.readinto(mut r: Reader, mut b: Vec<u8>) -> u64 needs { std.sys.Fs 
     for i in 0..bytes.len() { b[i] = bytes[i] }
     bytes.len()
 }
-pub fn Reader.readline(mut r: Reader, size: i64 = -1) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError,NotFound } {
+priv fn Reader.read_line_bytes(mut r: Reader, size: i64) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
     if r.closed { fail std.sys.io(.Invalid,"readline") }
     let output: Vec<u8> = []
     let limit = if size < 0 { r.length } else { size.to_u64() }
     let chunk = if r.buffering > 1 { r.buffering.to_u64() } else { 8192 }
     let done = false
     while !done && output.len() < limit && r.position < r.length {
-        let count = std.num.min(chunk,std.num.min(limit-output.len(),r.length-r.position))
-        let bytes = r.block(count)?
-        for byte in bytes {
+        if r.cursor == r.pending.len() {
+            let count = std.num.min(chunk,r.length-r.position)
+            let bytes = r.block(count)?
+            r.pending = move bytes
+            r.cursor = 0
+        }
+        while r.cursor < r.pending.len() && output.len() < limit {
+            let byte = r.pending[r.cursor]
+            r.cursor += 1
             output.push(byte)
             r.position += 1
             if byte == 10 { done = true; break }
         }
     }
+    output
+}
+pub fn Reader.readline(mut r: Reader, size: i64 = -1) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError,NotFound } {
+    let output = r.read_line_bytes(size)?
     let id = r.task_id
     r.progress.advance(id,output.len().to_f64())?
     output
@@ -295,12 +316,14 @@ pub fn Reader.readlines(mut r: Reader, hint: i64 = -1) -> Vec<Vec<u8>> needs { s
     let lines: Vec<Vec<u8>> = []
     let size: u64 = 0
     loop {
-        let line = r.readline()?
+        let line = r.read_line_bytes(-1)?
         if line.is_empty() { break }
         size += line.len()
         lines.push(move line)
         if hint > 0 && size > hint.to_u64() { break }
     }
+    let id = r.task_id
+    r.progress.advance(id,size.to_f64())?
     lines
 }
 pub fn Reader.read_text(mut r: Reader) -> str needs { std.sys.Fs } fails { std.sys.IoError,NotFound,std.Malformed,rich.errors.UnknownEncoding } {
@@ -348,5 +371,17 @@ test "reader line boundaries, byte totals and reused task IDs" {
         let _ = reader.seek(0)?
         assert reader.read_text()? == "A\nB\nC"
         assert reader.progress.tasks[0].completed == 6.0
+    }
+}
+
+test "readline shares read ahead with binary reads and seek invalidates it" {
+    provide { std.sys.Host } {
+        let r = wrap_file([65,10,66,67,10,68],6)
+        assert r.readline()?.len() == 2
+        assert r.read(1)?[0] == 66
+        assert r.readline()?[0] == 67
+        assert r.seek(0)? == 0
+        assert r.readline(1)?[0] == 65
+        assert r.read()?.len() == 5
     }
 }
