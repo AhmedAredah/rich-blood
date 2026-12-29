@@ -1,5 +1,6 @@
 namespace rich.json
 pub struct JSON { pub text: rich.text.Text }
+@derive(Copy)
 pub struct JSONOptions {
     pub indent: Option<u64> = .Some(2)
     pub highlight: bool = true

@@ -38,6 +38,35 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
             let mode = if overlap { "reverse with overlap" } else { "disjoint" }
             std.sys.Stdio.write_out("$count pairs ($mode), median ${timings[4]} ns\n")?
         }
+        let dense = rich.text.Text.new(std.text.repeat("x界\n",count))
+        let cuts: Vec<u64> = []
+        for i in 0..count {
+            let at = (3*i).to_i64()
+            dense.spans.push(rich.text.Span { start: at, end: at+2, style: "bold" })
+            cuts.push((i+1)*3)
+        }
+        let expected = std.text.repeat("[bold]x界[/bold]\n",count)
+        let markup_ns: Vec<u64> = []
+        let divide_ns: Vec<u64> = []
+        for trial in 0..10 {
+            let started = std.perf.now_ns()
+            let markup = dense.markup()
+            let divided = std.perf.now_ns()
+            let rows = dense.divide(cuts)
+            let ended = std.perf.now_ns()
+            if trial > 0 {
+                markup_ns.push(divided-started)
+                divide_ns.push(ended-divided)
+            }
+            assert markup == expected && rows.len() == count+1
+            for i in 0..count {
+                assert rows.lines[i].plain == "x界\n" && rows.lines[i].spans.len() == 1
+                assert rows.lines[i].spans[0].start == 0 && rows.lines[i].spans[0].end == 2
+            }
+        }
+        markup_ns.sort()
+        divide_ns.sort()
+        std.sys.Stdio.write_out("$count lines, median markup ${markup_ns[4]} ns, divide ${divide_ns[4]} ns\n")?
     }
 }
 """

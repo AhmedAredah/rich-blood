@@ -114,15 +114,20 @@ pub struct LiveRender<T> {
 }
 
 pub fn LiveRender.set_renderable<T: std.Clone>(mut live: LiveRender<T>, renderable: T) { live.renderable = renderable.clone() }
+priv fn cursor_control(height: u64, restore: bool) -> rich.control.Control {
+    if height == 0 { return rich.control.Control.new() }
+    let codes: Vec<rich.segment.ControlCode> = [rich.segment.ControlCode { code: .CARRIAGE_RETURN }]
+    for i in 0..height {
+        if restore || i > 0 { codes.push(rich.segment.ControlCode { code: .CURSOR_UP, parameters: ["1"] }) }
+        codes.push(rich.segment.ControlCode { code: .ERASE_IN_LINE, parameters: ["2"] })
+    }
+    rich.control.Control.new(codes)
+}
 pub fn LiveRender.position_cursor<T>(live: LiveRender<T>) -> rich.control.Control {
-    if live.last_render_height == 0 { return rich.control.Control { text: "" } }
-    let steps = std.text.repeat("\x1b[1A\x1b[2K",live.last_render_height-1)
-    rich.control.Control { text: "\r\x1b[2K$steps" }
+    cursor_control(live.last_render_height,false)
 }
 pub fn LiveRender.restore_cursor<T>(live: LiveRender<T>) -> rich.control.Control {
-    if live.last_render_height == 0 { return rich.control.Control { text: "" } }
-    let steps = std.text.repeat("\x1b[1A\x1b[2K",live.last_render_height)
-    rich.control.Control { text: "\r$steps" }
+    cursor_control(live.last_render_height,true)
 }
 
 pub fn LiveRender.render<T: rich.console.ConsoleRenderable>(mut live: LiveRender<T>, console: rich.console.Console) -> rich.text.Text fails { rich.errors.MarkupError } {
@@ -148,6 +153,9 @@ test "live cursor positioning and vertical overflow" {
     let live = LiveRender<str> { renderable: "a\nb\nc" }
     assert live.position_cursor().text == ""
     assert live.render(c)?.plain == "a\n  ...  "
+    assert live.position_cursor().segment().control.len() == 4
+    assert live.restore_cursor().segment().control.len() == 5
+    assert live.restore_cursor().codes[1].code is .CURSOR_UP
     assert live.position_cursor().text == "\r\x1b[2K\x1b[1A\x1b[2K"
 }
 

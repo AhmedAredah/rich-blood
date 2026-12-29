@@ -77,6 +77,7 @@ namespace rich.traceback
 pub const WINDOWS: bool = std.os.target() == .Windows
 
 namespace rich.console
+@derive(Copy)
 pub struct RenderHook { pub process: fn(Vec<rich.text.Text>) -> Vec<rich.text.Text> }
 pub fn RenderHook.process_renderables(hook: RenderHook, renderables: Vec<rich.text.Text>) -> Vec<rich.text.Text> {
     let process = hook.process

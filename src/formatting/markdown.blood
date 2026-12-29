@@ -52,6 +52,7 @@ pub fn MarkdownContext.on_text(mut context: MarkdownContext, text: str, node_typ
 pub struct Paragraph { pub style_name: str = "markdown.paragraph", pub text: rich.text.Text, pub justify: str = "left" }
 pub struct Heading { pub tag: str, pub text: rich.text.Text }
 pub struct CodeBlock { pub style_name: str = "markdown.code_block", pub lexer_name: str, pub theme: str, pub text: rich.text.Text }
+@derive(Copy)
 pub struct HorizontalRule { pub new_line: bool = false }
 pub struct BlockQuote { pub style_name: str = "markdown.block_quote", pub elements: Vec<rich.text.Text> = [] }
 pub struct ListItem { pub style_name: str = "markdown.item", pub text: rich.text.Text }

@@ -1,4 +1,5 @@
 namespace rich.console
+@derive(Copy)
 pub struct EndOfInput {}
 pub struct InputOptions {
     pub markup: bool = true
@@ -70,7 +71,7 @@ pub struct Confirm {
 pub fn PromptBase.check_choice(p: PromptBase, value: str) -> bool {
     let raw = value.trim()
     for option in p.choices {
-        if option == raw || (!p.case_sensitive && std.text.ascii_lower_str(option) == std.text.ascii_lower_str(raw)) { return true }
+        if option == raw || (!p.case_sensitive && std.text.lower(option) == std.text.lower(raw)) { return true }
     }
     false
 }
@@ -78,7 +79,7 @@ pub fn PromptBase.process_response(p: PromptBase, value: str) -> str fails { Inv
     let raw = value.trim()
     if p.choices.is_empty() { return raw }
     for option in p.choices {
-        if option == raw || (!p.case_sensitive && std.text.ascii_lower_str(option) == std.text.ascii_lower_str(raw)) { return option.clone() }
+        if option == raw || (!p.case_sensitive && std.text.lower(option) == std.text.lower(raw)) { return option.clone() }
     }
     fail InvalidResponse { message: p.illegal_choice_message.clone() }
 }

@@ -62,6 +62,10 @@ with (root / "src/generated/data.blood").open("w", encoding="utf-8", newline="\n
         + lit("|".join(k + "=" + str(v) for k, v in ANSI_COLOR_NAMES.items()))
         + " }"
     )
+    emit("priv fn named_index(name: str) -> u64 {\n    match name {")
+    for key, number in ANSI_COLOR_NAMES.items():
+        emit(f"        {lit(key)} => {number}")
+    emit("        _ => 256\n    }\n}")
     emit(
         "namespace rich.spinner\npriv fn animation(name: str) -> (u64, Vec<str>) {\n    match name {"
     )

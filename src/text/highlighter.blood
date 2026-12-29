@@ -2,6 +2,7 @@ namespace rich.text
 
 // Matches are normally ordered. Keep the previous byte and scalar offsets so
 // long runs of tokens never recount the entire prefix for every match.
+@derive(Copy)
 priv struct Offset { byte: u64 = 0, scalar: i64 = 0 }
 priv fn highlight_span(mut text: Text, span: regex.Span, style: str, mut offset: Offset) {
     if !text.plain.is_char_boundary(span.lo) || !text.plain.is_char_boundary(span.hi) { return }
@@ -59,14 +60,40 @@ pub fn Text.highlight_words(mut text: Text, words: Vec<str>, style: str, case_se
 }
 
 namespace rich.highlighter
+pub trait HighlightInput {
+    fn as_text(value: Self) -> rich.text.Text from {}
+}
+impl HighlightInput for str {
+    fn as_text(value: Self) -> rich.text.Text { rich.text.Text.new(value) }
+}
+impl HighlightInput for rich.text.Text {
+    fn as_text(value: Self) -> rich.text.Text { value.clone() }
+}
 pub trait Highlighter {
     fn highlight(h: Self, mut text: rich.text.Text) fails { regex.Refused }
-    fn __call__(h: Self, text: rich.text.Text) -> rich.text.Text from {} fails { regex.Refused } {
-        let result = text.clone()
-        h.highlight(mut result)?
-        result
-    }
 }
+pub fn Highlighter.__call__<H: Highlighter,T: HighlightInput>(h: H, text: T) -> rich.text.Text fails { regex.Refused } {
+    let result = text.as_text()
+    h.highlight(mut result)?
+    result
+}
+pub fn NullHighlighter.__call__<T: HighlightInput>(h: NullHighlighter, text: T) -> rich.text.Text fails { regex.Refused } {
+    Highlighter.__call__(h,text)?
+}
+pub fn RegexHighlighter.__call__<T: HighlightInput>(h: RegexHighlighter, text: T) -> rich.text.Text fails { regex.Refused } {
+    Highlighter.__call__(h,text)?
+}
+pub fn ReprHighlighter.__call__<T: HighlightInput>(h: ReprHighlighter, text: T) -> rich.text.Text fails { regex.Refused } {
+    Highlighter.__call__(h,text)?
+}
+pub fn ISO8601Highlighter.__call__<T: HighlightInput>(h: ISO8601Highlighter, text: T) -> rich.text.Text fails { regex.Refused } {
+    Highlighter.__call__(h,text)?
+}
+pub fn JSONHighlighter.__call__<T: HighlightInput>(h: JSONHighlighter, text: T) -> rich.text.Text fails { regex.Refused } {
+    Highlighter.__call__(h,text)?
+}
+
+@derive(Copy)
 pub struct NullHighlighter {}
 impl Highlighter for NullHighlighter {
     fn highlight(h: Self, mut text: rich.text.Text) fails { regex.Refused } {}
@@ -87,23 +114,22 @@ impl Highlighter for ISO8601Highlighter {
 }
 impl Highlighter for JSONHighlighter {
     fn highlight(h: Self, mut text: rich.text.Text) fails { regex.Refused } {
-        let start = text.spans.len()
         apply(h.highlights,h.base_style,mut text)?
+        // Key detection is independent of the configurable highlighting patterns.
+        let keys = rich.text.Text.new(text.plain)
+        let _ = keys.highlight_regex(JSONHighlighter.JSON_STR())?
         let offsets: Vec<u64> = []
         for item in std.text.char_indices(text.plain) { offsets.push(item.0) }
         offsets.push(text.plain.len())
-        let end = text.spans.len()
-        let string_style = "${h.base_style}str"
-        for i in start..end {
-            let span = text.spans[i].clone()
-            if span.style == string_style {
-                let pos = offsets[span.end.to_u64()]
-                while pos < text.plain.len() {
-                    let byte = text.plain.byte(pos)
-                    if byte != 32 && byte != 9 && byte != 10 && byte != 13 { break }
-                    pos += 1
-                }
-                if pos < text.plain.len() && text.plain.byte(pos) == 58 { text.spans.push(rich.text.Span { start: span.start, end: span.end, style: "json.key" }) }
+        for span in keys.spans {
+            let pos = offsets[span.end.to_u64()]
+            while pos < text.plain.len() {
+                let byte = text.plain.byte(pos)
+                if byte != 32 && byte != 9 && byte != 10 && byte != 13 { break }
+                pos += 1
+            }
+            if pos < text.plain.len() && text.plain.byte(pos) == 58 {
+                text.spans.push(rich.text.Span { start: span.start, end: span.end, style: "json.key" })
             }
         }
     }
@@ -165,4 +191,11 @@ test "dense Unicode captures track code points independently of UTF-8 bytes" {
     let text = rich.text.Text.new(std.text.repeat("界12 ",256))
     assert text.highlight_regex("(?P<number>[0-9]+)","","repr.")? == 256
     assert text.spans[255].start == 1021 && text.spans[255].end == 1023
+}
+
+test "string inputs and independent JSON key detection" {
+    let h = JSONHighlighter { highlights: [] }
+    let text = h.__call__("{\"a\":1}")?
+    assert text.spans.len() == 1 && text.spans[0].style == "json.key"
+    assert text.spans[0].start == 1 && text.spans[0].end == 4
 }

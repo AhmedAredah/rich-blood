@@ -9,7 +9,7 @@ pub fn words(text: str) -> Vec<(u64,u64,str)> {
     let space = false
     for item in std.text.char_indices(text) {
         let cp = item.1.to_u64()
-        let blank = cp == 32 || (cp >= 9 && cp <= 13) || cp == 160 || (cp >= 8192 && cp <= 8202) || cp == 12288
+        let blank = std.text.is_whitespace(item.1) || (cp >= 28 && cp <= 31)
         if !blank {
             if seen && space {
                 out.push((start,index,text[offset..item.0].clone()))
@@ -77,7 +77,10 @@ pub fn Lines.justify(mut l: Lines, console: rich.console.Console, width: u64, ju
             for j in 0..pieces.len() {
                 if j > 0 {
                     let extra: u64 = if j > gaps - spaces % gaps { 1 } else { 0 }
-                    line.pad_right(spaces / gaps + extra," ")
+                    let prev = pieces.lines[j-1].get_style_at_offset(console,-1)
+                    let next = pieces.lines[j].get_style_at_offset(console,0)
+                    let style = if prev.__eq__(next) { prev.__str__() } else { l.lines[i].style.clone() }
+                    line.append(std.text.repeat(" ",spaces/gaps+extra),style)
                 }
                 line.append_text(pieces.lines[j])
             }
@@ -102,20 +105,34 @@ pub fn Text.rstrip_end(mut t: Text, size: u64) {
 
 pub fn Text.divide(t: Text, offsets: Vec<u64>) -> rich.containers.Lines {
     let result = rich.containers.Lines {}
+    if offsets.is_empty() { result.lines.push(t.clone()); return result }
     let indices: Vec<u64> = []
     for item in std.text.char_indices(t.plain) { indices.push(item.0) }
     indices.push(t.plain.len())
+    let bounds: Vec<i64> = [0]
     let start: u64 = 0
     for i in 0..(offsets.len()+1) {
         let end = if i == offsets.len() { indices.len()-1 } else { std.num.clamp(offsets[i],start,indices.len()-1) }
-        let part = t.blank_copy(t.plain[indices[start]..indices[end]].clone())
-        for span in t.spans {
-            let a = std.num.max(span.start,start.to_i64())
-            let b = std.num.min(span.end,end.to_i64())
-            if a < b { part.spans.push(Span { start: a - start.to_i64(), end: b - start.to_i64(), style: span.style.clone(), meta: span.meta.clone() }) }
-        }
-        result.lines.push(move part)
+        result.lines.push(t.blank_copy(t.plain[indices[start]..indices[end]].clone()))
+        bounds.push(end.to_i64())
         start = end
+    }
+    // Locate each span's first partition, then visit only the lines it overlaps.
+    for span in t.spans {
+        let lo: u64 = 0
+        let hi = result.lines.len()
+        while lo < hi {
+            let mid = (lo+hi)/2
+            if bounds[mid+1] <= span.start { lo = mid+1 } else { hi = mid }
+        }
+        while lo < result.lines.len() && bounds[lo] < span.end {
+            let left = std.num.max(span.start,bounds[lo])
+            let right = std.num.min(span.end,bounds[lo+1])
+            if left < right {
+                result.lines[lo].spans.push(Span { start: left-bounds[lo], end: right-bounds[lo], style: span.style.clone(), meta: span.meta.clone() })
+            }
+            lo += 1
+        }
     }
     result
 }
@@ -227,6 +244,7 @@ pub fn Renderables.new<T: std.Clone>(renderables: Vec<T> = []) -> Renderables<T>
 pub fn Renderables.__iter__<T: std.Clone>(r: Renderables<T>) -> Vec<T> { r.renderables.clone() }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Renderables<T> {
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+        if value.renderables.is_empty() { return rich.measure.Measurement { minimum: 1, maximum: 1 } }
         rich.measure.measure_renderables(console,options,value.renderables)?
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {

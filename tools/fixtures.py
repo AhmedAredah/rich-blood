@@ -12,7 +12,8 @@ ref = pinned_reference()
 sys.path.insert(0, str(ref))
 from rich import box, cells, filesize
 from rich._ratio import ratio_reduce, ratio_resolve
-from rich.color import Color
+from rich.ansi import AnsiDecoder
+from rich.color import Color, ColorSystem
 from rich.console import Console
 from rich.control import Control, escape_control_codes, strip_control_codes
 from rich.emoji import Emoji
@@ -301,6 +302,62 @@ for s in [
                 getattr(span, key),
             )
 end()
+group("ANSI escapes, truecolor, private codes and blank lines")
+for idx, sample in enumerate(
+    [
+        "",
+        "\n",
+        "\n\n",
+        "Hello",
+        "\nHello",
+        "Hello\n",
+        "Hello\n\n",
+        "Hello\nWorld",
+        "Hello\n\nWorld",
+        "Hello\nWorld\n",
+        "Hello\nWorld\n\n",
+        "\nHello\nWorld\n\n",
+        "\x1b[31mFound 4 errors\x1b(B\x1b[m\n",
+        "\x1b(BHal\x1b(Jlo",
+        *[f"\x1b{code}x" for code in "0123456789:;<=>?"],
+        "\x1b[38;2;255;0;0;48;5;200mred",
+        "\x1b[38;5;200;48;2;255;0;0mred",
+        "\x1b[38;5;256mX",
+        "\x1b[38;2;256;0;0mX",
+        "\x1b[31;32mX",
+    ]
+):
+    decoded = list(AnsiDecoder().decode(sample))
+    var = f"decoded{idx}"
+    lines.append(f"    let {var} = rich.text.Text.from_ansi({q(sample)})")
+    eq(f"{var}.plain", "\n".join(line.plain for line in decoded))
+    if len(decoded) == 1:
+        eq(f"{var}.spans.len()", len(decoded[0].spans))
+        for i, span in enumerate(decoded[0].spans):
+            eq(f"{var}.spans[{i}].style", str(span.style))
+end()
+
+group("palette downgrades across color systems")
+for name in [
+    "#000000",
+    "#ffffff",
+    "#404142",
+    "#ff0000",
+    "#55aaee",
+    "#f1f2f3",
+    "#111111",
+    "#f04ab9",
+    "color(100)",
+    "color(250)",
+]:
+    for system in (ColorSystem.EIGHT_BIT, ColorSystem.STANDARD, ColorSystem.WINDOWS):
+        color = Color.parse(name).downgrade(system)
+        eq(
+            f"(rich.color.Color.parse({q(name)})?.downgrade(.{system.name}).number ?? 999)",
+            color.number,
+        )
+end()
+
 group("ANSI color codes")
 for name in [
     "red",

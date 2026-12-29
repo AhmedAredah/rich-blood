@@ -361,7 +361,7 @@ for mode, styles in [
                 f'        styles.insert("{key}","{color}")'
                 for key, color in styles.items()
             ),
-            '        let c = rich.console.Console.new(width: 15, force_terminal: .Some(true), color_system: "standard",theme: .Some(rich.theme.Theme.new(styles)))',
+            '        let c = rich.console.Console.new(width: 15, force_terminal: .Some(true), color_system: "standard",theme: .Some(rich.theme.Theme.new(styles)?))',
             '        let table = rich.table.Table.new([],title: "Top",caption: "End",box: .None,padding: [0],show_footer: true)',
             '        table.add_column("Head",footer: "Foot")',
             '        table.add_row(["cell"])',

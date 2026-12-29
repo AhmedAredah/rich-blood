@@ -76,10 +76,33 @@ pub fn split_graphemes(text: str, unicode_version: str = "auto") -> (Vec<CellSpa
 }
 
 pub fn cell_len(text: str, unicode_version: str = "auto") -> u64 {
-    if text.contains("‍") || text.contains("️") { return split_graphemes(text, unicode_version).1 }
-    let data = widths(resolve_version(unicode_version))
+    let version = resolve_version(unicode_version)
+    let data = widths(version)
     let total: u64 = 0
-    for c in text.chars() { total += width(data, c.to_u64()) }
+    if !text.contains("‍") && !text.contains("️") {
+        for c in text.chars() { total += width(data,c.to_u64()) }
+        return total
+    }
+    // Width calculation skips the scalar following a joiner, even a leading one.
+    let wide = selectors(version)
+    let skip = false
+    let previous: u64 = 0
+    for c in text.chars() {
+        if skip { skip = false; continue }
+        let cp = c.to_u64()
+        if cp == 8205 { skip = true; continue }
+        if cp == 65039 {
+            if previous != 0 {
+                for candidate in wide.chars() {
+                    if candidate.to_u64() == previous { total += 1; break }
+                }
+                previous = 0
+            }
+            continue
+        }
+        let cells = width(data,cp)
+        if cells > 0 { previous = cp; total += cells }
+    }
     total
 }
 
@@ -175,6 +198,7 @@ pub fn cell_table(version: str) -> CellTable {
 }
 
 namespace rich._unicode_data
+pub fn VERSIONS() -> Vec<str> { rich.cells.unicode_versions() }
 pub fn VERSION_SET() -> Vec<str> { rich.cells.unicode_versions() }
 pub fn VERSION_ORDER() -> Vec<(u64,u64,u64)> {
     let order: Vec<(u64,u64,u64)> = []

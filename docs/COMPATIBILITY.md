@@ -109,3 +109,11 @@ Use a vector of one, two or four unsigned dimensions for padding. For example, P
 Handle `InvalidAlignment` from the alignment constructors, `EmptyPalette` from matching an empty palette and `InvalidRatio` from a zero denominator or a nonpositive distribution weight. The layout renderer clips negative region dimensions to zero before allocating display lines. Ratio arithmetic uses signed 64-bit integers.
 
 The default system pager reads `MANPAGER` and then `PAGER` for an interactive stream. It accepts an executable and space-separated arguments without shell expansion. A redirected stream receives plain output by default. For a custom pager, pass `rich.pager.SystemPager { handler: .Some(show_page) }`, where `show_page` accepts the captured string. The context needs the environment, process and standard I/O services when exiting.
+
+## Events, highlighters and animation
+
+Markup handlers store the parsed handler and argument tuple as a string in the style metadata map. For example, `[@click=close('dialog')]x[/]` carries `('close', ('dialog',))` under `@click`. The parser accepts simple quoted strings, numbers, booleans and `None`. Nested Python containers and Python expression evaluation are unsupported. Theme construction and reading report invalid styles through `StyleSyntaxError`.
+
+Built-in highlighters accept strings or text. For a custom implementation, call `rich.highlighter.Highlighter.__call__(highlighter,input)?`. Blood 0.0.26 rejects a generic method body on this trait.
+
+Use `Spinner.update_renderable` to supply a non-string label. Call `spinner.render(time)` for stateful frame selection. The borrowed render protocol uses elapsed time since construction, or the configured clock measured from zero, until an explicit render establishes the start. Use `LiveRender.render` on the mutable value to retain the measured height across calls.

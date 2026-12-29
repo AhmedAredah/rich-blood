@@ -634,7 +634,7 @@ test "reference layout placeholder" {
 test "reference default table theme" {
     provide { std.sys.Host } {
         let styles: Map<str,str> = Map.new()
-        let c = rich.console.Console.new(width: 15, force_terminal: .Some(true), color_system: "standard",theme: .Some(rich.theme.Theme.new(styles)))
+        let c = rich.console.Console.new(width: 15, force_terminal: .Some(true), color_system: "standard",theme: .Some(rich.theme.Theme.new(styles)?))
         let table = rich.table.Table.new([],title: "Top",caption: "End",box: .None,padding: [0],show_footer: true)
         table.add_column("Head",footer: "Foot")
         table.add_row(["cell"])
@@ -651,7 +651,7 @@ test "reference custom table theme" {
         styles.insert("table.footer","green")
         styles.insert("table.title","cyan")
         styles.insert("table.caption","blue")
-        let c = rich.console.Console.new(width: 15, force_terminal: .Some(true), color_system: "standard",theme: .Some(rich.theme.Theme.new(styles)))
+        let c = rich.console.Console.new(width: 15, force_terminal: .Some(true), color_system: "standard",theme: .Some(rich.theme.Theme.new(styles)?))
         let table = rich.table.Table.new([],title: "Top",caption: "End",box: .None,padding: [0],show_footer: true)
         table.add_column("Head",footer: "Foot")
         table.add_row(["cell"])

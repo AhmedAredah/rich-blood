@@ -181,6 +181,7 @@ pub fn Segment.divide(segments: Vec<Segment>, cuts: Vec<u64>) -> Vec<Vec<Segment
     let index: u64 = 0
     while index < cuts.len() && cuts[index] == 0 { result.push([]); index += 1 }
     for segment in segments {
+        if segment.text.is_empty() { continue }
         let current = segment.clone()
         while index < cuts.len() {
             let end = pos + current.cell_length()
@@ -199,7 +200,7 @@ pub fn Segment.divide(segments: Vec<Segment>, cuts: Vec<u64>) -> Vec<Vec<Segment
         }
         if index >= cuts.len() { break }
     }
-    if !line.is_empty() { result.push(move line) }
+    if index < cuts.len() { result.push(move line) }
     result
 }
 

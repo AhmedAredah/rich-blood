@@ -157,7 +157,7 @@ pub fn Status.new(status: str, options: StatusOptions = StatusOptions {}) -> Sta
     Status { status: status.clone(), spinner_style: options.spinner_style.clone(), speed: options.speed, renderable: animation, live }
 }
 pub fn Status.start(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
-    s.live.renderable = s.renderable.render(std.perf.now_ns().to_f64()/1000000000.0)
+    s.live.renderable = s.renderable.render(s.live.console.get_time())
     s.live.start()?
 }
 pub fn Status.stop(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } { s.live.stop()? }
@@ -167,7 +167,7 @@ pub fn Status.update(mut s: Status, status: Option<str> = .None, spinner: Option
     if speed is .Some(n) { s.speed = n }
     if spinner is .Some(name) { s.renderable = rich.spinner.Spinner.new(name,s.status,s.spinner_style,s.speed)? }
     else { s.renderable.update(s.status,s.spinner_style,speed)? }
-    let frame = s.renderable.render(std.perf.now_ns().to_f64()/1000000000.0)
+    let frame = s.renderable.render(s.live.console.get_time())
     s.live.update(frame,s.live.is_started)?
 }
 

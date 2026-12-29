@@ -74,6 +74,7 @@ pub fn Rule.new(title: str = "", characters: str = "─", style: str = "rule.lin
     if rich.cells.cell_len(characters,"auto") == 0 || (align != "left" && align != "center" && align != "right") { fail InvalidRule {} }
     Rule { title: title.clone(), characters: characters.clone(), style: style.clone(), end: end.clone(), align: align.clone() }
 }
+@derive(Copy)
 pub struct InvalidRule {}
 pub fn Rule.__repr__(rule: Rule) -> str {
     let title = rich.pretty.traverse(rule.title).value_repr.clone()

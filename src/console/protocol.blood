@@ -1,5 +1,6 @@
 namespace rich.console
 
+@derive(Copy)
 pub enum RenderKind { Protocol, String, Fallback }
 
 /// The native equivalent of Rich's renderable protocol.

@@ -1,6 +1,7 @@
 namespace rich.console
 pub const JUPYTER_DEFAULT_COLUMNS: u64 = 115
 pub const JUPYTER_DEFAULT_LINES: u64 = 100
+@derive(Copy)
 pub struct NoChange {}
 pub fn NO_CHANGE() -> NoChange { NoChange {} }
 pub struct OptionsUpdate {
@@ -82,6 +83,7 @@ pub fn PagerContext.__exit__(mut ctx: PagerContext, exc_type: Option<str> = .Non
     ctx.pager.show(value)?
 }
 
+@derive(Copy)
 pub struct NewLine { pub count: u64 = 1 }
 impl ConsoleRenderable for NewLine {
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {

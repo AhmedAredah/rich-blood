@@ -246,22 +246,32 @@ pub fn Text.render(t: Text, console: rich.console.Console, end: str = "") -> Vec
 
 pub fn Text.markup(t: Text) -> str {
     let result = ""
-    let offsets: Vec<u64> = []
-    for item in std.text.char_indices(t.plain) { offsets.push(item.0) }
-    offsets.push(t.plain.len())
-    let prior: u64 = 0
-    for i in 0..offsets.len() {
-        let marker = ""
-        if i == 0 && !t.style.is_empty() { marker.push("[${t.style}]") }
-        for s in t.spans { if s.start == i.to_i64() && !s.style.is_empty() { marker.push("[${s.style}]") } }
-        for s in t.spans { if s.end == i.to_i64() && !s.style.is_empty() { marker.push("[/${s.style}]") } }
-        if i+1 == offsets.len() && !t.style.is_empty() { marker.push("[/${t.style}]") }
-        if !marker.is_empty() || i+1 == offsets.len() {
-            result.push(rich.markup.escape(t.plain[prior..offsets[i]].clone()))
-            result.push(marker)
-            prior = offsets[i]
-        }
+    if !t.style.is_empty() { result.push("[${t.style}]") }
+    let boundaries: Vec<(i64,u64)> = []
+    for i in 0..t.spans.len() {
+        if t.spans[i].style.is_empty() { continue }
+        if t.spans[i].start >= 0 { boundaries.push((t.spans[i].start,i)) }
+        if t.spans[i].end >= 0 { boundaries.push((t.spans[i].end,i+t.spans.len())) }
     }
+    boundaries.sort_by(|a: (i64,u64), b: (i64,u64)| -> std.Ordering {
+        if a.0 == b.0 { a.1.cmp(b.1) } else { a.0.cmp(b.0) }
+    })
+    let offset: u64 = 0
+    let index: i64 = 0
+    let start: u64 = 0
+    for boundary in boundaries {
+        while index < boundary.0 && offset < t.plain.len() {
+            offset += 1
+            while offset < t.plain.len() && !t.plain.is_char_boundary(offset) { offset += 1 }
+            index += 1
+        }
+        if index < boundary.0 { break }
+        if start < offset { result.push(rich.markup.escape(t.plain[start..offset].clone())); start = offset }
+        if boundary.1 < t.spans.len() { result.push("[${t.spans[boundary.1].style}]") }
+        else { result.push("[/${t.spans[boundary.1-t.spans.len()].style}]") }
+    }
+    result.push(rich.markup.escape(t.plain[start..t.plain.len()].clone()))
+    if !t.style.is_empty() { result.push("[/${t.style}]") }
     result
 }
 
@@ -346,7 +356,13 @@ pub fn Text.__getitem__(t: Text, slice: i64) -> Text fails { NotFound } {
 pub fn Text.measure_content(t: Text, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement {
     let low: u64 = 0
     let high: u64 = 0
-    for line in t.plain.split("\n") {
+    let normalized = ""
+    for cp in t.plain.chars() {
+        let n = cp.to_u64()
+        if n == 11 || n == 12 || n == 13 || (n >= 28 && n <= 30) || n == 133 || n == 8232 || n == 8233 { normalized.push("\n") }
+        else { std.text.push_scalar(mut normalized,cp) }
+    }
+    for line in normalized.split("\n") {
         high = std.num.max(high,rich.cells.cell_len(line,"auto"))
         for word in rich._wrap.words(line) { low = std.num.max(low,rich.cells.cell_len(word.2.trim(),"auto")) }
     }

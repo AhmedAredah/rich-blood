@@ -5,6 +5,7 @@ pub struct ProgressColumn {
     pub renderer: Option<fn(Task) -> rich.text.Text> = .None
     priv cache: Map<u64,(f64,rich.text.Text)> = Map.new()
 }
+@derive(Copy)
 pub struct AbstractColumn {}
 pub fn ProgressColumn.new(table_column: Option<rich.table.Column> = .None) -> ProgressColumn {
     ProgressColumn { table_column: (table_column ?? rich.table.Column {}).clone() }
@@ -31,10 +32,14 @@ pub struct RenderableColumn<T> { pub table_column: Option<rich.table.Column> = .
 pub fn RenderableColumn.render<T: std.Clone>(c: RenderableColumn<T>, task: Task) -> T { c.renderable.clone() }
 pub struct TextColumn { pub highlighter: Option<fn(mut rich.text.Text) -> ()> = .None, pub table_column: Option<rich.table.Column> = .None, pub text_format: str, pub style: str = "", pub justify: str = "left", pub markup: bool = true }
 pub struct TaskProgressColumn { pub style: str = "none", pub justify: str = "left", pub markup: bool = true, pub highlighter: Option<fn(mut rich.text.Text) -> ()> = .None, pub table_column: Option<rich.table.Column> = .None, pub show_speed: bool = false, pub text_format: str = "[progress.percentage]{task.percentage:>3.0f}%", pub text_format_no_percentage: str = "" }
+@derive(Copy)
 pub struct TimeElapsedColumn {}
 pub struct TimeRemainingColumn { pub max_refresh: f64 = 0.5, pub table_column: Option<rich.table.Column> = .None, pub compact: bool = false, pub elapsed_when_finished: bool = false }
+@derive(Copy)
 pub struct FileSizeColumn {}
+@derive(Copy)
 pub struct TotalFileSizeColumn {}
+@derive(Copy)
 pub struct TransferSpeedColumn {}
 pub struct MofNCompleteColumn { pub table_column: Option<rich.table.Column> = .None, pub separator: str = "/" }
 pub struct DownloadColumn { pub table_column: Option<rich.table.Column> = .None, pub binary_units: bool = false }
@@ -145,7 +150,11 @@ priv fn column_text(spec: ColumnSpec, task: Task, console: rich.console.Console)
         .Bar(column) => column.render(task).__rich_console__(console,console.options())?
         .Remaining(column) => column.render(task)
         .Elapsed(column) => column.render(task)
-        .Spinner(column) => { let spinner = column.clone(); spinner.render(task) }
+        .Spinner(column) => {
+            let spinner = column.clone()
+            if spinner.spinner.start_time.is_none() { spinner.spinner.start_time = task.start_time }
+            spinner.render(task)
+        }
         .Size(column) => column.render(task)
         .Total(column) => column.render(task)
         .Speed(column) => column.render(task)

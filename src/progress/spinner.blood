@@ -9,12 +9,14 @@ pub struct Spinner {
     pub speed: f64 = 1.0
     pub frame_no_offset: f64 = 0.0
     priv update_speed: f64 = 0.0
+    priv created: f64 = 0.0
+    priv label: Option<rich.table.Cell> = .None
 }
 
 pub fn Spinner.new(name: str, text: str = "", style: str = "", speed: f64 = 1.0) -> Spinner fails { NotFound, rich.errors.MarkupError } {
     let spec = animation(name)
     if spec.0 == 0 { fail NotFound {} }
-    Spinner { text: rich.text.Text.from_markup(text)?, name: name.clone(), frames: spec.1.clone(), interval: spec.0.to_f64(), style: style.clone(), speed }
+    Spinner { created: std.perf.now_ns().to_f64()/1000000000.0, text: rich.text.Text.from_markup(text)?, name: name.clone(), frames: spec.1.clone(), interval: spec.0.to_f64(), style: style.clone(), speed }
 }
 
 pub fn Spinner.render(mut s: Spinner, time: f64) -> rich.text.Text {
@@ -36,9 +38,14 @@ pub fn Spinner.render(mut s: Spinner, time: f64) -> rich.text.Text {
 }
 
 pub fn Spinner.update(mut s: Spinner, text: str = "", style: str = "", speed: Option<f64> = .None) fails { rich.errors.MarkupError } {
-    if !text.is_empty() { s.text = rich.text.Text.from_markup(text)? }
+    if !text.is_empty() { s.label = .None; s.text = rich.text.Text.from_markup(text)? }
     if !style.is_empty() { s.style = style.clone() }
     if speed is .Some(value) { s.update_speed = value }
+}
+
+pub fn Spinner.update_renderable<T: rich.table.CellContent>(mut s: Spinner, text: T) {
+    s.label = .Some(text.as_cell())
+    s.text = rich.text.Text {}
 }
 
 test "spinner frames and deferred speed changes" {
@@ -58,6 +65,31 @@ impl rich.console.ConsoleRenderable for Spinner {
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let s = value.clone()
-        s.render(std.perf.now_ns().to_f64()/1000000000.0)
+        let time = console.get_time()
+        if s.start_time.is_none() {
+            s.start_time = .Some(if console.has_custom_clock() { 0.0 } else { s.created })
+        }
+        let frame = s.render(time)
+        if value.label is .Some(label) {
+            let table = rich.table.Table.grid([],[0,1])
+            let cells: Vec<rich.table.Cell> = [.Text(frame.clone()),label.clone()]
+            table.add_row(cells)
+            return table.__rich_console__(console,options)?
+        }
+        frame
     }
 }
+
+priv fn second_frame() -> f64 { 0.08 }
+test "console clock advances the spinner and renderable labels use a grid" {
+    let console = rich.console.Console.new(width: 20,get_time: .Some(second_frame))
+    let spinner = Spinner.new("dots","Foo")?
+    assert spinner.__rich_console__(console,console.options())?.plain == "⠙ Foo"
+    spinner.update_renderable(rich.rule.Rule.new("Bar")?)
+    assert spinner.__rich_console__(console,console.options())?.plain == "⠙ ─"
+    let status = console.status("Foo")?
+    assert status.__rich_console__(console,console.options())?.plain == "⠙ Foo"
+}
+
+namespace rich.console
+pub fn Console.has_custom_clock(c: Console) -> bool { c.settings.get_time.is_some() }

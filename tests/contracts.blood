@@ -140,3 +140,51 @@ test "measurement constraints, empty inputs and zero width" {
     let styled = rich.styled.Styled.new("foo","on red")
     assert c.measure(styled)? == Measurement { minimum: 3, maximum: 3 }
 }
+
+namespace rich.reference
+test "division retains empty terminal partitions" {
+    let empty = rich.segment.Segment.divide([],[1])
+    assert empty.len() == 1 && empty[0].is_empty()
+    let parts = rich.segment.Segment.divide([rich.segment.Segment { text: "" },rich.segment.Segment { text: "foo" }],[3,6])
+    assert parts.len() == 2 && parts[0].len() == 1 && parts[1].is_empty()
+}
+test "full justification preserves matching styles and empty containers measure one" {
+    let c = rich.console.Console.new()
+    let lines = rich.containers.Lines.new([rich.text.Text.new("foo bar","b"),rich.text.Text.new("test","b")])
+    lines.justify(c,7,"full")
+    assert lines.lines[0].spans.len() == 3
+    assert lines.lines[0].spans[1].style == "bold"
+    let items: Vec<str> = []
+    let empty = rich.containers.Renderables.new(items)
+    let m = c.measure(empty)?
+    assert m.minimum == 1 && m.maximum == 1
+}
+test "zero width joiner, line separators and Unicode whitespace" {
+    assert rich.cells.cell_len("‍界") == 0
+    assert rich.cells.split_graphemes("‍界").1 == 2
+    assert rich._unicode_data.VERSIONS().len() == 21
+    let c = rich.console.Console.new()
+    let m = c.measure(rich.text.Text.new("x y"))?
+    assert m.maximum == 1 && m.minimum == 1
+    assert rich._wrap.words("a b").len() == 2
+}
+test "ANSI clamps channel values and keeps only active attributes" {
+    let d = rich.ansi.AnsiDecoder.new()
+    assert d.decode_line("\x1b[38;5;256mX").spans[0].style == "color(255)"
+    assert d.decode_line("\x1b[38;2;256;0;0mX").spans[0].style == "#ff0000"
+    assert d.decode_line("\x1b[31;32mX").spans[0].style == "color(2)"
+    assert (try rich.color.Color.parse("color(0001)")).is_err()
+}
+test "case insensitive prompt returns the spelling in the choices" {
+    let p = rich.prompt.PromptBase.new("",rich.console.Console.new(),false,["Été"],false)
+    assert p.check_choice("été")
+    assert p.process_response("été")? == "Été"
+}
+test "span order survives arbitrary cuts on multibyte text" {
+    let t = rich.text.Text.from_markup("[red]界[bold]abc[/]def[/]")?
+    let lines = t.divide([0,2,2,4,6,7])
+    assert lines.len() == 7
+    assert lines.lines[2].plain.is_empty()
+    assert lines.lines[3].markup() == "[red][bold]bc[/red][/bold]"
+    assert lines.lines[4].markup() == "[red]de[/red]"
+}

@@ -908,6 +908,141 @@ test "reference markup" {
     assert rich.text.Text.from_markup("\\[red]")?.plain == "[red]"
 }
 
+test "reference ANSI escapes, truecolor, private codes and blank lines" {
+    let decoded0 = rich.text.Text.from_ansi("")
+    assert decoded0.plain == ""
+    assert decoded0.spans.len() == 0
+    let decoded1 = rich.text.Text.from_ansi("\n")
+    assert decoded1.plain == "\n"
+    let decoded2 = rich.text.Text.from_ansi("\n\n")
+    assert decoded2.plain == "\n\n"
+    let decoded3 = rich.text.Text.from_ansi("Hello")
+    assert decoded3.plain == "Hello"
+    assert decoded3.spans.len() == 0
+    let decoded4 = rich.text.Text.from_ansi("\nHello")
+    assert decoded4.plain == "\nHello"
+    let decoded5 = rich.text.Text.from_ansi("Hello\n")
+    assert decoded5.plain == "Hello\n"
+    let decoded6 = rich.text.Text.from_ansi("Hello\n\n")
+    assert decoded6.plain == "Hello\n\n"
+    let decoded7 = rich.text.Text.from_ansi("Hello\nWorld")
+    assert decoded7.plain == "Hello\nWorld"
+    let decoded8 = rich.text.Text.from_ansi("Hello\n\nWorld")
+    assert decoded8.plain == "Hello\n\nWorld"
+    let decoded9 = rich.text.Text.from_ansi("Hello\nWorld\n")
+    assert decoded9.plain == "Hello\nWorld\n"
+    let decoded10 = rich.text.Text.from_ansi("Hello\nWorld\n\n")
+    assert decoded10.plain == "Hello\nWorld\n\n"
+    let decoded11 = rich.text.Text.from_ansi("\nHello\nWorld\n\n")
+    assert decoded11.plain == "\nHello\nWorld\n\n"
+    let decoded12 = rich.text.Text.from_ansi("\x1b[31mFound 4 errors\x1b(B\x1b[m\n")
+    assert decoded12.plain == "Found 4 errors\n"
+    let decoded13 = rich.text.Text.from_ansi("\x1b(BHal\x1b(Jlo")
+    assert decoded13.plain == "Hallo"
+    assert decoded13.spans.len() == 0
+    let decoded14 = rich.text.Text.from_ansi("\x1b0x")
+    assert decoded14.plain == "x"
+    assert decoded14.spans.len() == 0
+    let decoded15 = rich.text.Text.from_ansi("\x1b1x")
+    assert decoded15.plain == "x"
+    assert decoded15.spans.len() == 0
+    let decoded16 = rich.text.Text.from_ansi("\x1b2x")
+    assert decoded16.plain == "x"
+    assert decoded16.spans.len() == 0
+    let decoded17 = rich.text.Text.from_ansi("\x1b3x")
+    assert decoded17.plain == "x"
+    assert decoded17.spans.len() == 0
+    let decoded18 = rich.text.Text.from_ansi("\x1b4x")
+    assert decoded18.plain == "x"
+    assert decoded18.spans.len() == 0
+    let decoded19 = rich.text.Text.from_ansi("\x1b5x")
+    assert decoded19.plain == "x"
+    assert decoded19.spans.len() == 0
+    let decoded20 = rich.text.Text.from_ansi("\x1b6x")
+    assert decoded20.plain == "x"
+    assert decoded20.spans.len() == 0
+    let decoded21 = rich.text.Text.from_ansi("\x1b7x")
+    assert decoded21.plain == "x"
+    assert decoded21.spans.len() == 0
+    let decoded22 = rich.text.Text.from_ansi("\x1b8x")
+    assert decoded22.plain == "x"
+    assert decoded22.spans.len() == 0
+    let decoded23 = rich.text.Text.from_ansi("\x1b9x")
+    assert decoded23.plain == "x"
+    assert decoded23.spans.len() == 0
+    let decoded24 = rich.text.Text.from_ansi("\x1b:x")
+    assert decoded24.plain == "x"
+    assert decoded24.spans.len() == 0
+    let decoded25 = rich.text.Text.from_ansi("\x1b;x")
+    assert decoded25.plain == "x"
+    assert decoded25.spans.len() == 0
+    let decoded26 = rich.text.Text.from_ansi("\x1b<x")
+    assert decoded26.plain == "x"
+    assert decoded26.spans.len() == 0
+    let decoded27 = rich.text.Text.from_ansi("\x1b=x")
+    assert decoded27.plain == "x"
+    assert decoded27.spans.len() == 0
+    let decoded28 = rich.text.Text.from_ansi("\x1b>x")
+    assert decoded28.plain == "x"
+    assert decoded28.spans.len() == 0
+    let decoded29 = rich.text.Text.from_ansi("\x1b?x")
+    assert decoded29.plain == "x"
+    assert decoded29.spans.len() == 0
+    let decoded30 = rich.text.Text.from_ansi("\x1b[38;2;255;0;0;48;5;200mred")
+    assert decoded30.plain == "red"
+    assert decoded30.spans.len() == 1
+    assert decoded30.spans[0].style == "#ff0000 on color(200)"
+    let decoded31 = rich.text.Text.from_ansi("\x1b[38;5;200;48;2;255;0;0mred")
+    assert decoded31.plain == "red"
+    assert decoded31.spans.len() == 1
+    assert decoded31.spans[0].style == "color(200) on #ff0000"
+    let decoded32 = rich.text.Text.from_ansi("\x1b[38;5;256mX")
+    assert decoded32.plain == "X"
+    assert decoded32.spans.len() == 1
+    assert decoded32.spans[0].style == "color(255)"
+    let decoded33 = rich.text.Text.from_ansi("\x1b[38;2;256;0;0mX")
+    assert decoded33.plain == "X"
+    assert decoded33.spans.len() == 1
+    assert decoded33.spans[0].style == "#ff0000"
+    let decoded34 = rich.text.Text.from_ansi("\x1b[31;32mX")
+    assert decoded34.plain == "X"
+    assert decoded34.spans.len() == 1
+    assert decoded34.spans[0].style == "color(2)"
+}
+
+test "reference palette downgrades across color systems" {
+    assert (rich.color.Color.parse("#000000")?.downgrade(.EIGHT_BIT).number ?? 999) == 16
+    assert (rich.color.Color.parse("#000000")?.downgrade(.STANDARD).number ?? 999) == 0
+    assert (rich.color.Color.parse("#000000")?.downgrade(.WINDOWS).number ?? 999) == 0
+    assert (rich.color.Color.parse("#ffffff")?.downgrade(.EIGHT_BIT).number ?? 999) == 231
+    assert (rich.color.Color.parse("#ffffff")?.downgrade(.STANDARD).number ?? 999) == 15
+    assert (rich.color.Color.parse("#ffffff")?.downgrade(.WINDOWS).number ?? 999) == 15
+    assert (rich.color.Color.parse("#404142")?.downgrade(.EIGHT_BIT).number ?? 999) == 237
+    assert (rich.color.Color.parse("#404142")?.downgrade(.STANDARD).number ?? 999) == 8
+    assert (rich.color.Color.parse("#404142")?.downgrade(.WINDOWS).number ?? 999) == 8
+    assert (rich.color.Color.parse("#ff0000")?.downgrade(.EIGHT_BIT).number ?? 999) == 196
+    assert (rich.color.Color.parse("#ff0000")?.downgrade(.STANDARD).number ?? 999) == 1
+    assert (rich.color.Color.parse("#ff0000")?.downgrade(.WINDOWS).number ?? 999) == 1
+    assert (rich.color.Color.parse("#55aaee")?.downgrade(.EIGHT_BIT).number ?? 999) == 75
+    assert (rich.color.Color.parse("#55aaee")?.downgrade(.STANDARD).number ?? 999) == 6
+    assert (rich.color.Color.parse("#55aaee")?.downgrade(.WINDOWS).number ?? 999) == 6
+    assert (rich.color.Color.parse("#f1f2f3")?.downgrade(.EIGHT_BIT).number ?? 999) == 255
+    assert (rich.color.Color.parse("#f1f2f3")?.downgrade(.STANDARD).number ?? 999) == 15
+    assert (rich.color.Color.parse("#f1f2f3")?.downgrade(.WINDOWS).number ?? 999) == 15
+    assert (rich.color.Color.parse("#111111")?.downgrade(.EIGHT_BIT).number ?? 999) == 233
+    assert (rich.color.Color.parse("#111111")?.downgrade(.STANDARD).number ?? 999) == 0
+    assert (rich.color.Color.parse("#111111")?.downgrade(.WINDOWS).number ?? 999) == 0
+    assert (rich.color.Color.parse("#f04ab9")?.downgrade(.EIGHT_BIT).number ?? 999) == 205
+    assert (rich.color.Color.parse("#f04ab9")?.downgrade(.STANDARD).number ?? 999) == 13
+    assert (rich.color.Color.parse("#f04ab9")?.downgrade(.WINDOWS).number ?? 999) == 9
+    assert (rich.color.Color.parse("color(100)")?.downgrade(.EIGHT_BIT).number ?? 999) == 100
+    assert (rich.color.Color.parse("color(100)")?.downgrade(.STANDARD).number ?? 999) == 3
+    assert (rich.color.Color.parse("color(100)")?.downgrade(.WINDOWS).number ?? 999) == 3
+    assert (rich.color.Color.parse("color(250)")?.downgrade(.EIGHT_BIT).number ?? 999) == 250
+    assert (rich.color.Color.parse("color(250)")?.downgrade(.STANDARD).number ?? 999) == 7
+    assert (rich.color.Color.parse("color(250)")?.downgrade(.WINDOWS).number ?? 999) == 7
+}
+
 test "reference ANSI color codes" {
     assert std.text.join(rich.color.Color.parse("red")?.get_ansi_codes(true), ";") == "31"
     assert std.text.join(rich.color.Color.parse("red")?.get_ansi_codes(false), ";") == "41"

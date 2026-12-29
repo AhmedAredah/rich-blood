@@ -37,7 +37,7 @@ namespace rich._win32_console
 @derive(Copy, Eq)
 pub struct COORD { pub x: i64, pub y: i64 }
 pub fn WindowsCoordinates.from_param(value: WindowsCoordinates) -> COORD { COORD { x: value.col, y: value.row } }
-@derive(Copy, Eq)
+@derive(Eq)
 pub struct CONSOLE_SCREEN_BUFFER_INFO {
     pub dwSize: COORD
     pub dwCursorPosition: COORD

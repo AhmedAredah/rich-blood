@@ -1,4 +1,5 @@
 namespace rich._pick
+@derive(Copy)
 pub struct EmptySelection {}
 pub fn pick_bool(values: Vec<Option<bool>>) -> bool fails { EmptySelection } {
     if values.is_empty() { fail EmptySelection {} }
@@ -63,15 +64,15 @@ pub fn FileProxy.__getattr__(proxy: FileProxy, name: str) -> str fails { NotFoun
     fail NotFound {}
 }
 pub fn FileProxy.fileno(proxy: FileProxy) -> i64 { proxy.file }
-pub fn FileProxy.isatty(proxy: FileProxy) -> bool { proxy.console.is_terminal() }
-pub fn FileProxy.write(mut proxy: FileProxy, text: str) -> u64 needs { std.sys.Stdio } fails { std.sys.IoError } {
+pub fn FileProxy.isatty(proxy: FileProxy) -> bool needs { std.sys.Stdio } { std.sys.Stdio.is_tty(proxy.file.to_i32()) }
+pub fn FileProxy.write(mut proxy: FileProxy, text: str) -> u64 needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
     proxy.buffer.push(text)
     let lines = proxy.buffer.split("\n")
-    for i in 0..(lines.len()-1) {
-        let line = proxy.decoder.decode_line(lines[i])
-        proxy.console.print_text(line)?
-    }
+    if lines.len() == 1 { return 0 }
+    let complete: Vec<rich.text.Text> = []
+    for i in 0..(lines.len()-1) { complete.push(proxy.decoder.decode_line(lines[i])) }
     proxy.buffer = lines[lines.len()-1].clone()
+    proxy.console.print(rich.text.Text.new("\n").join(complete))?
     // Rich returns the length of the unconsumed argument after partitioning.
     0
 }
@@ -179,6 +180,7 @@ impl FileLike for rich._null_file.NullFile {
 impl FileLike for rich.file_proxy.FileProxy {
     fn try_fileno(file: Self) -> i64 fails { NotFound } { file.fileno() }
 }
+@derive(Copy)
 priv struct Unavailable {}
 impl FileLike for Unavailable {
     fn try_fileno(file: Self) -> i64 fails { NotFound } { fail NotFound {} }

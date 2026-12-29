@@ -104,6 +104,7 @@ pub fn PathHighlighter.highlight(h: PathHighlighter, mut text: rich.text.Text) {
     text.stylize("bold",start,.None)
 }
 
+@derive(Copy)
 pub struct ExtractOptions {
     pub show_locals: bool = false
     pub locals_max_length: u64 = 10

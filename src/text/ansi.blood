@@ -7,8 +7,8 @@ priv fn sgr(mut decoder: AnsiDecoder, params: str) {
     for word in params.split(";") {
         if word.is_empty() { codes.push(0) }
         else {
-            let value = std.num.parse_u64(word) ?? 256
-            if value != 256 { codes.push(std.num.min(255,value)) }
+            let parsed: Option<u64> = try std.num.parse_u64(word)
+            if parsed is .Some(value) { codes.push(std.num.min(255,value)) }
         }
     }
     let i: u64 = 0
@@ -30,8 +30,12 @@ priv fn sgr(mut decoder: AnsiDecoder, params: str) {
             if code == 48 && !name.is_empty() { name = "on $name" }
         }
         if !name.is_empty() {
-            if !decoder.style.is_empty() { decoder.style.push(" ") }
-            decoder.style.push(name)
+            if decoder.style.is_empty() { decoder.style = name.clone() }
+            else {
+                let combined = "${decoder.style} $name"
+                let parsed = try rich.style.Style.parse(combined)
+                decoder.style = if parsed is .Ok(style) { style.__str__() } else { combined.clone() }
+            }
         }
     }
 }

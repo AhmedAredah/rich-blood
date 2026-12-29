@@ -9,6 +9,7 @@ pub fn Palette.from_hex(data: str) -> Palette {
     Palette { colors }
 }
 
+@derive(Copy)
 pub struct EmptyPalette {}
 pub fn Palette.r#match(p: Palette, color: rich.color_triplet.ColorTriplet) -> u64 fails { EmptyPalette } {
     if p.colors.is_empty() { fail EmptyPalette {} }

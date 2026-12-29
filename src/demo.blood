@@ -1,4 +1,5 @@
 namespace rich.__main__
+@derive(Copy)
 pub struct ColorBox {}
 
 priv fn channel(low: f64, high: f64, hue: f64) -> u8 {

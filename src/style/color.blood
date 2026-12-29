@@ -55,12 +55,10 @@ pub fn Color.parse(color: str) -> Color fails { ColorParseError } {
     }
     let n: u64 = 256
     if name.starts_with("color(") && name.ends_with(")") {
+        if name.len() > 10 { fail ColorParseError { color: color.clone() } }
         n = std.num.parse_u64(name[6..name.len() - 1].clone()) ?? 256
     } else {
-        let prefix = "$name="
-        for pair in names().split("|") {
-            if pair.starts_with(prefix) { n = std.num.parse_u64(pair[prefix.len()..pair.len()].clone()) ?? 256; break }
-        }
+        n = named_index(name)
     }
     if n > 255 { fail ColorParseError { color: color.clone() } }
     let result = Color.from_ansi(n)
@@ -145,4 +143,14 @@ impl rich.repr.RichReprResult for Color {
 test "public ANSI names and the color representation" {
     assert (ANSI_COLOR_NAMES().lookup("bright_red") ?? 0) == 9
     assert Color.parse("red")?.__rich__().plain == "<color 'red' (standard)⬤ >"
+}
+
+test "all named colors and rejected specifications" {
+    let names = ANSI_COLOR_NAMES()
+    for name in names.keys() {
+        let value = Color.parse(name)?
+        assert value.number == names.lookup(name)
+    }
+    let invalid: Vec<str> = ["256","color(256)","color(0001)","rgb(999,0,0)","rgb(0,0)","rgb(0,0,0,0)","nosuchcolor","#xxyyzz"]
+    for item in invalid { assert (try Color.parse(item)).is_err() }
 }
