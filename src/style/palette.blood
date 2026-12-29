@@ -1,14 +1,5 @@
 namespace rich.palette
 pub struct Palette { pub colors: Vec<rich.color_triplet.ColorTriplet> }
-pub fn Palette.from_hex(data: str) -> Palette {
-    let colors: Vec<rich.color_triplet.ColorTriplet> = []
-    for i in 0..(data.len()/6) {
-        let value = rich.color.parse_rgb_hex(data[i*6..i*6+6].clone()) ?? rich.color_triplet.ColorTriplet { red: 0, green: 0, blue: 0 }
-        colors.push(value)
-    }
-    Palette { colors }
-}
-
 @derive(Copy)
 pub struct EmptyPalette {}
 pub fn Palette.r#match(p: Palette, color: rich.color_triplet.ColorTriplet) -> u64 fails { EmptyPalette } {
@@ -18,6 +9,7 @@ pub fn Palette.r#match(p: Palette, color: rich.color_triplet.ColorTriplet) -> u6
     for i in 0..p.colors.len() {
         let candidate = p.colors[i]
         let distance = _distance(color,candidate)
+        if distance == 0 { return i }
         if distance < best { best = distance; index = i }
     }
     index
@@ -37,25 +29,15 @@ pub struct TerminalTheme {
     pub foreground_color: rich.color_triplet.ColorTriplet
     pub ansi_colors: rich.palette.Palette
 }
-pub fn TerminalTheme.from_hex(background: str, foreground: str, normal: str) -> TerminalTheme {
-    let black = rich.color_triplet.ColorTriplet { red: 0, green: 0, blue: 0 }
-    TerminalTheme { background_color: rich.color.parse_rgb_hex(background) ?? black, foreground_color: rich.color.parse_rgb_hex(foreground) ?? black, ansi_colors: rich.palette.Palette.from_hex(normal) }
-}
-
 namespace rich.color
 pub fn Color.system(c: Color) -> ColorSystem {
     match c.r#type { .TRUECOLOR => .TRUECOLOR, .EIGHT_BIT => .EIGHT_BIT, .WINDOWS => .WINDOWS, _ => .STANDARD }
 }
 pub fn Color.is_system_defined(c: Color) -> bool { c.system() == .STANDARD || c.system() == .WINDOWS }
 
-// Decode just the requested indexed color. Check the index before computing byte offsets.
 priv fn indexed_entry(index: u64) -> rich.color_triplet.ColorTriplet fails { NotFound } {
     if index >= 256 { fail NotFound {} }
-    let data = rich._palettes.EIGHT_BIT_PALETTE_HEX
-    let offset = index*6
-    let value: Option<rich.color_triplet.ColorTriplet> = try rich.color.parse_rgb_hex(data[offset..offset+6].clone())
-    let .Some(rgb) = value else { fail NotFound {} }
-    rgb
+    rich._palettes.eight_bit_palette_entry(index)
 }
 
 priv fn match_system(color: rich.color_triplet.ColorTriplet, system: ColorSystem) -> u64 {
@@ -158,10 +140,11 @@ impl rich.console.RichCast<rich.table.Table> for Palette {
         table.caption_justify = "right"
         for i in 0..palette.colors.len() {
             let rgb = palette.colors[i]
-            let hex = rgb.hex()
+            let sample = rich.text.Text.new("                ")
+            sample.stylize(rich.style.Style.from_color(.None,.Some(rich.color.Color.from_triplet(rgb))))
             let row: Vec<rich.table.Cell> = [
                 .Raw("$i"),.Raw("(${rgb.red}, ${rgb.green}, ${rgb.blue})"),
-                .Text(rich.text.Text.new("                ","on $hex"))
+                .Text(move sample)
             ]
             table.add_row(row)
         }

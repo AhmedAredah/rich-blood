@@ -1,13 +1,24 @@
 namespace rich.theme
 
-pub struct Theme { pub styles: Map<str,str> = Map.new() }
+pub struct Theme {
+    pub styles: Map<str,rich.style.Style> = Map.new()
+}
 pub struct ThemeStackError { pub message: str }
 
 pub fn Theme.new(styles: Map<str,str> = Map.new(), inherit: bool = true) -> Theme fails { rich.errors.StyleSyntaxError } {
-    let result: Map<str,str> = if inherit { rich.default_styles.DEFAULT_STYLES() } else { Map.new() }
+    let result: Map<str,rich.style.Style> = if inherit { rich.default_styles.DEFAULT_STYLES() } else { Map.new() }
     for name in styles.keys() {
         let style = rich.style.Style.parse(styles.lookup(name) ?? "")?
-        result.insert(name.clone(),style.__str__())
+        result.insert(name.clone(),move style)
+    }
+    Theme { styles: result }
+}
+
+pub fn Theme.from_styles(styles: Map<str,rich.style.Style>, inherit: bool = true) -> Theme {
+    if !inherit { return Theme { styles: styles.clone() } }
+    let result = rich.default_styles.DEFAULT_STYLES()
+    for name in styles.keys() {
+        if styles.lookup(name) is .Some(value) { result.insert(name.clone(),value.clone()) }
     }
     Theme { styles: result }
 }
@@ -17,7 +28,7 @@ pub fn Theme.config(t: Theme) -> str {
     keys.sort()
     let lines: Vec<str> = []
     for name in keys {
-        let value = t.styles.lookup(name) ?? ""
+        let value = (t.styles.lookup(name) ?? rich.style.Style.null()).__str__()
         lines.push("$name = $value")
     }
     let body = std.text.join(lines,"\n")
@@ -117,25 +128,63 @@ pub fn Theme.read(path: str, inherit: bool = true, encoding: str = "utf-8") -> T
     Theme.from_file(rich.read_source(path,encoding)?,path,inherit)?
 }
 
-pub struct ThemeStack { pub entries: Vec<Theme> }
+pub struct ThemeStack { pub entries: Vec<Theme>, priv builtin_depth: u64 = 0 }
 pub fn ThemeStack.new(theme: Theme) -> ThemeStack { ThemeStack { entries: [theme.clone()] } }
-pub fn ThemeStack.get(s: ThemeStack, name: str) -> Option<str> { s.entries[s.entries.len()-1].styles.lookup(name) }
+// Keep the default console lightweight until a style is requested.
+pub fn ThemeStack._builtin() -> ThemeStack { ThemeStack { entries: [Theme {}], builtin_depth: 1 } }
+pub fn ThemeStack.get(s: ThemeStack, name: str) -> Option<rich.style.Style> {
+    let top = s.entries[s.entries.len()-1]
+    if top.styles.lookup(name) is .Some(style) { return .Some(style.clone()) }
+    if s.builtin_depth == s.entries.len() { return rich.default_styles._lookup(name) }
+    .None
+}
 pub fn ThemeStack.push_theme(mut s: ThemeStack, theme: Theme, inherit: bool = true) {
     let next = if inherit { s.entries[s.entries.len()-1].clone() } else { Theme {} }
-    for name in theme.styles.keys() { next.styles.insert(name.clone(),theme.styles.lookup(name) ?? "") }
+    for name in theme.styles.keys() {
+        if theme.styles.lookup(name) is .Some(style) { next.styles.insert(name.clone(),style.clone()) }
+    }
+    if inherit && s.builtin_depth == s.entries.len() { s.builtin_depth += 1 }
     s.entries.push(move next)
 }
 pub fn ThemeStack.pop_theme(mut s: ThemeStack) fails { ThemeStackError } {
     if s.entries.len() <= 1 { fail ThemeStackError { message: "Unable to pop base theme" } }
     let _ = s.entries.pop() ?? Theme {}
+    s.builtin_depth = std.num.min(s.builtin_depth,s.entries.len())
+}
+
+namespace rich.default_styles
+pub fn _lookup(name: str) -> Option<rich.style.Style> {
+    if _definition(name) is .Some(value) {
+        let style: Option<rich.style.Style> = try rich.style.Style.parse(value)
+        return style
+    }
+    .None
+}
+pub fn DEFAULT_STYLES() -> Map<str,rich.style.Style> {
+    let styles: Map<str,rich.style.Style> = Map.new()
+    for name in ordered_names() {
+        if _lookup(name) is .Some(style) { styles.insert(name.clone(),style.clone()) }
+    }
+    styles
 }
 
 namespace rich.themes
 pub fn DEFAULT() -> rich.theme.Theme { rich.theme.Theme { styles: rich.default_styles.DEFAULT_STYLES() } }
 
 namespace rich.console
-pub fn Console.get_style(c: Console, name: str, r#default: Option<rich.style.Style> = .None) -> rich.style.Style fails { rich.errors.MissingStyle } {
-    resolve_layers(c,name,r#default,false)?
+pub trait StyleLookup {
+    fn lookup_style(name: Self, c: Console, fallback: Option<rich.style.Style>) -> rich.style.Style from {} fails { rich.errors.MissingStyle }
+}
+impl StyleLookup for str {
+    fn lookup_style(name: Self, c: Console, fallback: Option<rich.style.Style>) -> rich.style.Style fails { rich.errors.MissingStyle } {
+        resolve_layers(c,name,fallback,false)?
+    }
+}
+impl StyleLookup for rich.style.Style {
+    fn lookup_style(name: Self, c: Console, fallback: Option<rich.style.Style>) -> rich.style.Style fails { rich.errors.MissingStyle } { name.clone() }
+}
+pub fn Console.get_style<S: StyleLookup>(c: Console, name: S, r#default: Option<rich.style.Style> = .None) -> rich.style.Style fails { rich.errors.MissingStyle } {
+    name.lookup_style(c,r#default)?
 }
 
 pub fn _resolve_layers(c: Console, name: str) -> rich.style.Style {
@@ -143,21 +192,30 @@ pub fn _resolve_layers(c: Console, name: str) -> rich.style.Style {
 }
 
 priv fn resolve_layers(c: Console, name: str, fallback_style: Option<rich.style.Style>, combined_layers: bool) -> rich.style.Style fails { rich.errors.MissingStyle } {
-    let definition = c.themes.get(name) ?? name.clone()
-    let parsed = try rich.style.Style.parse(definition)
-    if parsed is .Ok(style) { return style.clone() }
+    if c.themes.get(name) is .Some(named) {
+        if !named.link.is_empty() { return named.duplicate() }
+        return named.clone()
+    }
+    let parsed = try rich.style.Style.parse(name)
+    if parsed is .Ok(style) {
+        if !style.link.is_empty() { return style.duplicate() }
+        return style.clone()
+    }
     if combined_layers && name.contains(" ") {
-        let parts: Vec<str> = []
-        let literal = false
-        for word in name.split(" ") {
+        let combined = rich.style.Style.null()
+        let prefix = ""
+        let valid = for word in name.split(" ") {
             if word.is_empty() { continue }
-            if literal { parts.push(word.clone()); literal = false; continue }
-            if word == "link" || word == "on" || word == "not" { parts.push(word.clone()); literal = true; continue }
-            let layer = c.themes.get(word) ?? word.clone()
-            if layer != "none" { parts.push(layer.clone()) }
-        }
-        let combined = try rich.style.Style.parse(std.text.join(parts," "))
-        if combined is .Ok(style) { return style.clone() }
+            if prefix.is_empty() {
+                if word == "link" || word == "on" || word == "not" { prefix = "$word "; continue }
+                if c.themes.get(word) is .Some(layer) { rich.style._overlay(mut combined,layer); continue }
+            }
+            let piece = try rich.style.Style.parse("$prefix$word")
+            if piece is .Ok(layer) { rich.style._overlay(mut combined,layer) }
+            else { break false }
+            prefix = ""
+        } else { true }
+        if valid && prefix.is_empty() { return combined }
     }
     if fallback_style is .Some(fallback) { return fallback.clone() }
     let detail = if parsed is .Err(error) { error.message.clone() } else { "" }
@@ -202,9 +260,9 @@ test "constructor and config validate and normalize styles" {
 test "theme defaults interpolate using section overrides and continuation lines" {
     let config = "[DEFAULT]\nbase = red\naccent = %(base)s underline\n[styles]\nbase = blue\nstrong = bold\n    %(accent)s\nurl: link https://example.org/?x=y"
     let theme = Theme.from_file(config,"",false)?
-    assert theme.styles.lookup("strong") == .Some("bold underline blue")
-    assert theme.styles.lookup("accent") == .Some("underline blue")
-    assert theme.styles.lookup("url") == .Some("link https://example.org/?x=y")
+    assert theme.styles.get("strong")?.__str__() == "bold underline blue"
+    assert theme.styles.get("accent")?.__str__() == "underline blue"
+    assert theme.styles.get("url")?.__str__() == "link https://example.org/?x=y"
     assert (try Theme.from_file("[styles]\na = %(b)s\nb = %(a)s")).is_err()
     assert (try Theme.from_file("[styles]\na = %(missing)s")).is_err()
     assert (try Theme.from_file("orphan=red\n[styles]\na=red")).is_err()
@@ -217,7 +275,7 @@ test "theme interpolation permits ten references before a literal" {
         config.push("\ncolor$i = %($last)s")
         last = "color$i"
     }
-    assert Theme.from_file(config,"",false)?.styles.lookup("color9") == .Some("red")
+    assert Theme.from_file(config,"",false)?.styles.get("color9")?.__str__() == "red"
     config.push("\nover = %(color9)s")
     assert (try Theme.from_file(config,"",false)).is_err()
 }

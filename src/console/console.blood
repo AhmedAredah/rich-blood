@@ -86,7 +86,7 @@ pub struct Console {
     pub tab_size: u64 = 8
     pub quiet: bool = false
     pub no_color: bool = false
-    priv themes: rich.theme.ThemeStack = rich.theme.ThemeStack.new(rich.themes.DEFAULT())
+    priv themes: rich.theme.ThemeStack = rich.theme.ThemeStack._builtin()
     priv last_log_time: Option<str> = .None
     priv capture_depth: u64 = 0
     priv recorded_segments: Vec<rich.segment.Segment> = []
@@ -278,27 +278,50 @@ pub fn Console.render_spans(c: Console, text: rich.text.Text) -> Vec<rich.segmen
     if text.plain.is_empty() { return result }
     let base = rich.console._resolve_layers(c,text.style)
     let base_style = if base.__bool__() { base.__str__() } else { "" }
+    let initial = rich.segment.Segment { text: "", style: base_style, explicit: !text.style.is_empty() }
+    if base.__bool__() || base.has_metadata() {
+        initial.meta = rich.text.meta_entries(base.meta)
+        initial.resolved = .Some(std.Box.new(base.clone()))
+    }
     if text.spans.is_empty() {
-        result.push(rich.segment.Segment { text: text.plain.clone(), style: base_style, explicit: !text.style.is_empty() })
+        initial.text = text.plain.clone()
+        result.push(move initial)
         return result
     }
     // Offsets count Unicode scalars. Slice at byte positions only after walking the text.
+    // Give equal layers the same index so aliases share a composed style and link ID.
     let resolved: Vec<rich.style.Style> = []
+    let ids: Vec<u64> = []
+    let named: Map<str,u64> = Map.new()
+    let layers: Map<rich.style.Style,u64> = Map.new()
+    let composed: Map<Vec<u64>,rich.segment.Segment> = Map.new()
     let events: Vec<(i64,u64)> = []
     for i in 0..text.spans.len() {
         let span = text.spans[i]
         if span.end <= 0 || span.start >= span.end || span.start >= text.plain.len().to_i64() {
-            resolved.push(rich.style.Style.null())
+            ids.push(0)
             continue
         }
-        resolved.push(span.resolve_style(c))
+        let by_name = span.resolved.is_none() && !span.explicit && span.meta.is_empty()
+        let known: Option<u64> = if by_name { named.lookup(span.style) } else { .None }
+        if known is .Some(id) { ids.push(id) }
+        else {
+            let layer = span.resolve_style(c)
+            let id = layers.lookup(layer) ?? resolved.len()
+            if id == resolved.len() {
+                layers.insert(layer.clone(),id)
+                resolved.push(move layer)
+            }
+            if by_name { named.insert(span.style.clone(),id) }
+            ids.push(id)
+        }
         events.push((std.num.max(0,span.start),i))
         events.push((span.end,i))
     }
     events.sort_by(|a: (i64,u64), b: (i64,u64)| -> std.Ordering { a.0.cmp(b.0) })
     let active: Vec<u64> = []
     let cursor: u64 = 0
-    let previous = rich.segment.Segment { text: "", style: base_style.clone(), explicit: !text.style.is_empty() }
+    let previous = initial.clone()
     let start: u64 = 0
     let index: i64 = 0
     for item in std.text.char_indices(text.plain) {
@@ -319,17 +342,21 @@ pub fn Console.render_spans(c: Console, text: rich.text.Text) -> Vec<rich.segmen
                 result.push(move previous)
             }
             if active.is_empty() {
-                previous = rich.segment.Segment { text: "", style: base_style.clone(), explicit: !text.style.is_empty() }
+                previous = initial.clone()
             } else {
-                let style = base.clone()
-                let keep_style = false
-                for id in active {
-                    rich.style._overlay(mut style,resolved[id])
-                    if text.spans[id].resolved.is_some() { keep_style = true }
+                let key: Vec<u64> = []
+                for id in active { key.push(ids[id]) }
+                if composed.lookup(key) is .Some(saved) { previous = saved.clone() }
+                else {
+                    let style = base.clone()
+                    for id in key { rich.style._overlay(mut style,resolved[id]) }
+                    if !style.link.is_empty() { style = style.duplicate() }
+                    let definition = if style.__bool__() { style.__str__() } else { "" }
+                    previous = rich.segment.Segment { text: "", style: definition, explicit: true, meta: rich.text.meta_entries(style.meta) }
+                    let linked = !style.link.is_empty()
+                    if style.__bool__() || style.has_metadata() { previous.resolved = .Some(std.Box.new(move style)) }
+                    if linked || (key.len() <= 16 && composed.len() < 256) { composed.insert(move key,previous.clone()) }
                 }
-                let definition = if style.__bool__() { style.__str__() } else { "" }
-                previous = rich.segment.Segment { text: "", style: definition, explicit: true, meta: rich.text.meta_entries(style.meta) }
-                if keep_style { previous.resolved = .Some(std.Box.new(move style)) }
             }
             start = item.0
         }

@@ -224,7 +224,7 @@ pub fn _apply_resolved(console: rich.console.Console, mut result: Vec<Segment>, 
         result[i].meta = rich.text.meta_entries(resolved.meta)
         result[i].explicit = true
         result[i].styled = true
-        if result[i].resolved.is_some() || !resolved.link.is_empty() || result[i].style == "none" { result[i].resolved = .Some(std.Box.new(move resolved)) }
+        result[i].resolved = .Some(std.Box.new(move resolved))
     }
 }
 

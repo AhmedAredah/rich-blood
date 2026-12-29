@@ -4869,3 +4869,193 @@ test "reference status defers speed and replaces empty labels" {
         assert c.end_capture() == "-\n"
     }
 }
+
+test "reference metadata presence and identities" {
+    let empty: Map<str,str> = Map.new()
+    let data: Map<str,str> = Map.new()
+    data.insert("event","click")
+    let layer0 = rich.style.Style.new()
+    assert layer0.__bool__() == false
+    assert layer0.__eq__(rich.style.Style.null()) == true
+    assert rich.repr.auto("Style",layer0,false) == "Style()"
+    assert layer0.link_id().is_empty() == true
+    assert layer0.duplicate().link_id().is_empty() == true
+    assert layer0.update_link().link_id().is_empty() == true
+    assert layer0.clear_meta_and_links().meta.len() == 0
+    let layer1 = rich.style.Style.new(meta: .Some(empty.clone()))
+    assert layer1.__bool__() == false
+    assert layer1.__eq__(rich.style.Style.null()) == false
+    assert rich.repr.auto("Style",layer1,false) == "Style(meta={})"
+    assert layer1.link_id().is_empty() == true
+    assert layer1.duplicate().link_id().is_empty() == true
+    assert layer1.update_link().link_id().is_empty() == true
+    assert layer1.clear_meta_and_links().meta.len() == 0
+    let layer2 = rich.style.Style.on()
+    assert layer2.__bool__() == false
+    assert layer2.__eq__(rich.style.Style.null()) == false
+    assert rich.repr.auto("Style",layer2,false) == "Style(meta={})"
+    assert layer2.link_id().is_empty() == false
+    assert layer2.duplicate().link_id().is_empty() == true
+    assert layer2.update_link().link_id().is_empty() == true
+    assert layer2.clear_meta_and_links().meta.len() == 0
+    let layer3 = rich.style.Style.from_meta(empty)
+    assert layer3.__bool__() == false
+    assert layer3.__eq__(rich.style.Style.null()) == false
+    assert rich.repr.auto("Style",layer3,false) == "Style(meta={})"
+    assert layer3.link_id().is_empty() == false
+    assert layer3.duplicate().link_id().is_empty() == true
+    assert layer3.update_link().link_id().is_empty() == true
+    assert layer3.clear_meta_and_links().meta.len() == 0
+    let layer4 = rich.style.Style.from_meta(data)
+    assert layer4.__bool__() == true
+    assert layer4.__eq__(rich.style.Style.null()) == false
+    assert rich.repr.auto("Style",layer4,false) == "Style(meta={'event': 'click'})"
+    assert layer4.link_id().is_empty() == false
+    assert layer4.duplicate().link_id().is_empty() == true
+    assert layer4.update_link().link_id().is_empty() == true
+    assert layer4.clear_meta_and_links().meta.len() == 0
+    let layer5 = rich.style.Style.new(meta: .Some(data.clone()))
+    assert layer5.__bool__() == true
+    assert layer5.__eq__(rich.style.Style.null()) == false
+    assert rich.repr.auto("Style",layer5,false) == "Style(meta={'event': 'click'})"
+    assert layer5.link_id().is_empty() == false
+    assert layer5.duplicate().link_id().is_empty() == true
+    assert layer5.update_link().link_id().is_empty() == true
+    assert layer5.clear_meta_and_links().meta.len() == 0
+    let layer6 = rich.style.Style.new(link: "url")
+    assert layer6.__bool__() == true
+    assert layer6.__eq__(rich.style.Style.null()) == false
+    assert rich.repr.auto("Style",layer6,false) == "Style(link='url')"
+    assert layer6.link_id().is_empty() == false
+    assert layer6.duplicate().link_id().is_empty() == false
+    assert layer6.update_link().link_id().is_empty() == true
+    assert layer6.clear_meta_and_links().meta.len() == 0
+    assert (layer6.link_id() == rich.style.Style.new(link: "url").link_id()) == false
+    assert (layer4.link_id() == rich.style.Style.from_meta(data).link_id()) == false
+}
+
+test "reference typed theme styles and links" {
+    let data: Map<str,str> = Map.new()
+    data.insert("event","click")
+    let ink = rich.style.Style.new(color: .Some(rich.color.Color.new("custom",.STANDARD,.Some(5))),bold: .Some(true),meta: .Some(data.clone()))
+    let styles: Map<str,rich.style.Style> = Map.new()
+    styles.insert("accent",ink.clone())
+    styles.insert("url",rich.style.Style.new(link: "url"))
+    let theme = rich.theme.Theme.from_styles(styles,false)
+    let stack = rich.theme.ThemeStack.new(theme)
+    let c = rich.console.Console.new(theme: .Some(theme.clone()))
+    let link = c.get_style("url")?
+    let literal = c.get_style("link url")?
+    let original = rich.style.Style.parse("link url")?
+    assert theme.config() == "[styles]\naccent = bold custom\nurl = link url"
+    assert (stack.get("accent") ?? rich.style.Style.null()).__eq__(ink) == true
+    assert c.get_style("accent")?.__eq__(ink) == true
+    assert (c.get_style(ink)?.link_id() == ink.link_id()) == true
+    assert (link.link_id() == c.get_style("url")?.link_id()) == false
+    assert (literal.link_id() == c.get_style("link url")?.link_id()) == false
+    assert (original.link_id() == rich.style.Style.parse("link url")?.link_id()) == true
+    assert (c.get_style(link)?.link_id() == link.link_id()) == true
+    let text = rich.text.Text.new("abc","accent")
+    text.stylize("italic",1,.Some(2))
+    let parts = text.render(c)
+    assert parts[0].resolve_style(c).__str__() == "bold custom"
+    assert (parts[0].resolve_style(c).meta.lookup("event") ?? "") == "click"
+    assert parts[0].resolve_style(c).render("x") == "\x1b[1;35mx\x1b[0m"
+    assert parts[1].resolve_style(c).__str__() == "bold italic custom"
+    assert (parts[1].resolve_style(c).meta.lookup("event") ?? "") == "click"
+    assert parts[1].resolve_style(c).render("x") == "\x1b[1;3;35mx\x1b[0m"
+    assert parts[2].resolve_style(c).__str__() == "bold custom"
+    assert (parts[2].resolve_style(c).meta.lookup("event") ?? "") == "click"
+    assert parts[2].resolve_style(c).render("x") == "\x1b[1;35mx\x1b[0m"
+}
+
+test "reference default theme values and inheritance" {
+    let theme = rich.theme.Theme.new()?
+    let c = rich.console.Console.new()
+    let defaults = rich.default_styles.DEFAULT_STYLES()
+    assert theme.styles.len() == 154
+    assert theme.config() == "[styles]\nbar.back = grey23\nbar.complete = rgb(249,38,114)\nbar.finished = rgb(114,156,31)\nbar.pulse = rgb(249,38,114)\nblack = black\nblink = blink\nblink2 = blink2\nbold = bold\nbright = not dim\ncode = bold reverse\ncyan = cyan\ndim = dim\nemphasize = italic\ngreen = green\ninspect.async_def = italic bright_cyan\ninspect.attr = italic yellow\ninspect.attr.dunder = dim italic yellow\ninspect.callable = bold red\ninspect.class = italic bright_cyan\ninspect.def = italic bright_cyan\ninspect.doc = dim\ninspect.equals = none\ninspect.error = bold red\ninspect.help = cyan\ninspect.value.border = green\niso8601.date = blue\niso8601.time = magenta\niso8601.timezone = yellow\nitalic = italic\njson.bool_false = italic bright_red\njson.bool_true = italic bright_green\njson.brace = bold\njson.key = bold blue\njson.null = italic magenta\njson.number = bold not italic cyan\njson.str = not bold not italic green\nlayout.tree.column = not dim blue\nlayout.tree.row = not dim red\nlive.ellipsis = bold red\nlog.level = none\nlog.message = none\nlog.path = dim\nlog.time = dim cyan\nlogging.keyword = bold yellow\nlogging.level.critical = bold reverse red\nlogging.level.debug = green\nlogging.level.error = bold red\nlogging.level.info = blue\nlogging.level.notset = dim\nlogging.level.warning = yellow\nmagenta = magenta\nmarkdown.block_quote = magenta\nmarkdown.code = bold cyan on black\nmarkdown.code_block = cyan on black\nmarkdown.em = italic\nmarkdown.emph = italic\nmarkdown.h1 = bold underline\nmarkdown.h1.border = none\nmarkdown.h2 = underline magenta\nmarkdown.h3 = bold magenta\nmarkdown.h4 = italic magenta\nmarkdown.h5 = italic\nmarkdown.h6 = dim\nmarkdown.h7 = dim italic\nmarkdown.hr = dim\nmarkdown.item = none\nmarkdown.item.bullet = bold\nmarkdown.item.number = cyan\nmarkdown.kbd = bold bright_yellow\nmarkdown.link = bright_blue\nmarkdown.link_url = underline blue\nmarkdown.list = cyan\nmarkdown.paragraph = none\nmarkdown.s = strike\nmarkdown.strong = bold\nmarkdown.table.border = cyan\nmarkdown.table.header = not bold cyan\nmarkdown.text = none\nnone = none\npretty = none\nprogress.data.speed = red\nprogress.description = none\nprogress.download = green\nprogress.elapsed = yellow\nprogress.filesize = green\nprogress.filesize.total = green\nprogress.percentage = magenta\nprogress.remaining = cyan\nprogress.spinner = green\nprompt = none\nprompt.choices = bold magenta\nprompt.default = bold cyan\nprompt.invalid = red\nprompt.invalid.choice = red\nred = red\nrepr.attrib_equal = bold\nrepr.attrib_name = not italic yellow\nrepr.attrib_value = not italic magenta\nrepr.bool_false = italic bright_red\nrepr.bool_true = italic bright_green\nrepr.brace = bold\nrepr.call = bold magenta\nrepr.comma = bold\nrepr.ellipsis = yellow\nrepr.error = bold red\nrepr.eui48 = bold bright_green\nrepr.eui64 = bold bright_green\nrepr.filename = bright_magenta\nrepr.indent = dim green\nrepr.ipv4 = bold bright_green\nrepr.ipv6 = bold bright_green\nrepr.none = italic magenta\nrepr.number = bold not italic cyan\nrepr.number_complex = bold not italic cyan\nrepr.path = magenta\nrepr.str = not bold not italic green\nrepr.tag_contents = default\nrepr.tag_end = bold\nrepr.tag_name = bold bright_magenta\nrepr.tag_start = bold\nrepr.url = not bold not italic underline bright_blue\nrepr.uuid = not bold bright_yellow\nreset = not bold not dim not italic not underline not blink not blink2 not reverse not conceal not strike default on default\nreverse = reverse\nrule.line = bright_green\nrule.text = none\nscope.border = blue\nscope.equals = red\nscope.key = italic yellow\nscope.key.special = dim italic yellow\nstatus.spinner = green\nstrike = strike\nstrong = bold\ntable.caption = dim italic\ntable.cell = none\ntable.footer = bold\ntable.header = bold\ntable.title = italic\ntraceback.border = red\ntraceback.border.syntax_error = bright_red\ntraceback.error = italic red\ntraceback.error_range = bold underline\ntraceback.exc_type = bold bright_red\ntraceback.exc_value = none\ntraceback.group.border = magenta\ntraceback.note = bold green\ntraceback.offset = bold bright_red\ntraceback.text = none\ntraceback.title = bold red\ntree = none\ntree.line = none\nunderline = underline\nwhite = white\nyellow = yellow"
+    for name in rich.default_styles.ordered_names() {
+        let style = defaults.get(name)?
+        assert theme.styles.get(name)?.__eq__(style)
+        assert c.get_style(name)?.__eq__(style)
+    }
+}
+
+test "reference hex color channel pairs and strict color tokens" {
+    assert rich.color.parse_rgb_hex("ff0000")?.hex() == "#ff0000"
+    assert rich.color.parse_rgb_hex("aB01Fc")?.hex() == "#ab01fc"
+    assert rich.color.parse_rgb_hex("１２３４５６")?.hex() == "#123456"
+    assert (try rich.color.Color.parse("#１２３４５６")).is_err()
+    assert rich.color.parse_rgb_hex(" 1 2 3")?.hex() == "#010203"
+    assert (try rich.color.Color.parse("# 1 2 3")).is_err()
+    assert rich.color.parse_rgb_hex("+1+2+3")?.hex() == "#010203"
+    assert (try rich.color.Color.parse("#+1+2+3")).is_err()
+    assert rich.color.parse_rgb_hex("1 2 3 ")?.hex() == "#010203"
+    assert (try rich.color.Color.parse("#1 2 3 ")).is_err()
+    assert rich.color.parse_rgb_hex("-00000")?.hex() == "#000000"
+    assert (try rich.color.Color.parse("#-00000")).is_err()
+    assert rich.color.parse_rgb_hex("٠١٠٢٠٣")?.hex() == "#010203"
+    assert (try rich.color.Color.parse("#٠١٠٢٠٣")).is_err()
+    assert (try rich.color.parse_rgb_hex("12345é")).is_err()
+    assert (try rich.color.parse_rgb_hex("abc")).is_err()
+    assert (try rich.color.parse_rgb_hex("1234567")).is_err()
+    assert (try rich.color.parse_rgb_hex("gggggg")).is_err()
+    assert (try rich.color.parse_rgb_hex("a+2345")).is_err()
+    assert (try rich.color.parse_rgb_hex("  0033")).is_err()
+    assert (try rich.color.parse_rgb_hex("1+1234")).is_err()
+}
+
+test "reference palette swatches at 30" {
+    provide { std.sys.Host } {
+        let styles: Map<str,str> = Map.new()
+        styles.insert("on #010203","red")
+        let c = rich.console.Console.new(width: 30,force_terminal: .Some(false),no_color: .Some(false),color_system: "",theme: .Some(rich.theme.Theme.new(styles)?))
+        let palette = rich.palette.Palette.new([rich.color_triplet.ColorTriplet.new(1,2,3),rich.color_triplet.ColorTriplet.new(5,6,7)])
+        c.begin_capture()
+        c.print(palette)?
+        assert c.end_capture() == "           Palette            \n┏━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┓\n┃ index ┃ RGB     ┃ Color    ┃\n┡━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━┩\n│ 0     │ (1, 2,  │          │\n│       │ 3)      │          │\n│ 1     │ (5, 6,  │          │\n│       │ 7)      │          │\n└───────┴─────────┴──────────┘\n                      2 colors\n"
+    }
+}
+
+test "reference palette swatches at 48" {
+    provide { std.sys.Host } {
+        let styles: Map<str,str> = Map.new()
+        styles.insert("on #010203","red")
+        let c = rich.console.Console.new(width: 48,force_terminal: .Some(true),no_color: .Some(false),color_system: "truecolor",theme: .Some(rich.theme.Theme.new(styles)?))
+        let palette = rich.palette.Palette.new([rich.color_triplet.ColorTriplet.new(1,2,3),rich.color_triplet.ColorTriplet.new(5,6,7)])
+        c.begin_capture()
+        c.print(palette)?
+        assert c.end_capture() == "\x1b[3m                Palette                 \x1b[0m\n┏━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━┓\n┃\x1b[1m \x1b[0m\x1b[1mindex\x1b[0m\x1b[1m \x1b[0m┃\x1b[1m \x1b[0m\x1b[1mRGB      \x1b[0m\x1b[1m \x1b[0m┃\x1b[1m \x1b[0m\x1b[1mColor           \x1b[0m\x1b[1m \x1b[0m┃\n┡━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━┩\n│ \x1b[1;36m0\x1b[0m     │ \x1b[1m(\x1b[0m\x1b[1;36m1\x1b[0m, \x1b[1;36m2\x1b[0m, \x1b[1;36m3\x1b[0m\x1b[1m)\x1b[0m │ \x1b[48;2;1;2;3m                \x1b[0m │\n│ \x1b[1;36m1\x1b[0m     │ \x1b[1m(\x1b[0m\x1b[1;36m5\x1b[0m, \x1b[1;36m6\x1b[0m, \x1b[1;36m7\x1b[0m\x1b[1m)\x1b[0m │ \x1b[48;2;5;6;7m                \x1b[0m │\n└───────┴───────────┴──────────────────┘\n\x1b[2;3m                                2 colors\x1b[0m\n"
+    }
+}
+
+test "reference link identity across overlapping spans" {
+    let data: Map<str,str> = Map.new()
+    data.insert("event","click")
+    let ink = rich.style.Style.new(color: .Some(rich.color.Color.new("custom",.STANDARD,.Some(5))),bold: .Some(true),meta: .Some(data.clone()))
+    let styles: Map<str,rich.style.Style> = Map.new()
+    styles.insert("accent",ink.clone())
+    styles.insert("hit",rich.style.Style.new(link: "url"))
+    let theme = rich.theme.Theme.from_styles(styles,false)
+    let c = rich.console.Console.new(theme: .Some(theme.clone()))
+    let text = rich.text.Text.new("abcde","hit")
+    text.stylize("bold",1,.Some(2))
+    text.stylize("b",3,.Some(4))
+    let links = text.render(c)
+    assert links.len() == 5
+    assert (links[1].resolve_style(c).link_id() == links[0].resolve_style(c).link_id()) == false
+    assert (links[2].resolve_style(c).link_id() == links[0].resolve_style(c).link_id()) == true
+    assert (links[2].resolve_style(c).link_id() == links[1].resolve_style(c).link_id()) == false
+    assert (links[3].resolve_style(c).link_id() == links[0].resolve_style(c).link_id()) == false
+    assert (links[3].resolve_style(c).link_id() == links[1].resolve_style(c).link_id()) == true
+    assert (links[3].resolve_style(c).link_id() == links[2].resolve_style(c).link_id()) == false
+    assert (links[4].resolve_style(c).link_id() == links[0].resolve_style(c).link_id()) == true
+    assert (links[4].resolve_style(c).link_id() == links[1].resolve_style(c).link_id()) == false
+    assert (links[4].resolve_style(c).link_id() == links[2].resolve_style(c).link_id()) == true
+    assert (links[4].resolve_style(c).link_id() == links[3].resolve_style(c).link_id()) == false
+    assert (rich.style.Style.parse("b link url")?.link_id() == rich.style.Style.parse("bold link url")?.link_id()) == false
+    let wrapped = c.render(rich.styled.Styled.new("x","accent"))?
+    assert wrapped[0].resolve_style(c).__eq__(ink) == true
+    assert wrapped[0].resolve_style(c).render("x") == "\x1b[1;35mx\x1b[0m"
+}

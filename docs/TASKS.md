@@ -51,6 +51,7 @@
 - Inspection comparisons use the public console entry point for short, long and quoted strings, booleans, signed and unsigned integers and floating-point numbers. They cover default documentation, narrower widths, custom titles and hidden values.
 - Structured traceback comparisons cover shared exceptions, distinct exceptions with equal messages, previsited groups, chained group rendering, syntax notes and guard and omit locals. A list truncated during extraction retains its original omitted count in the locals panel.
 - Prompt comparisons distinguish five labeled optional defaults from five positional calls where an explicit stream needs a preceding `.None`. Styled validation messages retain their text and style in direct validation callbacks.
+- Theme checks compare all default styles, custom colors and metadata, typed and named hyperlinks, and explicit empty metadata. Palette comparisons cover plain and truecolor tables with a theme override.
 - Spinner and status comparisons cover measured grids, styled and empty labels, deferred speed changes and animation replacement. Native tests exercise grouped printing, console snapshots, finished column markup and reverse playback.
 - Progress bar comparisons cover fractional cells, zero totals, fixed pulse frames and missing styles across standard, 256-color, truecolor and Windows palettes.
 - Segment representation tests check style objects and terminal control tuples against Python, including enum names, values, numeric parameters and window titles.

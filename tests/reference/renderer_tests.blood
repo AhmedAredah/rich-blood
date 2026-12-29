@@ -1458,6 +1458,54 @@ test "reference layout placeholder" {
     }
 }
 
+test "reference padded table plain" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 24,force_terminal: .Some(true),color_system: "standard",no_color: .Some(false))
+        let table = rich.table.Table.new([],show_footer: true,style: "",border_style: "",row_styles: [""])
+        table.add_column("Head",footer: "Foot")
+        table.add_row(["a"])
+        c.begin_capture()
+        c.print(table)?
+        assert c.end_capture() == "┏━━━━━━┓\n┃\x1b[1m \x1b[0m\x1b[1mHead\x1b[0m\x1b[1m \x1b[0m┃\n┡━━━━━━┩\n│ a    │\n├──────┤\n│\x1b[1m \x1b[0m\x1b[1mFoot\x1b[0m\x1b[1m \x1b[0m│\n└──────┘\n"
+    }
+}
+
+test "reference padded table row" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 24,force_terminal: .Some(true),color_system: "standard",no_color: .Some(false))
+        let table = rich.table.Table.new([],show_footer: true,style: "",border_style: "",row_styles: ["blue"])
+        table.add_column("Head",footer: "Foot")
+        table.add_row(["a"])
+        c.begin_capture()
+        c.print(table)?
+        assert c.end_capture() == "┏━━━━━━┓\n┃\x1b[1m \x1b[0m\x1b[1mHead\x1b[0m\x1b[1m \x1b[0m┃\n┡━━━━━━┩\n│\x1b[34m \x1b[0m\x1b[34ma   \x1b[0m\x1b[34m \x1b[0m│\n├──────┤\n│\x1b[1m \x1b[0m\x1b[1mFoot\x1b[0m\x1b[1m \x1b[0m│\n└──────┘\n"
+    }
+}
+
+test "reference padded table table" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 24,force_terminal: .Some(true),color_system: "standard",no_color: .Some(false))
+        let table = rich.table.Table.new([],show_footer: true,style: "red",border_style: "",row_styles: [""])
+        table.add_column("Head",footer: "Foot")
+        table.add_row(["a"])
+        c.begin_capture()
+        c.print(table)?
+        assert c.end_capture() == "\x1b[31m┏━━━━━━┓\x1b[0m\n\x1b[31m┃\x1b[0m\x1b[1m \x1b[0m\x1b[1mHead\x1b[0m\x1b[1m \x1b[0m\x1b[31m┃\x1b[0m\n\x1b[31m┡━━━━━━┩\x1b[0m\n\x1b[31m│\x1b[0m a    \x1b[31m│\x1b[0m\n\x1b[31m├──────┤\x1b[0m\n\x1b[31m│\x1b[0m\x1b[1m \x1b[0m\x1b[1mFoot\x1b[0m\x1b[1m \x1b[0m\x1b[31m│\x1b[0m\n\x1b[31m└──────┘\x1b[0m\n"
+    }
+}
+
+test "reference padded table border" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 24,force_terminal: .Some(true),color_system: "standard",no_color: .Some(false))
+        let table = rich.table.Table.new([],show_footer: true,style: "italic red",border_style: "blue",row_styles: ["green"])
+        table.add_column("Head",footer: "Foot")
+        table.add_row(["a"])
+        c.begin_capture()
+        c.print(table)?
+        assert c.end_capture() == "\x1b[3;34m┏━━━━━━┓\x1b[0m\n\x1b[3;34m┃\x1b[0m\x1b[1m \x1b[0m\x1b[1mHead\x1b[0m\x1b[1m \x1b[0m\x1b[3;34m┃\x1b[0m\n\x1b[3;34m┡━━━━━━┩\x1b[0m\n\x1b[3;34m│\x1b[0m\x1b[32m \x1b[0m\x1b[32ma   \x1b[0m\x1b[32m \x1b[0m\x1b[3;34m│\x1b[0m\n\x1b[3;34m├──────┤\x1b[0m\n\x1b[3;34m│\x1b[0m\x1b[1m \x1b[0m\x1b[1mFoot\x1b[0m\x1b[1m \x1b[0m\x1b[3;34m│\x1b[0m\n\x1b[3;34m└──────┘\x1b[0m\n"
+    }
+}
+
 test "reference default table theme" {
     provide { std.sys.Host } {
         let styles: Map<str,str> = Map.new()

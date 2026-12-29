@@ -1007,6 +1007,37 @@ for name, width, height, renderable, setup in [
 from rich.table import Table
 from rich.theme import Theme
 
+for name, base, border, row in [
+    ("plain", "", "", ""),
+    ("row", "", "", "blue"),
+    ("table", "red", "", ""),
+    ("border", "italic red", "blue", "green"),
+]:
+    table = Table(show_footer=True, style=base, border_style=border, row_styles=[row])
+    table.add_column("Head", footer="Foot")
+    table.add_row("a")
+    console = Console(
+        width=24, force_terminal=True, color_system="standard", no_color=False
+    )
+    with console.capture() as capture:
+        console.print(table)
+    lines.extend(
+        [
+            "",
+            f'test "reference padded table {name}" {{',
+            "    provide { std.sys.Host } {",
+            '        let c = rich.console.Console.new(width: 24,force_terminal: .Some(true),color_system: "standard",no_color: .Some(false))',
+            f"        let table = rich.table.Table.new([],show_footer: true,style: {quote(base)},border_style: {quote(border)},row_styles: [{quote(row)}])",
+            '        table.add_column("Head",footer: "Foot")',
+            '        table.add_row(["a"])',
+            "        c.begin_capture()",
+            "        c.print(table)?",
+            f"        assert c.end_capture() == {quote(capture.get())}",
+            "    }",
+            "}",
+        ]
+    )
+
 for mode, styles in [
     ("default", {}),
     (

@@ -52,10 +52,37 @@ pub fn Color.__str__(c: Color) -> str { c.__repr__() }
 pub fn Color.r#default() -> Color { Color { name: "default", r#type: .DEFAULT } }
 pub fn Color.is_default(c: Color) -> bool { c.r#type == .DEFAULT }
 
-pub fn parse_rgb_hex(hex_color: str) -> rich.color_triplet.ColorTriplet fails { ColorParseError } {
-    let bytes: Vec<u8> = std.enc.hex_decode_vec(hex_color) ?? []
-    if bytes.len() != 3 { fail invalid_color(hex_color) }
+priv fn strict_hex(value: str) -> rich.color_triplet.ColorTriplet fails { ColorParseError } {
+    if value.len() != 6 { fail invalid_color(value) }
+    let bytes = std.enc.hex_decode_vec(value) ?? []
+    if bytes.len() != 3 { fail invalid_color(value) }
     rich.color_triplet.ColorTriplet { red: bytes[0], green: bytes[1], blue: bytes[2] }
+}
+
+pub fn parse_rgb_hex(hex_color: str) -> rich.color_triplet.ColorTriplet fails { ColorParseError } {
+    if hex_color.len() < 6 || hex_color.len() > 24 { fail invalid_color(hex_color) }
+    if hex_color.len() == 6 {
+        if (try strict_hex(hex_color)) is .Ok(rgb) { return rgb }
+    }
+    // Rich parses three two-character integers, including Unicode decimal digits.
+    let digits = ""
+    for ch in hex_color.chars() {
+        let cp = rich.cells.decimal_digit(ch.to_u64().to_u32())
+        if std.text.is_whitespace(ch) { digits.push(" ") }
+        else if cp < 128 { std.text.push_scalar(mut digits,cp) }
+        else { fail invalid_color(hex_color) }
+    }
+    if digits.len() != 6 { fail invalid_color(hex_color) }
+    let normalized = ""
+    for i in 0..3 {
+        let pair = digits[i*2..i*2+2].clone().trim()
+        if pair.len() == 1 { normalized.push("0"); normalized.push(pair) }
+        else if pair.starts_with("+") { normalized.push("0"); normalized.push(pair[1..2].clone()) }
+        else if pair == "-0" { normalized.push("00") }
+        else { normalized.push(pair) }
+    }
+    if (try strict_hex(normalized)) is .Ok(rgb) { return rgb }
+    fail invalid_color(hex_color)
 }
 
 pub fn Color.parse(color: str) -> Color fails { ColorParseError } {
@@ -77,7 +104,7 @@ pub fn Color.parse(color: str) -> Color fails { ColorParseError } {
     }
     if name == "default" { return Color.r#default() }
     if name.starts_with("#") && name.len() == 7 {
-        let rgb: Option<rich.color_triplet.ColorTriplet> = try parse_rgb_hex(name[1..7].clone())
+        let rgb: Option<rich.color_triplet.ColorTriplet> = try strict_hex(name[1..7].clone())
         if rgb is .Some(triplet) { return Color.from_triplet(triplet) }
         fail invalid_color(color)
     }
@@ -182,24 +209,25 @@ pub fn ColorType.__repr__(kind: ColorType) -> str {
         .EIGHT_BIT => "ColorType.EIGHT_BIT", .TRUECOLOR => "ColorType.TRUECOLOR", .WINDOWS => "ColorType.WINDOWS"
     }
 }
+priv fn color_text(color: Color) -> rich.text.Text {
+    let kind = std.text.ascii_lower_str(color.r#type.__repr__().replace("ColorType.",""))
+    let label = rich.pretty.traverse(color.name).value_repr.clone()
+    let result = rich.text.Text.new("<color $label ($kind)")
+    let start = result.len()
+    result.append("⬤","")
+    result.stylize(rich.style.Style.from_color(.Some(color.clone())),start,.Some(start+1))
+    result.append(" >","")
+    result
+}
 impl rich.console.RichCast<rich.text.Text> for Color {
-    fn __rich__(color: Self) -> rich.text.Text {
-        let kind = std.text.ascii_lower_str(color.r#type.__repr__().replace("ColorType.",""))
-        let label = rich.pretty.traverse(color.name).value_repr.clone()
-        let result = rich.text.Text.new("<color $label ($kind)")
-        let start = result.len()
-        result.append("⬤","")
-        result.stylize(rich.style.Style.from_color(.Some(color.clone())),start,.Some(start+1))
-        result.append(" >","")
-        result
-    }
+    fn __rich__(color: Self) -> rich.text.Text { color_text(color) }
 }
 impl rich.console.ConsoleRenderable for Color {
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         value.__rich__().measure_content(console,options)
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        value.__rich__().clone()
+        color_text(value)
     }
 }
 impl rich.repr.RichReprResult for Color {

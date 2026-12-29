@@ -78,7 +78,7 @@ priv fn styles(html: bool) needs { std.sys.Tty, std.sys.Env, std.sys.Stdio } fai
     let table = rich.table.Table.new(["Name","Styling"])
     let defaults = rich.default_styles.DEFAULT_STYLES()
     for name in rich.default_styles.ordered_names() {
-        let style = defaults.get(name)?.clone()
+        let style = defaults.get(name)?.__str__()
         let row: Vec<rich.table.Cell> = [.Text(rich.text.Text.new(name,style)),.Raw(style.clone())]
         table.add_row(row)
     }

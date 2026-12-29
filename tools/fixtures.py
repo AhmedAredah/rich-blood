@@ -2783,6 +2783,230 @@ eq("    c.end_capture()", status.renderable.render(4.0).plain + "\n")
 lines.append("    }")
 end()
 
+from rich.color import parse_rgb_hex
+from rich.default_styles import DEFAULT_STYLES
+from rich.palette import Palette
+from rich.theme import Theme, ThemeStack
+
+group("metadata presence and identities")
+lines.append("    let empty: Map<str,str> = Map.new()")
+lines.append("    let data: Map<str,str> = Map.new()")
+lines.append('    data.insert("event","click")')
+for i, (style, expression) in enumerate(
+    [
+        (Style(), "rich.style.Style.new()"),
+        (Style(meta={}), "rich.style.Style.new(meta: .Some(empty.clone()))"),
+        (Style.on(), "rich.style.Style.on()"),
+        (Style.from_meta({}), "rich.style.Style.from_meta(empty)"),
+        (Style.from_meta({"event": "click"}), "rich.style.Style.from_meta(data)"),
+        (
+            Style(meta={"event": "click"}),
+            "rich.style.Style.new(meta: .Some(data.clone()))",
+        ),
+        (Style(link="url"), 'rich.style.Style.new(link: "url")'),
+    ]
+):
+    target = f"layer{i}"
+    lines.append(f"    let {target} = {expression}")
+    eq(f"{target}.__bool__()", bool(style))
+    eq(f"{target}.__eq__(rich.style.Style.null())", style == Style.null())
+    eq(f'rich.repr.auto("Style",{target},false)', repr(style))
+    eq(f"{target}.link_id().is_empty()", not style.link_id)
+    eq(f"{target}.duplicate().link_id().is_empty()", not style.copy().link_id)
+    eq(f"{target}.update_link().link_id().is_empty()", not style.update_link().link_id)
+    eq(
+        f"{target}.clear_meta_and_links().meta.len()",
+        len(style.clear_meta_and_links().meta),
+    )
+eq(
+    '(layer6.link_id() == rich.style.Style.new(link: "url").link_id())',
+    Style(link="url").link_id == Style(link="url").link_id,
+)
+eq(
+    "(layer4.link_id() == rich.style.Style.from_meta(data).link_id())",
+    Style.from_meta({"event": "click"}).link_id
+    == Style.from_meta({"event": "click"}).link_id,
+)
+end()
+
+group("typed theme styles and links")
+theme_ink = Style(
+    color=Color("custom", ColorType.STANDARD, 5), bold=True, meta={"event": "click"}
+)
+typed_theme = Theme({"accent": theme_ink, "url": Style(link="url")}, inherit=False)
+stack = ThemeStack(typed_theme)
+console = Console(theme=typed_theme)
+lines.extend(
+    [
+        "    let data: Map<str,str> = Map.new()",
+        '    data.insert("event","click")',
+        '    let ink = rich.style.Style.new(color: .Some(rich.color.Color.new("custom",.STANDARD,.Some(5))),bold: .Some(true),meta: .Some(data.clone()))',
+        "    let styles: Map<str,rich.style.Style> = Map.new()",
+        '    styles.insert("accent",ink.clone())',
+        '    styles.insert("url",rich.style.Style.new(link: "url"))',
+        "    let theme = rich.theme.Theme.from_styles(styles,false)",
+        "    let stack = rich.theme.ThemeStack.new(theme)",
+        "    let c = rich.console.Console.new(theme: .Some(theme.clone()))",
+        '    let link = c.get_style("url")?',
+        '    let literal = c.get_style("link url")?',
+        '    let original = rich.style.Style.parse("link url")?',
+    ]
+)
+eq("theme.config()", typed_theme.config)
+eq(
+    '(stack.get("accent") ?? rich.style.Style.null()).__eq__(ink)',
+    stack.get("accent") == theme_ink,
+)
+eq('c.get_style("accent")?.__eq__(ink)', console.get_style("accent") == theme_ink)
+eq(
+    "(c.get_style(ink)?.link_id() == ink.link_id())",
+    console.get_style(theme_ink).link_id == theme_ink.link_id,
+)
+eq(
+    '(link.link_id() == c.get_style("url")?.link_id())',
+    console.get_style("url").link_id == console.get_style("url").link_id,
+)
+eq(
+    '(literal.link_id() == c.get_style("link url")?.link_id())',
+    console.get_style("link url").link_id == console.get_style("link url").link_id,
+)
+eq(
+    '(original.link_id() == rich.style.Style.parse("link url")?.link_id())',
+    Style.parse("link url").link_id == Style.parse("link url").link_id,
+)
+eq("(c.get_style(link)?.link_id() == link.link_id())", True)
+text = Text("abc", style="accent")
+text.stylize("italic", 1, 2)
+lines.extend(
+    [
+        '    let text = rich.text.Text.new("abc","accent")',
+        '    text.stylize("italic",1,.Some(2))',
+        "    let parts = text.render(c)",
+    ]
+)
+for i, seg in enumerate(text.render(console)):
+    eq(f"parts[{i}].resolve_style(c).__str__()", str(seg.style))
+    eq(
+        f'(parts[{i}].resolve_style(c).meta.lookup("event") ?? "")',
+        seg.style.meta["event"],
+    )
+    eq(f'parts[{i}].resolve_style(c).render("x")', seg.style.render("x"))
+end()
+
+group("default theme values and inheritance")
+lines.extend(
+    [
+        "    let theme = rich.theme.Theme.new()?",
+        "    let c = rich.console.Console.new()",
+        "    let defaults = rich.default_styles.DEFAULT_STYLES()",
+    ]
+)
+eq("theme.styles.len()", len(DEFAULT_STYLES))
+eq("theme.config()", Theme().config)
+lines.extend(
+    [
+        "    for name in rich.default_styles.ordered_names() {",
+        "        let style = defaults.get(name)?",
+        "        assert theme.styles.get(name)?.__eq__(style)",
+        "        assert c.get_style(name)?.__eq__(style)",
+        "    }",
+    ]
+)
+end()
+
+group("hex color channel pairs and strict color tokens")
+for sample in [
+    "ff0000",
+    "aB01Fc",
+    "１２３４５６",
+    " 1 2 3",
+    "+1+2+3",
+    "1 2 3 ",
+    "-00000",
+    "٠١٠٢٠٣",
+]:
+    eq(f"rich.color.parse_rgb_hex({q(sample)})?.hex()", parse_rgb_hex(sample).hex)
+    if not all(ch in "0123456789abcdefABCDEF" for ch in sample):
+        lines.append(
+            f"    assert (try rich.color.Color.parse({q('#' + sample)})).is_err()"
+        )
+for sample in ["12345é", "abc", "1234567", "gggggg", "a+2345", "  0033", "1+1234"]:
+    try:
+        parse_rgb_hex(sample)
+    except (ValueError, AssertionError):
+        lines.append(f"    assert (try rich.color.parse_rgb_hex({q(sample)})).is_err()")
+    else:
+        raise AssertionError(sample)
+end()
+
+for ansi, width in [(False, 30), (True, 48)]:
+    group("palette swatches at " + str(width))
+    c = Console(
+        width=width,
+        force_terminal=ansi,
+        no_color=False,
+        color_system="truecolor" if ansi else None,
+        theme=Theme({"on #010203": "red"}),
+    )
+    with c.capture() as output:
+        c.print(Palette([(1, 2, 3), (5, 6, 7)]))
+    lines.extend(
+        [
+            "    provide { std.sys.Host } {",
+            "        let styles: Map<str,str> = Map.new()",
+            '        styles.insert("on #010203","red")',
+            f"        let c = rich.console.Console.new(width: {width},force_terminal: .Some({q(ansi)}),no_color: .Some(false),color_system: {q('truecolor' if ansi else '')},theme: .Some(rich.theme.Theme.new(styles)?))",
+            "        let palette = rich.palette.Palette.new([rich.color_triplet.ColorTriplet.new(1,2,3),rich.color_triplet.ColorTriplet.new(5,6,7)])",
+            "        c.begin_capture()",
+            "        c.print(palette)?",
+        ]
+    )
+    eq("    c.end_capture()", output.get())
+    lines.append("    }")
+    end()
+
+from rich.styled import Styled
+
+group("link identity across overlapping spans")
+linked_theme = Theme({"hit": Style(link="url"), "accent": theme_ink}, inherit=False)
+c = Console(theme=linked_theme)
+t = Text("abcde", style="hit")
+t.stylize("bold", 1, 2)
+t.stylize("b", 3, 4)
+identities = [s.style.link_id for s in t.render(c)]
+lines.extend(
+    [
+        "    let data: Map<str,str> = Map.new()",
+        '    data.insert("event","click")',
+        '    let ink = rich.style.Style.new(color: .Some(rich.color.Color.new("custom",.STANDARD,.Some(5))),bold: .Some(true),meta: .Some(data.clone()))',
+        "    let styles: Map<str,rich.style.Style> = Map.new()",
+        '    styles.insert("accent",ink.clone())',
+        '    styles.insert("hit",rich.style.Style.new(link: "url"))',
+        "    let theme = rich.theme.Theme.from_styles(styles,false)",
+        "    let c = rich.console.Console.new(theme: .Some(theme.clone()))",
+        '    let text = rich.text.Text.new("abcde","hit")',
+        '    text.stylize("bold",1,.Some(2))',
+        '    text.stylize("b",3,.Some(4))',
+        "    let links = text.render(c)",
+    ]
+)
+eq("links.len()", len(identities))
+for i in range(1, len(identities)):
+    for j in range(i):
+        eq(
+            f"(links[{i}].resolve_style(c).link_id() == links[{j}].resolve_style(c).link_id())",
+            identities[i] == identities[j],
+        )
+eq(
+    '(rich.style.Style.parse("b link url")?.link_id() == rich.style.Style.parse("bold link url")?.link_id())',
+    Style.parse("b link url").link_id == Style.parse("bold link url").link_id,
+)
+lines.append('    let wrapped = c.render(rich.styled.Styled.new("x","accent"))?')
+wrapped = list(c.render(Styled("x", "accent")))
+eq("wrapped[0].resolve_style(c).__eq__(ink)", wrapped[0].style == theme_ink)
+eq('wrapped[0].resolve_style(c).render("x")', wrapped[0].style.render("x"))
+end()
+
 (root / "tests/reference/reference_tests.blood").write_text(
     "\n".join(lines) + "\n", encoding="utf-8", newline="\n"
 )

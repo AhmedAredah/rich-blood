@@ -71,10 +71,9 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, rich.cells.Invali
             std.sys.Stdio.write_out("$name\n${animation.interval}\n$frames\n")?
         }
     }
-    let styles = rich.default_styles.DEFAULT_STYLES()
-    for key in styles.keys() {
+    for key in rich.default_styles.ordered_names() {
         let name = std.json.encode(key)
-        let value = std.json.encode(styles.lookup(key) ?? "")
+        let value = std.json.encode(rich.default_styles._definition(key) ?? "")
         std.sys.Stdio.write_out("$name\n$value\n")?
     }
     rich.syntax.check_palettes()?

@@ -1,12 +1,28 @@
 namespace rich.style
 @derive(rich.pretty.Represent)
-pub struct Style { priv non_null: bool = false, priv link_identity: str = "", pub color: Option<rich.color.Color> = .None, pub bgcolor: Option<rich.color.Color> = .None, pub link: str = "", pub attributes: Map<str,bool> = Map.new(), pub meta: Map<str,str> = Map.new() }
+pub struct Style { priv non_null: bool = false, priv metadata: bool = false, priv link_identity: str = "", pub color: Option<rich.color.Color> = .None, pub bgcolor: Option<rich.color.Color> = .None, pub link: str = "", pub attributes: Map<str,bool> = Map.new(), pub meta: Map<str,str> = Map.new() }
+
+priv fn attribute(name: str) -> Option<str> {
+    match name {
+        "b" | "bold" => .Some("bold")
+        "d" | "dim" => .Some("dim")
+        "i" | "italic" => .Some("italic")
+        "u" | "underline" => .Some("underline")
+        "r" | "reverse" => .Some("reverse")
+        "c" | "conceal" => .Some("conceal")
+        "s" | "strike" => .Some("strike")
+        "uu" | "underline2" => .Some("underline2")
+        "o" | "overline" => .Some("overline")
+        "blink" | "blink2" | "frame" | "encircle" => .Some(name.clone())
+        _ => .None
+    }
+}
 
 pub fn Style.STYLE_ATTRIBUTES() -> Map<str,str> {
     let names: Map<str,str> = Map.new()
     for key in keys() { names.insert(key.clone(),key.clone()) }
-    let aliases: Vec<(str,str)> = [("b","bold"),("d","dim"),("i","italic"),("u","underline"),("r","reverse"),("c","conceal"),("s","strike"),("uu","underline2"),("o","overline")]
-    for pair in aliases { names.insert(pair.0.clone(),pair.1.clone()) }
+    let aliases: Vec<str> = ["b","d","i","u","r","c","s","uu","o"]
+    for key in aliases { if attribute(key) is .Some(name) { names.insert(key.clone(),name.clone()) } }
     names
 }
 
@@ -31,16 +47,20 @@ pub fn Style.__str__(s: Style) -> str {
     if words.is_empty() { "none" } else { std.text.join(words," ") }
 }
 
+priv fn new_identity() -> str { "s${std.sync.next_unique_id()}" }
+pub fn Style.has_metadata(s: Style) -> bool { s.metadata || !s.meta.is_empty() }
 pub fn Style.__bool__(s: Style) -> bool {
     s.non_null || !s.attributes.is_empty() || s.color.is_some() || s.bgcolor.is_some() || !s.link.is_empty() || !s.meta.is_empty()
 }
 pub fn Style.__add__(s: Style, style: Style) -> Style {
     let result = s.clone()
     _overlay(mut result,style)
-    if !result.link.is_empty() { result.link_identity = "${std.perf.now_ns()}" }
+    if !result.link.is_empty() { result.link_identity = new_identity() }
     result
 }
-pub fn Style.from_meta(meta: Map<str,str>) -> Style { Style { meta: meta.clone() } }
+pub fn Style.from_meta(meta: Map<str,str>) -> Style {
+    Style { metadata: true, link_identity: new_identity(), meta: meta.clone() }
+}
 pub fn Style.on(meta: Map<str,str> = Map.new(), handlers: Map<str,str> = Map.new()) -> Style {
     let s = Style.from_meta(meta)
     for key in handlers.keys() { s.meta.insert("@$key", handlers.lookup(key) ?? "") }
@@ -82,12 +102,11 @@ pub fn Style.parse(style_definition: str) -> Style fails { rich.errors.StyleSynt
     }
     if start < style_definition.len() { words.push(style_definition[start..style_definition.len()].clone()) }
     if words.is_empty() || (words.len() == 1 && words[0] == "none") { return result }
-    let names = Style.STYLE_ATTRIBUTES()
     let pending = ""
     for word in words {
         let lower = std.text.lower(word)
         let attr = if pending == "not" { word.clone() } else { lower.clone() }
-        let matched = names.lookup(attr)
+        let matched = attribute(attr)
         let key = matched ?? attr.clone()
         if pending == "link" { result.link = word.clone() }
         else if pending == "not" || (pending.is_empty() && matched.is_some()) {
@@ -116,13 +135,15 @@ pub fn Style.parse(style_definition: str) -> Style fails { rich.errors.StyleSynt
     if pending == "on" { fail rich.errors.StyleSyntaxError { message: "color expected after 'on'" } }
     if pending == "link" { fail rich.errors.StyleSyntaxError { message: "URL expected after 'link'" } }
     if pending == "not" { fail rich.errors.StyleSyntaxError { message: "expected style attribute after 'not', found ''" } }
+    // Parsing is keyed by the exact spelling. Constructor and console IDs are independent.
+    if !result.link.is_empty() { result.link_identity = "p${std.hash.xxh64(std.bytes.of_str(style_definition),0)}" }
     result
 }
 
 pub fn Style.without_color(s: Style) -> Style {
     if !s.__bool__() { return Style.null() }
     let result = Style { non_null: true, attributes: s.attributes.clone(), link: s.link.clone() }
-    if !s.link.is_empty() { result.link_identity = "${std.perf.now_ns()}" }
+    if !s.link.is_empty() { result.link_identity = new_identity() }
     result
 }
 
@@ -130,12 +151,16 @@ pub fn Style.update_link(s: Style, link: str = "") -> Style {
     let result = s.clone()
     result.non_null = true
     result.link = link.clone()
-    result.link_identity = if link.is_empty() { "" } else { "${std.perf.now_ns()}" }
+    result.link_identity = if link.is_empty() { "" } else { new_identity() }
     result
 }
 
 pub fn _overlay(mut result: Style, s: Style) {
+    if !s.__bool__() { return }
+    if !result.__bool__() { result = s.clone(); return }
     if s.non_null { result.non_null = true }
+    if s.has_metadata() { result.metadata = true }
+    if !s.link_identity.is_empty() { result.link_identity = s.link_identity.clone() }
     if s.color.is_some() { result.color = s.color.clone() }
     if s.bgcolor.is_some() { result.bgcolor = s.bgcolor.clone() }
     if !s.link.is_empty() { result.link = s.link.clone(); result.link_identity = s.link_identity.clone() }
@@ -149,7 +174,7 @@ pub fn Style.combine(styles: Vec<Style>) -> Style fails { NotFound } {
     if styles.is_empty() { fail NotFound {} }
     let result = styles[0].clone()
     for i in 1..styles.len() { _overlay(mut result,styles[i]) }
-    if styles.len() > 1 && !result.link.is_empty() { result.link_identity = "${std.perf.now_ns()}" }
+    if styles.len() > 1 && !result.link.is_empty() { result.link_identity = new_identity() }
     result
 }
 
@@ -192,6 +217,7 @@ pub fn Style.chain(styles: Vec<Style> = []) -> Style fails { NotFound } { Style.
 pub fn Style.clear_meta_and_links(s: Style) -> Style {
     if !s.__bool__() { return Style.null() }
     let clean = s.update_link("")
+    clean.metadata = false
     clean.meta = Map.new()
     clean
 }
@@ -276,10 +302,11 @@ pub struct StyleOptions {
     pub encircle: Option<bool> = .None
     pub overline: Option<bool> = .None
     pub link: str = ""
-    pub meta: Map<str,str> = Map.new()
+    pub meta: Option<Map<str,str>> = .None
 }
 pub fn Style.new(options: StyleOptions = StyleOptions {}) -> Style {
-    let s = Style { color: options.color.clone(), bgcolor: options.bgcolor.clone(), link: options.link.clone(), meta: options.meta.clone() }
+    let s = Style { color: options.color.clone(), bgcolor: options.bgcolor.clone(), link: options.link.clone(), metadata: options.meta.is_some(), meta: options.meta.clone() ?? Map.new() }
+    if !s.link.is_empty() || !s.meta.is_empty() { s.link_identity = new_identity() }
     let values: Vec<Option<bool>> = [options.bold,options.dim,options.italic,options.underline,options.blink,options.blink2,options.reverse,options.conceal,options.strike,options.underline2,options.frame,options.encircle,options.overline]
     let names = keys()
     for i in 0..names.len() { if values[i] is .Some(enabled) { s.attributes.insert(names[i].clone(),enabled) } }
@@ -288,6 +315,7 @@ pub fn Style.new(options: StyleOptions = StyleOptions {}) -> Style {
 
 pub fn Style.__eq__(s: Style, other: Style) -> bool {
     if s.color != other.color || s.bgcolor != other.bgcolor || s.link != other.link { return false }
+    if s.has_metadata() != other.has_metadata() { return false }
     if s.attributes.len() != other.attributes.len() || s.meta.len() != other.meta.len() { return false }
     for key in s.attributes.keys() { if s.attributes.lookup(key) != other.attributes.lookup(key) { return false } }
     for key in s.meta.keys() { if s.meta.lookup(key) != other.meta.lookup(key) { return false } }
@@ -302,6 +330,7 @@ impl std.Eq for Style {
 pub fn Style.__ne__(s: Style, other: Style) -> bool { !s.__eq__(other) }
 pub fn Style.__hash__(s: Style) -> u64 {
     let serialized = s.__str__()
+    if s.has_metadata() { serialized.push("|meta") }
     let names = s.meta.keys()
     names.sort()
     for key in names {
@@ -311,13 +340,13 @@ pub fn Style.__hash__(s: Style) -> u64 {
     std.hash.xxh64(std.bytes.of_str(serialized),0)
 }
 pub fn Style.duplicate(s: Style) -> Style {
-    if s.link.is_empty() { return s.clone() }
+    if !s.__bool__() { return Style.null() }
     s.update_link(s.link)
 }
 
 pub fn Style.link_id(s: Style) -> str {
     if !s.link_identity.is_empty() { return s.link_identity.clone() }
-    if s.link.is_empty() && s.meta.is_empty() { return "" }
+    if s.link.is_empty() { return "" }
     "${s.__hash__()}"
 }
 impl rich.repr.RichReprResult for Style {
@@ -333,7 +362,7 @@ impl rich.repr.RichReprResult for Style {
             }
         }
         if !value.link.is_empty() { args.push(rich.repr.Argument.new(value.link,"link")) }
-        if !value.meta.is_empty() { args.push(rich.repr.Argument.new(value.meta,"meta")) }
+        if value.has_metadata() { args.push(rich.repr.Argument.new(value.meta,"meta")) }
         args
     }
 }

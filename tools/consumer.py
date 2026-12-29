@@ -178,7 +178,7 @@ with tempfile.TemporaryDirectory(prefix="rich-consumer-") as directory:
                 f'    let source{index} = rich.syntax.Syntax.from_path("{filename}",encoding: "{encoding}")?',
                 f"    assert source{index}.code == {expected_code}",
                 f'    let theme{index} = rich.theme.Theme.read("{theme_path.name}",false,"{encoding}")?',
-                f'    assert (theme{index}.styles.lookup("notice") ?? "") == {expected_style}',
+                f'    assert (theme{index}.styles.lookup("notice") ?? rich.style.Style.null()).__str__() == {expected_style}',
                 f'    assert source{index}.lexer == "{reference_syntax.lexer.aliases[0]}"',
             ]
         )
@@ -232,6 +232,18 @@ pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, rich.
     let console = rich.console.Console.new(width: 28, highlight: false)
     console.print("[bold]Welcome[/] :rocket:")?
     console.print(rich.panel.Panel.fit("Hello, World! 🌍"))?
+    let fields: Map<str,str> = Map.new()
+    fields.insert("event","open")
+    let action = rich.style.Style.new(bold: .Some(true),link: "url",meta: .Some(fields))
+    let catalog: Map<str,rich.style.Style> = Map.new()
+    catalog.insert("action",action.clone())
+    let typed = rich.theme.Theme.from_styles(catalog,false)
+    let themed = rich.console.Console.new(theme: .Some(typed.clone()))
+    assert themed.get_style(action)?.link_id() == action.link_id()
+    let named = themed.get_style("action")?
+    assert named.link_id() != action.link_id()
+    assert named.meta.lookup("event") == .Some("open")
+    assert named.bold() == .Some(true)
     let heading = rich.text.Text.new("Name","bold")
     let column = rich.table.Column.new("",styled_header: .Some(heading),highlight: .Some(true))
     assert column.highlight && (column.styled_header ?? rich.text.Text {}).plain == "Name"

@@ -504,7 +504,6 @@ pub fn SGR_STYLE_MAP(code: u64) -> str {
     }
 }
 namespace rich._palettes
-pub const WINDOWS_PALETTE_HEX: str = "0c0c0cc50f1f13a10ec19c000037da8817983a96ddcccccc767676e7485616c60cf9f1a53b78ffb4009e61d6d6f2f2f2"
 pub fn windows_palette_entry(index: u64) -> rich.color_triplet.ColorTriplet {
     match index {
         0 => rich.color_triplet.ColorTriplet.new(12,12,12),
@@ -526,8 +525,11 @@ pub fn windows_palette_entry(index: u64) -> rich.color_triplet.ColorTriplet {
         _ => rich.color_triplet.ColorTriplet.new(0,0,0)
     }
 }
-pub fn WINDOWS_PALETTE() -> rich.palette.Palette { rich.palette.Palette.from_hex(WINDOWS_PALETTE_HEX) }
-pub const STANDARD_PALETTE_HEX: str = "000000aa000000aa00aa55000000aaaa00aa00aaaaaaaaaa555555ff555555ff55ffff555555ffff55ff55ffffffffff"
+pub fn WINDOWS_PALETTE() -> rich.palette.Palette {
+    let colors: Vec<rich.color_triplet.ColorTriplet> = []
+    for i in 0..16 { colors.push(windows_palette_entry(i)) }
+    rich.palette.Palette { colors }
+}
 pub fn standard_palette_entry(index: u64) -> rich.color_triplet.ColorTriplet {
     match index {
         0 => rich.color_triplet.ColorTriplet.new(0,0,0),
@@ -549,173 +551,562 @@ pub fn standard_palette_entry(index: u64) -> rich.color_triplet.ColorTriplet {
         _ => rich.color_triplet.ColorTriplet.new(0,0,0)
     }
 }
-pub fn STANDARD_PALETTE() -> rich.palette.Palette { rich.palette.Palette.from_hex(STANDARD_PALETTE_HEX) }
-pub const EIGHT_BIT_PALETTE_HEX: str = "000000800000008000808000000080800080008080c0c0c0808080ff000000ff00ffff000000ffff00ff00ffffffffff00000000005f0000870000af0000d70000ff005f00005f5f005f87005faf005fd7005fff00870000875f0087870087af0087d70087ff00af0000af5f00af8700afaf00afd700afff00d70000d75f00d78700d7af00d7d700d7ff00ff0000ff5f00ff8700ffaf00ffd700ffff5f00005f005f5f00875f00af5f00d75f00ff5f5f005f5f5f5f5f875f5faf5f5fd75f5fff5f87005f875f5f87875f87af5f87d75f87ff5faf005faf5f5faf875fafaf5fafd75fafff5fd7005fd75f5fd7875fd7af5fd7d75fd7ff5fff005fff5f5fff875fffaf5fffd75fffff87000087005f8700878700af8700d78700ff875f00875f5f875f87875faf875fd7875fff87870087875f8787878787af8787d78787ff87af0087af5f87af8787afaf87afd787afff87d70087d75f87d78787d7af87d7d787d7ff87ff0087ff5f87ff8787ffaf87ffd787ffffaf0000af005faf0087af00afaf00d7af00ffaf5f00af5f5faf5f87af5fafaf5fd7af5fffaf8700af875faf8787af87afaf87d7af87ffafaf00afaf5fafaf87afafafafafd7afafffafd700afd75fafd787afd7afafd7d7afd7ffafff00afff5fafff87afffafafffd7afffffd70000d7005fd70087d700afd700d7d700ffd75f00d75f5fd75f87d75fafd75fd7d75fffd78700d7875fd78787d787afd787d7d787ffd7af00d7af5fd7af87d7afafd7afd7d7afffd7d700d7d75fd7d787d7d7afd7d7d7d7d7ffd7ff00d7ff5fd7ff87d7ffafd7ffd7d7ffffff0000ff005fff0087ff00afff00d7ff00ffff5f00ff5f5fff5f87ff5fafff5fd7ff5fffff8700ff875fff8787ff87afff87d7ff87ffffaf00ffaf5fffaf87ffafafffafd7ffafffffd700ffd75fffd787ffd7afffd7d7ffd7ffffff00ffff5fffff87ffffafffffd7ffffff0808081212121c1c1c2626263030303a3a3a4444444e4e4e5858586262626c6c6c7676768080808a8a8a9494949e9e9ea8a8a8b2b2b2bcbcbcc6c6c6d0d0d0dadadae4e4e4eeeeee"
-pub fn EIGHT_BIT_PALETTE() -> rich.palette.Palette { rich.palette.Palette.from_hex(EIGHT_BIT_PALETTE_HEX) }
+pub fn STANDARD_PALETTE() -> rich.palette.Palette {
+    let colors: Vec<rich.color_triplet.ColorTriplet> = []
+    for i in 0..16 { colors.push(standard_palette_entry(i)) }
+    rich.palette.Palette { colors }
+}
+pub fn eight_bit_palette_entry(index: u64) -> rich.color_triplet.ColorTriplet {
+    match index {
+        0 => rich.color_triplet.ColorTriplet.new(0,0,0),
+        1 => rich.color_triplet.ColorTriplet.new(128,0,0),
+        2 => rich.color_triplet.ColorTriplet.new(0,128,0),
+        3 => rich.color_triplet.ColorTriplet.new(128,128,0),
+        4 => rich.color_triplet.ColorTriplet.new(0,0,128),
+        5 => rich.color_triplet.ColorTriplet.new(128,0,128),
+        6 => rich.color_triplet.ColorTriplet.new(0,128,128),
+        7 => rich.color_triplet.ColorTriplet.new(192,192,192),
+        8 => rich.color_triplet.ColorTriplet.new(128,128,128),
+        9 => rich.color_triplet.ColorTriplet.new(255,0,0),
+        10 => rich.color_triplet.ColorTriplet.new(0,255,0),
+        11 => rich.color_triplet.ColorTriplet.new(255,255,0),
+        12 => rich.color_triplet.ColorTriplet.new(0,0,255),
+        13 => rich.color_triplet.ColorTriplet.new(255,0,255),
+        14 => rich.color_triplet.ColorTriplet.new(0,255,255),
+        15 => rich.color_triplet.ColorTriplet.new(255,255,255),
+        16 => rich.color_triplet.ColorTriplet.new(0,0,0),
+        17 => rich.color_triplet.ColorTriplet.new(0,0,95),
+        18 => rich.color_triplet.ColorTriplet.new(0,0,135),
+        19 => rich.color_triplet.ColorTriplet.new(0,0,175),
+        20 => rich.color_triplet.ColorTriplet.new(0,0,215),
+        21 => rich.color_triplet.ColorTriplet.new(0,0,255),
+        22 => rich.color_triplet.ColorTriplet.new(0,95,0),
+        23 => rich.color_triplet.ColorTriplet.new(0,95,95),
+        24 => rich.color_triplet.ColorTriplet.new(0,95,135),
+        25 => rich.color_triplet.ColorTriplet.new(0,95,175),
+        26 => rich.color_triplet.ColorTriplet.new(0,95,215),
+        27 => rich.color_triplet.ColorTriplet.new(0,95,255),
+        28 => rich.color_triplet.ColorTriplet.new(0,135,0),
+        29 => rich.color_triplet.ColorTriplet.new(0,135,95),
+        30 => rich.color_triplet.ColorTriplet.new(0,135,135),
+        31 => rich.color_triplet.ColorTriplet.new(0,135,175),
+        32 => rich.color_triplet.ColorTriplet.new(0,135,215),
+        33 => rich.color_triplet.ColorTriplet.new(0,135,255),
+        34 => rich.color_triplet.ColorTriplet.new(0,175,0),
+        35 => rich.color_triplet.ColorTriplet.new(0,175,95),
+        36 => rich.color_triplet.ColorTriplet.new(0,175,135),
+        37 => rich.color_triplet.ColorTriplet.new(0,175,175),
+        38 => rich.color_triplet.ColorTriplet.new(0,175,215),
+        39 => rich.color_triplet.ColorTriplet.new(0,175,255),
+        40 => rich.color_triplet.ColorTriplet.new(0,215,0),
+        41 => rich.color_triplet.ColorTriplet.new(0,215,95),
+        42 => rich.color_triplet.ColorTriplet.new(0,215,135),
+        43 => rich.color_triplet.ColorTriplet.new(0,215,175),
+        44 => rich.color_triplet.ColorTriplet.new(0,215,215),
+        45 => rich.color_triplet.ColorTriplet.new(0,215,255),
+        46 => rich.color_triplet.ColorTriplet.new(0,255,0),
+        47 => rich.color_triplet.ColorTriplet.new(0,255,95),
+        48 => rich.color_triplet.ColorTriplet.new(0,255,135),
+        49 => rich.color_triplet.ColorTriplet.new(0,255,175),
+        50 => rich.color_triplet.ColorTriplet.new(0,255,215),
+        51 => rich.color_triplet.ColorTriplet.new(0,255,255),
+        52 => rich.color_triplet.ColorTriplet.new(95,0,0),
+        53 => rich.color_triplet.ColorTriplet.new(95,0,95),
+        54 => rich.color_triplet.ColorTriplet.new(95,0,135),
+        55 => rich.color_triplet.ColorTriplet.new(95,0,175),
+        56 => rich.color_triplet.ColorTriplet.new(95,0,215),
+        57 => rich.color_triplet.ColorTriplet.new(95,0,255),
+        58 => rich.color_triplet.ColorTriplet.new(95,95,0),
+        59 => rich.color_triplet.ColorTriplet.new(95,95,95),
+        60 => rich.color_triplet.ColorTriplet.new(95,95,135),
+        61 => rich.color_triplet.ColorTriplet.new(95,95,175),
+        62 => rich.color_triplet.ColorTriplet.new(95,95,215),
+        63 => rich.color_triplet.ColorTriplet.new(95,95,255),
+        64 => rich.color_triplet.ColorTriplet.new(95,135,0),
+        65 => rich.color_triplet.ColorTriplet.new(95,135,95),
+        66 => rich.color_triplet.ColorTriplet.new(95,135,135),
+        67 => rich.color_triplet.ColorTriplet.new(95,135,175),
+        68 => rich.color_triplet.ColorTriplet.new(95,135,215),
+        69 => rich.color_triplet.ColorTriplet.new(95,135,255),
+        70 => rich.color_triplet.ColorTriplet.new(95,175,0),
+        71 => rich.color_triplet.ColorTriplet.new(95,175,95),
+        72 => rich.color_triplet.ColorTriplet.new(95,175,135),
+        73 => rich.color_triplet.ColorTriplet.new(95,175,175),
+        74 => rich.color_triplet.ColorTriplet.new(95,175,215),
+        75 => rich.color_triplet.ColorTriplet.new(95,175,255),
+        76 => rich.color_triplet.ColorTriplet.new(95,215,0),
+        77 => rich.color_triplet.ColorTriplet.new(95,215,95),
+        78 => rich.color_triplet.ColorTriplet.new(95,215,135),
+        79 => rich.color_triplet.ColorTriplet.new(95,215,175),
+        80 => rich.color_triplet.ColorTriplet.new(95,215,215),
+        81 => rich.color_triplet.ColorTriplet.new(95,215,255),
+        82 => rich.color_triplet.ColorTriplet.new(95,255,0),
+        83 => rich.color_triplet.ColorTriplet.new(95,255,95),
+        84 => rich.color_triplet.ColorTriplet.new(95,255,135),
+        85 => rich.color_triplet.ColorTriplet.new(95,255,175),
+        86 => rich.color_triplet.ColorTriplet.new(95,255,215),
+        87 => rich.color_triplet.ColorTriplet.new(95,255,255),
+        88 => rich.color_triplet.ColorTriplet.new(135,0,0),
+        89 => rich.color_triplet.ColorTriplet.new(135,0,95),
+        90 => rich.color_triplet.ColorTriplet.new(135,0,135),
+        91 => rich.color_triplet.ColorTriplet.new(135,0,175),
+        92 => rich.color_triplet.ColorTriplet.new(135,0,215),
+        93 => rich.color_triplet.ColorTriplet.new(135,0,255),
+        94 => rich.color_triplet.ColorTriplet.new(135,95,0),
+        95 => rich.color_triplet.ColorTriplet.new(135,95,95),
+        96 => rich.color_triplet.ColorTriplet.new(135,95,135),
+        97 => rich.color_triplet.ColorTriplet.new(135,95,175),
+        98 => rich.color_triplet.ColorTriplet.new(135,95,215),
+        99 => rich.color_triplet.ColorTriplet.new(135,95,255),
+        100 => rich.color_triplet.ColorTriplet.new(135,135,0),
+        101 => rich.color_triplet.ColorTriplet.new(135,135,95),
+        102 => rich.color_triplet.ColorTriplet.new(135,135,135),
+        103 => rich.color_triplet.ColorTriplet.new(135,135,175),
+        104 => rich.color_triplet.ColorTriplet.new(135,135,215),
+        105 => rich.color_triplet.ColorTriplet.new(135,135,255),
+        106 => rich.color_triplet.ColorTriplet.new(135,175,0),
+        107 => rich.color_triplet.ColorTriplet.new(135,175,95),
+        108 => rich.color_triplet.ColorTriplet.new(135,175,135),
+        109 => rich.color_triplet.ColorTriplet.new(135,175,175),
+        110 => rich.color_triplet.ColorTriplet.new(135,175,215),
+        111 => rich.color_triplet.ColorTriplet.new(135,175,255),
+        112 => rich.color_triplet.ColorTriplet.new(135,215,0),
+        113 => rich.color_triplet.ColorTriplet.new(135,215,95),
+        114 => rich.color_triplet.ColorTriplet.new(135,215,135),
+        115 => rich.color_triplet.ColorTriplet.new(135,215,175),
+        116 => rich.color_triplet.ColorTriplet.new(135,215,215),
+        117 => rich.color_triplet.ColorTriplet.new(135,215,255),
+        118 => rich.color_triplet.ColorTriplet.new(135,255,0),
+        119 => rich.color_triplet.ColorTriplet.new(135,255,95),
+        120 => rich.color_triplet.ColorTriplet.new(135,255,135),
+        121 => rich.color_triplet.ColorTriplet.new(135,255,175),
+        122 => rich.color_triplet.ColorTriplet.new(135,255,215),
+        123 => rich.color_triplet.ColorTriplet.new(135,255,255),
+        124 => rich.color_triplet.ColorTriplet.new(175,0,0),
+        125 => rich.color_triplet.ColorTriplet.new(175,0,95),
+        126 => rich.color_triplet.ColorTriplet.new(175,0,135),
+        127 => rich.color_triplet.ColorTriplet.new(175,0,175),
+        128 => rich.color_triplet.ColorTriplet.new(175,0,215),
+        129 => rich.color_triplet.ColorTriplet.new(175,0,255),
+        130 => rich.color_triplet.ColorTriplet.new(175,95,0),
+        131 => rich.color_triplet.ColorTriplet.new(175,95,95),
+        132 => rich.color_triplet.ColorTriplet.new(175,95,135),
+        133 => rich.color_triplet.ColorTriplet.new(175,95,175),
+        134 => rich.color_triplet.ColorTriplet.new(175,95,215),
+        135 => rich.color_triplet.ColorTriplet.new(175,95,255),
+        136 => rich.color_triplet.ColorTriplet.new(175,135,0),
+        137 => rich.color_triplet.ColorTriplet.new(175,135,95),
+        138 => rich.color_triplet.ColorTriplet.new(175,135,135),
+        139 => rich.color_triplet.ColorTriplet.new(175,135,175),
+        140 => rich.color_triplet.ColorTriplet.new(175,135,215),
+        141 => rich.color_triplet.ColorTriplet.new(175,135,255),
+        142 => rich.color_triplet.ColorTriplet.new(175,175,0),
+        143 => rich.color_triplet.ColorTriplet.new(175,175,95),
+        144 => rich.color_triplet.ColorTriplet.new(175,175,135),
+        145 => rich.color_triplet.ColorTriplet.new(175,175,175),
+        146 => rich.color_triplet.ColorTriplet.new(175,175,215),
+        147 => rich.color_triplet.ColorTriplet.new(175,175,255),
+        148 => rich.color_triplet.ColorTriplet.new(175,215,0),
+        149 => rich.color_triplet.ColorTriplet.new(175,215,95),
+        150 => rich.color_triplet.ColorTriplet.new(175,215,135),
+        151 => rich.color_triplet.ColorTriplet.new(175,215,175),
+        152 => rich.color_triplet.ColorTriplet.new(175,215,215),
+        153 => rich.color_triplet.ColorTriplet.new(175,215,255),
+        154 => rich.color_triplet.ColorTriplet.new(175,255,0),
+        155 => rich.color_triplet.ColorTriplet.new(175,255,95),
+        156 => rich.color_triplet.ColorTriplet.new(175,255,135),
+        157 => rich.color_triplet.ColorTriplet.new(175,255,175),
+        158 => rich.color_triplet.ColorTriplet.new(175,255,215),
+        159 => rich.color_triplet.ColorTriplet.new(175,255,255),
+        160 => rich.color_triplet.ColorTriplet.new(215,0,0),
+        161 => rich.color_triplet.ColorTriplet.new(215,0,95),
+        162 => rich.color_triplet.ColorTriplet.new(215,0,135),
+        163 => rich.color_triplet.ColorTriplet.new(215,0,175),
+        164 => rich.color_triplet.ColorTriplet.new(215,0,215),
+        165 => rich.color_triplet.ColorTriplet.new(215,0,255),
+        166 => rich.color_triplet.ColorTriplet.new(215,95,0),
+        167 => rich.color_triplet.ColorTriplet.new(215,95,95),
+        168 => rich.color_triplet.ColorTriplet.new(215,95,135),
+        169 => rich.color_triplet.ColorTriplet.new(215,95,175),
+        170 => rich.color_triplet.ColorTriplet.new(215,95,215),
+        171 => rich.color_triplet.ColorTriplet.new(215,95,255),
+        172 => rich.color_triplet.ColorTriplet.new(215,135,0),
+        173 => rich.color_triplet.ColorTriplet.new(215,135,95),
+        174 => rich.color_triplet.ColorTriplet.new(215,135,135),
+        175 => rich.color_triplet.ColorTriplet.new(215,135,175),
+        176 => rich.color_triplet.ColorTriplet.new(215,135,215),
+        177 => rich.color_triplet.ColorTriplet.new(215,135,255),
+        178 => rich.color_triplet.ColorTriplet.new(215,175,0),
+        179 => rich.color_triplet.ColorTriplet.new(215,175,95),
+        180 => rich.color_triplet.ColorTriplet.new(215,175,135),
+        181 => rich.color_triplet.ColorTriplet.new(215,175,175),
+        182 => rich.color_triplet.ColorTriplet.new(215,175,215),
+        183 => rich.color_triplet.ColorTriplet.new(215,175,255),
+        184 => rich.color_triplet.ColorTriplet.new(215,215,0),
+        185 => rich.color_triplet.ColorTriplet.new(215,215,95),
+        186 => rich.color_triplet.ColorTriplet.new(215,215,135),
+        187 => rich.color_triplet.ColorTriplet.new(215,215,175),
+        188 => rich.color_triplet.ColorTriplet.new(215,215,215),
+        189 => rich.color_triplet.ColorTriplet.new(215,215,255),
+        190 => rich.color_triplet.ColorTriplet.new(215,255,0),
+        191 => rich.color_triplet.ColorTriplet.new(215,255,95),
+        192 => rich.color_triplet.ColorTriplet.new(215,255,135),
+        193 => rich.color_triplet.ColorTriplet.new(215,255,175),
+        194 => rich.color_triplet.ColorTriplet.new(215,255,215),
+        195 => rich.color_triplet.ColorTriplet.new(215,255,255),
+        196 => rich.color_triplet.ColorTriplet.new(255,0,0),
+        197 => rich.color_triplet.ColorTriplet.new(255,0,95),
+        198 => rich.color_triplet.ColorTriplet.new(255,0,135),
+        199 => rich.color_triplet.ColorTriplet.new(255,0,175),
+        200 => rich.color_triplet.ColorTriplet.new(255,0,215),
+        201 => rich.color_triplet.ColorTriplet.new(255,0,255),
+        202 => rich.color_triplet.ColorTriplet.new(255,95,0),
+        203 => rich.color_triplet.ColorTriplet.new(255,95,95),
+        204 => rich.color_triplet.ColorTriplet.new(255,95,135),
+        205 => rich.color_triplet.ColorTriplet.new(255,95,175),
+        206 => rich.color_triplet.ColorTriplet.new(255,95,215),
+        207 => rich.color_triplet.ColorTriplet.new(255,95,255),
+        208 => rich.color_triplet.ColorTriplet.new(255,135,0),
+        209 => rich.color_triplet.ColorTriplet.new(255,135,95),
+        210 => rich.color_triplet.ColorTriplet.new(255,135,135),
+        211 => rich.color_triplet.ColorTriplet.new(255,135,175),
+        212 => rich.color_triplet.ColorTriplet.new(255,135,215),
+        213 => rich.color_triplet.ColorTriplet.new(255,135,255),
+        214 => rich.color_triplet.ColorTriplet.new(255,175,0),
+        215 => rich.color_triplet.ColorTriplet.new(255,175,95),
+        216 => rich.color_triplet.ColorTriplet.new(255,175,135),
+        217 => rich.color_triplet.ColorTriplet.new(255,175,175),
+        218 => rich.color_triplet.ColorTriplet.new(255,175,215),
+        219 => rich.color_triplet.ColorTriplet.new(255,175,255),
+        220 => rich.color_triplet.ColorTriplet.new(255,215,0),
+        221 => rich.color_triplet.ColorTriplet.new(255,215,95),
+        222 => rich.color_triplet.ColorTriplet.new(255,215,135),
+        223 => rich.color_triplet.ColorTriplet.new(255,215,175),
+        224 => rich.color_triplet.ColorTriplet.new(255,215,215),
+        225 => rich.color_triplet.ColorTriplet.new(255,215,255),
+        226 => rich.color_triplet.ColorTriplet.new(255,255,0),
+        227 => rich.color_triplet.ColorTriplet.new(255,255,95),
+        228 => rich.color_triplet.ColorTriplet.new(255,255,135),
+        229 => rich.color_triplet.ColorTriplet.new(255,255,175),
+        230 => rich.color_triplet.ColorTriplet.new(255,255,215),
+        231 => rich.color_triplet.ColorTriplet.new(255,255,255),
+        232 => rich.color_triplet.ColorTriplet.new(8,8,8),
+        233 => rich.color_triplet.ColorTriplet.new(18,18,18),
+        234 => rich.color_triplet.ColorTriplet.new(28,28,28),
+        235 => rich.color_triplet.ColorTriplet.new(38,38,38),
+        236 => rich.color_triplet.ColorTriplet.new(48,48,48),
+        237 => rich.color_triplet.ColorTriplet.new(58,58,58),
+        238 => rich.color_triplet.ColorTriplet.new(68,68,68),
+        239 => rich.color_triplet.ColorTriplet.new(78,78,78),
+        240 => rich.color_triplet.ColorTriplet.new(88,88,88),
+        241 => rich.color_triplet.ColorTriplet.new(98,98,98),
+        242 => rich.color_triplet.ColorTriplet.new(108,108,108),
+        243 => rich.color_triplet.ColorTriplet.new(118,118,118),
+        244 => rich.color_triplet.ColorTriplet.new(128,128,128),
+        245 => rich.color_triplet.ColorTriplet.new(138,138,138),
+        246 => rich.color_triplet.ColorTriplet.new(148,148,148),
+        247 => rich.color_triplet.ColorTriplet.new(158,158,158),
+        248 => rich.color_triplet.ColorTriplet.new(168,168,168),
+        249 => rich.color_triplet.ColorTriplet.new(178,178,178),
+        250 => rich.color_triplet.ColorTriplet.new(188,188,188),
+        251 => rich.color_triplet.ColorTriplet.new(198,198,198),
+        252 => rich.color_triplet.ColorTriplet.new(208,208,208),
+        253 => rich.color_triplet.ColorTriplet.new(218,218,218),
+        254 => rich.color_triplet.ColorTriplet.new(228,228,228),
+        255 => rich.color_triplet.ColorTriplet.new(238,238,238),
+        _ => rich.color_triplet.ColorTriplet.new(0,0,0)
+    }
+}
+pub fn EIGHT_BIT_PALETTE() -> rich.palette.Palette {
+    let colors: Vec<rich.color_triplet.ColorTriplet> = []
+    for i in 0..256 { colors.push(eight_bit_palette_entry(i)) }
+    rich.palette.Palette { colors }
+}
 namespace rich.terminal_theme
-pub fn DEFAULT_TERMINAL_THEME() -> TerminalTheme { TerminalTheme.from_hex("ffffff", "000000", "000000800000008000808000000080800080008080c0c0c0808080ff000000ff00ffff000000ffff00ff00ffffffffff") }
-pub fn MONOKAI() -> TerminalTheme { TerminalTheme.from_hex("0c0c0c", "d9d9d9", "1a1a1af4005f98e024fd971f9d65fff4005f58d1ebc4c5b5625e4cf4005f98e024e0d5619d65fff4005f58d1ebf6f6ef") }
-pub fn DIMMED_MONOKAI() -> TerminalTheme { TerminalTheme.from_hex("191919", "b9bcba", "3a3d43be3f48879a3bc5a6354f76a1855c8d578fa4b9bcba888987fb001f0f722fc47033186de3fb00672e706dfdffb9") }
-pub fn NIGHT_OWLISH() -> TerminalTheme { TerminalTheme.from_hex("ffffff", "403f53", "011627d3423e2aa298daaa014876d6403f5308916a7a81817a8181f76e6e49d0c5dac26b5ca7e469709800c990989fb1") }
-pub fn SVG_EXPORT_THEME() -> TerminalTheme { TerminalTheme.from_hex("292929", "c5c8c6", "4b4e55cc555a98a84bd0b344608ab198729f68a0b3c5c8c69a9b99ff262700823dd084421984e9ff2c7a398280fdfdc5") }
+pub fn DEFAULT_TERMINAL_THEME() -> TerminalTheme {
+    let colors: Vec<rich.color_triplet.ColorTriplet> = [
+        rich.color_triplet.ColorTriplet.new(0,0,0),
+        rich.color_triplet.ColorTriplet.new(128,0,0),
+        rich.color_triplet.ColorTriplet.new(0,128,0),
+        rich.color_triplet.ColorTriplet.new(128,128,0),
+        rich.color_triplet.ColorTriplet.new(0,0,128),
+        rich.color_triplet.ColorTriplet.new(128,0,128),
+        rich.color_triplet.ColorTriplet.new(0,128,128),
+        rich.color_triplet.ColorTriplet.new(192,192,192),
+        rich.color_triplet.ColorTriplet.new(128,128,128),
+        rich.color_triplet.ColorTriplet.new(255,0,0),
+        rich.color_triplet.ColorTriplet.new(0,255,0),
+        rich.color_triplet.ColorTriplet.new(255,255,0),
+        rich.color_triplet.ColorTriplet.new(0,0,255),
+        rich.color_triplet.ColorTriplet.new(255,0,255),
+        rich.color_triplet.ColorTriplet.new(0,255,255),
+        rich.color_triplet.ColorTriplet.new(255,255,255),
+    ]
+    TerminalTheme {
+        background_color: rich.color_triplet.ColorTriplet.new(255,255,255),
+        foreground_color: rich.color_triplet.ColorTriplet.new(0,0,0),
+        ansi_colors: rich.palette.Palette { colors }
+    }
+}
+pub fn MONOKAI() -> TerminalTheme {
+    let colors: Vec<rich.color_triplet.ColorTriplet> = [
+        rich.color_triplet.ColorTriplet.new(26,26,26),
+        rich.color_triplet.ColorTriplet.new(244,0,95),
+        rich.color_triplet.ColorTriplet.new(152,224,36),
+        rich.color_triplet.ColorTriplet.new(253,151,31),
+        rich.color_triplet.ColorTriplet.new(157,101,255),
+        rich.color_triplet.ColorTriplet.new(244,0,95),
+        rich.color_triplet.ColorTriplet.new(88,209,235),
+        rich.color_triplet.ColorTriplet.new(196,197,181),
+        rich.color_triplet.ColorTriplet.new(98,94,76),
+        rich.color_triplet.ColorTriplet.new(244,0,95),
+        rich.color_triplet.ColorTriplet.new(152,224,36),
+        rich.color_triplet.ColorTriplet.new(224,213,97),
+        rich.color_triplet.ColorTriplet.new(157,101,255),
+        rich.color_triplet.ColorTriplet.new(244,0,95),
+        rich.color_triplet.ColorTriplet.new(88,209,235),
+        rich.color_triplet.ColorTriplet.new(246,246,239),
+    ]
+    TerminalTheme {
+        background_color: rich.color_triplet.ColorTriplet.new(12,12,12),
+        foreground_color: rich.color_triplet.ColorTriplet.new(217,217,217),
+        ansi_colors: rich.palette.Palette { colors }
+    }
+}
+pub fn DIMMED_MONOKAI() -> TerminalTheme {
+    let colors: Vec<rich.color_triplet.ColorTriplet> = [
+        rich.color_triplet.ColorTriplet.new(58,61,67),
+        rich.color_triplet.ColorTriplet.new(190,63,72),
+        rich.color_triplet.ColorTriplet.new(135,154,59),
+        rich.color_triplet.ColorTriplet.new(197,166,53),
+        rich.color_triplet.ColorTriplet.new(79,118,161),
+        rich.color_triplet.ColorTriplet.new(133,92,141),
+        rich.color_triplet.ColorTriplet.new(87,143,164),
+        rich.color_triplet.ColorTriplet.new(185,188,186),
+        rich.color_triplet.ColorTriplet.new(136,137,135),
+        rich.color_triplet.ColorTriplet.new(251,0,31),
+        rich.color_triplet.ColorTriplet.new(15,114,47),
+        rich.color_triplet.ColorTriplet.new(196,112,51),
+        rich.color_triplet.ColorTriplet.new(24,109,227),
+        rich.color_triplet.ColorTriplet.new(251,0,103),
+        rich.color_triplet.ColorTriplet.new(46,112,109),
+        rich.color_triplet.ColorTriplet.new(253,255,185),
+    ]
+    TerminalTheme {
+        background_color: rich.color_triplet.ColorTriplet.new(25,25,25),
+        foreground_color: rich.color_triplet.ColorTriplet.new(185,188,186),
+        ansi_colors: rich.palette.Palette { colors }
+    }
+}
+pub fn NIGHT_OWLISH() -> TerminalTheme {
+    let colors: Vec<rich.color_triplet.ColorTriplet> = [
+        rich.color_triplet.ColorTriplet.new(1,22,39),
+        rich.color_triplet.ColorTriplet.new(211,66,62),
+        rich.color_triplet.ColorTriplet.new(42,162,152),
+        rich.color_triplet.ColorTriplet.new(218,170,1),
+        rich.color_triplet.ColorTriplet.new(72,118,214),
+        rich.color_triplet.ColorTriplet.new(64,63,83),
+        rich.color_triplet.ColorTriplet.new(8,145,106),
+        rich.color_triplet.ColorTriplet.new(122,129,129),
+        rich.color_triplet.ColorTriplet.new(122,129,129),
+        rich.color_triplet.ColorTriplet.new(247,110,110),
+        rich.color_triplet.ColorTriplet.new(73,208,197),
+        rich.color_triplet.ColorTriplet.new(218,194,107),
+        rich.color_triplet.ColorTriplet.new(92,167,228),
+        rich.color_triplet.ColorTriplet.new(105,112,152),
+        rich.color_triplet.ColorTriplet.new(0,201,144),
+        rich.color_triplet.ColorTriplet.new(152,159,177),
+    ]
+    TerminalTheme {
+        background_color: rich.color_triplet.ColorTriplet.new(255,255,255),
+        foreground_color: rich.color_triplet.ColorTriplet.new(64,63,83),
+        ansi_colors: rich.palette.Palette { colors }
+    }
+}
+pub fn SVG_EXPORT_THEME() -> TerminalTheme {
+    let colors: Vec<rich.color_triplet.ColorTriplet> = [
+        rich.color_triplet.ColorTriplet.new(75,78,85),
+        rich.color_triplet.ColorTriplet.new(204,85,90),
+        rich.color_triplet.ColorTriplet.new(152,168,75),
+        rich.color_triplet.ColorTriplet.new(208,179,68),
+        rich.color_triplet.ColorTriplet.new(96,138,177),
+        rich.color_triplet.ColorTriplet.new(152,114,159),
+        rich.color_triplet.ColorTriplet.new(104,160,179),
+        rich.color_triplet.ColorTriplet.new(197,200,198),
+        rich.color_triplet.ColorTriplet.new(154,155,153),
+        rich.color_triplet.ColorTriplet.new(255,38,39),
+        rich.color_triplet.ColorTriplet.new(0,130,61),
+        rich.color_triplet.ColorTriplet.new(208,132,66),
+        rich.color_triplet.ColorTriplet.new(25,132,233),
+        rich.color_triplet.ColorTriplet.new(255,44,122),
+        rich.color_triplet.ColorTriplet.new(57,130,128),
+        rich.color_triplet.ColorTriplet.new(253,253,197),
+    ]
+    TerminalTheme {
+        background_color: rich.color_triplet.ColorTriplet.new(41,41,41),
+        foreground_color: rich.color_triplet.ColorTriplet.new(197,200,198),
+        ansi_colors: rich.palette.Palette { colors }
+    }
+}
 namespace rich.default_styles
-pub fn DEFAULT_STYLES() -> Map<str,str> {
-    let result: Map<str,str> = Map.new()
-    result.insert("none", "none")
-    result.insert("reset", "not bold not dim not italic not underline not blink not blink2 not reverse not conceal not strike default on default")
-    result.insert("dim", "dim")
-    result.insert("bright", "not dim")
-    result.insert("bold", "bold")
-    result.insert("strong", "bold")
-    result.insert("code", "bold reverse")
-    result.insert("italic", "italic")
-    result.insert("emphasize", "italic")
-    result.insert("underline", "underline")
-    result.insert("blink", "blink")
-    result.insert("blink2", "blink2")
-    result.insert("reverse", "reverse")
-    result.insert("strike", "strike")
-    result.insert("black", "black")
-    result.insert("red", "red")
-    result.insert("green", "green")
-    result.insert("yellow", "yellow")
-    result.insert("magenta", "magenta")
-    result.insert("cyan", "cyan")
-    result.insert("white", "white")
-    result.insert("inspect.attr", "italic yellow")
-    result.insert("inspect.attr.dunder", "dim italic yellow")
-    result.insert("inspect.callable", "bold red")
-    result.insert("inspect.async_def", "italic bright_cyan")
-    result.insert("inspect.def", "italic bright_cyan")
-    result.insert("inspect.class", "italic bright_cyan")
-    result.insert("inspect.error", "bold red")
-    result.insert("inspect.equals", "none")
-    result.insert("inspect.help", "cyan")
-    result.insert("inspect.doc", "dim")
-    result.insert("inspect.value.border", "green")
-    result.insert("live.ellipsis", "bold red")
-    result.insert("layout.tree.row", "not dim red")
-    result.insert("layout.tree.column", "not dim blue")
-    result.insert("logging.keyword", "bold yellow")
-    result.insert("logging.level.notset", "dim")
-    result.insert("logging.level.debug", "green")
-    result.insert("logging.level.info", "blue")
-    result.insert("logging.level.warning", "yellow")
-    result.insert("logging.level.error", "bold red")
-    result.insert("logging.level.critical", "bold reverse red")
-    result.insert("log.level", "none")
-    result.insert("log.time", "dim cyan")
-    result.insert("log.message", "none")
-    result.insert("log.path", "dim")
-    result.insert("repr.ellipsis", "yellow")
-    result.insert("repr.indent", "dim green")
-    result.insert("repr.error", "bold red")
-    result.insert("repr.str", "not bold not italic green")
-    result.insert("repr.brace", "bold")
-    result.insert("repr.comma", "bold")
-    result.insert("repr.ipv4", "bold bright_green")
-    result.insert("repr.ipv6", "bold bright_green")
-    result.insert("repr.eui48", "bold bright_green")
-    result.insert("repr.eui64", "bold bright_green")
-    result.insert("repr.tag_start", "bold")
-    result.insert("repr.tag_name", "bold bright_magenta")
-    result.insert("repr.tag_contents", "default")
-    result.insert("repr.tag_end", "bold")
-    result.insert("repr.attrib_name", "not italic yellow")
-    result.insert("repr.attrib_equal", "bold")
-    result.insert("repr.attrib_value", "not italic magenta")
-    result.insert("repr.number", "bold not italic cyan")
-    result.insert("repr.number_complex", "bold not italic cyan")
-    result.insert("repr.bool_true", "italic bright_green")
-    result.insert("repr.bool_false", "italic bright_red")
-    result.insert("repr.none", "italic magenta")
-    result.insert("repr.url", "not bold not italic underline bright_blue")
-    result.insert("repr.uuid", "not bold bright_yellow")
-    result.insert("repr.call", "bold magenta")
-    result.insert("repr.path", "magenta")
-    result.insert("repr.filename", "bright_magenta")
-    result.insert("rule.line", "bright_green")
-    result.insert("rule.text", "none")
-    result.insert("json.brace", "bold")
-    result.insert("json.bool_true", "italic bright_green")
-    result.insert("json.bool_false", "italic bright_red")
-    result.insert("json.null", "italic magenta")
-    result.insert("json.number", "bold not italic cyan")
-    result.insert("json.str", "not bold not italic green")
-    result.insert("json.key", "bold blue")
-    result.insert("prompt", "none")
-    result.insert("prompt.choices", "bold magenta")
-    result.insert("prompt.default", "bold cyan")
-    result.insert("prompt.invalid", "red")
-    result.insert("prompt.invalid.choice", "red")
-    result.insert("pretty", "none")
-    result.insert("scope.border", "blue")
-    result.insert("scope.key", "italic yellow")
-    result.insert("scope.key.special", "dim italic yellow")
-    result.insert("scope.equals", "red")
-    result.insert("table.header", "bold")
-    result.insert("table.footer", "bold")
-    result.insert("table.cell", "none")
-    result.insert("table.title", "italic")
-    result.insert("table.caption", "dim italic")
-    result.insert("traceback.error", "italic red")
-    result.insert("traceback.border.syntax_error", "bright_red")
-    result.insert("traceback.border", "red")
-    result.insert("traceback.text", "none")
-    result.insert("traceback.title", "bold red")
-    result.insert("traceback.exc_type", "bold bright_red")
-    result.insert("traceback.exc_value", "none")
-    result.insert("traceback.offset", "bold bright_red")
-    result.insert("traceback.error_range", "bold underline")
-    result.insert("traceback.note", "bold green")
-    result.insert("traceback.group.border", "magenta")
-    result.insert("bar.back", "grey23")
-    result.insert("bar.complete", "rgb(249,38,114)")
-    result.insert("bar.finished", "rgb(114,156,31)")
-    result.insert("bar.pulse", "rgb(249,38,114)")
-    result.insert("progress.description", "none")
-    result.insert("progress.filesize", "green")
-    result.insert("progress.filesize.total", "green")
-    result.insert("progress.download", "green")
-    result.insert("progress.elapsed", "yellow")
-    result.insert("progress.percentage", "magenta")
-    result.insert("progress.remaining", "cyan")
-    result.insert("progress.data.speed", "red")
-    result.insert("progress.spinner", "green")
-    result.insert("status.spinner", "green")
-    result.insert("tree", "none")
-    result.insert("tree.line", "none")
-    result.insert("markdown.paragraph", "none")
-    result.insert("markdown.text", "none")
-    result.insert("markdown.em", "italic")
-    result.insert("markdown.emph", "italic")
-    result.insert("markdown.strong", "bold")
-    result.insert("markdown.code", "bold cyan on black")
-    result.insert("markdown.code_block", "cyan on black")
-    result.insert("markdown.block_quote", "magenta")
-    result.insert("markdown.list", "cyan")
-    result.insert("markdown.item", "none")
-    result.insert("markdown.item.bullet", "bold")
-    result.insert("markdown.item.number", "cyan")
-    result.insert("markdown.hr", "dim")
-    result.insert("markdown.h1.border", "none")
-    result.insert("markdown.h1", "bold underline")
-    result.insert("markdown.h2", "underline magenta")
-    result.insert("markdown.h3", "bold magenta")
-    result.insert("markdown.h4", "italic magenta")
-    result.insert("markdown.h5", "italic")
-    result.insert("markdown.h6", "dim")
-    result.insert("markdown.h7", "dim italic")
-    result.insert("markdown.link", "bright_blue")
-    result.insert("markdown.link_url", "underline blue")
-    result.insert("markdown.s", "strike")
-    result.insert("markdown.table.border", "cyan")
-    result.insert("markdown.table.header", "not bold cyan")
-    result.insert("markdown.kbd", "bold bright_yellow")
-    result.insert("iso8601.date", "blue")
-    result.insert("iso8601.time", "magenta")
-    result.insert("iso8601.timezone", "yellow")
-    result
+pub fn _definition(name: str) -> Option<str> {
+    match name {
+        "none" => .Some("none"),
+        "reset" => .Some("not bold not dim not italic not underline not blink not blink2 not reverse not conceal not strike default on default"),
+        "dim" => .Some("dim"),
+        "bright" => .Some("not dim"),
+        "bold" => .Some("bold"),
+        "strong" => .Some("bold"),
+        "code" => .Some("bold reverse"),
+        "italic" => .Some("italic"),
+        "emphasize" => .Some("italic"),
+        "underline" => .Some("underline"),
+        "blink" => .Some("blink"),
+        "blink2" => .Some("blink2"),
+        "reverse" => .Some("reverse"),
+        "strike" => .Some("strike"),
+        "black" => .Some("black"),
+        "red" => .Some("red"),
+        "green" => .Some("green"),
+        "yellow" => .Some("yellow"),
+        "magenta" => .Some("magenta"),
+        "cyan" => .Some("cyan"),
+        "white" => .Some("white"),
+        "inspect.attr" => .Some("italic yellow"),
+        "inspect.attr.dunder" => .Some("dim italic yellow"),
+        "inspect.callable" => .Some("bold red"),
+        "inspect.async_def" => .Some("italic bright_cyan"),
+        "inspect.def" => .Some("italic bright_cyan"),
+        "inspect.class" => .Some("italic bright_cyan"),
+        "inspect.error" => .Some("bold red"),
+        "inspect.equals" => .Some("none"),
+        "inspect.help" => .Some("cyan"),
+        "inspect.doc" => .Some("dim"),
+        "inspect.value.border" => .Some("green"),
+        "live.ellipsis" => .Some("bold red"),
+        "layout.tree.row" => .Some("not dim red"),
+        "layout.tree.column" => .Some("not dim blue"),
+        "logging.keyword" => .Some("bold yellow"),
+        "logging.level.notset" => .Some("dim"),
+        "logging.level.debug" => .Some("green"),
+        "logging.level.info" => .Some("blue"),
+        "logging.level.warning" => .Some("yellow"),
+        "logging.level.error" => .Some("bold red"),
+        "logging.level.critical" => .Some("bold reverse red"),
+        "log.level" => .Some("none"),
+        "log.time" => .Some("dim cyan"),
+        "log.message" => .Some("none"),
+        "log.path" => .Some("dim"),
+        "repr.ellipsis" => .Some("yellow"),
+        "repr.indent" => .Some("dim green"),
+        "repr.error" => .Some("bold red"),
+        "repr.str" => .Some("not bold not italic green"),
+        "repr.brace" => .Some("bold"),
+        "repr.comma" => .Some("bold"),
+        "repr.ipv4" => .Some("bold bright_green"),
+        "repr.ipv6" => .Some("bold bright_green"),
+        "repr.eui48" => .Some("bold bright_green"),
+        "repr.eui64" => .Some("bold bright_green"),
+        "repr.tag_start" => .Some("bold"),
+        "repr.tag_name" => .Some("bold bright_magenta"),
+        "repr.tag_contents" => .Some("default"),
+        "repr.tag_end" => .Some("bold"),
+        "repr.attrib_name" => .Some("not italic yellow"),
+        "repr.attrib_equal" => .Some("bold"),
+        "repr.attrib_value" => .Some("not italic magenta"),
+        "repr.number" => .Some("bold not italic cyan"),
+        "repr.number_complex" => .Some("bold not italic cyan"),
+        "repr.bool_true" => .Some("italic bright_green"),
+        "repr.bool_false" => .Some("italic bright_red"),
+        "repr.none" => .Some("italic magenta"),
+        "repr.url" => .Some("not bold not italic underline bright_blue"),
+        "repr.uuid" => .Some("not bold bright_yellow"),
+        "repr.call" => .Some("bold magenta"),
+        "repr.path" => .Some("magenta"),
+        "repr.filename" => .Some("bright_magenta"),
+        "rule.line" => .Some("bright_green"),
+        "rule.text" => .Some("none"),
+        "json.brace" => .Some("bold"),
+        "json.bool_true" => .Some("italic bright_green"),
+        "json.bool_false" => .Some("italic bright_red"),
+        "json.null" => .Some("italic magenta"),
+        "json.number" => .Some("bold not italic cyan"),
+        "json.str" => .Some("not bold not italic green"),
+        "json.key" => .Some("bold blue"),
+        "prompt" => .Some("none"),
+        "prompt.choices" => .Some("bold magenta"),
+        "prompt.default" => .Some("bold cyan"),
+        "prompt.invalid" => .Some("red"),
+        "prompt.invalid.choice" => .Some("red"),
+        "pretty" => .Some("none"),
+        "scope.border" => .Some("blue"),
+        "scope.key" => .Some("italic yellow"),
+        "scope.key.special" => .Some("dim italic yellow"),
+        "scope.equals" => .Some("red"),
+        "table.header" => .Some("bold"),
+        "table.footer" => .Some("bold"),
+        "table.cell" => .Some("none"),
+        "table.title" => .Some("italic"),
+        "table.caption" => .Some("dim italic"),
+        "traceback.error" => .Some("italic red"),
+        "traceback.border.syntax_error" => .Some("bright_red"),
+        "traceback.border" => .Some("red"),
+        "traceback.text" => .Some("none"),
+        "traceback.title" => .Some("bold red"),
+        "traceback.exc_type" => .Some("bold bright_red"),
+        "traceback.exc_value" => .Some("none"),
+        "traceback.offset" => .Some("bold bright_red"),
+        "traceback.error_range" => .Some("bold underline"),
+        "traceback.note" => .Some("bold green"),
+        "traceback.group.border" => .Some("magenta"),
+        "bar.back" => .Some("grey23"),
+        "bar.complete" => .Some("rgb(249,38,114)"),
+        "bar.finished" => .Some("rgb(114,156,31)"),
+        "bar.pulse" => .Some("rgb(249,38,114)"),
+        "progress.description" => .Some("none"),
+        "progress.filesize" => .Some("green"),
+        "progress.filesize.total" => .Some("green"),
+        "progress.download" => .Some("green"),
+        "progress.elapsed" => .Some("yellow"),
+        "progress.percentage" => .Some("magenta"),
+        "progress.remaining" => .Some("cyan"),
+        "progress.data.speed" => .Some("red"),
+        "progress.spinner" => .Some("green"),
+        "status.spinner" => .Some("green"),
+        "tree" => .Some("none"),
+        "tree.line" => .Some("none"),
+        "markdown.paragraph" => .Some("none"),
+        "markdown.text" => .Some("none"),
+        "markdown.em" => .Some("italic"),
+        "markdown.emph" => .Some("italic"),
+        "markdown.strong" => .Some("bold"),
+        "markdown.code" => .Some("bold cyan on black"),
+        "markdown.code_block" => .Some("cyan on black"),
+        "markdown.block_quote" => .Some("magenta"),
+        "markdown.list" => .Some("cyan"),
+        "markdown.item" => .Some("none"),
+        "markdown.item.bullet" => .Some("bold"),
+        "markdown.item.number" => .Some("cyan"),
+        "markdown.hr" => .Some("dim"),
+        "markdown.h1.border" => .Some("none"),
+        "markdown.h1" => .Some("bold underline"),
+        "markdown.h2" => .Some("underline magenta"),
+        "markdown.h3" => .Some("bold magenta"),
+        "markdown.h4" => .Some("italic magenta"),
+        "markdown.h5" => .Some("italic"),
+        "markdown.h6" => .Some("dim"),
+        "markdown.h7" => .Some("dim italic"),
+        "markdown.link" => .Some("bright_blue"),
+        "markdown.link_url" => .Some("underline blue"),
+        "markdown.s" => .Some("strike"),
+        "markdown.table.border" => .Some("cyan"),
+        "markdown.table.header" => .Some("not bold cyan"),
+        "markdown.kbd" => .Some("bold bright_yellow"),
+        "iso8601.date" => .Some("blue"),
+        "iso8601.time" => .Some("magenta"),
+        "iso8601.timezone" => .Some("yellow"),
+        _ => .None
+    }
 }
 pub fn ordered_names() -> Vec<str> { ["none", "reset", "dim", "bright", "bold", "strong", "code", "italic", "emphasize", "underline", "blink", "blink2", "reverse", "strike", "black", "red", "green", "yellow", "magenta", "cyan", "white", "inspect.attr", "inspect.attr.dunder", "inspect.callable", "inspect.async_def", "inspect.def", "inspect.class", "inspect.error", "inspect.equals", "inspect.help", "inspect.doc", "inspect.value.border", "live.ellipsis", "layout.tree.row", "layout.tree.column", "logging.keyword", "logging.level.notset", "logging.level.debug", "logging.level.info", "logging.level.warning", "logging.level.error", "logging.level.critical", "log.level", "log.time", "log.message", "log.path", "repr.ellipsis", "repr.indent", "repr.error", "repr.str", "repr.brace", "repr.comma", "repr.ipv4", "repr.ipv6", "repr.eui48", "repr.eui64", "repr.tag_start", "repr.tag_name", "repr.tag_contents", "repr.tag_end", "repr.attrib_name", "repr.attrib_equal", "repr.attrib_value", "repr.number", "repr.number_complex", "repr.bool_true", "repr.bool_false", "repr.none", "repr.url", "repr.uuid", "repr.call", "repr.path", "repr.filename", "rule.line", "rule.text", "json.brace", "json.bool_true", "json.bool_false", "json.null", "json.number", "json.str", "json.key", "prompt", "prompt.choices", "prompt.default", "prompt.invalid", "prompt.invalid.choice", "pretty", "scope.border", "scope.key", "scope.key.special", "scope.equals", "table.header", "table.footer", "table.cell", "table.title", "table.caption", "traceback.error", "traceback.border.syntax_error", "traceback.border", "traceback.text", "traceback.title", "traceback.exc_type", "traceback.exc_value", "traceback.offset", "traceback.error_range", "traceback.note", "traceback.group.border", "bar.back", "bar.complete", "bar.finished", "bar.pulse", "progress.description", "progress.filesize", "progress.filesize.total", "progress.download", "progress.elapsed", "progress.percentage", "progress.remaining", "progress.data.speed", "progress.spinner", "status.spinner", "tree", "tree.line", "markdown.paragraph", "markdown.text", "markdown.em", "markdown.emph", "markdown.strong", "markdown.code", "markdown.code_block", "markdown.block_quote", "markdown.list", "markdown.item", "markdown.item.bullet", "markdown.item.number", "markdown.hr", "markdown.h1.border", "markdown.h1", "markdown.h2", "markdown.h3", "markdown.h4", "markdown.h5", "markdown.h6", "markdown.h7", "markdown.link", "markdown.link_url", "markdown.s", "markdown.table.border", "markdown.table.header", "markdown.kbd", "iso8601.date", "iso8601.time", "iso8601.timezone"] }
 namespace rich.highlighter

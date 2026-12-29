@@ -135,50 +135,44 @@ with (root / "src/generated/data.blood").open("w", encoding="utf-8", newline="\n
 
     emit("namespace rich._palettes")
     for key in ["WINDOWS_PALETTE", "STANDARD_PALETTE", "EIGHT_BIT_PALETTE"]:
-        values = "".join(
-            "{:02x}{:02x}{:02x}".format(*c) for c in getattr(_palettes, key)._colors
-        )
-        emit(f"pub const {key}_HEX: str = {lit(values)}")
-        if key != "EIGHT_BIT_PALETTE":
-            emit(
-                f"pub fn {key.lower()}_entry(index: u64) -> rich.color_triplet.ColorTriplet {{"
-            )
-            emit("    match index {")
-            for i, (r, g, b) in enumerate(getattr(_palettes, key)._colors):
-                emit(
-                    f"        {i} => rich.color_triplet.ColorTriplet.new({r},{g},{b}),"
-                )
-            emit("        _ => rich.color_triplet.ColorTriplet.new(0,0,0)")
-            emit("    }\n}")
-        emit(
-            f"pub fn {key}() -> rich.palette.Palette "
-            f"{{ rich.palette.Palette.from_hex({key}_HEX) }}"
-        )
+        colors = getattr(_palettes, key)._colors
+        entry = key.lower() + "_entry"
+        emit(f"pub fn {entry}(index: u64) -> rich.color_triplet.ColorTriplet {{")
+        emit("    match index {")
+        for i, (r, g, b) in enumerate(colors):
+            emit(f"        {i} => rich.color_triplet.ColorTriplet.new({r},{g},{b}),")
+        emit("        _ => rich.color_triplet.ColorTriplet.new(0,0,0)")
+        emit("    }\n}")
+        emit(f"pub fn {key}() -> rich.palette.Palette {{")
+        emit("    let colors: Vec<rich.color_triplet.ColorTriplet> = []")
+        emit(f"    for i in 0..{len(colors)} {{ colors.push({entry}(i)) }}")
+        emit("    rich.palette.Palette { colors }\n}")
+
+    def triplet(rgb):
+        r, g, b = rgb
+        return f"rich.color_triplet.ColorTriplet.new({r},{g},{b})"
+
     emit("namespace rich.terminal_theme")
     for key, theme in vars(terminal_theme).items():
         if isinstance(theme, terminal_theme.TerminalTheme):
-            values = "".join(
-                "{:02x}{:02x}{:02x}".format(*c) for c in theme.ansi_colors._colors
-            )
-            emit(
-                "pub fn "
-                + key
-                + "() -> TerminalTheme { TerminalTheme.from_hex("
-                + lit(theme.background_color.hex[1:])
-                + ", "
-                + lit(theme.foreground_color.hex[1:])
-                + ", "
-                + lit(values)
-                + ") }"
-            )
+            emit(f"pub fn {key}() -> TerminalTheme {{")
+            emit("    let colors: Vec<rich.color_triplet.ColorTriplet> = [")
+            for rgb in theme.ansi_colors._colors:
+                emit(f"        {triplet(rgb)},")
+            emit("    ]")
+            emit("    TerminalTheme {")
+            emit(f"        background_color: {triplet(theme.background_color)},")
+            emit(f"        foreground_color: {triplet(theme.foreground_color)},")
+            emit("        ansi_colors: rich.palette.Palette { colors }")
+            emit("    }\n}")
     from rich.default_styles import DEFAULT_STYLES
 
     emit(
-        "namespace rich.default_styles\npub fn DEFAULT_STYLES() -> Map<str,str> {\n    let result: Map<str,str> = Map.new()"
+        "namespace rich.default_styles\npub fn _definition(name: str) -> Option<str> {\n    match name {"
     )
     for k, v in DEFAULT_STYLES.items():
-        emit("    result.insert(" + lit(k) + ", " + lit(str(v)) + ")")
-    emit("    result\n}")
+        emit(f"        {lit(k)} => .Some({lit(str(v))}),")
+    emit("        _ => .None\n    }\n}")
     emit(
         "pub fn ordered_names() -> Vec<str> { ["
         + ", ".join(map(lit, DEFAULT_STYLES))

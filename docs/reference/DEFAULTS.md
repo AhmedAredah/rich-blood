@@ -3,8 +3,8 @@
 Each Python default is compared with the Blood parameter or its labeled option. Overloads are counted separately. Matching literals have identical types and values after unwrapping an optional value. Expressions and alternative representations such as an empty style string for None need manual review. A required Blood argument can also indicate an overload or a typed context parameter.
 
 - Different literal — 178
-- Expression — 88
-- Matching literal — 817
+- Expression — 87
+- Matching literal — 818
 - No named parameter — 3
 - Required in Blood — 3
 
@@ -204,7 +204,6 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.spinner.Spinner.update` | `style` | `None` | `""` | `Different literal` |
 | `rich.status.Status.__init__` | `console` | `None` | `rich.console.default_console()` | `Expression` |
 | `rich.style.Style.__init__` | `link` | `None` | `""` | `Different literal` |
-| `rich.style.Style.__init__` | `meta` | `None` | `Map.new()` | `Expression` |
 | `rich.style.Style.on` | `meta` | `None` | `Map.new()` | `Expression` |
 | `rich.style.Style.get_html_style` | `theme` | `None` | `rich.terminal_theme.DEFAULT_TERMINAL_THEME()` | `Expression` |
 | `rich.style.Style.update_link` | `link` | `None` | `""` | `Different literal` |
