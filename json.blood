@@ -38,3 +38,6 @@ pub fn print_json(json: str) needs { std.sys.Stdio } fails { std.sys.IoError, st
     let c = get_console()
     c.print_json(json)?
 }
+
+namespace rich.json
+pub fn JSON.__rich__(json: JSON) -> rich.text.Text { json.text.clone() }

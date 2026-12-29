@@ -8,27 +8,33 @@ pub fn escape_control_codes(text: str) -> str {
     text.replace("\x07", "\\a").replace("\x08", "\\b").replace("\x0b", "\\v").replace("\x0c", "\\f").replace("\r", "\\r")
 }
 
-pub struct Control { pub text: str }
-pub fn Control.bell() -> Control { Control { text: "\x07" } }
-pub fn Control.home() -> Control { Control { text: "\x1b[H" } }
-pub fn Control.clear() -> Control { Control { text: "\x1b[2J" } }
-pub fn Control.show_cursor(show: bool) -> Control { Control { text: if show { "\x1b[?25h" } else { "\x1b[?25l" } } }
-pub fn Control.alt_screen(enable: bool) -> Control { Control { text: if enable { "\x1b[?1049h\x1b[H" } else { "\x1b[?1049l" } } }
-pub fn Control.title(title: str) -> Control { Control { text: "\x1b]0;$title\x07" } }
-pub fn Control.move_to(x: i64, y: i64) -> Control { Control { text: "\x1b[${y + 1};${x + 1}H" } }
-
-pub fn Control.r#move(x: i64, y: i64) -> Control {
-    let text = ""
-    if x > 0 { text.push("\x1b[${x}C") }
-    if x < 0 { text.push("\x1b[${-x}D") }
-    if y > 0 { text.push("\x1b[${y}B") }
-    if y < 0 { text.push("\x1b[${-y}A") }
-    Control { text }
+pub struct Control { pub text: str, pub codes: Vec<rich.segment.ControlCode> = [] }
+pub fn Control.bell() -> Control { Control.new([rich.segment.ControlCode { code: .BELL }]) }
+pub fn Control.home() -> Control { Control.new([rich.segment.ControlCode { code: .HOME }]) }
+pub fn Control.clear() -> Control { Control.new([rich.segment.ControlCode { code: .CLEAR }]) }
+pub fn Control.show_cursor(show: bool) -> Control {
+    Control.new([rich.segment.ControlCode { code: if show { .SHOW_CURSOR } else { .HIDE_CURSOR } }])
 }
-
+pub fn Control.alt_screen(enable: bool) -> Control {
+    if enable { return Control.new([rich.segment.ControlCode { code: .ENABLE_ALT_SCREEN },rich.segment.ControlCode { code: .HOME }]) }
+    Control.new([rich.segment.ControlCode { code: .DISABLE_ALT_SCREEN }])
+}
+pub fn Control.title(title: str) -> Control { Control.new([rich.segment.ControlCode { code: .SET_WINDOW_TITLE, parameters: [title.clone()] }]) }
+pub fn Control.move_to(x: i64, y: i64) -> Control {
+    Control.new([rich.segment.ControlCode { code: .CURSOR_MOVE_TO, parameters: ["$x","$y"] }])
+}
+pub fn Control.r#move(x: i64, y: i64) -> Control {
+    let codes: Vec<rich.segment.ControlCode> = []
+    if x > 0 { codes.push(rich.segment.ControlCode { code: .CURSOR_FORWARD, parameters: ["$x"] }) }
+    if x < 0 { codes.push(rich.segment.ControlCode { code: .CURSOR_BACKWARD, parameters: ["${-x}"] }) }
+    if y > 0 { codes.push(rich.segment.ControlCode { code: .CURSOR_DOWN, parameters: ["$y"] }) }
+    if y < 0 { codes.push(rich.segment.ControlCode { code: .CURSOR_UP, parameters: ["${-y}"] }) }
+    Control.new(codes)
+}
 pub fn Control.move_to_column(x: i64, y: i64) -> Control {
-    let vertical = Control.r#move(0, y)
-    Control { text: "\x1b[${x + 1}G${vertical.text}" }
+    let codes: Vec<rich.segment.ControlCode> = [rich.segment.ControlCode { code: .CURSOR_MOVE_TO_COLUMN, parameters: ["$x"] }]
+    for item in Control.r#move(0,y).codes { codes.push(item.clone()) }
+    Control.new(codes)
 }
 
 test "terminal control sequences and non-printing characters" {
@@ -36,4 +42,51 @@ test "terminal control sequences and non-printing characters" {
     assert Control.r#move(-2, 1).text == "\x1b[2D\x1b[1B"
     assert strip_control_codes("a\r\x07b\n") == "ab\n"
     assert escape_control_codes("a\r\x07b") == "a\\r\\ab"
+}
+
+pub fn STRIP_CONTROL_CODES() -> Vec<u32> { [7,8,11,12,13] }
+pub fn CONTROL_ESCAPE() -> Map<u32,str> {
+    let escapes: Map<u32,str> = Map.new()
+    escapes.insert(7,"\\a")
+    escapes.insert(8,"\\b")
+    escapes.insert(11,"\\v")
+    escapes.insert(12,"\\f")
+    escapes.insert(13,"\\r")
+    escapes
+}
+
+pub fn CONTROL_CODES_FORMAT(code: rich.segment.ControlCode) -> str {
+    let arg = code.parameters.get_cloned(0) ?? ""
+    let second = code.parameters.get_cloned(1) ?? ""
+    let x: Option<i64> = try std.num.parse_i64(arg)
+    let y: Option<i64> = try std.num.parse_i64(second)
+    match code.code {
+        .BELL => "\x07", .CARRIAGE_RETURN => "\r", .HOME => "\x1b[H", .CLEAR => "\x1b[2J",
+        .ENABLE_ALT_SCREEN => "\x1b[?1049h", .DISABLE_ALT_SCREEN => "\x1b[?1049l",
+        .SHOW_CURSOR => "\x1b[?25h", .HIDE_CURSOR => "\x1b[?25l",
+        .CURSOR_UP => "\x1b[${arg}A", .CURSOR_DOWN => "\x1b[${arg}B",
+        .CURSOR_FORWARD => "\x1b[${arg}C", .CURSOR_BACKWARD => "\x1b[${arg}D",
+        .CURSOR_MOVE_TO_COLUMN => "\x1b[${(x ?? 0)+1}G", .ERASE_IN_LINE => "\x1b[${arg}K",
+        .CURSOR_MOVE_TO => "\x1b[${(y ?? 0)+1};${(x ?? 0)+1}H",
+        .SET_WINDOW_TITLE => "\x1b]0;$arg\x07"
+    }
+}
+pub fn Control.new(codes: Vec<rich.segment.ControlCode>) -> Control {
+    let out = ""
+    for code in codes { out.push(CONTROL_CODES_FORMAT(code)) }
+    Control { text: out, codes: codes.clone() }
+}
+pub fn Control.__str__(control: Control) -> str { control.text.clone() }
+pub fn Control.segment(control: Control) -> rich.segment.Segment {
+    rich.segment.Segment { text: control.text.clone(), control: control.codes.clone() }
+}
+impl rich.console.ConsoleRenderable for Control {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        rich.text.Text { plain: if options.is_terminal { value.text.clone() } else { "" }, end: "" }
+    }
+}
+test "compound cursor commands carry their control metadata" {
+    let c = Control.new([rich.segment.ControlCode { code: .CURSOR_MOVE_TO, parameters: ["2","4"] },rich.segment.ControlCode { code: .BELL }])
+    assert c.__str__() == "\x1b[5;3H\x07"
+    assert c.segment().cell_length() == 0
 }

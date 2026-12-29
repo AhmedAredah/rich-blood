@@ -96,3 +96,28 @@ test "palette conversion and interpolation" {
     assert Color.from_ansi(196).get_truecolor(rich.terminal_theme.DEFAULT_TERMINAL_THEME(),true).hex() == "#ff0000"
     assert blend_rgb(parse_rgb_hex("000000")?,parse_rgb_hex("ffffff")?,0.5).hex() == "#7f7f7f"
 }
+
+namespace rich.palette
+pub fn Palette.new(colors: Vec<rich.color_triplet.ColorTriplet>) -> Palette { Palette { colors: colors.clone() } }
+pub fn Palette.__getitem__(palette: Palette, number: i64) -> rich.color_triplet.ColorTriplet fails { NotFound } {
+    let index = if number < 0 { number+palette.colors.len().to_i64() } else { number }
+    if index < 0 || index >= palette.colors.len().to_i64() { fail NotFound {} }
+    palette.colors[index.to_u64()]
+}
+pub fn Palette.__rich__(palette: Palette) -> rich.table.Table {
+    let table = rich.table.Table.new(["index","RGB","Color"])
+    table.title = "Palette"
+    table.caption = "${palette.colors.len()} colors"
+    table.caption_justify = "right"
+    for i in 0..palette.colors.len() {
+        let rgb = palette.colors[i]
+        let hex = rgb.hex()
+        table.add_row(["$i","(${rgb.red}, ${rgb.green}, ${rgb.blue})","[on $hex]                [/]"])
+    }
+    table
+}
+impl rich.console.ConsoleRenderable for Palette {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        value.__rich__().__rich_console__(console,options)?
+    }
+}

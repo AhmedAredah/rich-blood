@@ -52,3 +52,12 @@ pub fn Emoji.replace(text: str) -> str {
 test "replace aliases without damaging unknown names" {
     assert Emoji.replace("A :smiley: :NO_SUCH: :rocket:") == "A 😃 :NO_SUCH: 🚀"
 }
+
+pub fn Emoji.VARIANTS() -> Map<str,str> {
+    let variants: Map<str,str> = Map.new()
+    variants.insert("emoji","️")
+    variants.insert("text","︎")
+    variants
+}
+pub fn Emoji.__str__(e: Emoji) -> str { e.char.clone() }
+pub fn Emoji.__repr__(e: Emoji) -> str { "<emoji '${e.name}'>" }

@@ -24,6 +24,10 @@ namespace rich.prompt
 pub struct PromptError { pub message: str }
 pub struct InvalidResponse { pub message: str }
 pub struct PromptBase {
+    pub console: rich.console.Console = rich.console.Console.new()
+    pub password: bool = false
+    pub validate_error_message: str = "[prompt.invalid]Please enter a valid value"
+    pub illegal_choice_message: str = "[prompt.invalid.choice]Please select one of the available options"
     pub prompt: str = ""
     pub choices: Vec<str> = []
     pub case_sensitive: bool = true
@@ -49,7 +53,7 @@ pub fn PromptBase.process_response(p: PromptBase, value: str) -> str fails { Inv
     for option in p.choices {
         if option == raw || (!p.case_sensitive && std.text.ascii_lower_str(option) == std.text.ascii_lower_str(raw)) { return option.clone() }
     }
-    fail InvalidResponse { message: "[prompt.invalid.choice]Please select one of the available options" }
+    fail InvalidResponse { message: p.illegal_choice_message.clone() }
 }
 
 pub fn PromptBase.render_default(p: PromptBase, r#default: str) -> rich.text.Text {
@@ -165,5 +169,50 @@ pub fn Confirm.ask(prompt: str, r#default: Option<bool>) -> bool needs { std.sys
             .Ok(value) => { return value.clone() }
             .Err(error) => { console.print(error.message)? }
         }
+    }
+}
+
+pub fn InvalidResponse.new(message: str) -> InvalidResponse { InvalidResponse { message: message.clone() } }
+pub fn InvalidResponse.__rich__(error: InvalidResponse) -> str { error.message.clone() }
+pub fn PromptBase.new(prompt: str, console: rich.console.Console, password: bool, choices: Vec<str>, case_sensitive: bool, show_default: bool, show_choices: bool) -> PromptBase {
+    PromptBase { prompt: prompt.clone(), console: console.clone(), password, choices: choices.clone(), case_sensitive, show_default, show_choices }
+}
+pub fn Confirm.render_default(p: Confirm, r#default: bool) -> rich.text.Text {
+    let label = if r#default { p.choices[0].clone() } else { p.choices[1].clone() }
+    rich.text.Text { plain: "($label)", style: "prompt.default" }
+}
+pub fn PromptBase.get_input(mut console: rich.console.Console, prompt: rich.text.Text, password: bool) -> str needs { std.sys.Stdio,std.sys.Tty } fails { std.sys.IoError,std.Malformed,rich.console.EndOfInput } {
+    if !password { return console.input(prompt)? }
+    let bytes = std.sys.Tty.prompt_no_echo(console.format(prompt),65536)?
+    defer bytes.zeroize()
+    bytes.to_str()?
+}
+pub fn PromptBase.on_validate_error(mut p: PromptBase, value: str, error: InvalidResponse) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
+    p.console.print(error.__rich__())?
+}
+pub fn PromptBase.pre_prompt(p: PromptBase) {}
+pub fn PromptBase.__call__(mut p: PromptBase, r#default: Option<str>) -> str needs { std.sys.Stdio,std.sys.Tty } fails { std.sys.IoError,std.Malformed,rich.console.EndOfInput,rich.errors.MarkupError } {
+    loop {
+        p.pre_prompt()
+        let prompt = p.make_prompt(r#default)?
+        let hidden = p.password
+        let raw = PromptBase.get_input(mut p.console,prompt,hidden)?
+        if raw.is_empty() { if r#default is .Some(value) { return value.clone() } }
+        match try p.process_response(raw) {
+            .Ok(answer) => { return answer.clone() }
+            .Err(error) => { p.on_validate_error(raw,error)? }
+        }
+    }
+}
+pub fn PromptBase.ask(prompt: str, r#default: Option<str>) -> str needs { std.sys.Stdio,std.sys.Tty } fails { std.sys.IoError,std.Malformed,rich.console.EndOfInput,rich.errors.MarkupError } {
+    let p = PromptBase { prompt: prompt.clone() }
+    p.__call__(r#default)?
+}
+test "prompt retry and case insensitive choices from a captured stream" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live } {
+        std.sys.Stdio.Capture.feed(std.bytes.of_str("invalid\nBLUE\n"))
+        let p = PromptBase { prompt: "Color", choices: ["Red","Blue"], case_sensitive: false }
+        assert p.__call__(.None)? == "Blue"
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("Please select one of the available options")
     }
 }

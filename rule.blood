@@ -15,6 +15,9 @@ priv fn fill(characters: str, width: u64) -> str {
 }
 
 impl rich.console.ConsoleRenderable for Rule {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+        rich.measure.Measurement { minimum: 1, maximum: 1 }
+    }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let width = options.max_width
         let chars = if options.ascii_only() { "-" } else { value.characters.clone() }
@@ -47,4 +50,16 @@ test "rule with centered title" {
         c.rule("abc")?
         assert c.end_capture() == "─── abc ───\n"
     }
+}
+
+namespace rich.rule
+pub fn Rule.new(title: str, characters: str, style: str, end: str, align: str) -> Rule fails { InvalidRule } {
+    if rich.cells.cell_len(characters,"auto") == 0 || (align != "left" && align != "center" && align != "right") { fail InvalidRule {} }
+    Rule { title: title.clone(), characters: characters.clone(), style: style.clone(), end: end.clone(), align: align.clone() }
+}
+pub struct InvalidRule {}
+pub fn Rule.__repr__(rule: Rule) -> str {
+    let title = rich.pretty.traverse(rule.title).value_repr.clone()
+    let characters = rich.pretty.traverse(rule.characters).value_repr.clone()
+    "Rule($title, $characters)"
 }
