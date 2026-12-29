@@ -126,10 +126,10 @@ impl rich.console.RichCast<rich.table.Table> for Palette {
     }
 }
 impl rich.console.ConsoleRenderable for Palette {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         value.__rich__().__rich_measure__(console,options)?
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         value.__rich__().__rich_console__(console,options)?
     }
 }

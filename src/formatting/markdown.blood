@@ -65,19 +65,19 @@ priv fn formatted(text: rich.text.Text, console: rich.console.Console, width: u6
     rich.text.Text.new("\n").join(lines.lines)
 }
 impl rich.console.ConsoleRenderable for Paragraph {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         formatted(value.text,console,options.max_width,value.justify)
     }
 }
 impl rich.console.ConsoleRenderable for Heading {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let title = formatted(value.text,console,options.max_width,if value.tag == "h1" { "center" } else { "left" })
         title.stylize_before("markdown.${value.tag}",0,.None)
         title
     }
 }
 impl rich.console.ConsoleRenderable for CodeBlock {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let code = rich.syntax.Syntax { code: value.text.plain.clone(), lexer: value.lexer_name.clone(), theme: value.theme.clone(), word_wrap: true, padding: [1] }
         code.__rich_console__(console,options)?
     }
@@ -97,7 +97,7 @@ pub fn ListItem.render_number(item: ListItem, console: rich.console.Console, opt
 }
 
 impl rich.console.ConsoleRenderable for Markdown {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let result = rich.text.Text { end: "", style: value.style.clone() }
         let last_list = false
         let last_rule = false

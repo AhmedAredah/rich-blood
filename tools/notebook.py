@@ -15,7 +15,7 @@ from rich.console import Console
 from rich.jupyter import _render_segments
 
 SOURCE = r"""namespace notebook
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let sample = rich.text.Text.from_markup("[bold red]Hello, 界[/] & <data>")?
     let item = rich.jupyter.JupyterMixin<rich.text.Text> { renderable: sample }
     let data = provide { rich.ConfiguredConsole } {

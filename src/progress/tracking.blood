@@ -3,13 +3,13 @@ namespace rich.progress
 pub fn Progress.get_default_columns() -> (TextColumn,BarColumn,TaskProgressColumn,TimeRemainingColumn) {
     (TextColumn { text_format: "[progress.description]{task.description}" },BarColumn {},TaskProgressColumn {},TimeRemainingColumn {})
 }
-pub fn Progress.__enter__(mut p: Progress) -> view Progress from { p } needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } { p.start()?; p }
-pub fn Progress.__exit__(mut p: Progress, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
+pub fn Progress.__enter__(mut p: Progress) -> view Progress from { p } needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } { p.start()?; p }
+pub fn Progress.__exit__(mut p: Progress, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     p.stop()?
 }
-pub fn Progress.__rich__(p: Progress) -> rich.console.Group<rich.table.Table> fails { rich.errors.MarkupError } { p.get_renderable()? }
+pub fn Progress.__rich__(p: Progress) -> rich.console.Group<rich.table.Table> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } { p.get_renderable()? }
 impl rich.console.ConsoleRenderable for Progress {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         value.get_renderable()?.__rich_console__(console,options)?
     }
 }
@@ -65,12 +65,13 @@ pub fn track<T: std.Clone>(sequence: Vec<T>, description: str = "Working...", op
     Track<T> { progress: p, task_id: id, sequence: sequence.clone(), update_period: options.update_period }
 }
 
-pub fn Track.next_with_refresh<T: std.Clone + std.Storable>(mut cursor: Track<T>) -> Option<T> needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
+pub fn Track.next_with_refresh<T: std.Clone + std.Storable>(mut cursor: Track<T>) -> Option<T> needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if !cursor.progress.is_started && cursor.position < cursor.sequence.len() { cursor.progress.start()? }
     let item = cursor.next()
     let now = if cursor.progress.get_time is .Some(clock) { clock() } else { std.perf.now_ns().to_f64()/1000000000.0 }
     if item.is_none() { cursor.progress.__exit__()? }
     else if cursor.last_refresh.is_none() || now-(cursor.last_refresh ?? now) >= cursor.update_period {
+        errdefer { let _: Option<()> = try cursor.progress.stop() }
         cursor.progress.refresh()?
         cursor.last_refresh = .Some(now)
     }
@@ -198,7 +199,7 @@ pub fn open(file: str, mode: str = "r", options: OpenOptions = OpenOptions {}) -
     p.open(file,mode,buffering: options.buffering,encoding: options.encoding.clone(),errors: options.errors.clone(),newline: options.newline.clone(),total: options.total,description: description.clone())?
 }
 pub fn Reader.tell(r: Reader) -> u64 { r.position }
-pub fn Reader.close(mut r: Reader) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
+pub fn Reader.close(mut r: Reader) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if r.closed { return }
     r.closed = true
     r.progress.stop()?
@@ -274,11 +275,11 @@ priv fn Reader.block(r: Reader, n: u64, offset: u64 = 0) -> Vec<u8> needs { std.
 
 pub fn Reader.writable(r: Reader) -> bool { false }
 pub fn Reader.isatty(r: Reader) -> bool { false }
-pub fn Reader.__enter__(mut r: Reader) -> view Reader from { r } needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
+pub fn Reader.__enter__(mut r: Reader) -> view Reader from { r } needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     r.progress.start()?
     r
 }
-pub fn Reader.__exit__(mut r: Reader) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } { r.close()? }
+pub fn Reader.__exit__(mut r: Reader) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } { r.close()? }
 pub fn Reader.readinto(mut r: Reader, mut b: Vec<u8>) -> u64 needs { std.sys.Fs } fails { std.sys.IoError,NotFound } {
     let bytes = r.read(b.len().to_i64())?
     for i in 0..bytes.len() { b[i] = bytes[i] }

@@ -1,6 +1,7 @@
 namespace rich.pretty
 
 pub struct Node {
+    pub bytes_value: Option<Vec<u8>> = .None
     pub string_value: Option<str> = .None
     pub string_key: Option<str> = .None
     pub key_repr: str = ""
@@ -68,32 +69,13 @@ pub trait Represent { fn to_node(value: Self) -> Node from {} }
 impl Represent for Node { fn to_node(value: Self) -> Node { value.clone() } }
 impl Represent for str {
     fn to_node(value: Self) -> Node {
-        let escaped = ""
-        for pair in std.text.char_indices(value) {
-            let cp = pair.1
-            match cp {
-                9 => escaped.push("\\t")
-                10 => escaped.push("\\n")
-                13 => escaped.push("\\r")
-                92 => escaped.push("\\\\")
-                _ => {
-                    if cp < 32 || (cp >= 127 && cp <= 160) || cp == 173 {
-                        let bytes: Vec<u8> = [cp.to_u8()]
-                        escaped.push("\\x")
-                        escaped.push(std.enc.hex_str(bytes))
-                    } else { std.text.push_scalar(mut escaped,cp) }
-                }
-            }
-        }
-        if escaped.contains("'") && !escaped.contains("\"") { return Node { string_value: .Some(value.clone()), value_repr: "\"$escaped\"" } }
-        let quoted = escaped.replace("'","\\'")
-        Node { string_value: .Some(value.clone()), value_repr: "'$quoted'" }
+        Node { string_value: .Some(value.clone()), value_repr: string_repr(value) }
     }
 }
 impl Represent for bool { fn to_node(value: Self) -> Node { Node { value_repr: if value { "True" } else { "False" } } } }
 impl Represent for i64 { fn to_node(value: Self) -> Node { Node { value_repr: "$value" } } }
 impl Represent for u64 { fn to_node(value: Self) -> Node { Node { value_repr: "$value" } } }
-impl Represent for f64 { fn to_node(value: Self) -> Node { Node { value_repr: "$value" } } }
+impl Represent for f64 { fn to_node(value: Self) -> Node { Node { value_repr: float_repr(value) } } }
 impl<T: Represent> Represent for Option<T> {
     fn to_node(value: Self) -> Node {
         if value is .Some(x) { return x.to_node() }
@@ -144,6 +126,12 @@ priv fn truncated(raw: str, limit: u64, original: str) -> str {
 }
 priv fn limit_node(mut node: Node, depth: u64, max_length: Option<u64>, max_string: Option<u64>, max_depth: Option<u64>) {
     if max_string is .Some(limit) {
+        if node.bytes_value is .Some(bytes) {
+            if bytes.len() > limit {
+                let prefix = bytes_repr(bytes[0..limit])
+                node.value_repr = "$prefix+${bytes.len()-limit}"
+            }
+        }
         if node.string_value is .Some(raw) { node.value_repr = truncated(raw,limit,node.value_repr) }
         if node.string_key is .Some(raw) { node.key_repr = truncated(raw,limit,node.key_repr) }
     }
@@ -219,18 +207,18 @@ pub fn Pretty.new<T: std.Clone>(_object: T, options: PrettyOptions = PrettyOptio
     }
 }
 impl<T: Represent> rich.console.ConsoleRenderable for Pretty<T> {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let plain = pretty_repr(value.object,options.max_width,value.indent_size,value.max_length,value.max_string,value.max_depth,value.expand_all)
         let width: i64 = 0
         for line in plain.split("\n") { width = std.num.max(width,rich.cells.cell_len(line).to_i64()) }
         rich.measure.Measurement { minimum: width, maximum: width }
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let width = options.max_width - std.num.min(options.max_width,value.margin)
         let plain = pretty_repr(value.object,width,value.indent_size,value.max_length,value.max_string,value.max_depth,value.expand_all)
         let justify = if value.justify.is_empty() { options.justify.clone() } else { value.justify.clone() }
         let overflow = if value.overflow.is_empty() { options.overflow.clone() } else { value.overflow.clone() }
-        let result = rich.text.Text.from_ansi(plain,"pretty",justify,overflow,value.no_wrap)
+        let result = rich.text.Text.from_ansi(plain,"pretty",justify,overflow,.Some(value.no_wrap))
         if value.highlighter is .Some(highlight) { highlight(mut result) }
         else { rich.highlighter.highlight_repr(mut result) }
         if value.indent_guides && !options.ascii_only() {
@@ -252,7 +240,7 @@ pub struct PPrintOptions {
     pub max_depth: Option<u64> = .None
     pub expand_all: bool = false
 }
-pub fn pprint<T: Represent + std.Clone>(_object: T, options: PPrintOptions = PPrintOptions {}) needs { std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, rich.errors.MarkupError } {
+pub fn pprint<T: Represent + std.Clone>(_object: T, options: PPrintOptions = PPrintOptions {}) needs { std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let item = Pretty.new(_object,indent_guides: options.indent_guides,max_length: options.max_length,max_string: options.max_string,max_depth: options.max_depth,expand_all: options.expand_all)
     if options.console is .Some(selected) {
         let console = selected.clone()

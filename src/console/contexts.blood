@@ -4,15 +4,17 @@ pub const JUPYTER_DEFAULT_LINES: u64 = 100
 @derive(Copy)
 pub struct NoChange {}
 pub fn NO_CHANGE() -> NoChange { NoChange {} }
+/// Omission keeps the existing override. None restores inheritance.
+pub enum OptionChange<T> { Unchanged, Some(T), None }
 pub struct OptionsUpdate {
     pub width: Option<u64> = .None
     pub min_width: Option<u64> = .None
     pub max_width: Option<u64> = .None
-    pub justify: Option<str> = .None
-    pub overflow: Option<str> = .None
-    pub no_wrap: Option<bool> = .None
-    pub highlight: Option<bool> = .None
-    pub markup: Option<bool> = .None
+    pub justify: OptionChange<str> = .Unchanged
+    pub overflow: OptionChange<str> = .Unchanged
+    pub no_wrap: OptionChange<bool> = .Unchanged
+    pub highlight: OptionChange<bool> = .Unchanged
+    pub markup: OptionChange<bool> = .Unchanged
     pub height: Option<Option<u64>> = .None
 }
 pub fn ConsoleOptions.update(o: ConsoleOptions, changes: OptionsUpdate = OptionsUpdate {}) -> ConsoleOptions {
@@ -21,10 +23,15 @@ pub fn ConsoleOptions.update(o: ConsoleOptions, changes: OptionsUpdate = Options
     if changes.min_width is .Some(low) { next.min_width = low }
     if changes.max_width is .Some(high) { next.max_width = high }
     if changes.justify is .Some(justify) { next.justify = justify.clone() }
+    if changes.justify is .None { next.justify = "" }
     if changes.overflow is .Some(overflow) { next.overflow = overflow.clone() }
+    if changes.overflow is .None { next.overflow = "" }
     if changes.no_wrap is .Some(no_wrap) { next.no_wrap = .Some(no_wrap) }
-    if changes.highlight is .Some(highlight) { next.highlight = highlight }
-    if changes.markup is .Some(markup) { next.markup = markup }
+    if changes.no_wrap is .None { next.no_wrap = .None }
+    if changes.highlight is .Some(highlight) { next.highlight = .Some(highlight) }
+    if changes.highlight is .None { next.highlight = .None }
+    if changes.markup is .Some(markup) { next.markup = .Some(markup) }
+    if changes.markup is .None { next.markup = .None }
     if changes.height is .Some(height) {
         next.height = height
         if height is .Some(h) { next.max_height = h }
@@ -62,7 +69,7 @@ pub fn ScreenContext.__exit__(mut ctx: ScreenContext, exc_type: Option<str> = .N
     ctx.changed = false
     if ctx.hide_cursor { let _ = ctx.console.show_cursor(true)? }
 }
-pub fn ScreenContext.update<T: ConsoleRenderable + std.Clone>(mut ctx: ScreenContext, renderables: T, style: str = "") needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+pub fn ScreenContext.update<T: ConsoleRenderable + std.Clone>(mut ctx: ScreenContext, renderables: T, style: str = "") needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if !style.is_empty() { ctx.style = style.clone() }
     let screen = rich.screen.Screen<T> { renderable: renderables.clone(), style: ctx.style.clone() }
     ctx.console.print(screen,end: "")?
@@ -86,13 +93,13 @@ pub fn PagerContext.__exit__(mut ctx: PagerContext, exc_type: Option<str> = .Non
 @derive(Copy)
 pub struct NewLine { pub count: u64 = 1 }
 impl ConsoleRenderable for NewLine {
-    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         rich.text.Text { plain: std.text.repeat("\n",value.count), end: "" }
     }
 }
 pub struct ScreenUpdate { pub lines: Vec<Vec<rich.segment.Segment>>, pub x: u64, pub y: u64 }
 impl ConsoleRenderable for ScreenUpdate {
-    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError } {
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let result: Vec<rich.segment.Segment> = []
         for i in 0..value.lines.len() {
             result.push(rich.control.Control.move_to(value.x.to_i64(),(value.y+i).to_i64()).segment())
@@ -100,7 +107,7 @@ impl ConsoleRenderable for ScreenUpdate {
         }
         result
     }
-    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let output = rich.text.Text { end: "" }
         for i in 0..value.lines.len() {
             output.plain.push(rich.control.Control.move_to(value.x.to_i64(),(value.y+i).to_i64()).text)
@@ -209,4 +216,20 @@ test "scoped capture mutates and unwinds the original console" {
         c.print("outer")?
         assert c.end_capture() == "outer\n"
     }
+}
+
+namespace rich.console
+test "option updates distinguish omission, false and inherited settings" {
+    let c = Console.new(width: 20,markup: true,highlight: false)
+    let initial = c.options()
+    assert initial.highlight.is_none() && initial.markup.is_none() && initial.no_wrap == .Some(false)
+    let changed = initial.update(justify: .Some("right"),overflow: .Some("ellipsis"),markup: .Some(false),highlight: .Some(true),no_wrap: .Some(true),height: .Some(.Some(6)))
+    let same = changed.update()
+    assert same.justify == "right" && same.overflow == "ellipsis" && same.markup == .Some(false)
+    let clear = changed.update(justify: .None,overflow: .None,markup: .None,highlight: .None,no_wrap: .None,height: .Some(.None))
+    assert clear.justify.is_empty() && clear.overflow.is_empty()
+    assert clear.markup.is_none() && clear.highlight.is_none() && clear.no_wrap.is_none()
+    assert clear.height.is_none() && clear.max_height == 6
+    assert c.render("[red]ok[/]",.Some(clear))?[0].text == "ok"
+    assert changed.markup == .Some(false)
 }

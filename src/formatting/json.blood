@@ -1,8 +1,9 @@
 namespace rich.json
 pub struct JSON { pub text: rich.text.Text }
-@derive(Copy)
+/// JSON indentation accepts a space count, an arbitrary prefix or compact output.
+pub enum Indent { None, Some(u64), Text(str) }
 pub struct JSONOptions {
-    pub indent: Option<u64> = .Some(2)
+    pub indent: rich.json.Indent = .Some(2)
     pub highlight: bool = true
     pub skip_keys: bool = false
     pub ensure_ascii: bool = false
@@ -14,14 +15,20 @@ pub struct JSONOptions {
 
 priv fn scalar(encoded: str, options: JSONOptions) -> str fails { std.json.Bad } {
     if !options.ensure_ascii { return encoded.clone() }
-    std.json.format_pretty_with(encoded,std.json.PrettyOptions { escape_non_ascii: true })?
+    let escaped = std.json.format_pretty_with(encoded,std.json.PrettyOptions { escape_non_ascii: true })?
+    escaped.replace("\x7f","\\u007f")
 }
 
 priv fn collection(start: str, finish: str, parts: Vec<str>, depth: u64, options: JSONOptions) -> str {
     if parts.is_empty() { return "$start$finish" }
-    if options.indent is .Some(width) {
-        let margin = std.text.repeat(" ",depth*width)
-        let inner = std.text.repeat(" ",(depth+1)*width)
+    if !(options.indent is .None) {
+        let indent = match options.indent {
+            .Some(width) => std.text.repeat(" ",width)
+            .Text(prefix) => prefix.clone()
+            .None => ""
+        }
+        let margin = std.text.repeat(indent,depth)
+        let inner = std.text.repeat(indent,depth+1)
         let contents = std.text.join(parts,",\n$inner")
         return "$start\n$inner$contents\n$margin$finish"
     }
@@ -32,8 +39,17 @@ priv fn collection(start: str, finish: str, parts: Vec<str>, depth: u64, options
 // Python's JSON reader accepts three extra number tokens. Replace only complete
 // tokens outside strings, then restore them while visiting the numeric nodes.
 priv fn extended_numbers(raw: str, mut numbers: Map<str,str>) -> str {
-    let prefix = "9100000000000000000"
-    while raw.contains(prefix) { prefix.push("0") }
+    // Reserve short numeric spellings without making each replacement as
+    // long as the longest number or string of zeros in the input.
+    let used: Map<str,bool> = Map.new()
+    let offset: u64 = 0
+    while offset < raw.len() {
+        let begin = offset
+        while offset < raw.len() && raw.byte(offset) >= 48 && raw.byte(offset) <= 57 { offset += 1 }
+        if begin == offset { offset += 1 }
+        else if raw.byte(begin) == 57 { used.insert(raw[begin..offset].clone(),true) }
+    }
+    let marker: u64 = 0
     let output = ""
     let quoted = false
     let start: u64 = 0
@@ -49,7 +65,9 @@ priv fn extended_numbers(raw: str, mut numbers: Map<str,str>) -> str {
                 let before = if i == 0 { 32u8 } else { raw.byte(i-1) }
                 let after = if end == raw.len() { 32u8 } else { raw.byte(end) }
                 if (before <= 32 || before == 91 || before == 58 || before == 44) && (after <= 32 || after == 93 || after == 125 || after == 44) {
-                    let number = "$prefix$i"
+                    let number = "9$marker"
+                    while used.lookup(number).is_some() { marker += 1; number = "9$marker" }
+                    marker += 1
                     numbers.insert(number.clone(),token.clone())
                     output.push(raw[start..i])
                     output.push(number)
@@ -70,19 +88,10 @@ priv fn number_repr(raw: str, allow_nan: bool) -> str fails { std.json.Bad } {
     if !raw.contains(".") && !raw.contains("e") && !raw.contains("E") { return raw.clone() }
     let parsed: Option<f64> = try std.num.parse_f64(raw)
     if parsed is .Some(value) {
-        let shown = ""
-        std.text.push_f64_shortest(mut shown,value)
+        let shown = rich.pretty.float_repr(value)
         if shown == "inf" || shown == "-inf" {
             if !allow_nan { fail invalid_data(0,"finite number") }
             return if shown == "inf" { "Infinity" } else { "-Infinity" }
-        }
-        if shown.contains("e") {
-            let parts = shown.split("e")
-            let sign = if parts[1].starts_with("-") { "-" } else { "+" }
-            let digits = parts[1].replace("-","").replace("+","")
-            let pad = if digits.len() == 1 { "0" } else { "" }
-            let mantissa = parts[0].clone()
-            return "${mantissa}e$sign$pad$digits"
         }
         return shown
     }
@@ -123,7 +132,7 @@ pub fn JSON.new(json: str, options: JSONOptions = JSONOptions {}) -> JSON fails 
     let source = if options.allow_nan && (json.contains("NaN") || json.contains("Infinity")) { extended_numbers(json,mut numbers) } else { json.clone() }
     let data = std.json.Value.parse(source)?
     let formatted = format_value(data,0,options,numbers)?
-    let text = rich.text.Text { plain: formatted, no_wrap: true }
+    let text = rich.text.Text { plain: formatted, no_wrap: .Some(true) }
     if options.highlight {
         let highlighter = rich.highlighter.JSONHighlighter {}
         if (try highlighter.highlight(mut text)).is_err() { text.spans.clear() }
@@ -138,10 +147,10 @@ impl rich.console.RichCast<rich.text.Text> for JSON {
     fn __rich__(json: Self) -> rich.text.Text { json.text.clone() }
 }
 impl rich.console.ConsoleRenderable for JSON {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         value.text.measure_content(console,options)
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         value.text.clone()
     }
 }
@@ -187,18 +196,18 @@ pub struct DataGraph {
 priv fn invalid_data(index: u64, reason: str) -> std.json.Bad {
     std.json.Bad { at: index, expected: reason.clone(), found: .Other }
 }
-priv fn graph_key(data: DataGraph, index: u64, skip: bool) -> Option<str> fails { std.json.Bad } {
+priv fn graph_key(data: DataGraph, index: u64, options: JSONOptions) -> Option<str> fails { std.json.Bad } {
     if index >= data.nodes.len() { fail invalid_data(index,"valid key index") }
     if data.nodes[index] is .Value(key) {
         match key {
             .Str { value } => { return .Some(value.clone()) }
             .Null => { return .Some("null") }
-            .Number { value } => { return .Some(value.text.clone()) }
+            .Number { value } => { return .Some(number_repr(value.text,options.allow_nan)?) }
             .Bool { value } => { return .Some(if value { "true" } else { "false" }) }
             _ => {}
         }
     }
-    if skip { return .None }
+    if options.skip_keys { return .None }
     fail invalid_data(index,"string, number, boolean or null key")
 }
 
@@ -221,7 +230,7 @@ priv fn graph_json(data: DataGraph, index: u64, options: JSONOptions, mut path: 
     if node is .Object(entries) {
         object = true
         for pair in entries {
-            if graph_key(data,pair.0,options.skip_keys)? is .Some(name) {
+            if graph_key(data,pair.0,options)? is .Some(name) {
                 let key = std.json.encode(name)
                 let value = graph_json(data,pair.1,options,mut path)?
                 parts.push("$key:$value")
@@ -268,7 +277,7 @@ test "JSON normalizes floats and negative zero while preserving large integers" 
 namespace rich.console
 pub struct PrintJSONOptions {
     pub data: std.json.Value = .Null
-    pub indent: Option<u64> = .Some(2)
+    pub indent: rich.json.Indent = .Some(2)
     pub highlight: bool = true
     pub skip_keys: bool = false
     pub ensure_ascii: bool = false
@@ -277,15 +286,15 @@ pub struct PrintJSONOptions {
     pub r#default: Option<fn(rich.json.CustomValue) -> std.json.Value> = .None
     pub sort_keys: bool = false
 }
-pub fn Console.print_json(mut c: Console, json: str = "null", options: PrintJSONOptions = PrintJSONOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, std.json.Bad } {
-    let config = rich.json.JSONOptions { indent: options.indent, highlight: options.highlight, skip_keys: options.skip_keys, ensure_ascii: options.ensure_ascii, check_circular: options.check_circular, allow_nan: options.allow_nan, r#default: options.r#default, sort_keys: options.sort_keys }
-    let raw = if json == "null" { options.data.encode() } else { json.clone() }
-    let value = rich.json.JSON.new(raw,config)?
-    c.print_text(value.text)?
+pub fn Console.print_json(mut c: Console, json: Option<str> = .None, options: PrintJSONOptions = PrintJSONOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, std.json.Bad, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    let config = rich.json.JSONOptions { indent: options.indent.clone(), highlight: options.highlight, skip_keys: options.skip_keys, ensure_ascii: options.ensure_ascii, check_circular: options.check_circular, allow_nan: options.allow_nan, r#default: options.r#default, sort_keys: options.sort_keys }
+    let value = if json is .Some(source) { rich.json.JSON.new(source,config)? }
+        else { rich.json.JSON.from_data(options.data,config)? }
+    c.print(value,soft_wrap: .Some(true))?
 }
 
 namespace rich
-pub fn print_json(json: str = "null", options: rich.console.PrintJSONOptions = rich.console.PrintJSONOptions {}) needs { std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, std.json.Bad } {
+pub fn print_json(json: Option<str> = .None, options: rich.console.PrintJSONOptions = rich.console.PrintJSONOptions {}) needs { std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, std.json.Bad, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let c = get_console()
     c.print_json(json,options)?
     ConsoleState.save(c)
@@ -296,9 +305,42 @@ test "omitting JSON uses data while an empty source must fail" {
         let c = rich.console.Console.new()
         c.begin_capture()
         c.print_json()?
-        let empty: Option<()> = try c.print_json("")
-        let nul: Option<()> = try c.print_json("\x00")
+        let empty: Option<()> = try c.print_json(.Some(""))
+        let nul: Option<()> = try c.print_json(.Some("\x00"))
         assert empty.is_none() && nul.is_none()
         assert c.end_capture() == "null\n"
     }
+}
+
+test "explicit null takes priority over data on both print paths" {
+    provide { std.sys.Stdio.Capture, rich.ConfiguredConsole } {
+        let data = std.json.Value.parse("[1]")?
+        let c = rich.console.Console.new(highlight: false)
+        c.print_json(.None,data: data.clone(),indent: .None)?
+        c.print_json(.Some("null"),data: data.clone())?
+        rich.print_json(.None,data: data.clone(),indent: .None)?
+        rich.print_json(.Some("null"),data: data.clone())?
+        assert std.sys.Stdio.Capture.stdout_text()? == "[1]\nnull\n[1]\nnull\n"
+    }
+}
+
+namespace rich.json
+test "numeric object keys use normalized Python spellings" {
+    let data = DataGraph { nodes: [
+        .Object([(1,3),(2,3)]),
+        .Value(std.json.Value.parse("1e2")?),
+        .Value(std.json.Value.parse("-0")?),
+        .Value(.Null)
+    ] }
+    assert JSON.from_graph(data,indent: .None)?.text.plain == "{\"100.0\": null, \"0\": null}"
+}
+
+test "extended numbers preserve colliding numeric spellings and bound marker growth" {
+    let numbers: Map<str,str> = Map.new()
+    let zeros = std.text.repeat("0",10000)
+    let source = "[\"91$zeros\",90,91,92,Infinity,NaN]"
+    let rewritten = extended_numbers(source,mut numbers)
+    assert rewritten.len() <= source.len()
+    assert numbers.len() == 2 && !numbers.lookup("90").is_some()
+    assert JSON.new("[90,91,92,Infinity,NaN]",indent: .None)?.text.plain == "[90, 91, 92, Infinity, NaN]"
 }

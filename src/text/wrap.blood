@@ -197,7 +197,7 @@ pub fn Text.wrap(t: Text, console: rich.console.Console, width: u64, justify: st
         let line = row.clone()
         line.expand_tabs(if tab_size == 0 { console.tab_size } else { tab_size })
         if mode == "ignore" { out.append(line); continue }
-        let offsets: Vec<u64> = if no_wrap ?? t.no_wrap { [] } else { rich._wrap.divide_line(line.plain,width,mode == "fold") }
+        let offsets: Vec<u64> = if no_wrap ?? (t.no_wrap ?? false) { [] } else { rich._wrap.divide_line(line.plain,width,mode == "fold") }
         let parts = line.divide(offsets)
         for i in 0..parts.len() { parts.lines[i].rstrip_end(width) }
         parts.justify(console,width,align,mode)
@@ -244,11 +244,11 @@ pub fn Lines.__setitem__(mut l: Lines, index: i64, value: rich.text.Text) fails 
 pub fn Renderables.new<T: std.Clone>(renderables: Vec<T> = []) -> Renderables<T> { Renderables<T> { renderables: renderables.clone() } }
 pub fn Renderables.__iter__<T: std.Clone>(r: Renderables<T>) -> Vec<T> { r.renderables.clone() }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Renderables<T> {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         if value.renderables.is_empty() { return rich.measure.Measurement { minimum: 1, maximum: 1 } }
         rich.measure.measure_renderables(console,options,value.renderables)?
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let result = rich.text.Text { end: "" }
         for item in value.renderables {
             let line = item.__rich_console__(console,options)?
@@ -259,7 +259,7 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Rende
     }
 }
 impl rich.console.ConsoleRenderable for Lines {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let items = Renderables.new(value.lines)
         items.__rich_console__(console,options)?
     }

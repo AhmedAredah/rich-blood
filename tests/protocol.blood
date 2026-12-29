@@ -1,0 +1,197 @@
+namespace rich.reference.casts
+
+@derive(Copy, rich.console.ConsoleRenderable)
+priv struct Foo {}
+impl rich.console.RichCast<rich.text.Text> for Foo {
+    fn __rich__(value: Self) -> rich.text.Text { rich.text.Text.new("Foo") }
+}
+@derive(Copy, rich.console.ConsoleRenderable)
+priv struct Wrapper {}
+impl rich.console.RichCast<Foo> for Wrapper {
+    fn __rich__(value: Self) -> Foo { Foo {} }
+}
+@derive(Copy, rich.console.ConsoleRenderable)
+priv struct Outer {}
+impl rich.console.RichCast<Wrapper> for Outer {
+    fn __rich__(value: Self) -> Wrapper { Wrapper {} }
+}
+@derive(Copy, rich.console.ConsoleRenderable)
+priv struct A {}
+impl rich.console.RichCast<B> for A {
+    fn __rich__(value: Self) -> B { B {} }
+}
+@derive(Copy, rich.console.ConsoleRenderable)
+priv struct B {}
+impl rich.console.RichCast<A> for B {
+    fn __rich__(value: Self) -> A { A {} }
+}
+
+test "conversion chains render directly, in panels and through measurement" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.begin_capture()
+        c.print(Foo {})?
+        c.print(Outer {})?
+        c.print(rich.panel.Panel.fit(Outer {},padding: [0]))?
+        assert c.end_capture() == "Foo\nFoo\n╭───╮\n│Foo│\n╰───╯\n"
+        let obj = Outer {}
+        assert obj.__rich_measure__(c,c.options())?.maximum == 3
+        assert obj.render_segments(c,c.options())?[0].text == "Foo"
+        assert rich.abc.RichRenderable.__subclasshook__(obj)
+        assert rich.protocol.is_renderable(obj)
+    }
+}
+test "conversion cycles stop at the first repeated result type" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.begin_capture()
+        c.print(A {})?
+        c.print(B {})?
+        assert c.end_capture() == "<B>\n<A>\n"
+    }
+}
+
+@derive(Copy, rich.console.ConsoleRenderable)
+priv struct Loop {}
+impl rich.console.RichCast<Loop> for Loop {
+    fn __rich__(value: Self) -> Loop { Loop {} }
+    fn cast_repr(value: Self) -> str { "custom" }
+}
+test "print uses the converted ending while direct cycle rendering fails" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 12)
+        c.begin_capture()
+        c.print(Foo {},end: "!")?
+        c.print(A {},end: "?")?
+        c.print(Loop {})?
+        assert c.end_capture() == "Foo!<B>?custom\n"
+        let size = c.measure(A {})?
+        assert size.minimum == 0 && size.maximum == 12
+        let segments: Option<Vec<rich.segment.Segment>> = try c.render(A {})
+        assert segments.is_none()
+    }
+}
+
+@derive(Copy, rich.console.ConsoleRenderable)
+priv struct AsString {}
+impl rich.console.RichCast<str> for AsString {
+    fn __rich__(value: Self) -> str { "Foo" }
+}
+
+test "string conversions, sibling chains and nested cycles" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 12)
+        let size = c.measure(AsString {})?
+        assert size.minimum == 0 && size.maximum == 12
+        let direct: Option<Vec<Vec<rich.segment.Segment>>> = try c.render_lines(A {})
+        assert direct.is_none()
+        let bad_items: Vec<A> = [A {}]
+        let recursive = rich.console.Group.new(bad_items)
+        let grouped: Option<Vec<rich.segment.Segment>> = try c.render(recursive)
+        assert grouped.is_none()
+        c.begin_capture()
+        let siblings: Vec<Outer> = [Outer {},Outer {}]
+        c.print(rich.console.Group.new(siblings))?
+        assert c.end_capture() == "Foo\nFoo\n"
+        let nested: Option<()> = try c.print(rich.panel.Panel.fit(A {},padding: [0]))
+        assert nested.is_none()
+    }
+}
+
+test "zero-sized console skips output but validates markup" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 0,height: 0)
+        assert c.width == 0 && c.height == 0
+        c.begin_capture()
+        c.print("test",end: "!")?
+        let bad: Option<()> = try c.print("[/bad]",width: 0)
+        assert bad.is_none()
+        assert c.end_capture() == ""
+    }
+}
+
+@derive(Copy, rich.console.ConsoleRenderable)
+priv struct Number {}
+impl rich.console.RichCast<i64> for Number {
+    fn __rich__(value: Self) -> i64 { 42 }
+}
+test "printing and logging collect converted values before strict rendering" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 12,log_time: false,log_path: false)
+        let items: Vec<A> = [A {},A {}]
+        c.begin_capture()
+        c.print(items,sep: "|",end: "!")?
+        c.print(Number {})?
+        c.log(A {})?
+        assert c.end_capture() == "<B>|<B>!42\n<B>         \n"
+        let failed = try { let _ = c.render(Number {})?; false } catch {
+            rich.errors.NotRenderableError { .. } => true,
+            rich.errors.MarkupError { .. } => false,
+        }
+        assert failed
+        let bad_measure = try { let _ = c.measure(Number {})?; false } catch {
+            rich.errors.NotRenderableError { .. } => true,
+            rich.errors.MarkupError { .. } => false,
+        }
+        assert bad_measure
+    }
+}
+
+test "justify joined arguments and skip aligned empty text" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 10)
+        let words: Vec<str> = ["a","b"]
+        c.begin_capture()
+        c.print("",justify: "right",end: "!")?
+        c.print("\n",justify: "center")?
+        c.print(words,justify: "center")?
+        c.print(words,justify: "right")?
+        assert c.end_capture() == "   a b    \n       a b\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.new("x",padding: [0]),height: .Some(0))?
+        assert c.end_capture() == "╭────────╮\n│x       │\n╰────────╯\n"
+        let malformed: Vec<str> = ["a","[/bad]"]
+        let bad: Option<()> = try c.print(malformed,width: 0)
+        assert bad.is_none()
+    }
+}
+
+test "ASCII fallback follows the exact encoding prefix" {
+    assert rich.console.ConsoleOptions { encoding: "UTF-8" }.ascii_only()
+    assert !rich.console.ConsoleOptions { encoding: "utf-8" }.ascii_only()
+}
+
+@derive(Copy, rich.console.ConsoleRenderable)
+priv struct BadMarkup {}
+impl rich.console.RichCast<str> for BadMarkup {
+    fn __rich__(value: Self) -> str { "[/bad]" }
+}
+
+test "converted alignment and vectors of standalone renderables" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 12,highlight: false)
+        c.begin_capture()
+        c.print(Number {},justify: "right")?
+        assert c.end_capture() == "          42\n"
+        let invalid = try { c.print(BadMarkup {},width: 0)?; false } catch {
+            rich.errors.MarkupError { .. } => true,
+            rich.errors.NotRenderableError { .. } => false,
+            std.sys.IoError { .. } => false,
+        }
+        assert invalid
+        let panels: Vec<rich.panel.Panel<str>> = [
+            rich.panel.Panel.fit("a",padding: [0]),
+            rich.panel.Panel.fit("b",padding: [0])
+        ]
+        c.begin_capture()
+        c.print(panels,sep: "|",end: "!")?
+        assert c.end_capture() == "╭─╮\n│a│\n╰─╯\n╭─╮\n│b│\n╰─╯\n"
+        let nested: Vec<rich.panel.Panel<A>> = [rich.panel.Panel.fit(A {},padding: [0])]
+        let bad = try { c.print(nested)?; false } catch {
+            rich.errors.NotRenderableError { .. } => true,
+            rich.errors.MarkupError { .. } => false,
+            std.sys.IoError { .. } => false,
+        }
+        assert bad
+    }
+}

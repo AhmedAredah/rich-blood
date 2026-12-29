@@ -13,6 +13,18 @@ priv fn number(data: str, offset: u64) -> u64 {
     n
 }
 
+/// The packed array alternates start and exclusive end coordinates.
+pub fn is_printable(cp: u64) -> bool {
+    if cp <= 160 { return cp >= 32 && cp < 127 }
+    let lo: u64 = 0
+    let hi = NONPRINTING.len()/6
+    while lo < hi {
+        let mid = (lo+hi)/2
+        if number(NONPRINTING,mid*6) <= cp { lo = mid+1 } else { hi = mid }
+    }
+    lo%2 == 0
+}
+
 priv fn width(data: str, cp: u64) -> u64 {
     if cp < 32 || (cp >= 127 && cp < 160) { return 0 }
     if cp < 127 { return 1 }

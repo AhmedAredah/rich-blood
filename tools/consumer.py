@@ -15,6 +15,7 @@ sys.path.insert(0, str(reference))
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
+from rich.text import Text
 
 output = io.StringIO()
 console = Console(file=output, width=28, color_system=None, highlight=False)
@@ -23,6 +24,19 @@ console.print(Panel.fit("Hello, 世界"))
 table = Table("Name", "Value")
 table.add_row("answer", "42")
 console.print(table)
+
+
+class Message:
+    def __rich__(self):
+        return Text("nested conversion")
+
+
+class Envelope:
+    def __rich__(self):
+        return Message()
+
+
+console.print(Panel.fit(Envelope(), padding=0))
 expected = output.getvalue()
 
 with tempfile.TemporaryDirectory(prefix="rich-consumer-") as directory:
@@ -44,13 +58,24 @@ with tempfile.TemporaryDirectory(prefix="rich-consumer-") as directory:
     )
     (app / "main.blood").write_text(
         """namespace app
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
+@derive(rich.console.ConsoleRenderable)
+pub struct Message {}
+impl rich.console.RichCast<rich.text.Text> for Message {
+    fn __rich__(value: Self) -> rich.text.Text { rich.text.Text.new("nested conversion") }
+}
+@derive(rich.console.ConsoleRenderable)
+pub struct Envelope {}
+impl rich.console.RichCast<Message> for Envelope {
+    fn __rich__(value: Self) -> Message { Message {} }
+}
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let console = rich.console.Console.new(width: 28, highlight: false)
     console.print("[bold]Welcome[/] :rocket:")?
     console.print(rich.panel.Panel.fit("Hello, 世界"))?
     let table = rich.table.Table.new(["Name","Value"])
     table.add_row(["answer","42"])
     console.print(table)?
+    console.print(rich.panel.Panel.fit(Envelope {},padding: [0]))?
 }
 """,
         encoding="utf-8",

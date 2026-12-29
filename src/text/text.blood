@@ -41,13 +41,13 @@ pub struct Text {
     pub style: str = ""
     pub justify: str = ""
     pub overflow: str = ""
-    pub no_wrap: bool = false
+    pub no_wrap: Option<bool> = .None
     pub end: str = "\n"
     pub tab_size: u64 = 0
     pub spans: Vec<Span> = []
 }
 
-pub fn Text.new(text: str = "", style: str = "", justify: str = "", overflow: str = "", no_wrap: bool = false, end: str = "\n", tab_size: u64 = 0, spans: Vec<Span> = []) -> Text {
+pub fn Text.new(text: str = "", style: str = "", justify: str = "", overflow: str = "", no_wrap: Option<bool> = .None, end: str = "\n", tab_size: u64 = 0, spans: Vec<Span> = []) -> Text {
     Text { plain: rich.control.strip_control_codes(text), style: style.clone(), justify: justify.clone(), overflow: overflow.clone(), no_wrap, end: end.clone(), tab_size, spans: spans.clone() }
 }
 pub fn Text.len(t: Text) -> i64 { std.text.char_count(t.plain).to_i64() }
@@ -206,7 +206,7 @@ pub fn Text.styled(text: str, style: str = "", justify: str = "", overflow: str 
     t
 }
 
-pub fn Text.assemble(parts: Vec<Text>, style: str = "", justify: str = "", overflow: str = "", no_wrap: bool = false, end: str = "\n", tab_size: u64 = 8, meta: Map<str,str> = Map.new()) -> Text {
+pub fn Text.assemble(parts: Vec<Text>, style: str = "", justify: str = "", overflow: str = "", no_wrap: Option<bool> = .None, end: str = "\n", tab_size: u64 = 8, meta: Map<str,str> = Map.new()) -> Text {
     let result = Text.new("",style,justify,overflow,no_wrap,end,tab_size)
     for part in parts { result.append_text(part) }
     if !meta.is_empty() { result.apply_meta(meta,0,.None) }

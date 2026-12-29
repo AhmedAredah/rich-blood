@@ -3,6 +3,8 @@ namespace rich.console
 @derive(Copy)
 pub struct ConsoleDimensions { pub width: u64, pub height: u64 }
 pub struct ConsoleOptions {
+    pub cast_path: Vec<str> = []
+    pub cast_end: Option<str> = .None
     pub sep: str = " "
     pub size: ConsoleDimensions = ConsoleDimensions { width: 80, height: 25 }
     pub legacy_windows: bool = false
@@ -13,13 +15,13 @@ pub struct ConsoleOptions {
     pub max_height: u64 = 25
     pub justify: str = ""
     pub overflow: str = ""
-    pub no_wrap: Option<bool> = .None
-    pub highlight: bool = true
-    pub markup: bool = true
+    pub no_wrap: Option<bool> = .Some(false)
+    pub highlight: Option<bool> = .None
+    pub markup: Option<bool> = .None
     pub height: Option<u64> = .None
 }
 
-pub fn ConsoleOptions.ascii_only(o: ConsoleOptions) -> bool { !std.text.ascii_lower_str(o.encoding).starts_with("utf") }
+pub fn ConsoleOptions.ascii_only(o: ConsoleOptions) -> bool { !o.encoding.starts_with("utf") }
 pub fn ConsoleOptions.update_width(o: ConsoleOptions, width: u64) -> ConsoleOptions {
     let result = o.clone()
     result.min_width = width
@@ -84,8 +86,8 @@ pub struct ConsoleSettings {
     pub stderr: bool = false
     pub file: Option<i32> = .None
     pub quiet: bool = false
-    pub width: u64 = 0
-    pub height: u64 = 0
+    pub width: u64 = std.u64.MAX
+    pub height: u64 = std.u64.MAX
     pub style: str = ""
     pub no_color: Option<bool> = .None
     pub tab_size: u64 = 8
@@ -132,9 +134,9 @@ priv fn resolve_console(settings: ConsoleSettings, tty: bool) -> Console {
     if settings.theme is .Some(theme) { c.themes = rich.theme.ThemeStack.new(theme) }
     let cols = settings._environ.lookup(if settings.force_jupyter { "JUPYTER_COLUMNS" } else { "COLUMNS" }) ?? ""
     let rows = settings._environ.lookup(if settings.force_jupyter { "JUPYTER_LINES" } else { "LINES" }) ?? ""
-    c.width = if settings.width > 0 { settings.width } else { std.num.parse_u64(cols) ?? (if settings.force_jupyter { 115 } else { 80 }) }
-    c.height = if settings.height > 0 { settings.height } else { std.num.parse_u64(rows) ?? (if settings.force_jupyter { 100 } else { 25 }) }
-    if c.legacy_windows && c.width > 0 && (settings.width == 0 || settings.height > 0) { c.width -= 1 }
+    c.width = if settings.width != std.u64.MAX { settings.width } else { std.num.parse_u64(cols) ?? (if settings.force_jupyter { 115 } else { 80 }) }
+    c.height = if settings.height != std.u64.MAX { settings.height } else { std.num.parse_u64(rows) ?? (if settings.force_jupyter { 100 } else { 25 }) }
+    if c.legacy_windows && c.width > 0 && (settings.width == std.u64.MAX || settings.height != std.u64.MAX) { c.width -= 1 }
     if settings.color_system != "auto" { c.color_system = settings.color_system.clone() }
     else if settings.force_jupyter { c.color_system = "truecolor" }
     else if c.force_terminal && !c.is_dumb_terminal() {
@@ -150,7 +152,7 @@ priv fn resolve_console(settings: ConsoleSettings, tty: bool) -> Console {
 pub fn Console.size(c: Console) -> ConsoleDimensions { ConsoleDimensions { width: c.width, height: c.height } }
 pub fn Console.set_size(mut c: Console, new_size: ConsoleDimensions) { c.width = new_size.width; c.height = new_size.height }
 pub fn Console.options(c: Console) -> ConsoleOptions {
-    ConsoleOptions { size: c.size(), encoding: c.encoding.clone(), max_width: c.width, max_height: c.height, legacy_windows: c.legacy_windows, is_terminal: c.force_terminal, markup: c.markup, highlight: c.highlight }
+    ConsoleOptions { size: c.size(), encoding: c.encoding.clone(), max_width: c.width, max_height: c.height, legacy_windows: c.legacy_windows, is_terminal: c.force_terminal }
 }
 
 pub fn Console.begin_capture(mut c: Console) { c.captures.push("") }
@@ -193,7 +195,7 @@ pub fn Console.render_str(c: Console, text: str, config: RenderStrOptions = Rend
     parsed
 }
 
-pub fn Console.render<T: ConsoleRenderable>(c: Console, renderable: T, options: Option<ConsoleOptions> = .None) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError } {
+pub fn Console.render<T: ConsoleRenderable>(c: Console, renderable: T, options: Option<ConsoleOptions> = .None) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let opts = options ?? c.options()
     if opts.max_width == 0 { return [] }
     renderable.render_segments(c,opts)?
@@ -314,7 +316,7 @@ pub struct PrintOptions {
     pub emoji: Option<bool> = .None
     pub markup: Option<bool> = .None
     pub highlight: Option<bool> = .None
-    pub width: u64 = 0
+    pub width: u64 = std.u64.MAX
     pub height: Option<u64> = .None
     pub crop: bool = true
     pub soft_wrap: Option<bool> = .None
@@ -346,11 +348,26 @@ priv fn crop_output(mut text: rich.text.Text, width: u64) {
     }
 }
 
-pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: PrintOptions = PrintOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+priv fn print_content<T: ConsoleRenderable>(objects: T, c: Console, options: ConsoleOptions, align: bool) -> Option<rich.text.Text> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    if options.max_width == 0 {
+        if objects.render_kind() is .String { let _ = objects.__rich_measure__(c,options)? }
+        if (objects.is_sequence() && objects.uses_print_end()) || !objects.conversion_type().is_empty() { let _ = objects.__rich_console__(c,options.update_width(1))? }
+        return .None
+    }
+    if align {
+        let width = c.measure(objects,.Some(options.clone()))?.maximum.to_u64()
+        if width == 0 { return .None }
+        return .Some(objects.__rich_console__(c,options.update_width(width).reset_height())?)
+    }
+    .Some(objects.__rich_console__(c,options)?)
+}
+
+pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: PrintOptions = PrintOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let options = c.options()
-    if config.width > 0 { options = options.update_width(std.num.min(c.width,config.width)) }
+    if config.width != std.u64.MAX { options = options.update_width(std.num.min(c.width,config.width)) }
     if config.height is .Some(h) { options = options.update_height(h) }
     options.sep = config.sep.clone()
+    if objects.is_sequence() || !objects.conversion_type().is_empty() { options.cast_end = .Some(config.end.clone()) }
     options.justify = config.justify.clone()
     options.overflow = config.overflow.clone()
     options.no_wrap = config.no_wrap
@@ -359,7 +376,8 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
         options.no_wrap = .Some(config.no_wrap ?? true)
         if options.overflow.is_empty() { options.overflow = "ignore" }
     }
-    let rendered = if config.emoji.is_some() || config.markup.is_some() || config.highlight.is_some() {
+    let align = config.justify == "left" || config.justify == "center" || config.justify == "right"
+    let output_text = if config.emoji.is_some() || config.markup.is_some() || config.highlight.is_some() {
         let emoji = c.emoji
         let markup = c.markup
         let highlight = c.highlight
@@ -371,11 +389,17 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
         c.emoji = config.emoji ?? emoji
         c.markup = config.markup ?? markup
         c.highlight = config.highlight ?? highlight
-        options.markup = c.markup
-        options.highlight = c.highlight
-        objects.__rich_console__(c,options)?
-    } else { objects.__rich_console__(c,options)? }
+        options.markup = config.markup
+        options.highlight = config.highlight
+        print_content(objects,c,options,align)?
+    } else { print_content(objects,c,options,align)? }
+    let rendered = match move output_text { .None => return, .Some(text) => move text }
     if objects.uses_print_end() { rendered.end = config.end.clone() }
+    if align {
+        let aligned = rich.align.align_segments(rendered.render(c,rendered.end),options,config.justify,rich.align.AlignOptions {})
+        rendered = rich.text.from_segments(aligned)
+        rendered.end = ""
+    }
     if !config.style.is_empty() { rendered.style = "${config.style} ${rendered.style}".trim() }
     if !c.settings.style.is_empty() { rendered.style = "${c.settings.style} ${rendered.style}".trim() }
     if config.new_line_start {
@@ -409,7 +433,7 @@ pub struct OutOptions {
     pub highlight: Option<bool> = .None
 }
 pub fn Console.out<T: OutputObjects>(mut c: Console, objects: T, options: OutOptions = OutOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError } {
-    let text = rich.text.Text { plain: objects.as_output(options.sep), style: options.style.clone(), end: options.end.clone(), no_wrap: true, overflow: "ignore" }
+    let text = rich.text.Text { plain: objects.as_output(options.sep), style: options.style.clone(), end: options.end.clone(), no_wrap: .Some(true), overflow: "ignore" }
     if options.highlight ?? c.highlight {
         if c.settings.highlighter is .Some(custom) { custom(mut text) }
         else { rich.highlighter.highlight_repr(mut text) }
@@ -622,7 +646,7 @@ pub struct PrintOptions {
     pub file: Option<i32> = .None
     pub flush: bool = false
 }
-pub fn print<T: rich.console.ConsoleRenderable>(objects: T, config: PrintOptions = PrintOptions {}) needs { std.sys.Stdio, ConsoleState } fails { std.sys.IoError, rich.errors.MarkupError } {
+pub fn print<T: rich.console.ConsoleRenderable>(objects: T, config: PrintOptions = PrintOptions {}) needs { std.sys.Stdio, ConsoleState } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if config.file is .Some(fd) {
         let output = rich.console.Console.new(file: .Some(fd))
         output.print(objects,sep: config.sep.clone(),end: config.end.clone())?
@@ -689,7 +713,7 @@ test "notebook dimensions use the notebook environment and explicit overrides" {
     assert fallback.width == 115 && fallback.height == 100
 }
 
-pub fn Console.print_jupyter<T: ConsoleRenderable>(mut c: Console, objects: T, config: PrintOptions = PrintOptions {}) needs { rich.jupyter.Display, std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
+pub fn Console.print_jupyter<T: ConsoleRenderable>(mut c: Console, objects: T, config: PrintOptions = PrintOptions {}) needs { rich.jupyter.Display, std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if !c.is_jupyter() || !c.captures.is_empty() || c.quiet {
         c.print(objects,config)?
         return

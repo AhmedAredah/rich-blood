@@ -16,10 +16,10 @@ priv fn fill(characters: str, width: u64) -> str {
 }
 
 impl rich.console.ConsoleRenderable for Rule {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         rich.measure.Measurement { minimum: 1, maximum: 1 }
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let width = options.max_width
         let chars = if options.ascii_only() && value.characters.len() != std.text.char_count(value.characters) { "-" } else { value.characters.clone() }
         let required: u64 = if value.align == "center" { 4 } else { 2 }
@@ -56,7 +56,7 @@ pub struct RuleOptions {
     pub style: str = "rule.line"
     pub align: str = "center"
 }
-pub fn Console.rule(mut c: Console, title: str = "", options: RuleOptions = RuleOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.rule.InvalidRule } {
+pub fn Console.rule(mut c: Console, title: str = "", options: RuleOptions = RuleOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.rule.InvalidRule } {
     let rule = rich.rule.Rule.new(title,options.characters,options.style,"\n",options.align)?
     c.print(rule)?
 }

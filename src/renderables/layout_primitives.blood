@@ -1,12 +1,12 @@
 namespace rich.measure
 
-pub fn Measurement.get<T: rich.console.ConsoleRenderable>(console: rich.console.Console, options: rich.console.ConsoleOptions, renderable: T) -> Measurement fails { rich.errors.MarkupError } {
+pub fn Measurement.get<T: rich.console.ConsoleRenderable>(console: rich.console.Console, options: rich.console.ConsoleOptions, renderable: T) -> Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if options.max_width == 0 { return Measurement { minimum: 0, maximum: 0 } }
     let m = renderable.__rich_measure__(console,options)?
     m.normalize().with_maximum(options.max_width.to_i64()).normalize()
 }
 
-pub fn measure_renderables<T: rich.console.ConsoleRenderable>(console: rich.console.Console, options: rich.console.ConsoleOptions, renderables: Vec<T>) -> Measurement fails { rich.errors.MarkupError } {
+pub fn measure_renderables<T: rich.console.ConsoleRenderable>(console: rich.console.Console, options: rich.console.ConsoleOptions, renderables: Vec<T>) -> Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let result = Measurement { minimum: 0, maximum: 0 }
     for value in renderables {
         let m = Measurement.get(console, options, value)?
@@ -17,7 +17,7 @@ pub fn measure_renderables<T: rich.console.ConsoleRenderable>(console: rich.cons
 }
 
 namespace rich.console
-pub fn Console.measure<T: ConsoleRenderable>(c: Console, renderable: T, options: Option<ConsoleOptions> = .None) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+pub fn Console.measure<T: ConsoleRenderable>(c: Console, renderable: T, options: Option<ConsoleOptions> = .None) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     rich.measure.Measurement.get(c, options ?? c.options(), renderable)?
 }
 
@@ -52,7 +52,7 @@ pub fn Padding.new<T: std.Clone>(renderable: T, pad: Vec<u64> = [0, 0, 0, 0], st
 }
 
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Padding<T> {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let extra = (value.left+value.right).to_i64()
         let width = options.max_width.to_i64()
         if extra >= width { return rich.measure.Measurement { minimum: width, maximum: width } }
@@ -60,7 +60,7 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Paddi
         let m = rich.measure.Measurement { minimum: inner.minimum+extra, maximum: inner.maximum+extra }
         m.with_maximum(width)
     }
-    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError } {
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let margin = value.left + value.right
         let width = if value.expand { options.max_width }
             else { std.num.min(options.max_width,rich.measure.Measurement.get(console,options,value.renderable)?.maximum.to_u64()+margin) }
@@ -82,7 +82,7 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Paddi
         for i in 0..value.bottom { result.push(blank.clone()) }
         result
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let text = rich.text.from_segments(value.render_segments(console,options)?)
         if !text.plain.is_empty() { text.remove_suffix("\n"); text.end = "\n" }
         text
@@ -117,36 +117,44 @@ pub fn Align.right<T: std.Clone>(renderable: T, options: AlignOptions = AlignOpt
     Align.new(renderable,"right",options.style,options.vertical,options.pad,options.width,options.height)?
 }
 
+pub fn align_segments(segments: Vec<rich.segment.Segment>, options: rich.console.ConsoleOptions, align: str, value: AlignOptions) -> Vec<rich.segment.Segment> {
+    let raw = rich.segment.Segment.split_lines(segments)
+    let shape = rich.segment.Segment.get_shape(raw)
+    let lines = rich.segment.Segment.set_shape(raw,shape.0,.Some(shape.1))
+    let extra = options.max_width-std.num.min(shape.0,options.max_width)
+    let left: u64 = match align { "center" => extra/2, "right" => extra, _ => 0 }
+    let height = value.height ?? (options.height ?? lines.len())
+    let gap = if value.vertical.is_empty() { 0 } else { height-std.num.min(height,lines.len()) }
+    let top: u64 = match value.vertical { "bottom" => gap, "middle" => gap/2, _ => 0 }
+    let blank = if value.pad { std.text.repeat(" ",value.width ?? options.max_width) } else { "" }
+    let result: Vec<rich.segment.Segment> = []
+    for i in 0..top { result.push(rich.segment.Segment { text: "$blank\n" }) }
+    for line in lines {
+        if left > 0 { result.push(rich.segment.Segment { text: std.text.repeat(" ",left) }) }
+        for segment in line { result.push(segment.clone()) }
+        if value.pad && extra > left { result.push(rich.segment.Segment { text: std.text.repeat(" ",extra-left) }) }
+        result.push(rich.segment.Segment.line())
+    }
+    for i in top..gap { result.push(rich.segment.Segment { text: "$blank\n" }) }
+    if value.style.is_empty() { return result }
+    rich.segment.Segment.apply_style(result,value.style)
+}
+
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Align<T> {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         rich.measure.Measurement.get(console,options,value.renderable)?
     }
-    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError } {
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let measured = console.measure(value.renderable,.Some(options.clone()))?.maximum.to_u64()
         let child = options.update_width(std.num.min(measured,value.width ?? measured))
         child.height = .None
-        let raw = rich.segment.Segment.split_lines(console.render(value.renderable,.Some(child))?)
-        let shape = rich.segment.Segment.get_shape(raw)
-        let lines = rich.segment.Segment.set_shape(raw,shape.0,.Some(shape.1))
-        let extra = options.max_width-std.num.min(shape.0,options.max_width)
-        let left: u64 = match value.align { "center" => extra/2, "right" => extra, _ => 0 }
-        let height = value.height ?? (options.height ?? lines.len())
-        let gap = if value.vertical.is_empty() { 0 } else { height-std.num.min(height,lines.len()) }
-        let top: u64 = match value.vertical { "bottom" => gap, "middle" => gap/2, _ => 0 }
-        let blank = if value.pad { std.text.repeat(" ",value.width ?? options.max_width) } else { "" }
-        let result: Vec<rich.segment.Segment> = []
-        for i in 0..top { result.push(rich.segment.Segment { text: "$blank\n" }) }
-        for line in lines {
-            if left > 0 { result.push(rich.segment.Segment { text: std.text.repeat(" ",left) }) }
-            for segment in line { result.push(segment.clone()) }
-            if value.pad && extra > left { result.push(rich.segment.Segment { text: std.text.repeat(" ",extra-left) }) }
-            result.push(rich.segment.Segment.line())
-        }
-        for i in top..gap { result.push(rich.segment.Segment { text: "$blank\n" }) }
-        if value.style.is_empty() { return result }
-        rich.segment.Segment.apply_style(result,value.style)
+        let segments: Vec<rich.segment.Segment> = if child.max_width == 0 { [] } else { value.renderable.render_segments(console,child)? }
+        align_segments(segments,options,value.align,AlignOptions {
+            style: value.style.clone(), vertical: value.vertical.clone(),
+            pad: value.pad, width: value.width, height: value.height
+        })
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let text = rich.text.from_segments(value.render_segments(console,options)?)
         if !text.plain.is_empty() { text.remove_suffix("\n"); text.end = "\n" }
         text
@@ -156,11 +164,11 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Align
 namespace rich.constrain
 pub struct Constrain<T> { pub renderable: T, pub width: Option<u64> = .None }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Constrain<T> {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let child = if value.width is .Some(width) { options.update_width(width) } else { options.clone() }
         rich.measure.Measurement.get(console,child,value.renderable)?
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let width = std.num.min(options.max_width, value.width ?? options.max_width)
         if width == 0 { return rich.text.Text { end: "" } }
         if value.width.is_none() { return value.renderable.__rich_console__(console,options)? }
@@ -193,10 +201,10 @@ pub fn VerticalCenter.new<T: std.Clone>(renderable: T, style: str = "") -> Verti
     VerticalCenter<T> { renderable: renderable.clone(), style: style.clone() }
 }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for VerticalCenter<T> {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         rich.measure.Measurement.get(console,options,value.renderable)?
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let rows = console.render_lines(value.renderable,.Some(options.reset_height()),"",false,false)?
         let shape = rich.segment.Segment.get_shape(rows)
         let height = options.height ?? options.size.height

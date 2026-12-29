@@ -50,7 +50,7 @@ pub fn load_ipython_extension(mut ip: Shell) {
     ip.display = .Some(rich.pretty.InstallOptions {})
     ip.exception = .Some(rich.traceback.InstallOptions {})
 }
-pub fn Shell.displayhook<T: rich.pretty.Represent + std.Clone>(mut ip: Shell, value: T) -> bool needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
+pub fn Shell.displayhook<T: rich.pretty.Represent + std.Clone>(mut ip: Shell, value: T) -> bool needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let .Some(settings) = ip.display else { return false }
     let config = settings.clone()
     let item = rich.pretty.Pretty.new(value,overflow: config.overflow.clone(),indent_guides: config.indent_guides,max_length: config.max_length,max_string: config.max_string,max_depth: config.max_depth,expand_all: config.expand_all)
@@ -58,7 +58,7 @@ pub fn Shell.displayhook<T: rich.pretty.Represent + std.Clone>(mut ip: Shell, va
     ip.display = .Some(config)
     true
 }
-pub fn Shell.excepthook(mut ip: Shell, trace: rich.traceback.Trace) -> bool needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
+pub fn Shell.excepthook(mut ip: Shell, trace: rich.traceback.Trace) -> bool needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let .Some(settings) = ip.exception else { return false }
     let config = settings.clone()
     let item = rich.traceback.Traceback.new(trace,width: config.width,code_width: config.code_width,

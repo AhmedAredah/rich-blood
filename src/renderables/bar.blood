@@ -12,11 +12,11 @@ pub struct Bar {
 }
 
 impl rich.console.ConsoleRenderable for Bar {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         if value.width is .Some(w) { return rich.measure.Measurement { minimum: w.to_i64(), maximum: w.to_i64() } }
         rich.measure.Measurement { minimum: 4, maximum: options.max_width.to_i64() }
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let width = std.num.min(value.width ?? options.max_width,options.max_width)
         let start = if value.begin < 0.0 { 0.0 } else { value.begin }
         let end = if value.end > value.size { value.size } else { value.end }
@@ -61,11 +61,11 @@ pub fn ProgressBar.update(mut b: ProgressBar, completed: f64, total: Option<f64>
 }
 
 impl rich.console.ConsoleRenderable for ProgressBar {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         if value.width is .Some(w) { return rich.measure.Measurement { minimum: w.to_i64(), maximum: w.to_i64() } }
         rich.measure.Measurement { minimum: 4, maximum: options.max_width.to_i64() }
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let width = if value.width == .Some(0) { options.max_width } else { std.num.min(value.width ?? options.max_width,options.max_width) }
         let ascii = options.legacy_windows || options.ascii_only()
         let bar = if ascii { "-" } else { "━" }

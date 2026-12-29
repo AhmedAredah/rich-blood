@@ -29,27 +29,188 @@ priv fn html_fragment(c: Console, segments: Vec<rich.segment.Segment>, theme: ri
     (code,std.text.join(rules,"\n"))
 }
 
-pub fn Console.export_html(mut c: Console, theme: rich.terminal_theme.TerminalTheme = rich.terminal_theme.DEFAULT_TERMINAL_THEME(), clear: bool = true, code_format: str = "", inline_styles: bool = false) -> str {
-    let template = if code_format.is_empty() { rich._export_format.CONSOLE_HTML_FORMAT } else { code_format.clone() }
-    let parts = html_fragment(c,c.recorded_segments,theme,inline_styles)
-    if clear { let _ = c.export_text(true,false) }
-    template.replace("{{","{").replace("}}","}").replace("{foreground}",theme.foreground_color.hex()).replace("{background}",theme.background_color.hex()).replace("{stylesheet}",parts.1).replace("{code}",parts.0)
+priv fn field_size(raw: str) -> u64 fails { std.Malformed } {
+    let size: Option<u64> = try std.num.parse_u64(raw)
+    if size is .Some(value) { if value <= std.i64.MAX.to_u64() { return value } }
+    fail std.Malformed { at: 0 }
 }
 
-pub fn Console.save_html(mut c: Console, path: str, theme: rich.terminal_theme.TerminalTheme = rich.terminal_theme.DEFAULT_TERMINAL_THEME(), clear: bool = true, code_format: str = "", inline_styles: bool = false) needs { std.sys.Fs } fails { std.sys.IoError } {
-    std.sys.write_text(path,c.export_html(theme,clear,code_format,inline_styles))?
+// Binary64 fractions terminate after at most 1074 decimal places. Avoid
+// allocating large integers for the common precisions handled by std.text.
+priv fn fixed_field(value: f64, precision: u64) -> str {
+    if precision <= 18 { return std.text.fmt_f64_fixed_ties_even(value,precision) }
+    let bits = value.to_bits()
+    let exponent = (bits >> 52) & 2047
+    if exponent == 2047 { return rich.pretty.float_repr(value) }
+    let fraction = bits & 0x000fffffffffffffu64
+    let significand = if exponent == 0 { fraction } else { fraction | (1u64 << 52) }
+    let n = std.num.min(precision,1074)
+    let scaled = std.bigint.BigInt.from_u64(significand).mul(std.bigint.BigInt.from_u64(5).pow(n.to_u32()))
+    let power = std.num.max(exponent,1)+n
+    if power >= 1075 { scaled = scaled.shl(power-1075) }
+    else {
+        let shift = 1075-power
+        let odd = scaled.shr(shift).to_u64_wrapping() & 1
+        let bias = std.bigint.BigInt.one().shl(shift-1).sub(std.bigint.BigInt.from_u64(1-odd))
+        scaled = scaled.add(bias).shr(shift)
+    }
+    let digits = scaled.to_str()
+    let result = if (bits >> 63) == 1 { "-" } else { "" }
+    if digits.len() <= n {
+        result.push("0.")
+        result.push(std.text.repeat("0",n-digits.len()))
+        result.push(digits)
+    } else {
+        result.push(digits[0..digits.len()-n])
+        result.push(".")
+        result.push(digits[digits.len()-n..digits.len()])
+    }
+    result.push(std.text.repeat("0",precision-n))
+    result
+}
+
+priv fn export_field(field: str, fields: Map<str,str>, at: u64) -> str fails { NotFound, std.Malformed } {
+    let colon = field.len()
+    for i in 0..field.len() { if field.byte(i) == 58 { colon = i; break } }
+    let key = field[0..colon].clone().split("!")
+    if key.len()>2 || key[0].is_empty() { fail std.Malformed { at } }
+    let entry = fields.lookup(key[0])
+    let value = match entry { .Some(item) => item.clone(), .None => fail NotFound {} }
+    let numeric_field = key[0] == "width" || key[0] == "height" ||
+        key[0].starts_with("terminal_") || key[0].starts_with("char_") || key[0] == "line_height"
+    let number = key.len() == 1 && numeric_field
+    if key.len() == 2 {
+        if key[1] == "r" {
+            if !numeric_field { value = rich.pretty.pretty_repr(value) }
+        } else if key[1] != "s" { fail std.Malformed { at } }
+    }
+    if colon+1 >= field.len() { return move value }
+    let spec = field[colon+1..field.len()].clone()
+    let fill = " "
+    let align = if number { ">" } else { "<" }
+    let first: u64 = 0
+    if spec.len() >= 2 && spec.byte(0) < 128 && spec.byte(1) < 128 && "<>^".contains(spec[1..2]) {
+        fill = spec[0..1].clone()
+        align = spec[1..2].clone()
+        first = 2
+    } else if spec.byte(0) < 128 && "<>^".contains(spec[0..1]) {
+        align = spec[0..1].clone()
+        first = 1
+    }
+    if first < 2 && first < spec.len() && spec.byte(first) == 48 { fill = "0" }
+    let last = spec.len()
+    let fixed = spec.ends_with("f") && number
+    let integer = number && (key[0] == "char_height" || key[0] == "width" || key[0] == "terminal_x" || key[0] == "terminal_y")
+    if fixed || (spec.ends_with("s") && !number) || (spec.ends_with("d") && integer) { last -= 1 }
+    let sizes = spec[first..last].clone().split(".")
+    if sizes.len()>2 { fail std.Malformed { at } }
+    let width = if sizes[0].is_empty() { 0 } else { field_size(sizes[0])? }
+    if fixed {
+        let precision = if sizes.len() == 2 { field_size(sizes[1])? } else { 6 }
+        value = fixed_field(std.num.parse_f64(value)?,precision)
+    } else if sizes.len() == 2 {
+        if number { fail std.Malformed { at } }
+        let precision = field_size(sizes[1])?
+        let count: u64 = 0
+        let limit = value.len()
+        for item in std.text.char_indices(value) {
+            if count == precision { limit = item.0; break }
+            count += 1
+        }
+        value = value[0..limit].clone()
+    }
+    let extra = width-std.num.min(width,std.text.char_count(value))
+    let left = if align == "^" { extra/2 } else if align == ">" { extra } else { 0 }
+    let before = std.text.repeat(fill,left)
+    let after = std.text.repeat(fill,extra-left)
+    if number && first == 0 && fill == "0" && value.starts_with("-") {
+        let magnitude = value[1..value.len()].clone()
+        return "-${before}$magnitude"
+    }
+    "${before}${value}$after"
+}
+
+// Substitute fields once so braces in user text and escaped fields stay literal.
+priv fn export_template(template: str, fields: Map<str,str>) -> str fails { std.Malformed, NotFound } {
+    let output = ""
+    let start: u64 = 0
+    let i: u64 = 0
+    while i < template.len() {
+        let ch = template.byte(i)
+        if ch != 123 && ch != 125 { i += 1; continue }
+        if i+1 < template.len() && template.byte(i+1) == ch {
+            output.push(template[start..i+1])
+            i += 2
+            start = i
+            continue
+        }
+        if ch == 125 { fail std.Malformed { at: i } }
+        let end = i+1
+        while end < template.len() && template.byte(end) != 125 { end += 1 }
+        if end == template.len() { fail std.Malformed { at: i } }
+        output.push(template[start..i])
+        output.push(export_field(template[i+1..end],fields,i)?)
+        start = end+1
+        i = end+1
+    }
+    output.push(template[start..template.len()])
+    output
+}
+
+pub fn Console.export_html(mut c: Console, theme: rich.terminal_theme.TerminalTheme = rich.terminal_theme.DEFAULT_TERMINAL_THEME(), clear: bool = true, code_format: str = rich._export_format.CONSOLE_HTML_FORMAT, inline_styles: bool = false) -> str fails { std.Malformed, NotFound } {
+    let parts = html_fragment(c,c.recorded_segments,theme,inline_styles)
+    let fields: Map<str,str> = Map.new()
+    fields.insert("foreground",theme.foreground_color.hex())
+    fields.insert("background",theme.background_color.hex())
+    fields.insert("stylesheet",parts.1.clone())
+    fields.insert("code",parts.0.clone())
+    let result = export_template(code_format,fields)?
+    if clear { let _ = c.export_text(true,false) }
+    result
+}
+
+pub fn Console.save_html(mut c: Console, path: str, theme: rich.terminal_theme.TerminalTheme = rich.terminal_theme.DEFAULT_TERMINAL_THEME(), clear: bool = true, code_format: str = rich._export_format.CONSOLE_HTML_FORMAT, inline_styles: bool = false) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, NotFound } {
+    std.sys.write_text(path,c.export_html(theme,clear,code_format,inline_styles)?)?
 }
 
 priv fn svg_dimension(value: f64) -> str {
-    let output = ""
-    std.text.push_f64_shortest(mut output,value)
-    output
+    rich.pretty.float_repr(value)
 }
+priv fn trim_fraction(raw: str) -> str {
+    if !raw.contains(".") { return raw.clone() }
+    let end = raw.len()
+    while end > 0 && raw.byte(end-1) == 48 { end -= 1 }
+    if end > 0 && raw.byte(end-1) == 46 { end -= 1 }
+    raw[0..end].clone()
+}
+
+// SVG attributes use Python's general format with six significant digits.
 priv fn svg_number(value: f64) -> str {
-    let s = std.text.fmt_f64_fixed_ties_even(value,5)
-    while s.ends_with("0") { s = s[0..s.len()-1].clone() }
-    if s.ends_with(".") { s = s[0..s.len()-1].clone() }
-    s
+    if value == 0.0 { return "0" }
+    let scale = if value < 0.0 { -value } else { value }
+    if scale < 0.0001 && scale >= 0.00009999995 { return trim_fraction(std.text.fmt_f64_fixed_ties_even(value,9)) }
+    if scale < 0.0001 || scale >= 999999.5 {
+        let rounded = value
+        // std.text rounds scientific ties away from zero. For integral
+        // halfway cases, select the adjacent even six-digit significand.
+        if scale >= 1000000.0 && scale <= 9007199254740991.0 && scale == std.f64.floor(scale) {
+            let whole = scale.to_u64()
+            let step: u64 = 10
+            while whole/step >= 1000000 { step *= 10 }
+            if whole%step == step/2 && (whole/step)%2 == 0 {
+                rounded = (whole-step/2).to_f64()
+                if value < 0.0 { rounded = -rounded }
+            }
+        }
+        let parts = std.text.fmt_f64_sci(rounded,5).split("e")
+        if parts.len() != 2 { return rich.pretty.float_repr(value) }
+        let mantissa = trim_fraction(parts[0])
+        return "${mantissa}e${parts[1]}"
+    }
+    let places: u64 = 5
+    while scale >= 10.0 { places -= 1; scale /= 10.0 }
+    while scale < 1.0 { places += 1; scale *= 10.0 }
+    trim_fraction(std.text.fmt_f64_fixed_ties_even(value,places))
 }
 priv fn svg_escape(text: str) -> str {
     html.escape_text(text).replace("\"","&quot;").replace("'","&#x27;").replace(" ","&#160;")
@@ -99,7 +260,7 @@ priv fn svg_id(c: Console, segments: Vec<rich.segment.Segment>, title: str) -> s
     "terminal-${b*65536+a}"
 }
 
-pub fn Console.export_svg(mut c: Console, title: str = "Rich", theme: rich.terminal_theme.TerminalTheme = rich.terminal_theme.SVG_EXPORT_THEME(), clear: bool = true, code_format: str = rich._export_format.CONSOLE_SVG_FORMAT, font_aspect_ratio: f64 = 0.61, unique_id: str = "") -> str {
+pub fn Console.export_svg(mut c: Console, title: str = "Rich", theme: rich.terminal_theme.TerminalTheme = rich.terminal_theme.SVG_EXPORT_THEME(), clear: bool = true, code_format: str = rich._export_format.CONSOLE_SVG_FORMAT, font_aspect_ratio: f64 = 0.61, unique_id: str = "") -> str fails { std.Malformed, NotFound } {
     let segments = rich.segment.Segment.filter_control(c.recorded_segments)
     let id = if unique_id.is_empty() { svg_id(c,segments,title) } else { html.escape_attr(unique_id) }
     let rows = rich.segment.Segment.split_and_crop_lines(segments,c.width)
@@ -151,23 +312,72 @@ pub fn Console.export_svg(mut c: Console, title: str = "Rich", theme: rich.termi
     }
     chrome.push("\n            <g transform=\"translate(26,22)\">\n            <circle cx=\"0\" cy=\"0\" r=\"7\" fill=\"#ff5f57\"/>\n            <circle cx=\"22\" cy=\"0\" r=\"7\" fill=\"#febc2e\"/>\n            <circle cx=\"44\" cy=\"0\" r=\"7\" fill=\"#28c840\"/>\n            </g>\n        ")
     if clear { let _ = c.export_text() }
-    let svg = code_format.replace("{{","{").replace("}}","}").replace("{unique_id}",id)
-    svg = svg.replace("{char_width}",svg_dimension(cw)).replace("{char_height}","20").replace("{line_height}","24.4")
-    svg = svg.replace("{terminal_width}",svg_dimension(width-1.0)).replace("{terminal_height}",svg_dimension(height-1.0))
-    svg = svg.replace("{width}","${tw+2}").replace("{height}",svg_dimension(height+50.0)).replace("{terminal_x}","9").replace("{terminal_y}","41")
-    svg.replace("{styles}",std.text.join(rules,"\n")).replace("{lines}",std.text.join(clips,"\n")).replace("{backgrounds}",backgrounds).replace("{chrome}",chrome).replace("{matrix}",matrix)
+    let fields: Map<str,str> = Map.new()
+    fields.insert("unique_id",move id)
+    fields.insert("char_width",svg_dimension(cw))
+    fields.insert("char_height","20")
+    fields.insert("line_height","24.4")
+    fields.insert("terminal_width",svg_dimension(width-1.0))
+    fields.insert("terminal_height",svg_dimension(height-1.0))
+    fields.insert("width","${tw+2}")
+    fields.insert("height",svg_dimension(height+50.0))
+    fields.insert("terminal_x","9")
+    fields.insert("terminal_y","41")
+    fields.insert("styles",std.text.join(rules,"\n"))
+    fields.insert("lines",std.text.join(clips,"\n"))
+    fields.insert("backgrounds",move backgrounds)
+    fields.insert("chrome",move chrome)
+    fields.insert("matrix",move matrix)
+    export_template(code_format,fields)?
 }
-pub fn Console.save_svg(mut c: Console, path: str, title: str = "Rich", theme: rich.terminal_theme.TerminalTheme = rich.terminal_theme.SVG_EXPORT_THEME(), clear: bool = true, code_format: str = rich._export_format.CONSOLE_SVG_FORMAT, font_aspect_ratio: f64 = 0.61, unique_id: str = "") needs { std.sys.Fs } fails { std.sys.IoError } {
-    std.sys.write_text(path,c.export_svg(title,theme,clear,code_format,font_aspect_ratio,unique_id))?
+pub fn Console.save_svg(mut c: Console, path: str, title: str = "Rich", theme: rich.terminal_theme.TerminalTheme = rich.terminal_theme.SVG_EXPORT_THEME(), clear: bool = true, code_format: str = rich._export_format.CONSOLE_SVG_FORMAT, font_aspect_ratio: f64 = 0.61, unique_id: str = "") needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, NotFound } {
+    std.sys.write_text(path,c.export_svg(title,theme,clear,code_format,font_aspect_ratio,unique_id)?)?
 }
 
 test "recorded text exports escape markup and honor clear" {
     let c = Console { record: true }
     c.recorded_segments.push(rich.segment.Segment { text: "<&>", style: "bold" })
     let theme = rich.terminal_theme.DEFAULT_TERMINAL_THEME()
-    assert c.export_html(theme,false,"{code}",true) == "<span style=\"font-weight: bold\">&lt;&amp;&gt;</span>"
-    assert c.export_svg("A&B",theme).contains("A&amp;B")
+    assert c.export_html(theme,false,"{code}",true)? == "<span style=\"font-weight: bold\">&lt;&amp;&gt;</span>"
+    assert c.export_svg("A&B",theme)?.contains("A&amp;B")
     assert c.recorded_segments.len() == 0
+}
+
+
+test "SVG attributes have six significant digits with even rounding" {
+    let fields: Map<str,str> = Map.new()
+    fields.insert("terminal_width","-1.0")
+    assert export_template("{terminal_width:07.2f}",fields)? == "-001.00"
+    assert export_template("{terminal_width:>07.2f}",fields)? == "00-1.00"
+    assert svg_number(1000005.0) == "1e+06"
+    assert svg_number(1000015.0) == "1.00002e+06"
+    assert svg_number(0.000099999999) == "0.0001"
+    assert svg_number(12.3456788) == "12.3457"
+}
+
+test "failed export templates preserve HTML records and consume SVG records" {
+    let c = Console.new(record: true)
+    let theme = rich.terminal_theme.DEFAULT_TERMINAL_THEME()
+    provide { std.sys.Stdio.Capture } { c.print("abc")? }
+    assert c.export_html(theme,false,"")? == ""
+    assert c.export_html(theme,false,"{{code}}")? == "{code}"
+    for invalid in ["{","}","{code!x}"] {
+        let malformed = try { let _ = c.export_html(theme,true,invalid)?; false } catch {
+            std.Malformed { .. } => true,
+            NotFound { .. } => false,
+        }
+        assert malformed
+    }
+    let missing = try { let _ = c.export_html(theme,true,"{missing}")?; false } catch {
+        std.Malformed { .. } => false,
+        NotFound { .. } => true,
+    }
+    assert missing
+    assert c.export_text(false) == "abc\n"
+    let invalid: Option<str> = try c.export_svg("Rich",theme,false,"{height:d}")
+    assert invalid.is_none()
+    let svg: Option<str> = try c.export_svg("Rich",theme,true,"{missing}")
+    assert svg.is_none() && c.export_text(false).is_empty()
 }
 
 namespace rich.jupyter
@@ -197,9 +407,9 @@ pub fn display(segments: Vec<rich.segment.Segment>, text: str) -> JupyterRendera
 
 pub fn JupyterRenderable.new(html: str, text: str) -> JupyterRenderable { JupyterRenderable { html: html.clone(), text: text.clone() } }
 pub struct JupyterMixin<T> { pub renderable: T }
-pub fn JupyterMixin._repr_mimebundle_<T: rich.console.ConsoleRenderable>(value: JupyterMixin<T>, include: Vec<str> = [], exclude: Vec<str> = []) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError } {
+pub fn JupyterMixin._repr_mimebundle_<T: rich.console.ConsoleRenderable>(value: JupyterMixin<T>, include: Vec<str> = [], exclude: Vec<str> = []) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let c = rich.get_console()
-    let segments = c.render(value.renderable)?
+    let segments = value.renderable.render_segments(c,c.options())?
     let text = rich.text.from_segments(segments)
     display(segments,c.format(text))._repr_mimebundle_(include,exclude)
 }
@@ -209,7 +419,7 @@ pub service Display default NoDisplay {
 pub layer NoDisplay: Display {
     fn publish(bundle: Map<str,str>) {}
 }
-pub fn print<T: rich.console.ConsoleRenderable>(args: T, kwargs: rich.console.PrintOptions = rich.console.PrintOptions {}) needs { std.sys.Stdio, rich.ConsoleState, Display } fails { std.sys.IoError,rich.errors.MarkupError } {
+pub fn print<T: rich.console.ConsoleRenderable>(args: T, kwargs: rich.console.PrintOptions = rich.console.PrintOptions {}) needs { std.sys.Stdio, rich.ConsoleState, Display } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let console = rich.get_console()
     console.print_jupyter(args,kwargs)?
     rich.ConsoleState.save(console)

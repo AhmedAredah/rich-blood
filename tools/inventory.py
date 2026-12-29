@@ -98,7 +98,8 @@ for path in sorted((source / "rich").rglob("*.py")):
         if missing:
             raise SystemExit(f"Missing explicit exports in {module}: {sorted(missing)}")
     inventory[module] = items
-    tasks.append(f"- [ ] `{module}` ({len(items)} declarations)")
+    noun = "declaration" if len(items) == 1 else "declarations"
+    tasks.append(f"- [ ] `{module}` ({len(items)} {noun})")
 for file, data in [
     ("api.json", json.dumps(inventory, indent=2, ensure_ascii=False)),
     ("MODULES.md", "\n".join(tasks)),

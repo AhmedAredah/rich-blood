@@ -94,7 +94,7 @@ priv fn divide(children: Vec<Layout>, area: rich.region.Region, horizontal: bool
     result
 }
 
-priv fn collect(l: Layout, c: rich.console.Console, area: rich.region.Region, mut map: RenderMap, target: Option<str> = .None) fails { rich.errors.MarkupError } {
+priv fn collect(l: Layout, c: rich.console.Console, area: rich.region.Region, mut map: RenderMap, target: Option<str> = .None) fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let parts = divide(l.children,area,l.splitter == "row")
     if parts.is_empty() {
         if target is .Some(name) { if l.name != name { return } }
@@ -114,13 +114,13 @@ priv fn collect(l: Layout, c: rich.console.Console, area: rich.region.Region, mu
         for part in parts { collect(part.0,c,part.1,mut map,target)? }
     }
 }
-pub fn Layout.render(l: Layout, console: rich.console.Console, options: rich.console.ConsoleOptions) -> RenderMap fails { rich.errors.MarkupError } {
+pub fn Layout.render(l: Layout, console: rich.console.Console, options: rich.console.ConsoleOptions) -> RenderMap fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let map = RenderMap {}
     let area = rich.region.Region { x: 0, y: 0, width: options.max_width.to_i64(), height: (options.height ?? options.size.height).to_i64() }
     collect(l,console,area,mut map)?
     map
 }
-pub fn Layout.refresh_screen(mut l: Layout, mut console: rich.console.Console, layout_name: str) needs { std.sys.Stdio } fails { rich.errors.MarkupError, rich.errors.NoAltScreen, std.sys.IoError, NotFound } {
+pub fn Layout.refresh_screen(mut l: Layout, mut console: rich.console.Console, layout_name: str) needs { std.sys.Stdio } fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.NoAltScreen, std.sys.IoError, NotFound } {
     let selection = RenderMap {}
     for i in 0..l.map.entries.len() {
         if l.map.entries[i].0 != layout_name { continue }
@@ -162,7 +162,7 @@ pub fn Layout.tree(l: Layout) -> rich.tree.Tree {
 }
 
 impl rich.console.ConsoleRenderable for Layout {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let map = value.render(console,options)?
         let height = options.height ?? options.size.height
         let rows = Vec.filled(height,rich.text.Text {})

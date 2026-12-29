@@ -31,7 +31,7 @@ impl CellContent for rich.emoji.Emoji { fn as_cell(value: Self) -> Cell { .Emoji
 impl CellContent for rich.json.JSON { fn as_cell(value: Self) -> Cell { .Json(value.clone()) } }
 impl CellContent for rich.__main__.ColorBox { fn as_cell(value: Self) -> Cell { .Colors(value) } }
 impl rich.console.ConsoleRenderable for Cell {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         match value {
             .Raw(item) => item.__rich_measure__(console,options)?
             .Text(item) => item.__rich_measure__(console,options)?
@@ -48,7 +48,7 @@ impl rich.console.ConsoleRenderable for Cell {
             .Colors(item) => item.__rich_measure__(console,options)?
         }
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         match value {
             .Raw(item) => item.__rich_console__(console,options)?
             .Text(item) => item.__rich_console__(console,options)?
@@ -262,7 +262,7 @@ priv fn margins(t: Table, index: u64) -> (u64,u64) {
     (left,right)
 }
 
-priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> Vec<u64> fails { rich.errors.MarkupError } {
+priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> Vec<u64> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let widths: Vec<u64> = []
     let edges: u64 = if t.show_edge { 2 } else { 0 }
     let extra: u64 = if t.box.is_some() { edges + t.columns.len() - 1 } else { 0 }
@@ -354,7 +354,7 @@ priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> V
     widths
 }
 
-priv fn row_lines(t: Table, console: rich.console.Console, widths: Vec<u64>, row: u64, level: str) -> Vec<rich.text.Text> fails { rich.errors.MarkupError } {
+priv fn row_lines(t: Table, console: rich.console.Console, widths: Vec<u64>, row: u64, level: str) -> Vec<rich.text.Text> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let mut_parts: Vec<str> = ["","","",""]
     if t.box is .Some(b) { mut_parts = b.parts(match level { "head" => 1, "foot" => 6, _ => 3 }) }
     let columns: Vec<Vec<rich.text.Text>> = []
@@ -416,7 +416,7 @@ priv fn label(console: rich.console.Console, text: str, width: u64, justify: str
 }
 
 impl rich.console.ConsoleRenderable for Table {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         if value.columns.is_empty() { return rich.measure.Measurement { minimum: 0, maximum: 0 } }
         let widths = widths_for(value,console,value.width ?? options.max_width)?
         let edges: u64 = if value.show_edge { 2 } else { 0 }
@@ -448,7 +448,7 @@ impl rich.console.ConsoleRenderable for Table {
         let minimum = value.min_width ?? 0
         rich.measure.Measurement { minimum: std.num.max(minimum,low).to_i64(), maximum: std.num.max(minimum,value.width ?? high).to_i64() }
     }
-    fn __rich_console__(original: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(original: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let value = original.clone()
         if original.box is .Some(border) {
             let selected = border.substitute(options,original.safe_box ?? console.safe_box)
@@ -528,7 +528,8 @@ test "table markup switches, malformed cells and no-wrap typed text" {
         let invalid = Table.grid()
         invalid.add_row(["[/red]"])
         c.markup = true
-        assert (try invalid.__rich_console__(c,c.options())).is_err()
+        let bad: Option<rich.text.Text> = try invalid.__rich_console__(c,c.options())
+        assert bad.is_none()
         let narrow = Table.grid()
         narrow.add_column("",width: .Some(5),no_wrap: true)
         narrow.add_row([rich.text.Text.new("abcdefghij")])

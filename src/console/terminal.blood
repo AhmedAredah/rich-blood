@@ -24,9 +24,9 @@ pub fn Console.set_window_title(mut c: Console, title: str) -> bool needs { std.
     true
 }
 
-pub fn Console.render_lines<T: ConsoleRenderable>(c: Console, renderable: T, options: Option<ConsoleOptions> = .None, style: str = "", pad: bool = true, new_lines: bool = false) -> Vec<Vec<rich.segment.Segment>> fails { rich.errors.MarkupError } {
+pub fn Console.render_lines<T: ConsoleRenderable>(c: Console, renderable: T, options: Option<ConsoleOptions> = .None, style: str = "", pad: bool = true, new_lines: bool = false) -> Vec<Vec<rich.segment.Segment>> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let active = options ?? c.options()
-    let segments = c.render(renderable,.Some(active.clone()))?
+    let segments: Vec<rich.segment.Segment> = if active.max_width == 0 { [] } else { renderable.render_segments(c,active)? }
     if !style.is_empty() { segments = rich.segment.Segment.apply_style(segments,style) }
     let lines = rich.segment.Segment.split_and_crop_lines(segments,active.max_width,style,pad,new_lines)
     if active.height is .Some(height) {
@@ -52,7 +52,7 @@ pub fn Console.update_screen_lines(mut c: Console, lines: Vec<Vec<rich.segment.S
     }
 }
 
-pub fn Console.update_screen<T: ConsoleRenderable>(mut c: Console, renderable: T, r#region: Option<rich.region.Region> = .None, options: Option<ConsoleOptions> = .None) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.NoAltScreen, rich.errors.MarkupError } {
+pub fn Console.update_screen<T: ConsoleRenderable>(mut c: Console, renderable: T, r#region: Option<rich.region.Region> = .None, options: Option<ConsoleOptions> = .None) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.NoAltScreen, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let base = options ?? c.options()
     let area = r#region ?? rich.region.Region { x: 0, y: 0, width: base.max_width.to_i64(), height: (base.height ?? c.height).to_i64() }
     let opts = base.update_dimensions(area.width.to_u64(),area.height.to_u64())
@@ -62,19 +62,20 @@ pub fn Console.update_screen<T: ConsoleRenderable>(mut c: Console, renderable: T
 
 pub struct Group<T> { pub renderables: Vec<T>, pub fit: bool = true }
 impl<T: ConsoleRenderable> ConsoleRenderable for Group<T> {
-    fn render_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError } {
+    fn render_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let result: Vec<rich.segment.Segment> = []
         for item in value.renderables {
-            for s in console.render(item,.Some(options.clone()))? { result.push(s.clone()) }
+            if options.max_width == 0 { break }
+            for s in item.render_segments(console,options)? { result.push(s.clone()) }
         }
         result
     }
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         if value.fit { return rich.measure.measure_renderables(console,options,value.renderables)? }
         let width = options.max_width.to_i64()
         rich.measure.Measurement { minimum: width, maximum: width }
     }
-    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let out = rich.text.Text { end: "" }
         for item in value.renderables {
             let text = item.__rich_console__(console,options)?
@@ -88,7 +89,7 @@ impl<T: ConsoleRenderable> ConsoleRenderable for Group<T> {
 namespace rich.screen
 pub struct Screen<T> { pub renderable: T, pub style: str = "", pub application_mode: bool = false }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Screen<T> {
-    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError } {
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let opts = options.update_dimensions(options.size.width,options.size.height)
         opts.sep = "\n"
         let lines = console.render_lines(value.renderable,.Some(opts),value.style,true,false)?
@@ -99,7 +100,7 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Scree
         }
         result
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let text = rich.text.from_segments(value.render_segments(console,options)?)
         text
     }
@@ -130,7 +131,7 @@ pub fn LiveRender.restore_cursor<T>(live: LiveRender<T>) -> rich.control.Control
     cursor_control(live.last_render_height,true)
 }
 
-pub fn LiveRender.render<T: rich.console.ConsoleRenderable>(mut live: LiveRender<T>, console: rich.console.Console) -> rich.text.Text fails { rich.errors.MarkupError } {
+pub fn LiveRender.render<T: rich.console.ConsoleRenderable>(mut live: LiveRender<T>, console: rich.console.Console) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let lines = console.render_lines(live.renderable,.Some(console.options()),live.style,false,false)?
     let text = rich.text.Text { end: "" }
     let limit = if live.vertical_overflow == "visible" { lines.len() } else { std.num.min(lines.len(),console.height) }
@@ -183,7 +184,7 @@ pub fn LiveRender.new<T: std.Clone>(renderable: T, style: str = "", vertical_ove
     LiveRender<T> { renderable: renderable.clone(), style: style.clone(), vertical_overflow: vertical_overflow.clone() }
 }
 impl<T: rich.console.ConsoleRenderable + std.Clone> rich.console.ConsoleRenderable for LiveRender<T> {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let render = value.clone()
         let target = console.clone()
         target.width = options.max_width

@@ -39,9 +39,9 @@ for name, contents in (
     for inline in (False, True):
         html = console.export_html(clear=False, inline_styles=inline)
         lines.append(
-            '        assert c.export_html(rich.terminal_theme.DEFAULT_TERMINAL_THEME(),false,"",'
+            "        assert c.export_html(rich.terminal_theme.DEFAULT_TERMINAL_THEME(),false,rich._export_format.CONSOLE_HTML_FORMAT,"
             + str(inline).lower()
-            + ") == "
+            + ")? == "
             + quote(html)
         )
     for template in (
@@ -56,16 +56,56 @@ for name, contents in (
         lines.append(
             '        assert c.export_svg("Rich",rich.terminal_theme.SVG_EXPORT_THEME(),false,'
             + quote(template)
-            + ',0.61,"ref") == '
+            + ',0.61,"ref")? == '
             + quote(svg)
         )
     lines.extend(
         [
-            "        assert c.export_svg() == " + quote(console.export_svg()),
+            "        assert c.export_svg()? == " + quote(console.export_svg()),
             "    }",
             "}",
         ]
     )
+from rich.terminal_theme import MONOKAI, NIGHT_OWLISH
+
+for name, theme, title, aspect, width in [
+    ("MONOKAI", MONOKAI, "Café & {matrix}", 0.5, 20),
+    ("NIGHT_OWLISH", NIGHT_OWLISH, "", 0.61728394, 17),
+]:
+    console = Console(
+        file=io.StringIO(), width=width, record=True, highlight=False, color_system=None
+    )
+    contents = "[bold green on blue]界[/] {chrome}"
+    console.print(contents)
+    html_format = "{{code}} {background} {foreground:>12} {foreground::>11} {background:010} {stylesheet} {code} {code!r} {code:.12}"
+    svg_format = (
+        "{{width}} {width:05d} {height:>08.2f} {height:.20f} {terminal_width} {terminal_height} "
+        "{char_width} {char_height} {line_height} {terminal_x} {terminal_y} "
+        "{chrome} {matrix} {backgrounds} {styles} {lines}"
+    )
+    html = console.export_html(theme=theme, clear=False, code_format=html_format)
+    svg = console.export_svg(
+        theme=theme,
+        title=title,
+        code_format=svg_format,
+        font_aspect_ratio=aspect,
+        unique_id="document",
+    )
+    lines.extend(
+        [
+            "",
+            f'test "reference {name} escaped export fields and geometry" {{',
+            "    provide { std.sys.Stdio.Capture } {",
+            f"        let c = Console.new(width: {width}, record: true, highlight: false)",
+            f"        c.print({quote(contents)})?",
+            f"        let theme = rich.terminal_theme.{name}()",
+            f"        assert c.export_html(theme,false,{quote(html_format)})? == {quote(html)}",
+            f'        assert c.export_svg({quote(title)},theme,true,{quote(svg_format)},{aspect},"document")? == {quote(svg)}',
+            "    }",
+            "}",
+        ]
+    )
+
 from rich.jupyter import _render_segments
 
 for name, markup in (

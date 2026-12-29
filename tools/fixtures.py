@@ -1,6 +1,7 @@
 """Generate deterministic Blood assertions by executing the pinned reference."""
 
 import json
+import struct
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,7 +18,9 @@ from rich.color import Color, ColorSystem
 from rich.console import Console
 from rich.control import Control, escape_control_codes, strip_control_codes
 from rich.emoji import Emoji
+from rich.json import JSON
 from rich.markup import escape, render
+from rich.pretty import pretty_repr
 
 
 def q(s):
@@ -53,6 +56,105 @@ def eq(expr, expected):
 def end():
     lines.append("}")
 
+
+group("floating point notation and representation")
+for number in [
+    -0.0,
+    0.0001,
+    1e-5,
+    -1.23e-6,
+    1e15,
+    1e16,
+    1.2e25,
+    1.7976931348623157e308,
+    5e-324,
+    float("nan"),
+    float("inf"),
+    -float("inf"),
+]:
+    bits = int.from_bytes(struct.pack(">d", number))
+    eq(f"rich.pretty.pretty_repr(std.f64.from_bits({bits}))", pretty_repr(number))
+end()
+
+group("nonprinting Unicode strings and bytes")
+for n, value in enumerate(
+    [
+        "a\u200db\u2028\ue000\U0010ffff",
+        "👩\u200d💻",
+        "\u00a0\x1f\u2060\U000e0001",
+        "'\"\\\t\n\r",
+        "a\u0301",
+        "😄",
+    ]
+):
+    lines.append(f'    let str{n} = ""')
+    for char in value:
+        lines.append(f"    std.text.push_scalar(mut str{n},{ord(char)})")
+    eq(f"rich.pretty.pretty_repr(str{n})", pretty_repr(value))
+    eq(
+        f"rich.pretty.pretty_repr(str{n},80,4,.None,.Some(2))",
+        pretty_repr(value, max_string=2),
+    )
+for n, data in enumerate([b"a\xff\n", b"hi'\x00", b"'\"\\\t\n\r", b"", b"\x80\x7f"]):
+    lines.append(f"    let bytes{n} = std.bytes.Bytes.new()")
+    for byte in data:
+        lines.append(f"    bytes{n}.push_byte({byte})")
+    eq(f"rich.pretty.pretty_repr(bytes{n})", pretty_repr(data))
+    eq(
+        f"rich.pretty.pretty_repr(bytes{n},80,4,.None,.Some(2))",
+        pretty_repr(data, max_string=2),
+    )
+end()
+
+group("JSON numeric boundaries and character escapes")
+for source in [
+    "[-0, -0.0, 0.0001, 1e-5, -1.23e-6, 1e15, 1e16, 1.2e25, 5e-324]",
+    '{"x":"☃\\u007f\\u001b🚀"}',
+    '[NaN,-Infinity,Infinity,"NaN",1e309]',
+]:
+    eq(
+        f"rich.json.JSON.new({q(source)},indent: .None,ensure_ascii: true)?.text.plain",
+        JSON(source, indent=None, ensure_ascii=True).text.plain,
+    )
+end()
+
+group("JSON indentation strings")
+for indent in ("\t", "", ".."):
+    source = '{"x":[true,1]}'
+    eq(
+        f"rich.json.JSON.new({q(source)},indent: .Text({q(indent)}))?.text.plain",
+        JSON(source, indent=indent).text.plain,
+    )
+end()
+
+group("printed JSON with ANSI, data input and unbroken long lines")
+lines.append("    provide { std.sys.Host } {")
+lines.append(
+    '        let output = rich.console.Console.new(width: 28,force_terminal: .Some(true),color_system: "truecolor")'
+)
+for source, indent in [
+    ('[false,true,null,"foo"]', 4),
+    ('{"foo":"💩"}', 2),
+    ('{"name":"apple","count":1}', None),
+    (json.dumps(["x" * 100, 2e128]), 4),
+    (json.dumps([int(2e128)]), 4),
+]:
+    printer = Console(
+        width=28, force_terminal=True, color_system="truecolor", no_color=False
+    )
+    with printer.capture() as capture:
+        printer.print_json(source, indent=indent)
+    option = ".None" if indent is None else f".Some({indent})"
+    lines.append("        output.begin_capture()")
+    lines.append(f"        output.print_json(.Some({q(source)}),indent: {option})?")
+    lines.append(f"        assert output.end_capture() == {q(capture.get())}")
+    lines.append("        output.begin_capture()")
+    lines.append(
+        f"        output.print_json(.None,data: std.json.Value.parse({q(source)})?,indent: {option})?"
+    )
+    lines.append(f"        assert output.end_capture() == {q(capture.get())}")
+lines.append("    }")
+end()
 
 group("control text and segment metadata")
 for n, (method, args) in enumerate(
@@ -476,6 +578,35 @@ for index, markup in enumerate(
             check_text(text, f"rows{number}.lines[{row}]")
     end()
 
+from rich.panel import Panel
+
+group("whole block justification and explicit zero width")
+lines.extend(
+    [
+        "    provide { std.sys.Host } {",
+        "        let c = rich.console.Console.new(width: 10,highlight: false)",
+    ]
+)
+console = Console(width=10, highlight=False, color_system=None)
+for alignment in ("left", "center", "right"):
+    for obj, native, ending in [
+        (Panel.fit("FOO", padding=0), 'rich.panel.Panel.fit("FOO",padding: [0])', "\n"),
+        ("x", '"x"', "!"),
+        ("x", '"x"', ""),
+        ("abc\nx", '"abc\\nx"', "\n"),
+    ]:
+        with console.capture() as cap:
+            console.print(obj, justify=alignment, end=ending)
+        lines.extend(
+            [
+                "        c.begin_capture()",
+                f"        c.print({native},justify: {q(alignment)},end: {q(ending)})?",
+                f"        assert c.end_capture() == {q(cap.get())}",
+            ]
+        )
+lines.append("    }")
+end()
+
 group("terminal clipping, custom endings and soft wrapping")
 lines.extend(
     [
@@ -492,6 +623,7 @@ for message, keywords, native in [
         'overflow: "ignore",crop: false',
     ),
     ("abcdefgh", {"soft_wrap": True}, "soft_wrap: .Some(true)"),
+    ("abcdefgh", {"width": 0, "end": "!"}, 'width: 0,end: "!"'),
     ("abcdefgh", {"width": 10}, "width: 10"),
     ("abcdefgh", {"width": 10, "crop": False}, "width: 10,crop: false"),
     ("abcdefgh", {"no_wrap": True}, "no_wrap: .Some(true)"),

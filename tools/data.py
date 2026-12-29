@@ -27,6 +27,15 @@ def encode(n):
     return f"{n:06x}"
 
 
+# Match the character categories used by Python 3.14's repr().
+import unicodedata
+
+if unicodedata.unidata_version != "16.0.0":
+    import unicodedata2 as unicodedata
+
+    if unicodedata.unidata_version != "16.0.0":
+        raise SystemExit("Use Python 3.14 or unicodedata2==16.0.0")
+
 with (root / "src/generated/data.blood").open("w", encoding="utf-8", newline="\n") as f:
 
     def emit(s):
@@ -52,6 +61,16 @@ with (root / "src/generated/data.blood").open("w", encoding="utf-8", newline="\n
             key = lit(version) if version != VERSIONS[-1] else "_"
             emit("        " + key + " => " + lit(fn(load(version))))
         emit("    }\n}")
+    boundaries = []
+    previous = False
+    for cp in range(161, 0x110000):
+        hidden = unicodedata.category(chr(cp))[0] in "CZ"
+        if previous != hidden:
+            boundaries.append(encode(cp))
+            previous = hidden
+    if previous:
+        boundaries.append(encode(0x110000))
+    emit("priv const NONPRINTING: str = " + lit("".join(boundaries)))
     emit("namespace rich.emoji")
     groups = {}
     for k, v in sorted(EMOJI.items()):

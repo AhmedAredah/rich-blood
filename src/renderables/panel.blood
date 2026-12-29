@@ -108,7 +108,7 @@ priv fn edge(parts: Vec<str>, width: u64, title: rich.text.Text, align: str, sty
 }
 
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Panel<T> {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let pad = rich.padding.Padding.unpack(value.padding) ?? (0,0,0,0)
         let margin = pad.1 + pad.3 + 2
         let inner = options.update_width(options.max_width - std.num.min(margin,options.max_width))
@@ -121,7 +121,7 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Panel
         let width = (value.width ?? (content+margin)).to_i64()
         rich.measure.Measurement { minimum: width, maximum: width }
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let width = std.num.min(options.max_width, value.width ?? options.max_width)
         if width < 2 { return rich.text.Text.new("") }
         let pad = rich.padding.Padding.unpack(value.padding) ?? (0,0,0,0)
@@ -154,7 +154,9 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Panel
             for piece in wrapped.lines { rows.push(piece.clone()) }
         }
         for i in 0..pad.2 { rows.push(rich.text.Text {}) }
-        let height = value.height ?? (options.height ?? (rows.len() + 2))
+        let requested = value.height ?? 0
+        let height = if requested > 0 { requested } else { options.height ?? 0 }
+        if height == 0 { height = rows.len()+2 }
         for i in 0..(height - std.num.min(height, 2)) {
             result.append("\n", "")
             result.append(middle[0], value.border_style)

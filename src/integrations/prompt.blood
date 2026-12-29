@@ -229,11 +229,11 @@ pub fn PromptBase.get_input(mut console: rich.console.Console, prompt: rich.text
     defer bytes.zeroize()
     bytes.to_str()?
 }
-pub fn PromptBase.on_validate_error(mut p: PromptBase, value: str, error: InvalidResponse) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
+pub fn PromptBase.on_validate_error(mut p: PromptBase, value: str, error: InvalidResponse) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     p.console.print(error.__rich__())?
 }
 pub fn PromptBase.pre_prompt(p: PromptBase) {}
-pub fn PromptBase.__call__(mut p: PromptBase, r#default: Option<str> = .None, stream: Option<str> = .None) -> str needs { std.sys.Stdio,std.sys.Tty } fails { std.sys.IoError,std.Malformed,rich.console.EndOfInput,rich.errors.MarkupError } {
+pub fn PromptBase.__call__(mut p: PromptBase, r#default: Option<str> = .None, stream: Option<str> = .None) -> str needs { std.sys.Stdio,std.sys.Tty } fails { std.sys.IoError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let source = stream.clone()
     loop {
         p.pre_prompt()
@@ -256,7 +256,7 @@ test "prompt retry and case insensitive choices from a captured stream" {
     }
 }
 
-pub fn PromptBase.ask(prompt: str = "", options: PromptAskOptions = PromptAskOptions {}) -> str needs { std.sys.Stdio, std.sys.Tty } fails { std.sys.IoError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError } {
+pub fn PromptBase.ask(prompt: str = "", options: PromptAskOptions = PromptAskOptions {}) -> str needs { std.sys.Stdio, std.sys.Tty } fails { std.sys.IoError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let base = make_str_base(prompt,options)
     let instance = base.clone()
     let stream = options.stream.clone()
@@ -272,7 +272,7 @@ pub fn PromptBase.ask(prompt: str = "", options: PromptAskOptions = PromptAskOpt
     }
 }
 
-pub fn Prompt.ask(prompt: str = "", options: PromptAskOptions = PromptAskOptions {}) -> str needs { std.sys.Stdio, std.sys.Tty } fails { std.sys.IoError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError } {
+pub fn Prompt.ask(prompt: str = "", options: PromptAskOptions = PromptAskOptions {}) -> str needs { std.sys.Stdio, std.sys.Tty } fails { std.sys.IoError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let base = make_str_base(prompt,options)
     let instance = Prompt { base: base.clone() }
     let stream = options.stream.clone()
@@ -288,7 +288,7 @@ pub fn Prompt.ask(prompt: str = "", options: PromptAskOptions = PromptAskOptions
     }
 }
 
-pub fn IntPrompt.ask(prompt: str = "", options: IntAskOptions = IntAskOptions {}) -> i64 needs { std.sys.Stdio, std.sys.Tty } fails { std.sys.IoError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError } {
+pub fn IntPrompt.ask(prompt: str = "", options: IntAskOptions = IntAskOptions {}) -> i64 needs { std.sys.Stdio, std.sys.Tty } fails { std.sys.IoError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let base = make_i64_base(prompt,options)
     let instance = IntPrompt { base: base.clone() }
     let stream = options.stream.clone()
@@ -304,7 +304,7 @@ pub fn IntPrompt.ask(prompt: str = "", options: IntAskOptions = IntAskOptions {}
     }
 }
 
-pub fn FloatPrompt.ask(prompt: str = "", options: FloatAskOptions = FloatAskOptions {}) -> f64 needs { std.sys.Stdio, std.sys.Tty } fails { std.sys.IoError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError } {
+pub fn FloatPrompt.ask(prompt: str = "", options: FloatAskOptions = FloatAskOptions {}) -> f64 needs { std.sys.Stdio, std.sys.Tty } fails { std.sys.IoError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let base = make_f64_base(prompt,options)
     let instance = FloatPrompt { base: base.clone() }
     let stream = options.stream.clone()
@@ -320,7 +320,7 @@ pub fn FloatPrompt.ask(prompt: str = "", options: FloatAskOptions = FloatAskOpti
     }
 }
 
-pub fn Confirm.ask(prompt: str = "", options: ConfirmAskOptions = ConfirmAskOptions {}) -> bool needs { std.sys.Stdio, std.sys.Tty } fails { std.sys.IoError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError } {
+pub fn Confirm.ask(prompt: str = "", options: ConfirmAskOptions = ConfirmAskOptions {}) -> bool needs { std.sys.Stdio, std.sys.Tty } fails { std.sys.IoError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let base = make_bool_base(prompt,options)
     if base.choices.is_empty() { base.choices = ["y","n"] }
     let instance = Confirm { choices: base.choices.clone() }
@@ -369,10 +369,10 @@ test "input preserves stream line endings and respects disabled markup" {
 
 namespace rich.prompt
 impl rich.console.ConsoleRenderable for InvalidResponse {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         value.message.__rich_measure__(console,options)?
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         value.message.__rich_console__(console,options)?
     }
 }

@@ -208,7 +208,7 @@ priv fn number_width(value: Syntax) -> u64 {
 }
 
 impl rich.console.ConsoleRenderable for Syntax {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let pad = rich.padding.Padding.unpack(value.padding) ?? (0,0,0,0)
         let numbers = number_width(value)
         let width = numbers + pad.1 + pad.3
@@ -221,7 +221,7 @@ impl rich.console.ConsoleRenderable for Syntax {
         }
         rich.measure.Measurement { minimum: numbers.to_i64(), maximum: width.to_i64() }
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let text = value.highlight(value.code)
         if value.indent_guides { text = text.with_indent_guides(.Some(value.tab_size),"│","dim") }
         let lines = text.split("\n",false,false)

@@ -1,0 +1,75 @@
+namespace rich.console
+
+/// Generate the render protocol for a type with a typed __rich__ conversion.
+@budget(max_steps: 500000)
+pub fn derive_renderable(schema: std.meta.Schema) -> std.meta.DerivePlan {
+    let b = std.meta.builder(schema)
+    let value = std.meta.param(mut b,0u32)
+    let console = std.meta.param(mut b,1u32)
+    let options = std.meta.param(mut b,2u32)
+    let name = std.meta.str_lit(mut b,std.meta.def_info(schema,schema.target).path)
+    let seen = schema.uses[3]
+    let cycle = schema.uses[4]
+    let cast = schema.uses[5]
+    let methods: Vec<str> = ["__rich_console__","__rich_measure__","render_segments"]
+    let outputs: Vec<std.meta.ImplFn> = []
+    for i in 0..methods.len() {
+        let convert = schema.uses[i]
+        let body = quote {
+            if $seen($options,$name) {
+                $convert($cycle($value,$name),$console,$options,$name)?
+            } else {
+                $convert($cast($value),$console,$options,$name)?
+            }
+        }
+        outputs.push(std.meta.ImplFn { name: methods[i].clone(), overflow: .Default, body })
+    }
+    outputs.push(std.meta.ImplFn { name: "conversion_type", overflow: .Default, body: name })
+    std.meta.emit(b,outputs)
+}
+
+// Rich starts cycle detection with the result of the first conversion.
+// The first entry records the starting type and is skipped when searching.
+pub fn repeated(options: ConsoleOptions, name: str) -> bool {
+    for i in 1..options.cast_path.len() {
+        if options.cast_path[i] == name { return true }
+    }
+    false
+}
+priv fn next_cast<R: ConsoleRenderable>(inner: R, options: ConsoleOptions, name: str) -> ConsoleOptions {
+    let next = options.clone()
+    if inner.conversion_type().is_empty() {
+        next.cast_path.clear()
+        next.cast_end = .None
+    } else { next.cast_path.push(name.clone()) }
+    next
+}
+pub fn fallback<R,T: RichCast<R>>(value: T, name: str) -> rich.text.Text {
+    let representation = value.cast_repr()
+    if !representation.is_empty() { return rich.text.Text.new(representation) }
+    let parts = name.split(".")
+    let short = parts[parts.len()-1].clone()
+    rich.text.Text.new("<$short>")
+}
+
+pub fn cast_text<R: ConsoleRenderable>(inner: R, console: Console, options: ConsoleOptions, name: str) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    if options.cast_end.is_none() && (repeated(options,name) || inner.render_kind() is .Fallback) { fail rich.errors.NotRenderableError { message: "Unable to render the result of $name.__rich__" } }
+    let text = inner.__rich_console__(console,next_cast(inner,options,name))?
+    if inner.uses_print_end() {
+        if options.cast_end is .Some(end) { text.end = end.clone() }
+    }
+    text
+}
+pub fn cast_measure<R: ConsoleRenderable>(inner: R, console: Console, options: ConsoleOptions, name: str) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    if options.cast_end.is_some() && inner.uses_print_end() {
+        let text = inner.__rich_console__(console,next_cast(inner,options,name))?
+        return text.measure_content(console,options)
+    }
+    if repeated(options,name) || inner.render_kind() is .String { return rich.measure.Measurement { minimum: 0, maximum: options.max_width.to_i64() } }
+    if inner.render_kind() is .Fallback { fail rich.errors.NotRenderableError { message: "Unable to measure the result of $name.__rich__" } }
+    inner.__rich_measure__(console,next_cast(inner,options,name))?
+}
+pub fn cast_segments<R: ConsoleRenderable>(inner: R, console: Console, options: ConsoleOptions, name: str) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    if repeated(options,name) || inner.render_kind() is .Fallback { fail rich.errors.NotRenderableError { message: "Unable to render the result of $name.__rich__" } }
+    inner.render_segments(console,next_cast(inner,options,name))?
+}

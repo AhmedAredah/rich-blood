@@ -2,15 +2,14 @@
 
 Each Python default is compared with the Blood parameter or its labeled option. Overloads are counted separately. Matching literals have identical types and values after unwrapping an optional value. Expressions and alternative representations such as an empty style string for None need manual review. A required Blood argument can also indicate an overload or a typed context parameter.
 
-- Different literal — 161
-- Expression — 62
-- Matching literal — 651
+- Different literal — 152
+- Expression — 66
+- Matching literal — 656
 - No named parameter — 3
 - Required in Blood — 3
 
 | Callable | Parameter | Python | Blood | Review |
 |---|---|---|---|---|
-| `rich.print_json` | `json` | `None` | `"null"` | `Different literal` |
 | `rich.print_json` | `data` | `None` | `.Null` | `Expression` |
 | `rich.inspect` | `title` | `None` | `""` | `Different literal` |
 | `rich.align.Align.__init__` | `style` | `None` | `""` | `Different literal` |
@@ -30,17 +29,17 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.console.ConsoleOptions.update` | `width` | `NO_CHANGE` | `.None` | `Expression` |
 | `rich.console.ConsoleOptions.update` | `min_width` | `NO_CHANGE` | `.None` | `Expression` |
 | `rich.console.ConsoleOptions.update` | `max_width` | `NO_CHANGE` | `.None` | `Expression` |
-| `rich.console.ConsoleOptions.update` | `justify` | `NO_CHANGE` | `.None` | `Expression` |
-| `rich.console.ConsoleOptions.update` | `overflow` | `NO_CHANGE` | `.None` | `Expression` |
-| `rich.console.ConsoleOptions.update` | `no_wrap` | `NO_CHANGE` | `.None` | `Expression` |
-| `rich.console.ConsoleOptions.update` | `highlight` | `NO_CHANGE` | `.None` | `Expression` |
-| `rich.console.ConsoleOptions.update` | `markup` | `NO_CHANGE` | `.None` | `Expression` |
+| `rich.console.ConsoleOptions.update` | `justify` | `NO_CHANGE` | `.Unchanged` | `Expression` |
+| `rich.console.ConsoleOptions.update` | `overflow` | `NO_CHANGE` | `.Unchanged` | `Expression` |
+| `rich.console.ConsoleOptions.update` | `no_wrap` | `NO_CHANGE` | `.Unchanged` | `Expression` |
+| `rich.console.ConsoleOptions.update` | `highlight` | `NO_CHANGE` | `.Unchanged` | `Expression` |
+| `rich.console.ConsoleOptions.update` | `markup` | `NO_CHANGE` | `.Unchanged` | `Expression` |
 | `rich.console.ConsoleOptions.update` | `height` | `NO_CHANGE` | `.None` | `Expression` |
 | `rich.console.PagerContext.__init__` | `pager` | `None` | `rich.pager.SystemPager {}` | `Expression` |
 | `rich.console.ScreenContext.update` | `style` | `None` | `""` | `Different literal` |
 | `rich.console.Console.__init__` | `force_jupyter` | `None` | `false` | `Different literal` |
-| `rich.console.Console.__init__` | `width` | `None` | `0` | `Different literal` |
-| `rich.console.Console.__init__` | `height` | `None` | `0` | `Different literal` |
+| `rich.console.Console.__init__` | `width` | `None` | `std.u64.MAX` | `Expression` |
+| `rich.console.Console.__init__` | `height` | `None` | `std.u64.MAX` | `Expression` |
 | `rich.console.Console.__init__` | `style` | `None` | `""` | `Different literal` |
 | `rich.console.Console.__init__` | `emoji_variant` | `None` | `""` | `Different literal` |
 | `rich.console.Console.__init__` | `highlighter` | `ReprHighlighter()` | `.None` | `Expression` |
@@ -55,17 +54,16 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.console.Console.print` | `style` | `None` | `""` | `Different literal` |
 | `rich.console.Console.print` | `justify` | `None` | `""` | `Different literal` |
 | `rich.console.Console.print` | `overflow` | `None` | `""` | `Different literal` |
-| `rich.console.Console.print` | `width` | `None` | `0` | `Different literal` |
-| `rich.console.Console.print_json` | `json` | `None` | `"null"` | `Different literal` |
+| `rich.console.Console.print` | `width` | `None` | `std.u64.MAX` | `Expression` |
 | `rich.console.Console.print_json` | `data` | `None` | `.Null` | `Expression` |
 | `rich.console.Console.print_exception` | `theme` | `None` | `"ansi_dark"` | `Different literal` |
 | `rich.console.Console.print_exception` | `suppress` | `()` | `[]` | `Different literal` |
 | `rich.console.Console.log` | `style` | `None` | `""` | `Different literal` |
 | `rich.console.Console.log` | `justify` | `None` | `""` | `Different literal` |
 | `rich.console.Console.export_html` | `theme` | `None` | `rich.terminal_theme.DEFAULT_TERMINAL_THEME()` | `Expression` |
-| `rich.console.Console.export_html` | `code_format` | `None` | `""` | `Different literal` |
+| `rich.console.Console.export_html` | `code_format` | `None` | `rich._export_format.CONSOLE_HTML_FORMAT` | `Expression` |
 | `rich.console.Console.save_html` | `theme` | `None` | `rich.terminal_theme.DEFAULT_TERMINAL_THEME()` | `Expression` |
-| `rich.console.Console.save_html` | `code_format` | `CONSOLE_HTML_FORMAT` | `""` | `Expression` |
+| `rich.console.Console.save_html` | `code_format` | `CONSOLE_HTML_FORMAT` | `rich._export_format.CONSOLE_HTML_FORMAT` | `Expression` |
 | `rich.console.Console.export_svg` | `theme` | `None` | `rich.terminal_theme.SVG_EXPORT_THEME()` | `Expression` |
 | `rich.console.Console.export_svg` | `code_format` | `CONSOLE_SVG_FORMAT` | `rich._export_format.CONSOLE_SVG_FORMAT` | `Expression` |
 | `rich.console.Console.export_svg` | `unique_id` | `None` | `""` | `Different literal` |
@@ -191,7 +189,6 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.table.Table.add_row` | `style` | `None` | `""` | `Different literal` |
 | `rich.text.Text.__init__` | `justify` | `None` | `""` | `Different literal` |
 | `rich.text.Text.__init__` | `overflow` | `None` | `""` | `Different literal` |
-| `rich.text.Text.__init__` | `no_wrap` | `None` | `false` | `Different literal` |
 | `rich.text.Text.__init__` | `tab_size` | `None` | `0` | `Different literal` |
 | `rich.text.Text.__init__` | `spans` | `None` | `[]` | `Different literal` |
 | `rich.text.Text.from_markup` | `emoji_variant` | `None` | `""` | `Different literal` |
@@ -199,12 +196,10 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.text.Text.from_markup` | `overflow` | `None` | `""` | `Different literal` |
 | `rich.text.Text.from_ansi` | `justify` | `None` | `""` | `Different literal` |
 | `rich.text.Text.from_ansi` | `overflow` | `None` | `""` | `Different literal` |
-| `rich.text.Text.from_ansi` | `no_wrap` | `None` | `false` | `Different literal` |
 | `rich.text.Text.styled` | `justify` | `None` | `""` | `Different literal` |
 | `rich.text.Text.styled` | `overflow` | `None` | `""` | `Different literal` |
 | `rich.text.Text.assemble` | `justify` | `None` | `""` | `Different literal` |
 | `rich.text.Text.assemble` | `overflow` | `None` | `""` | `Different literal` |
-| `rich.text.Text.assemble` | `no_wrap` | `None` | `false` | `Different literal` |
 | `rich.text.Text.assemble` | `meta` | `None` | `Map.new()` | `Expression` |
 | `rich.text.Text.on` | `meta` | `None` | `Map.new()` | `Expression` |
 | `rich.text.Text.highlight_regex` | `style` | `None` | `""` | `Different literal` |

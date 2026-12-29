@@ -1,0 +1,63 @@
+namespace rich.pretty
+
+/// Python uses a signed exponent with at least two digits.
+pub fn float_repr(value: f64) -> str {
+    let shown = ""
+    std.text.push_f64_shortest(mut shown,value)
+    if shown == "NaN" { return "nan" }
+    if !shown.contains("e") { return shown }
+    let parts = shown.split("e")
+    let sign = if parts[1].starts_with("-") { "-" } else { "+" }
+    let digits = parts[1].replace("-","").replace("+","")
+    let pad = if digits.len() == 1 { "0" } else { "" }
+    let mantissa = parts[0].clone()
+    return "${mantissa}e$sign$pad$digits"
+}
+
+priv fn escaped_scalar(mut out: str, cp: u32) {
+    match cp {
+        9 => out.push("\\t")
+        10 => out.push("\\n")
+        13 => out.push("\\r")
+        92 => out.push("\\\\")
+        _ => {
+            let digits: [u8; 4] = [(cp >> 24).to_u8(),((cp >> 16) & 255).to_u8(),((cp >> 8) & 255).to_u8(),(cp & 255).to_u8()]
+            if cp <= 255 { out.push("\\x"); out.push(std.enc.hex_str(digits[3..4])) }
+            else if cp <= 65535 { out.push("\\u"); out.push(std.enc.hex_str(digits[2..4])) }
+            else { out.push("\\U"); out.push(std.enc.hex_str(digits)) }
+        }
+    }
+}
+
+priv fn quoted(text: str) -> str {
+    if text.contains("'") && !text.contains("\"") { return "\"$text\"" }
+    let content = text.replace("'","\\'")
+    "'$content'"
+}
+
+priv fn string_repr(value: str) -> str {
+    let out = ""
+    for item in std.text.char_indices(value) {
+        let cp = item.1
+        if cp == 92 || !rich.cells.is_printable(cp.to_u64()) { escaped_scalar(mut out,cp) }
+        else { std.text.push_scalar(mut out,cp) }
+    }
+    quoted(out)
+}
+
+priv fn bytes_repr(value: [u8]) -> str {
+    let out = ""
+    for b in value {
+        if b < 32 || b > 126 || b == 92 { escaped_scalar(mut out,b.to_u32()) }
+        else { std.text.push_scalar(mut out,b.to_u32()) }
+    }
+    let content = quoted(out)
+    "b$content"
+}
+
+impl Represent for std.bytes.Bytes {
+    fn to_node(value: Self) -> Node {
+        let bytes = value.view_of()
+        Node { value_repr: bytes_repr(bytes), bytes_value: .Some(bytes.to_vec()) }
+    }
+}

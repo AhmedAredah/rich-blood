@@ -112,7 +112,7 @@ pub fn Progress.new(columns: Vec<ColumnSpec> = [], options: ProgressOptions = Pr
         disable: options.disable, expand: options.expand
     }
 }
-priv fn progress_frame(p: Progress) -> rich.text.Text fails { rich.errors.MarkupError } {
+priv fn progress_frame(p: Progress) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let group = p.get_renderable()?
     let frame = group.__rich_console__(p.console,p.console.options())?
     frame.remove_suffix("\n")
@@ -120,7 +120,7 @@ priv fn progress_frame(p: Progress) -> rich.text.Text fails { rich.errors.Markup
     frame
 }
 
-pub fn Progress.start(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
+pub fn Progress.start(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if p.disable || p.live.is_started { return }
     let frame = progress_frame(p)?
     p.live = rich.live.Live.new(frame,console: p.console.clone(),auto_refresh: p.auto_refresh,
@@ -130,18 +130,23 @@ pub fn Progress.start(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.I
     p.console = p.live.console.clone()
     p.is_started = true
 }
-pub fn Progress.stop(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
+pub fn Progress.stop(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if !p.is_started { return }
-    let result = try progress_frame(p)
-    if result is .Ok(frame) { p.live.renderable = frame.clone() }
+    errdefer {
+        if p.is_started { let _: Option<()> = try finish_progress(mut p) }
+    }
+    let frame = progress_frame(p)?
+    p.live.renderable = move frame
+    finish_progress(mut p)?
+}
+priv fn finish_progress(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     p.is_started = false
     p.live.console = p.console.clone()
     defer { p.console = p.live.console.clone() }
     p.live.stop()?
     if !p.live.console.is_interactive() && !p.live.console.is_jupyter() { p.live.console.line()? }
-    if result is .Err(error) { fail error.clone() }
 }
-pub fn Progress.refresh(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
+pub fn Progress.refresh(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if !p.is_started || p.disable { return }
     let frame = progress_frame(p)?
     p.live.renderable = move frame
@@ -230,7 +235,7 @@ priv fn apply(mut task: Task, changes: Update, period: f64, advancing: bool = fa
     }
 }
 
-pub fn Progress.update(mut p: Progress, task_id: TaskID, changes: Update = Update {}) needs { std.sys.Stdio } fails { NotFound,std.sys.IoError,rich.errors.MarkupError } {
+pub fn Progress.update(mut p: Progress, task_id: TaskID, changes: Update = Update {}) needs { std.sys.Stdio } fails { NotFound, std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     apply_changes(mut p,task_id,changes)?
     if changes.refresh { p.refresh()? }
     else if p.auto_refresh && p.is_started && (p.console.get_time()-p.live.last_refresh)*p.refresh_per_second >= 1.0 { p.refresh()? }
@@ -352,8 +357,12 @@ test "progress restores the console on failure of the final frame" {
         p.start()?
         p.refresh()?
         p.tasks[0].description = "[/bad]"
-        let stopped: Option<()> = try p.stop()
-        assert stopped.is_none()
+        let markup = try { p.stop()?; false } catch {
+            rich.errors.MarkupError { .. } => true,
+            rich.errors.NotRenderableError { .. } => false,
+            std.sys.IoError { .. } => false,
+        }
+        assert markup
         assert !p.is_started && !p.live.is_started
         assert p.console.end_capture().ends_with("\x1b[?25h")
     }

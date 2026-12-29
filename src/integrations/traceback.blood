@@ -242,7 +242,7 @@ priv fn stack_text(t: Traceback, stack: Stack, width: u64, console: rich.console
 }
 
 impl rich.console.ConsoleRenderable for Traceback {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let result = rich.text.Text {}
         let width = std.num.min(value.width ?? options.max_width,options.max_width)
         for index in 0..value.trace.stacks.len() {
@@ -304,7 +304,7 @@ pub struct PrintExceptionOptions {
     pub suppress: Vec<str> = []
     pub max_frames: u64 = 100
 }
-pub fn Console.print_exception(mut c: Console, traceback: rich.traceback.Traceback, options: PrintExceptionOptions = PrintExceptionOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+pub fn Console.print_exception(mut c: Console, traceback: rich.traceback.Traceback, options: PrintExceptionOptions = PrintExceptionOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let report = traceback.clone()
     report.width = options.width
     report.extra_lines = options.extra_lines

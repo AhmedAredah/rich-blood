@@ -20,7 +20,7 @@ The port milestones record native implementations. The separate module checklist
 - [x] Generate a declaration inventory and separate spelling and parameter comparisons.
 - [x] Test all 21 bundled Unicode width tables and version selection.
 - [x] Compare reference renders for Markdown and syntax layout.
-- [x] Compare HTML and SVG output for plain, styled Unicode and multiline text.
+- [x] Compare HTML and SVG output for plain, styled Unicode and multiline text, custom templates, themes and font ratios.
 - [x] Build a separate application and compare console, emoji, panel and table output with Python Rich.
 - [ ] Close remaining parameter, protocol and default-value gaps.
 - [x] Compare notebook MIME output and verify publication through a local IPython kernel.
@@ -30,11 +30,11 @@ The port milestones record native implementations. The separate module checklist
 - [x] Compare Python default arguments to native declarations and report required arguments, expressions and differing literal values.
 - [x] Review the remaining default values, including optional object arguments and the difference between unset and empty values.
 
-
 ## Integration evidence
 
-- The isolated consumer compares the full console sample with Rich. The renderer fixtures include the complete demonstration at 80 and 120 columns.
+- The isolated consumer compares the full console sample with Rich, including a custom two-step conversion inside a panel. The renderer fixtures include the complete demonstration at 80 and 120 columns.
 - The data audit checks the Unicode versions, emoji, spinner sequences, default styles and syntax palettes. It compares the native decoder output with the pinned Python dependencies.
+- Conversion tests cover nested cycles, sibling renderables, logging, measurement, custom endings and the errors raised by strict rendering. Console fixtures check alignment, explicit zero dimensions, inherited settings and markup validation.
 - The notebook test publishes both MIME types through a local IPython kernel. It does not exercise a browser frontend.
 - The Windows test uses a simulated console for control dispatch and checks the real adapter at compile time. The adapter tool also contains a read-only probe for an attached Windows terminal.
 - The [interface mapping](COMPATIBILITY.md) records the remaining differences in defaults, dynamic protocols, live refresh and console state. Module review means there is implementation and test evidence for each module. It does not establish compatibility for every combination of arguments.

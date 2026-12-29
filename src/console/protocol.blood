@@ -4,24 +4,30 @@ namespace rich.console
 pub enum RenderKind { Protocol, String, Fallback }
 
 /// The native equivalent of Rich's renderable protocol.
+@deriver(rich.console.derive_renderable, uses: [rich.console.cast_text, rich.console.cast_measure, rich.console.cast_segments, rich.console.repeated, rich.console.fallback, rich.protocol.rich_cast])
 pub trait ConsoleRenderable {
+    fn conversion_type(value: Self) -> str from {} { "" }
     fn render_kind(value: Self) -> RenderKind { .Protocol }
+    fn is_sequence(value: Self) -> bool { false }
     fn uses_print_end(value: Self) -> bool { !(value.render_kind() is .Protocol) }
-    fn render_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> from {} fails { rich.errors.MarkupError } {
+    fn render_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> from {} fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let text = value.__rich_console__(console,options)?
         text.render(console,text.end)
     }
-    fn __rich_measure__(value: Self, console: Console, options: ConsoleOptions) -> rich.measure.Measurement from {} fails { rich.errors.MarkupError } {
+    fn __rich_measure__(value: Self, console: Console, options: ConsoleOptions) -> rich.measure.Measurement from {} fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         rich.measure.Measurement { minimum: 0, maximum: options.max_width.to_i64() }
     }
-    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text from {} fails { rich.errors.MarkupError }
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text from {} fails { rich.errors.MarkupError, rich.errors.NotRenderableError }
 }
 
 priv fn layout_text(text: rich.text.Text, console: Console, options: ConsoleOptions) -> rich.text.Text {
     if text.justify.is_empty() && options.justify.is_empty() && !text.plain.contains("\t") && !text.plain.contains("\n") && text.cell_len() <= options.max_width {
         return text.clone()
     }
-    let lines = text.wrap(console,options.max_width,options.justify,options.overflow,text.tab_size,options.no_wrap)
+    let justify = if text.justify.is_empty() { options.justify.clone() } else { text.justify.clone() }
+    let overflow = if text.overflow.is_empty() { options.overflow.clone() } else { text.overflow.clone() }
+    let no_wrap: Option<bool> = if text.no_wrap.is_some() { text.no_wrap } else { options.no_wrap }
+    let lines = text.wrap(console,options.max_width,justify,overflow,text.tab_size,no_wrap)
     let result = rich.text.Text.new("\n").join(lines.lines)
     result.end = text.end.clone()
     result
@@ -29,36 +35,54 @@ priv fn layout_text(text: rich.text.Text, console: Console, options: ConsoleOpti
 
 impl ConsoleRenderable for str {
     fn render_kind(value: Self) -> RenderKind { .String }
-    fn __rich_measure__(value: Self, console: Console, options: ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
-        console.render_str(value,markup: .Some(options.markup),highlight: .Some(false))?.measure_content(console,options)
+    fn __rich_measure__(value: Self, console: Console, options: ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+        console.render_str(value,markup: options.markup,highlight: .Some(false))?.measure_content(console,options)
     }
-    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
-        layout_text(console.render_str(value,markup: .Some(options.markup),highlight: .Some(options.highlight))?,console,options)
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+        layout_text(console.render_str(value,markup: options.markup,highlight: options.highlight)?,console,options)
     }
 }
 
 impl ConsoleRenderable for rich.text.Text {
     fn uses_print_end(value: Self) -> bool { true }
-    fn __rich_measure__(value: Self, console: Console, options: ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+    fn __rich_measure__(value: Self, console: Console, options: ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         value.measure_content(console,options)
     }
-    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         layout_text(value,console,options)
     }
 }
 
 impl ConsoleRenderable for rich.emoji.Emoji {
-    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         rich.text.Text { plain: value.char.clone(), style: value.style.clone(), end: "" }
     }
 }
 
 impl<T: ConsoleRenderable> ConsoleRenderable for Vec<T> {
+    fn is_sequence(value: Self) -> bool { true }
+    fn uses_print_end(value: Self) -> bool {
+        value.is_empty() || value[0].uses_print_end() || !value[0].conversion_type().is_empty()
+    }
     fn render_kind(value: Self) -> RenderKind { .Fallback }
-    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+        let child = options.clone()
+        if !value.uses_print_end() {
+            child.cast_end = .None
+            let output = rich.text.Text { end: "" }
+            for item in value {
+                let text = item.__rich_console__(console,child)?
+                output.append_text(text)
+                output.append(text.end,"")
+            }
+            return move output
+        }
         let elements: Vec<rich.text.Text> = []
+        child.justify = ""
+        child.no_wrap = .Some(true)
+        child.overflow = "ignore"
         for item in value {
-            let text = item.__rich_console__(console,options)?
+            let text = item.__rich_console__(console,child)?
             elements.push(move text)
         }
         let separator = rich.text.Text.new(options.sep)
@@ -82,6 +106,7 @@ test "separated objects, custom endings and named style overrides" {
 namespace rich.console
 pub trait RichCast<R> {
     fn __rich__(value: Self) -> R from { value }
+    fn cast_repr(value: Self) -> str from {} { "" }
 }
 impl RichCast<str> for str {
     fn __rich__(value: Self) -> str { value.clone() }
@@ -101,7 +126,7 @@ test "rich_cast resolves native representations using the declared return type" 
 
 impl ConsoleRenderable for i64 {
     fn render_kind(value: Self) -> RenderKind { .Fallback }
-    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let literal = rich.pretty.traverse(value).value_repr
         layout_text(console.render_str(literal)?,console,options)
     }
@@ -109,7 +134,7 @@ impl ConsoleRenderable for i64 {
 
 impl ConsoleRenderable for u64 {
     fn render_kind(value: Self) -> RenderKind { .Fallback }
-    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let literal = rich.pretty.traverse(value).value_repr
         layout_text(console.render_str(literal)?,console,options)
     }
@@ -117,7 +142,7 @@ impl ConsoleRenderable for u64 {
 
 impl ConsoleRenderable for bool {
     fn render_kind(value: Self) -> RenderKind { .Fallback }
-    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let literal = rich.pretty.traverse(value).value_repr
         layout_text(console.render_str(literal)?,console,options)
     }
@@ -125,7 +150,7 @@ impl ConsoleRenderable for bool {
 
 impl ConsoleRenderable for f64 {
     fn render_kind(value: Self) -> RenderKind { .Fallback }
-    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let literal = rich.pretty.traverse(value).value_repr
         layout_text(console.render_str(literal)?,console,options)
     }
@@ -159,4 +184,14 @@ test "render protocol distinguishes plain strings and printable primitives" {
     assert !rich.abc.RichRenderable.__subclasshook__("str")
     assert rich.abc.RichRenderable.__subclasshook__(text)
     assert rich.abc.RichRenderable.__subclasshook__(rich.panel.Panel.new("example"))
+}
+
+namespace rich.console
+test "an explicit false wrapping flag overrides inherited no-wrap" {
+    let c = Console.new(width: 3)
+    let options = c.options().update(no_wrap: .Some(true))
+    let always = rich.text.Text.new("abcdef","","","",.Some(false))
+    let inherit = rich.text.Text.new("abcdef")
+    assert always.__rich_console__(c,options)?.plain == "abc\ndef"
+    assert inherit.__rich_console__(c,options)?.plain == "abc"
 }

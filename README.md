@@ -4,7 +4,7 @@ A native Blood port of [Textualize Rich](https://github.com/Textualize/rich), in
 
 Run `blood test`, `blood check` and `blood lint` from this directory with Blood 0.0.26. See [the tasks](docs/TASKS.md), [module coverage](docs/MODULES.md) and [interface mapping](docs/COMPATIBILITY.md) for status.
 
-To regenerate reference data, clone Textualize/rich next to this repository as `rich-python`, check out the revision recorded in `UPSTREAM`, and install the tested dependencies with `python -m pip install pygments==2.21.0 markdown-it-py==4.2.0 mdurl==0.1.2`. Set `RICH_REFERENCE` to use another clean checkout. Run `python tools/inventory.py --check` to verify the source inventory and `python tools/data.py` to regenerate the data tables.
+To regenerate reference data, use Python 3.14 for Unicode 16.0 character categories, or install `unicodedata2==16.0.0` on earlier supported Python versions. Clone Textualize/rich next to this repository as `rich-python`, check out the revision recorded in `UPSTREAM`, and install the tested dependencies with `python -m pip install pygments==2.21.0 markdown-it-py==4.2.0 mdurl==0.1.2`. Set `RICH_REFERENCE` to use another clean checkout. Run `python tools/inventory.py --check` to verify the source inventory and `python tools/data.py` to regenerate the data tables.
 
 Rich's MIT notice is included in LICENSE. The Unicode tables are derived from Rich's wcwidth data.
 
@@ -16,11 +16,11 @@ Add this package to a Blood workspace as a member named `rich`. Declare `Dep { n
 - `app/package.blood` contains `Package { name: "app", entry: "app.main", deps: [Dep { name: "rich" }] }`.
 - `app/main.blood` contains the example below.
 
-The consumer test in [tools/consumer.py](tools/consumer.py) builds an isolated workspace with both members.
+The consumer test in [tools/consumer.py](tools/consumer.py) builds an isolated workspace with both members. It also passes a custom type with two nested conversions to a panel. See [conversion and type inspection](docs/COMPATIBILITY.md#conversion-and-type-inspection) for the derive syntax.
 
 ```blood
 namespace app
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let console = rich.console.Console.new(width: 28, highlight: false)
     console.print("[bold]Welcome[/] :rocket:")?
     console.print(rich.panel.Panel.fit("Hello, 世界"))?

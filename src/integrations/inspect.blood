@@ -102,10 +102,10 @@ impl<T: std.Show> rich.console.RichCast<rich.panel.Panel<rich.text.Text>> for In
     }
 }
 impl<T: std.Show> rich.console.ConsoleRenderable for Inspect<T> {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         value.__rich__().__rich_measure__(console,options)?
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         value.__rich__().__rich_console__(console,options)?
     }
 }
@@ -126,7 +126,7 @@ pub struct InspectOptions {
     pub all: bool = false
     pub value: bool = true
 }
-pub fn inspect<T: std.Show + std.Clone>(obj: T, options: InspectOptions = InspectOptions {}) needs { std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, rich.errors.MarkupError } {
+pub fn inspect<T: std.Show + std.Clone>(obj: T, options: InspectOptions = InspectOptions {}) needs { std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let item = rich._inspect.Inspect.new(obj,attributes: options.attributes.clone(),doc: options.doc.clone(),title: options.title.clone(),help: options.help,methods: options.methods,method_names: options.method_names.clone(),
         docs: options.docs,private: options.private,dunder: options.dunder,sort: options.sort,all: options.all,value: options.value)
     if options.console is .Some(selected) {
@@ -171,7 +171,7 @@ priv fn platform_name() -> str {
     }
 }
 
-priv fn diagnostics(mut c: rich.console.Console, features: rich._windows.WindowsConsoleFeatures, env: Map<str,Option<str>>) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+priv fn diagnostics(mut c: rich.console.Console, features: rich._windows.WindowsConsoleFeatures, env: Map<str,Option<str>>) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let details = rich._inspect.Inspect.new(c.__repr__(),title: "Console")
     details.attributes.insert("width",std.text.show(c.width))
     details.attributes.insert("height",std.text.show(c.height))
@@ -193,7 +193,7 @@ priv fn diagnostics(mut c: rich.console.Console, features: rich._windows.Windows
     c.print("platform=\"$platform\"")?
 }
 
-pub fn report() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+pub fn report() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let c = rich.console.Console.from_environment()
     let env: Map<str,Option<str>> = Map.new()
     for key in environment_keys() { env.insert(key.clone(),std.sys.Env.var(key)) }

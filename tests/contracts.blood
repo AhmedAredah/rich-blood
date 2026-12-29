@@ -53,7 +53,7 @@ test "console defaults and explicit overrides" {
     let c = rich.console.Console.new(tab_size: 4,legacy_windows: true,safe_box: false)
     let text = rich.text.Text.new("a\tb")
     assert text.__rich_console__(c,c.options())?.plain == "a   b"
-    let nowrap = rich.text.Text { plain: "abcdefgh", no_wrap: true }
+    let nowrap = rich.text.Text { plain: "abcdefgh", no_wrap: .Some(true) }
     assert nowrap.wrap(c,3).len() == 1
     assert nowrap.wrap(c,3,"","",8,.Some(false)).len() == 3
     let panel = rich.panel.Panel.new("x")

@@ -56,12 +56,12 @@ pub fn Console.get_time(c: Console) -> f64 {
     std.perf.now_ns().to_f64()/1000000000.0
 }
 namespace rich.live
-pub fn Live.tick<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+pub fn Live.tick<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if live.is_started && live.auto_refresh && live.refresh_per_second > 0.0 && (live.console.get_time()-live.last_refresh)*live.refresh_per_second >= 1.0 {
         live.refresh()?
     }
 }
-pub fn Live.write<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, text: str, stderr: bool = false) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+pub fn Live.write<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, text: str, stderr: bool = false) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let redirect = if stderr { live.redirect_stderr } else { live.redirect_stdout }
     if !live.is_started || !live.console.is_terminal() || !redirect {
         if stderr { std.sys.Stdio.write_err_bytes(text)? }
@@ -73,7 +73,7 @@ pub fn Live.write<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<
     for item in display { live.console.print_text(item)? }
 }
 
-pub fn Live.refresh<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+pub fn Live.refresh<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if live.nested && !live.console.has_live_frame() { return }
     live.last_refresh = live.console.get_time()
     let render = rich.live_render.LiveRender<T> { renderable: live.get_renderable(), last_render_height: live.last_render_height, vertical_overflow: live.vertical_overflow.clone() }
@@ -85,10 +85,9 @@ pub fn Live.refresh<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Liv
         live.console.print_text(final_frame)?
     }
 }
-pub fn Live.start<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, refresh: bool = false) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+pub fn Live.start<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, refresh: bool = false) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if live.is_started { return }
-    let active = live.clone()
-    live.nested = !live.console.set_live(active)
+    live.nested = !live.console.push_live()
     if live.nested {
         live.last_render_height = live.console.live_height()
         live.is_started = true
@@ -114,13 +113,13 @@ pub fn Live.start<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<
     if refresh { live.refresh()? }
     else { stage_pending(mut live)? }
 }
-priv fn stage_pending<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) fails { rich.errors.MarkupError } {
+priv fn stage_pending<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if !live.is_started || !live.console.is_terminal() || !live.console.is_interactive() { return }
     let pending = rich.live_render.LiveRender<T> { renderable: live.get_renderable(), vertical_overflow: live.vertical_overflow.clone() }
     let frame = pending.render(live.console)?
     live.console.stage_frame(frame)
 }
-pub fn Live.update<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, renderable: T, refresh: bool = false) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+pub fn Live.update<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, renderable: T, refresh: bool = false) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if renderable.render_kind() is .String {
         let _ = renderable.__rich_console__(live.console,live.console.options())?
     }
@@ -141,7 +140,7 @@ priv fn restore_terminal(mut console: rich.console.Console, owned: bool) needs {
     }
     if !shown { console.on_broken_pipe() }
 }
-pub fn Live.stop<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+pub fn Live.stop<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if !live.is_started { return }
     live.is_started = false
     // The caller may already have detached this live display.
@@ -190,12 +189,12 @@ pub fn Status.new(status: str, options: StatusOptions = StatusOptions {}) -> Sta
     live.console = options.console.clone()
     Status { status: status.clone(), spinner_style: options.spinner_style.clone(), speed: options.speed, renderable: animation, live }
 }
-pub fn Status.start(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+pub fn Status.start(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     s.live.renderable = s.renderable.render(s.live.console.get_time())
     s.live.start()?
 }
-pub fn Status.stop(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } { s.live.stop()? }
-pub fn Status.update(mut s: Status, status: Option<str> = .None, spinner: Option<str> = .None, spinner_style: Option<str> = .None, speed: Option<f64> = .None) needs { std.sys.Stdio } fails { NotFound, rich.errors.MarkupError, std.sys.IoError } {
+pub fn Status.stop(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } { s.live.stop()? }
+pub fn Status.update(mut s: Status, status: Option<str> = .None, spinner: Option<str> = .None, spinner_style: Option<str> = .None, speed: Option<f64> = .None) needs { std.sys.Stdio } fails { NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, std.sys.IoError } {
     if status is .Some(value) { s.status = value.clone() }
     if spinner_style is .Some(style) { s.spinner_style = style.clone() }
     if speed is .Some(n) { s.speed = n }
@@ -229,22 +228,22 @@ test "non-terminal live displays only the final frame" {
 }
 
 namespace rich.live
-pub fn Live.__enter__<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) -> view Live<T> from { live } needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } { live.start(true)?; live }
-pub fn Live.__exit__<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } { live.stop()? }
+pub fn Live.__enter__<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) -> view Live<T> from { live } needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } { live.start(true)?; live }
+pub fn Live.__exit__<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } { live.stop()? }
 
 namespace rich.status
 pub fn Status.console(s: Status) -> rich.console.Console { s.live.console.clone() }
 impl rich.console.RichCast<rich.spinner.Spinner> for Status {
     fn __rich__(s: Self) -> rich.spinner.Spinner { s.renderable.clone() }
 }
-pub fn Status.__enter__(mut s: Status) -> view Status from { s } needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } { s.start()?; s }
-pub fn Status.__exit__(mut s: Status, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } { s.stop()? }
+pub fn Status.__enter__(mut s: Status) -> view Status from { s } needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } { s.start()?; s }
+pub fn Status.__exit__(mut s: Status, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } { s.stop()? }
 
 impl rich.console.ConsoleRenderable for Status {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         value.renderable.__rich_measure__(console,options)?
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         value.renderable.__rich_console__(console,options)?
     }
 }
@@ -299,11 +298,11 @@ test "live preserves an existing alternate screen" {
 }
 
 namespace rich.live_render
-pub fn write_frame<T: rich.console.ConsoleRenderable + std.Clone>(mut console: rich.console.Console, render: LiveRender<T>) -> u64 needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+pub fn write_frame<T: rich.console.ConsoleRenderable + std.Clone>(mut console: rich.console.Console, render: LiveRender<T>) -> u64 needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let current = render.clone()
     let control = if console.is_alt_screen() { rich.control.Control.home() } else { current.position_cursor() }
-    console.control(control)?
     let text = current.render(console)?
+    console.control(control)?
     let output = console.live_frame(text)
     console.print_text(output)?
     if output.plain.len() == text.plain.len() { current.last_render_height } else { output.plain.split("\n").len() }

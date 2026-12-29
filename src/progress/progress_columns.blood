@@ -142,7 +142,7 @@ pub fn TaskProgressColumn.render(c: TaskProgressColumn, task: Task) -> rich.text
     column.render(task)?
 }
 
-priv fn column_text(spec: ColumnSpec, task: Task, console: rich.console.Console) -> rich.text.Text fails { rich.errors.MarkupError } {
+priv fn column_text(spec: ColumnSpec, task: Task, console: rich.console.Console) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     match spec {
         .Format(pattern) => TextColumn.new(pattern).render(task)?
         .Text(column) => column.render(task)?
@@ -177,7 +177,7 @@ priv fn column_layout(spec: ColumnSpec) -> rich.table.Column {
     }
     options ?? rich.table.Column { no_wrap: true }
 }
-pub fn Progress.make_tasks_table(p: Progress, tasks: Vec<Task>) -> rich.table.Table fails { rich.errors.MarkupError } {
+pub fn Progress.make_tasks_table(p: Progress, tasks: Vec<Task>) -> rich.table.Table fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let table = rich.table.Table.grid([],[0,1])
     table.expand = p.expand
     for spec in p.columns {
@@ -195,10 +195,10 @@ pub fn Progress.make_tasks_table(p: Progress, tasks: Vec<Task>) -> rich.table.Ta
     }
     table
 }
-pub fn Progress.get_renderable(p: Progress) -> rich.console.Group<rich.table.Table> fails { rich.errors.MarkupError } {
+pub fn Progress.get_renderable(p: Progress) -> rich.console.Group<rich.table.Table> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     rich.console.Group.new(p.get_renderables()?)
 }
-pub fn Progress.get_renderables(p: Progress) -> Vec<rich.table.Table> fails { rich.errors.MarkupError } { [p.make_tasks_table(p.tasks)?] }
+pub fn Progress.get_renderables(p: Progress) -> Vec<rich.table.Table> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } { [p.make_tasks_table(p.tasks)?] }
 
 test "progress column formatting" {
     let task = Task { id: TaskID { value: 1 }, description: "read", total: .Some(2000.0), completed: 1000.0 }

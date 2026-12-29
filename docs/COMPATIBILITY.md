@@ -29,13 +29,19 @@ Use a vector for multiple positional print objects of the same type. Blood gener
 - A traceback takes explicit frame data. Python frame inspection and exception-chain discovery have no direct equivalent in this runtime.
 - Prompt streams currently take input text. The default input source is the provided standard input service. Hidden prompts require a TTY.
 - The JSON encoder accepts Blood values implementing `std.Json`. Use `.None` for compact output and `.Some(n)` for an indentation width. Text input accepts the extended numbers NaN, Infinity and -Infinity unless `allow_nan` is false. Values passed to `from_data` are encoded by `std.Json`, which serializes non-finite floats as null. For objects with custom conversion, non-string dictionary keys or references to other containers, use `JSON.from_graph`. The `std.Json` encoder has already resolved these details before `from_data` sees the encoded value.
-- Windows terminal detection uses environment hints and a TTY check. The optional Win32 package exposes the legacy console API. Windows runtime testing and automatic selection of the adapter remain open. SVG and HTML tests cover plain text, styled Unicode text and multiple lines. Other titles, fonts, themes and dimensions need further comparison.
+- Windows terminal detection uses environment hints and a TTY check. The optional Win32 package exposes the legacy console API. Windows runtime testing and automatic selection of the adapter remain open. SVG and HTML reference tests cover plain and styled Unicode text, multiline recordings, alternate themes, custom titles, escaped fields, dimensions and font ratios.
+
+## HTML and SVG templates
+
+Pass a template to `export_html` or `export_svg` to choose the output fields. Omit it for the standard document. An empty template produces an empty string. Escape literal braces with `{{` and `}}`. Both exporters handle named fields, alignment, string truncation, decimal widths, fixed precision, and the `!s` and `!r` conversions. They do not implement the entire Python format language, including nested format specifications and attribute expressions.
+
+Use `?` to propagate the export failures. Unknown names raise `NotFound` and malformed templates raise `std.Malformed`. If formatting fails, HTML preserves the recorded output. SVG clears the recording before formatting when `clear` is true, as Rich does. The save methods also propagate filesystem errors.
 
 ## Protocol and type mappings
 
 Python aliases such as `StyleType`, `RenderableType`, `TextType` and `PaddingDimensions` describe unions. Blood has no transparent type aliases. The native API accepts concrete values, generics or tagged variants according to the operation. Fixed sets of strings such as `AlignMethod` use refinements. Callback types are written as function types. Generic variables such as `T`, `DefaultType` and `ProgressType` are declared on their functions and structures. The `copy` restriction also applies to `ConsoleOptions`, `Style` and `Column`.
 
-For mixed table rows, pass a `Vec<rich.table.Cell>` with variants such as `.Raw("key")`, `.Text(value)`, `.Panel(panel)` and `.Grid(inner_table)`. Uniform rows accept a slice of the underlying type. The console evaluates these cells at the available width. The typed `RichCast<R>` protocol expresses a conversion to a statically known type. Automatic recursive lookup on arbitrary runtime objects is still limited.
+For mixed table rows, pass a `Vec<rich.table.Cell>` with variants such as `.Raw("key")`, `.Text(value)`, `.Panel(panel)` and `.Grid(inner_table)`. Uniform rows accept a slice of the underlying type. The console evaluates these cells at the available width. The typed `RichCast<R>` protocol expresses a conversion to a statically known type. Use the render protocol derive for chains of these conversions.
 
 [Internal module coverage](reference/INTERNAL.md) lists implementation modules separately. The generated Unicode tables are packed into lookup functions, one per version and data kind. The `windll` objects used by ctypes are replaced by an optional Blood service.
 
@@ -92,7 +98,7 @@ Supply the whole source file as a vector of lines in `Frame.source` for contextu
 
 ## Rendering overrides
 
-`ConsoleOptions.no_wrap`, the last argument of `Text.wrap` and the `safe_box` arguments of panel and table constructors take optional booleans. Use `.None` to inherit and `.Some(false)` to override an enabled default. A tab size of zero on a newly created `Text` inherits the console setting. Direct tab expansion without a console falls back to eight columns.
+`ConsoleOptions.no_wrap`, `Text.no_wrap`, the last argument of `Text.wrap` and the `safe_box` arguments of panel and table constructors take optional booleans. Use `.None` to inherit and `.Some(false)` to override an enabled default. A tab size of zero on a newly created `Text` inherits the console setting. Direct tab expansion without a console falls back to eight columns.
 
 `Box.new` and `Box.get_row` fail with `rich.box.InvalidBox` for invalid border data and level names. Handle those calls with `?`. The generated built-in boxes retain their identity for platform substitutions. Custom boxes preserve their original line endings.
 
@@ -125,9 +131,9 @@ The [default comparison](reference/DEFAULTS.md) counts overloads separately. Rev
 - Blood accepts labels for a trailing options struct. Ordinary positional parameters with defaults still require all earlier arguments. For example, use `ProgressBar.new(.Some(100.0),50.0,.Some(0))` to request a 50% bar with the available width.
 - For generic parameters, pass `""` for a blank print or use `Live.empty()` and `RenderableColumn.empty()`. To print just an ending, use `console.print("",end: "!")?`. Blood rejects a string default for an arbitrary type parameter.
 - A console service selected implicitly by the executable cannot hold state initialized by a layer. Blood requires an explicit `provide { rich.ConfiguredConsole }` scope for persistent state. The default provider constructs a fresh console. The program must put a modified snapshot back with `ConsoleConfiguration.replace` before another module-level call can see those changes.
-- Numeric defaults such as 10 and 10.0 represent the same value in their respective types. Padding integers and tuples are normalized to vectors. Empty vectors and maps represent omitted collections. Empty strings stand for missing names, styles, links, and optional formats. Some calls cannot distinguish an explicitly empty value from omission. Zero dimensions select automatic sizing in console settings, and a zero tab size selects the inherited setting.
-- The theme, pager, box, local-variable limits, translation tables, export format and highlighter defaults resolve to native constants, factory functions or built-in behavior. The console and traceback adapters select their own defaults in the absence of a host. `ConsoleOptions.update()` makes no changes. Use `.Some(.None)` for an explicit height reset. Most other fields have only two states.
-- `print_json` uses the valid JSON source `"null"` when omitted. The data argument supplies the value in that case. Avoid supplying both a literal null source and non-null data. Empty strings and NUL characters are invalid JSON.
+- Numeric defaults such as 10 and 10.0 represent the same value in their respective types. Padding integers and tuples are normalized to vectors. Empty vectors and maps represent omitted collections. Empty strings stand for missing names, styles, links, and optional formats. Some calls cannot distinguish an explicitly empty value from omission. Omit console dimensions for automatic sizing. The native default uses `std.u64.MAX` to distinguish omitted dimensions from explicit zero values. A zero tab size selects the inherited setting.
+- The theme, pager, box, local-variable limits, translation tables, export format and highlighter defaults resolve to native constants, factory functions or built-in behavior. The console and traceback adapters select their own defaults in the absence of a host. `ConsoleOptions.update()` makes no changes. Use `.Some(.None)` for an explicit height reset. For markup, highlighting, wrapping, overflow and justification, omission preserves the current override, `.Some(value)` sets it and `.None` clears it. Unset markup and highlighting resolve against the rendering console.
+- Both `print_json` functions take an optional string. Use `c.print_json(.Some("null"))?` for an explicit JSON null and `c.print_json(.None,data: value)?` for a decoded value. This preserves the distinction between valid JSON text and an omitted source. `c.print_json()?` prints null. Both forms use the console print path, including render hooks and console styles, so callers must handle the print errors as well as `std.json.Bad`. `JSON.new` continues to take a string. For indentation, use `.None` for compact output, `.Some(2)` for two spaces or `.Text("\t")` for tabs.
 - A traceback contains finite, owned exception trees. There is no exception identity set to pass as `_visited_exceptions`. A Blood descriptor receives a typed syntax object, so it does not take a separate Python class argument. The prompt default parameter covers the additional Python overload. Functions that act as Python decorators take the decorated value or its result explicitly.
 
 ## Native representations
@@ -140,7 +146,22 @@ Syntax colors are generated from the 50 styles in Pygments 2.21.0. The Blood syn
 
 ## Conversion and type inspection
 
-`rich.protocol.rich_cast(value)` performs one statically typed `__rich__` conversion. A type that delegates to a second object should return the final renderable from its own implementation. A conversion-only object can be passed as `Panel.fit(rich.protocol.rich_cast(value))`. Blood resolves the return type at compile time. The adapter does not follow an arbitrary chain of runtime types or detect cycles in a Python object graph.
+`rich.protocol.rich_cast(value)` has a statically known return type and performs one conversion. For a custom type that defines `__rich__`, derive `rich.console.ConsoleRenderable` on each converting type. Console rendering, measurement and segment generation will then follow the chain. Types in a cycle can override `cast_repr` in the `RichCast` implementation to customize the displayed representation. The default is the type name in angle brackets. Direct printing uses that representation for a cycle. Rendering through a container, `Console.render` or `Console.render_lines` propagates `rich.errors.NotRenderableError`.
+
+```blood
+@derive(rich.console.ConsoleRenderable)
+pub struct Greeting { pub name: str }
+
+impl rich.console.RichCast<rich.text.Text> for Greeting {
+    fn __rich__(value: Self) -> rich.text.Text {
+        rich.text.Text.new("Hello, ${value.name}", "green")
+    }
+}
+```
+
+When implementing the render protocol manually, declare `fails { rich.errors.MarkupError, rich.errors.NotRenderableError }` on the render and measurement methods. Blood requires implementations to match the trait’s full list of errors.
+
+Pass `Greeting { name: "Ada" }` directly to `console.print` or `rich.panel.Panel.fit`. The compiler generates the three render methods from the conversion. Python attribute discovery has no runtime counterpart in Blood, so a type that synthesizes attributes dynamically must supply an explicit representation.
 
 The three internal method resolution order helpers use `rich._inspect.TypeInfo` for a class and its ordered ancestors. Strings, 64-bit numbers, booleans, vectors and string-keyed maps expose their built-in equivalents. For a custom value, implement `TypeHierarchy.class_info` and supply the linearized ancestors, excluding the class itself. The helper adds `builtins.object` when absent.
 

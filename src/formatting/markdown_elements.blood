@@ -36,7 +36,7 @@ pub fn MarkdownElement.on_text(mut element: MarkdownElement, mut context: Markdo
 pub fn MarkdownElement.on_leave(mut element: MarkdownElement, mut context: MarkdownContext) {}
 pub fn MarkdownElement.on_child_close(mut element: MarkdownElement, mut context: MarkdownContext, child: MarkdownElement) -> bool { true }
 impl rich.console.ConsoleRenderable for MarkdownElement {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         rich.text.Text { end: "" }
     }
 }
@@ -75,7 +75,7 @@ pub fn BlockQuote.on_child_close(mut quote: BlockQuote, context: MarkdownContext
     false
 }
 impl rich.console.ConsoleRenderable for BlockQuote {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let result = rich.text.Text { end: "" }
         let width = options.max_width - std.num.min(options.max_width,4)
         for child in value.elements {
@@ -86,7 +86,7 @@ impl rich.console.ConsoleRenderable for BlockQuote {
     }
 }
 impl rich.console.ConsoleRenderable for HorizontalRule {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         rich.text.Text { plain: std.text.repeat("-",options.max_width), style: "markdown.hr" }
     }
 }
@@ -103,7 +103,7 @@ pub fn ListItem.on_child_close(mut item: ListItem, context: MarkdownContext, chi
     false
 }
 impl rich.console.ConsoleRenderable for ListElement {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let result = rich.text.Text { end: "" }
         for i in 0..value.items.len() {
             let item = value.items[i]
@@ -128,7 +128,7 @@ pub fn ImageItem.on_enter(mut image: ImageItem, context: MarkdownContext) {
     image.text = rich.text.Text { justify: "left" }
 }
 impl rich.console.ConsoleRenderable for ImageItem {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let title = value.text.clone()
         if title.plain.is_empty() {
             for part in value.destination.split("/") { if !part.is_empty() { title.plain = part.clone() } }
