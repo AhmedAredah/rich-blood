@@ -20,4 +20,12 @@ Use a vector for multiple positional print objects of the same type. Blood gener
 - A traceback takes explicit frame data. Python frame inspection and exception-chain discovery have no direct equivalent in this runtime.
 - Prompt streams currently take input text. The default input source is the provided standard input service. Hidden prompts require a TTY.
 - The JSON encoder accepts Blood values implementing `std.Json`. Use `.None` for compact output and `.Some(n)` for an indentation width. The current implementation accepts strict JSON and cannot encode non-finite numbers or arbitrary Python objects.
-- Windows terminal detection uses environment hints and a TTY check. Direct legacy console calls and Windows testing remain open. SVG and HTML tests cover plain text, styled Unicode text and multiple lines. Other titles, fonts, themes and dimensions need further comparison.
+- Windows terminal detection uses environment hints and a TTY check. The optional Win32 package exposes the legacy console API. Windows runtime testing and automatic selection of the adapter remain open. SVG and HTML tests cover plain text, styled Unicode text and multiple lines. Other titles, fonts, themes and dimensions need further comparison.
+
+## Protocol and type mappings
+
+Python aliases such as `StyleType`, `RenderableType`, `TextType` and `PaddingDimensions` describe unions. Blood has no transparent type aliases. The native API accepts concrete values, generics or tagged variants according to the operation. Fixed sets of strings such as `AlignMethod` use refinements. Callback types are written as function types. Generic variables such as `T`, `DefaultType` and `ProgressType` are declared on their functions and structures. The `copy` restriction also applies to `ConsoleOptions`, `Style` and `Column`.
+
+For mixed table rows, pass a `Vec<rich.table.Cell>` with variants such as `.Raw("key")`, `.Text(value)`, `.Panel(panel)` and `.Grid(inner_table)`. Uniform rows accept a slice of the underlying type. The console evaluates these cells at the available width. The typed `RichCast<R>` protocol expresses a conversion to a statically known type. Automatic recursive lookup on arbitrary runtime objects is still limited.
+
+[Internal module coverage](INTERNAL.md) lists implementation modules separately. The generated Unicode tables are packed into lookup functions, one per version and data kind. The `windll` objects used by ctypes are replaced by an optional Blood service.

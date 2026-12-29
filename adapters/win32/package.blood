@@ -1,0 +1,13 @@
+Package {
+    name: "rich_win32"
+    version: "0.1.0"
+    deps: [Dep { name: "rich" }]
+    ffi: Ffi {
+        symbols: [
+            "GetStdHandle", "GetConsoleMode", "GetConsoleScreenBufferInfo",
+            "FillConsoleOutputCharacterW", "FillConsoleOutputAttribute",
+            "SetConsoleTextAttribute", "SetConsoleCursorPosition",
+            "GetConsoleCursorInfo", "SetConsoleCursorInfo", "SetConsoleTitleW"
+        ]
+    }
+}

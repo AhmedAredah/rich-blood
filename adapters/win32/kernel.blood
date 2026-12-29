@@ -1,0 +1,169 @@
+namespace rich_win32
+
+@derive(Copy)
+@repr(transparent)
+priv struct Handle { priv addr: u64 }
+
+@repr(C)
+priv struct Buffer {
+    priv width: i16, priv height: i16,
+    priv x: i16, priv y: i16,
+    priv attributes: u16,
+    priv left: i16, priv top: i16, priv right: i16, priv bottom: i16,
+    priv max_width: i16, priv max_height: i16
+}
+@repr(C)
+priv struct Cursor { priv size: u32, priv visible: i32 }
+
+pub shareable extern service Kernel {
+    @target(os: "windows")
+    fn standard_handle(id: i32) -> Option<Handle> = "GetStdHandle";
+    @target(os: "windows")
+    fn mode(handle: u64, mut value: u32) -> i32 = "GetConsoleMode";
+    @target(os: "windows")
+    fn buffer(handle: u64, mut value: Buffer) -> i32 = "GetConsoleScreenBufferInfo";
+    @target(os: "windows")
+    fn fill_text(handle: u64, character: u16, length: u32, start: u32, mut written: u32) -> i32 = "FillConsoleOutputCharacterW";
+    @target(os: "windows")
+    fn fill_style(handle: u64, style: u16, length: u32, start: u32, mut written: u32) -> i32 = "FillConsoleOutputAttribute";
+    @target(os: "windows")
+    fn attribute(handle: u64, style: u16) -> i32 = "SetConsoleTextAttribute";
+    @target(os: "windows")
+    fn position(handle: u64, point: u32) -> i32 = "SetConsoleCursorPosition";
+    @target(os: "windows")
+    fn cursor(handle: u64, mut info: Cursor) -> i32 = "GetConsoleCursorInfo";
+    @target(os: "windows")
+    fn set_cursor(handle: u64, mut info: Cursor) -> i32 = "SetConsoleCursorInfo";
+    @target(os: "windows")
+    fn title(@ptr text: [u16]) -> i32 = "SetConsoleTitleW";
+}
+
+priv fn error(operation: str) -> rich._win32_console.LegacyWindowsError {
+    rich._win32_console.LegacyWindowsError { operation: operation.clone() }
+}
+priv fn packed(coords: rich._win32_console.COORD) -> u32 fails { rich._win32_console.LegacyWindowsError } {
+    if coords.x < 0 || coords.y < 0 || coords.x > 32767 || coords.y > 32767 { fail error("COORD") }
+    coords.y.to_u32()*65536 + coords.x.to_u32()
+}
+
+priv fn native_standard_handle(id: i32) -> u64 needs { Kernel } fails { rich._win32_console.LegacyWindowsError } {
+    if std.os.target() is .Windows {
+        let handle = Kernel.standard_handle(id)
+        if handle is .Some(h) { if h.addr != 18446744073709551615u64 { return h.addr } }
+    }
+    fail error("GetStdHandle")
+}
+priv fn native_mode(handle: u64) -> u32 needs { Kernel } fails { rich._win32_console.LegacyWindowsError } {
+    if std.os.target() is .Windows {
+        let flags: u32 = 0
+        if Kernel.mode(handle,mut flags) != 0 { return flags }
+    }
+    fail error("GetConsoleMode")
+}
+priv fn native_buffer(handle: u64) -> rich._win32_console.CONSOLE_SCREEN_BUFFER_INFO needs { Kernel } fails { rich._win32_console.LegacyWindowsError } {
+    if std.os.target() is .Windows {
+        let b = Buffer { width: 0,height: 0,x: 0,y: 0,attributes: 0,left: 0,top: 0,right: 0,bottom: 0,max_width: 0,max_height: 0 }
+        if Kernel.buffer(handle,mut b) != 0 {
+            return rich._win32_console.CONSOLE_SCREEN_BUFFER_INFO {
+                dwSize: rich._win32_console.COORD { x: b.width.to_i64(), y: b.height.to_i64() },
+                dwCursorPosition: rich._win32_console.COORD { x: b.x.to_i64(), y: b.y.to_i64() },
+                wAttributes: b.attributes,
+                srWindow: (b.left.to_i64(),b.top.to_i64(),b.right.to_i64(),b.bottom.to_i64()),
+                dwMaximumWindowSize: rich._win32_console.COORD { x: b.max_width.to_i64(), y: b.max_height.to_i64() }
+            }
+        }
+    }
+    fail error("GetConsoleScreenBufferInfo")
+}
+priv fn native_fill_character(handle: u64, character: u16, length: u32, start: rich._win32_console.COORD) -> u32 needs { Kernel } fails { rich._win32_console.LegacyWindowsError } {
+    if std.os.target() is .Windows {
+        let written: u32 = 0
+        let point = packed(start)?
+        if Kernel.fill_text(handle,character,length,point,mut written) != 0 { return written }
+    }
+    fail error("FillConsoleOutputCharacterW")
+}
+priv fn native_fill_attribute(handle: u64, attributes: u16, length: u32, start: rich._win32_console.COORD) -> u32 needs { Kernel } fails { rich._win32_console.LegacyWindowsError } {
+    if std.os.target() is .Windows {
+        let written: u32 = 0
+        let point = packed(start)?
+        if Kernel.fill_style(handle,attributes,length,point,mut written) != 0 { return written }
+    }
+    fail error("FillConsoleOutputAttribute")
+}
+priv fn native_set_attribute(handle: u64, attributes: u16) needs { Kernel } fails { rich._win32_console.LegacyWindowsError } {
+    if std.os.target() is .Windows {
+        if Kernel.attribute(handle,attributes) != 0 { return }
+    }
+    fail error("SetConsoleTextAttribute")
+}
+priv fn native_set_position(handle: u64, point: rich._win32_console.COORD) needs { Kernel } fails { rich._win32_console.LegacyWindowsError } {
+    if std.os.target() is .Windows {
+        let coord = packed(point)?
+        if Kernel.position(handle,coord) != 0 { return }
+    }
+    fail error("SetConsoleCursorPosition")
+}
+priv fn native_cursor(handle: u64) -> rich._win32_console.CONSOLE_CURSOR_INFO needs { Kernel } fails { rich._win32_console.LegacyWindowsError } {
+    if std.os.target() is .Windows {
+        let info = Cursor { size: 0, visible: 0 }
+        if Kernel.cursor(handle,mut info) != 0 {
+            return rich._win32_console.CONSOLE_CURSOR_INFO { dwSize: info.size, bVisible: info.visible != 0 }
+        }
+    }
+    fail error("GetConsoleCursorInfo")
+}
+priv fn native_set_cursor(handle: u64, info: rich._win32_console.CONSOLE_CURSOR_INFO) needs { Kernel } fails { rich._win32_console.LegacyWindowsError } {
+    if std.os.target() is .Windows {
+        let data = Cursor { size: info.dwSize, visible: if info.bVisible { 1 } else { 0 } }
+        if Kernel.set_cursor(handle,mut data) != 0 { return }
+    }
+    fail error("SetConsoleCursorInfo")
+}
+priv fn native_title(text: str) needs { Kernel } fails { rich._win32_console.LegacyWindowsError } {
+    if std.os.target() is .Windows {
+        let wide = std.sys.utf8_to_utf16_nul(text)
+        if Kernel.title(wide.view_of()) != 0 { return }
+    }
+    fail error("SetConsoleTitleW")
+}
+
+pub layer Native: rich._win32_console.Win32 needs { Kernel } {
+    fn standard_handle(id: i32) -> u64 fails { rich._win32_console.LegacyWindowsError } {
+        native_standard_handle(id)?
+    }
+    fn mode(handle: u64) -> u32 fails { rich._win32_console.LegacyWindowsError } {
+        native_mode(handle)?
+    }
+    fn buffer(handle: u64) -> rich._win32_console.CONSOLE_SCREEN_BUFFER_INFO fails { rich._win32_console.LegacyWindowsError } {
+        native_buffer(handle)?
+    }
+    fn fill_character(handle: u64, character: u16, length: u32, start: rich._win32_console.COORD) -> u32 fails { rich._win32_console.LegacyWindowsError } {
+        native_fill_character(handle, character, length, start)?
+    }
+    fn fill_attribute(handle: u64, attributes: u16, length: u32, start: rich._win32_console.COORD) -> u32 fails { rich._win32_console.LegacyWindowsError } {
+        native_fill_attribute(handle, attributes, length, start)?
+    }
+    fn set_attribute(handle: u64, attributes: u16) fails { rich._win32_console.LegacyWindowsError } {
+        native_set_attribute(handle, attributes)?
+    }
+    fn set_position(handle: u64, point: rich._win32_console.COORD) fails { rich._win32_console.LegacyWindowsError } {
+        native_set_position(handle, point)?
+    }
+    fn cursor(handle: u64) -> rich._win32_console.CONSOLE_CURSOR_INFO fails { rich._win32_console.LegacyWindowsError } {
+        native_cursor(handle)?
+    }
+    fn set_cursor(handle: u64, info: rich._win32_console.CONSOLE_CURSOR_INFO) fails { rich._win32_console.LegacyWindowsError } {
+        native_set_cursor(handle, info)?
+    }
+    fn title(text: str) fails { rich._win32_console.LegacyWindowsError } {
+        native_title(text)?
+    }
+}
+
+test "COORD packing and non-Windows host rejection" {
+    assert packed(rich._win32_console.COORD { x: 3, y: 2 })? == 131075
+    if !(std.os.target() is .Windows) {
+        provide { Kernel, Native } { assert (try rich._win32_console.GetStdHandle()).is_err() }
+    }
+}
