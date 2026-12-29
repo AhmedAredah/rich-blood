@@ -503,6 +503,33 @@ from rich.styled import Styled
 from rich.text import Text
 
 check(
+    "panel titles and content highlighting",
+    22,
+    [
+        (
+            'rich.panel.Panel.new("x",title: "long title",width: .Some(6))',
+            Panel("x", title="long title", width=6),
+        ),
+        (r'rich.panel.Panel.fit("x",title: "a\tb")', Panel.fit("x", title="a\tb")),
+        ('rich.panel.Panel.new("42",title: "23")', Panel("42", title="23")),
+        (
+            'rich.panel.Panel.new("42",title: "23",highlight: true)',
+            Panel("42", title="23", highlight=True),
+        ),
+        (
+            'rich.panel.Panel.new("x",styled_title: .Some(rich.text.Text.new("title","red")),border_style: "blue")',
+            Panel("x", title=Text("title", "red"), border_style="blue"),
+        ),
+        (
+            'rich.panel.Panel.fit("x",title: ":rocket:",subtitle: "[italic]caption[/]")',
+            Panel.fit("x", title=":rocket:", subtitle="[italic]caption[/]"),
+        ),
+    ],
+    ansi=True,
+)
+
+
+check(
     "padding and styled precedence",
     5,
     [
@@ -616,6 +643,30 @@ for application_mode in (False, True):
     )
 
 from rich.layout import Layout
+
+console = Console(width=20, height=2, color_system=None)
+layout = Layout()
+layout.split_row("[red]x[/]", "[b]y[/]")
+result = layout.render(console, console.options.update(markup=False))
+lines.extend(
+    [
+        "",
+        'test "reference layout preserves markup overrides in all leaves" {',
+        "    let c = rich.console.Console.new(width: 20,height: 2)",
+        "    let layout = rich.layout.Layout.new()",
+        '    layout.split_row(["[red]x[/]", "[b]y[/]"])',
+        "    let options = c.options()",
+        "    options.markup = .Some(false)",
+        "    let rendered = layout.render(c,options)?",
+    ]
+)
+for i, leaf in enumerate(result.values()):
+    for j, row in enumerate(leaf.render):
+        plain = "".join(segment.text for segment in row)
+        lines.append(
+            f"    assert rich.text.from_segments(rendered.entries[{i}].1.render[{j}]).plain == {quote(plain)}"
+        )
+lines.append("}")
 
 
 class AsciiConsole(Console):

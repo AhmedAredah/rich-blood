@@ -50,17 +50,28 @@ pub fn Tree.add<T: rich.table.CellContent>(mut t: Tree, label: T, options: Child
     index
 }
 
-priv fn guide(index: u64, ink: rich.style.Style, options: rich.console.ConsoleOptions) -> rich.segment.Segment {
-    let weight: u64 = if options.legacy_windows { 0 } else if ink.bold() ?? false { 1 } else if ink.underline2() ?? false { 2 } else { 0 }
-    let text = if options.ascii_only() { Tree.ASCII_GUIDES()[index].clone() } else { Tree.TREE_GUIDES()[weight][index].clone() }
-    rich.segment.Segment.new(text,.Some(ink.clone()))
+priv const ASCII: [str; 4] = ["    ","|   ","+-- ","`-- "]
+priv const LIGHT: [str; 4] = ["    ","│   ","├── ","└── "]
+priv const HEAVY: [str; 4] = ["    ","┃   ","┣━━ ","┗━━ "]
+priv const DOUBLE: [str; 4] = ["    ","║   ","╠══ ","╚══ "]
+
+priv fn guide_text(index: u64, ink: rich.style.Style, options: rich.console.ConsoleOptions) -> str {
+    if options.ascii_only() { return ASCII[index].clone() }
+    if !options.legacy_windows {
+        if ink.bold() ?? false { return HEAVY[index].clone() }
+        if ink.underline2() ?? false { return DOUBLE[index].clone() }
+    }
+    LIGHT[index].clone()
 }
 
 priv fn visit(t: Tree, mut prefix: Vec<rich.segment.Segment>, parent_style: rich.style.Style, parent_guide: rich.style.Style, depth: u64, last: bool, hidden: bool, options: rich.console.ConsoleOptions, console: rich.console.Console, mut output: Vec<rich.segment.Segment>) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let style = parent_style.__add__(console.get_style(t.style)?)
     let guide_style = parent_guide.__add__(console.get_style(t.guide_style)?)
     let branch = depth > (if hidden { 1 } else { 0 })
-    if branch { prefix.push(guide(if last { 3 } else { 2 },parent_guide,options)) }
+    if branch {
+        let mark = guide_text(if last { 3 } else { 2 },parent_guide,options)
+        prefix.push(rich.segment.Segment.new(mark,.Some(parent_guide.clone())))
+    }
     let used = prefix.len()*4
     if options.max_width > used {
         let label_options = options.update_width(options.max_width-used).reset_height()
@@ -75,9 +86,10 @@ priv fn visit(t: Tree, mut prefix: Vec<rich.segment.Segment>, parent_style: rich
             for i in 0..lines.len() {
                 if branch && i == 1 {
                     let tail = guides.len()-1
-                    guides[tail].text = guide(if last { 0 } else { 1 },parent_guide,options).text.clone()
+                    guides[tail].text = guide_text(if last { 0 } else { 1 },parent_guide,options)
                 }
-                output.append_cloned(guides)
+                if i+1 == lines.len() { output.append_move(std.mem.take(mut guides)) }
+                else { output.append_cloned(guides) }
                 if style.__bool__() { rich.segment._apply_resolved(console,mut lines[i],style,rich.style.Style.null()) }
                 output.append_move(std.mem.take(mut lines[i]))
                 output.push(rich.segment.Segment.line())
@@ -87,7 +99,7 @@ priv fn visit(t: Tree, mut prefix: Vec<rich.segment.Segment>, parent_style: rich
     if t.expanded && !t.children.is_empty() {
         if branch {
             let tail = prefix.len()-1
-            prefix[tail] = guide(if last { 0 } else { 1 },parent_guide,options)
+            prefix[tail].text = guide_text(if last { 0 } else { 1 },parent_guide,options)
         }
         for i in 0..t.children.len() {
             visit(t.children[i],mut prefix,style,guide_style,depth+1,i+1 == t.children.len(),hidden,options,console,mut output)?
@@ -131,9 +143,9 @@ test "tree guides continue across descendants" {
     }
 }
 
-pub fn Tree.ASCII_GUIDES() -> Vec<str> { ["    ","|   ","+-- ","`-- "] }
+pub fn Tree.ASCII_GUIDES() -> Vec<str> { ASCII[0..4].to_vec() }
 pub fn Tree.TREE_GUIDES() -> Vec<Vec<str>> {
-    [["    ","│   ","├── ","└── "],["    ","┃   ","┣━━ ","┗━━ "],["    ","║   ","╠══ ","╚══ "]]
+    [LIGHT[0..4].to_vec(),HEAVY[0..4].to_vec(),DOUBLE[0..4].to_vec()]
 }
 priv fn tree_size(node: Tree, console: rich.console.Console, options: rich.console.ConsoleOptions, indent: i64) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let label = if node.content.is_empty() { rich.measure.Measurement.get(console,options,node.label)? } else { node.content[0].__rich_measure__(console,options)? }

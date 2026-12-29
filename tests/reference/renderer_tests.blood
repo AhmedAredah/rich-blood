@@ -923,6 +923,31 @@ test "reference styled rule alignment" {
     }
 }
 
+test "reference panel titles and content highlighting" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(force_terminal: .Some(true), color_system: "standard", highlight: false)
+        c.width = 22
+        c.begin_capture()
+        c.print(rich.panel.Panel.new("x",title: "long title",width: .Some(6)))?
+        assert c.end_capture() == "╭─ long title ─╮\n│ x            │\n╰──────────────╯\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.fit("x",title: "a\tb"))?
+        assert c.end_capture() == "╭─ a       b ─╮\n│ x           │\n╰─────────────╯\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.new("42",title: "23"))?
+        assert c.end_capture() == "╭──────── 23 ────────╮\n│ 42                 │\n╰────────────────────╯\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.new("42",title: "23",highlight: true))?
+        assert c.end_capture() == "╭──────── 23 ────────╮\n│ \x1b[1;36m42\x1b[0m                 │\n╰────────────────────╯\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.new("x",styled_title: .Some(rich.text.Text.new("title","red")),border_style: "blue"))?
+        assert c.end_capture() == "\x1b[34m╭─\x1b[0m\x1b[34m─────\x1b[0m\x1b[31m title \x1b[0m\x1b[34m──────\x1b[0m\x1b[34m─╮\x1b[0m\n\x1b[34m│\x1b[0m x                  \x1b[34m│\x1b[0m\n\x1b[34m╰────────────────────╯\x1b[0m\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.fit("x",title: ":rocket:",subtitle: "[italic]caption[/]"))?
+        assert c.end_capture() == "╭─ 🚀 ─╮\n│ x    │\n╰─ \x1b[3mcap\x1b[0m─╯\n"
+    }
+}
+
 test "reference padding and styled precedence" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(force_terminal: .Some(true), color_system: "standard", highlight: false)
@@ -1022,6 +1047,19 @@ test "reference screen application mode True" {
         c.print(rich.screen.Screen.new(rich.text.Text.new("X","red"),"on blue",true))?
         assert c.end_capture() == "\x1b[31;44mX\x1b[0m\x1b[44m    \x1b[0m\n\r\x1b[44m     \x1b[0m"
     }
+}
+
+test "reference layout preserves markup overrides in all leaves" {
+    let c = rich.console.Console.new(width: 20,height: 2)
+    let layout = rich.layout.Layout.new()
+    layout.split_row(["[red]x[/]", "[b]y[/]"])
+    let options = c.options()
+    options.markup = .Some(false)
+    let rendered = layout.render(c,options)?
+    assert rich.text.from_segments(rendered.entries[0].1.render[0]).plain == "[red]x[/] "
+    assert rich.text.from_segments(rendered.entries[0].1.render[1]).plain == "          "
+    assert rich.text.from_segments(rendered.entries[1].1.render[0]).plain == "[b]y[/]   "
+    assert rich.text.from_segments(rendered.entries[1].1.render[1]).plain == "          "
 }
 
 test "reference tree measurement and ASCII branches" {

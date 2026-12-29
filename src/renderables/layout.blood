@@ -134,11 +134,11 @@ priv fn divide(children: Vec<Layout>, area: rich.region.Region, horizontal: bool
     result
 }
 
-priv fn collect(l: Layout, c: rich.console.Console, area: rich.region.Region, mut map: RenderMap, target: Option<str> = .None) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+priv fn collect(l: Layout, c: rich.console.Console, options: rich.console.ConsoleOptions, area: rich.region.Region, mut map: RenderMap, target: Option<str> = .None) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let parts = regions(l.children,area,l.splitter == "row")
     if parts.is_empty() {
         if target is .Some(name) { if l.name != name { return } }
-        let opts = c.options().update_dimensions(area.width.to_u64(),area.height.to_u64())
+        let opts = options.update_dimensions(area.width.to_u64(),area.height.to_u64())
         let lines = if l.content is .Some(cell) { c.render_lines(cell,.Some(opts))? }
             else if l.placeholder && l.renderable.is_empty() {
                 let dimensions = "(${area.width} x ${area.height})"
@@ -153,14 +153,14 @@ priv fn collect(l: Layout, c: rich.console.Console, area: rich.region.Region, mu
             } else { c.render_lines(l.renderable,.Some(opts))? }
         map.entries.push((l.name.clone(),LayoutRender { r#region: area, render: lines }))
     } else {
-        for part in parts { collect(l.children[part.0],c,part.1,mut map,target)? }
+        for part in parts { collect(l.children[part.0],c,options,part.1,mut map,target)? }
     }
 }
 pub fn Layout.render(l: Layout, console: rich.console.Console, options: rich.console.ConsoleOptions) -> RenderMap fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let map = RenderMap {}
     let height = options.height ?? 0
     let area = rich.region.Region { x: 0, y: 0, width: options.max_width.to_i64(), height: if height == 0 { console.height.to_i64() } else { height.to_i64() } }
-    collect(l,console,area,mut map)?
+    collect(l,console,options,area,mut map)?
     map.entries.sort_by(|a: (str,LayoutRender), b: (str,LayoutRender)| -> std.Ordering {
         let left = a.1.r#region
         let right = b.1.r#region
@@ -178,7 +178,7 @@ pub fn Layout.refresh_screen(mut l: Layout, mut console: rich.console.Console, l
         let part = l.get(layout_name) ?? Layout.new()
         if !part.visible || part.name != layout_name { fail NotFound {} }
         let area = l.map.entries[i].1.r#region
-        collect(part,console,area,mut selection,.Some(layout_name.clone()))?
+        collect(part,console,console.options(),area,mut selection,.Some(layout_name.clone()))?
         if selection.entries.is_empty() { fail NotFound {} }
         let updated = selection.entries[0].1.clone()
         console.update_screen_lines(updated.render,area.x.to_u64(),area.y.to_u64())?
@@ -186,7 +186,7 @@ pub fn Layout.refresh_screen(mut l: Layout, mut console: rich.console.Console, l
         return
     }
     let area = rich.region.Region { x: 0, y: 0, width: console.width.to_i64(), height: console.height.to_i64() }
-    collect(l,console,area,mut selection,.Some(layout_name.clone()))?
+    collect(l,console,console.options(),area,mut selection,.Some(layout_name.clone()))?
     for item in selection.entries {
         if item.0 == layout_name {
             console.update_screen_lines(item.1.render,item.1.r#region.x.to_u64(),item.1.r#region.y.to_u64())?
@@ -302,7 +302,7 @@ test "refresh renders only the requested leaf" {
     let root = Layout.new()
     root.split_row([Layout.new("[/bad]",name: "left"),Layout.new("ok",name: "right")])
     let selection = RenderMap {}
-    collect(root,c,rich.region.Region { x: 0, y: 0, width: 12, height: 2 },mut selection,.Some("right"))?
+    collect(root,c,c.options(),rich.region.Region { x: 0, y: 0, width: 12, height: 2 },mut selection,.Some("right"))?
     assert selection.entries.len() == 1 && selection.entries[0].1.r#region.x == 6
 }
 
