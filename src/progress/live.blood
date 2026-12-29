@@ -214,7 +214,7 @@ pub struct Status {
     pub spinner_style: str = "status.spinner"
     pub speed: f64 = 1.0
     pub renderable: rich.spinner.Spinner
-    pub live: rich.live.Live<rich.text.Text>
+    pub live: rich.live.Live<rich.spinner.Spinner>
 }
 pub struct StatusOptions {
     pub console: rich.console.Console = rich.console.default_console()
@@ -223,27 +223,42 @@ pub struct StatusOptions {
     pub speed: f64 = 1.0
     pub refresh_per_second: f64 = 12.5
 }
-pub fn Status.new(status: str, options: StatusOptions = StatusOptions {}) -> Status fails { NotFound, rich.errors.MarkupError } {
-    let animation = rich.spinner.Spinner.new(options.spinner,status,options.spinner_style,options.speed)?
-    let live = rich.live.Live.new(rich.text.Text {})
+pub fn Status.new<T: rich.table.CellContent>(status: T, options: StatusOptions = StatusOptions {}) -> Status fails { NotFound, rich.errors.MarkupError } {
+    let label = status.as_cell()
+    let markup = if label is .Raw(raw) { raw.clone() } else { "" }
+    let animation = rich.spinner.Spinner.new(options.spinner,markup,options.spinner_style,options.speed)?
+    if !(label is .Raw(_)) { animation.update_renderable(label) }
+    let live = rich.live.Live.new(animation)
     live.transient = true
     live.refresh_per_second = options.refresh_per_second
     live.console = options.console.clone()
-    Status { status: status.clone(), spinner_style: options.spinner_style.clone(), speed: options.speed, renderable: animation, live }
+    Status { status: if label is .Text(text) { text.plain.clone() } else { markup.clone() }, spinner_style: options.spinner_style.clone(), speed: options.speed, renderable: animation, live }
 }
 pub fn Status.start(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
-    s.live.renderable = s.renderable.render(s.live.console.get_time())
+    s.live.renderable = s.renderable.clone()
     s.live.start()?
 }
 pub fn Status.stop(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } { s.live.stop()? }
 pub fn Status.update(mut s: Status, status: Option<str> = .None, spinner: Option<str> = .None, spinner_style: Option<str> = .None, speed: Option<f64> = .None) needs { std.sys.Stdio } fails { NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, std.sys.IoError } {
-    if status is .Some(value) { s.status = value.clone() }
+    if status is .Some(value) {
+        s.status = value.clone()
+        s.renderable.update(value)?
+    }
     if spinner_style is .Some(style) { s.spinner_style = style.clone() }
     if speed is .Some(n) { s.speed = n }
-    if spinner is .Some(name) { s.renderable = rich.spinner.Spinner.new(name,s.status,s.spinner_style,s.speed)? }
-    else { s.renderable.update(s.status,s.spinner_style,speed)? }
-    let frame = s.renderable.render(s.live.console.get_time())
-    s.live.update(frame,s.live.is_started)?
+    if spinner is .Some(name) {
+        let next = rich.spinner.Spinner.new(name,"",s.spinner_style,s.speed)?
+        next.copy_label(s.renderable)
+        s.renderable = move next
+    } else { s.renderable.update("",s.spinner_style,speed)? }
+    s.live.update(s.renderable,s.live.is_started)?
+}
+pub fn Status.update_renderable<T: rich.table.CellContent>(mut s: Status, status: T, spinner: Option<str> = .None, spinner_style: Option<str> = .None, speed: Option<f64> = .None) needs { std.sys.Stdio } fails { NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, std.sys.IoError } {
+    let label = status.as_cell()
+    if label is .Raw(raw) { s.update(.Some(raw.clone()),spinner,spinner_style,speed)?; return }
+    s.status = if label is .Text(text) { text.plain.clone() } else { "" }
+    s.renderable.update_renderable(label)
+    s.update(.None,spinner,spinner_style,speed)?
 }
 
 namespace rich.console
@@ -253,7 +268,7 @@ pub struct ConsoleStatusOptions {
     pub speed: f64 = 1.0
     pub refresh_per_second: f64 = 12.5
 }
-pub fn Console.status(c: Console, status: str, options: ConsoleStatusOptions = ConsoleStatusOptions {}) -> rich.status.Status fails { NotFound, rich.errors.MarkupError } {
+pub fn Console.status<T: rich.table.CellContent>(c: Console, status: T, options: ConsoleStatusOptions = ConsoleStatusOptions {}) -> rich.status.Status fails { NotFound, rich.errors.MarkupError } {
     rich.status.Status.new(status,console: c.clone(),spinner: options.spinner.clone(),
         spinner_style: options.spinner_style.clone(),speed: options.speed,refresh_per_second: options.refresh_per_second)?
 }

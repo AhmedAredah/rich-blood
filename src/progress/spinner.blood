@@ -77,8 +77,19 @@ pub fn Spinner.update(mut s: Spinner, text: str = "", style: str = "", speed: Op
 
 pub fn Spinner.update_renderable<T: rich.table.CellContent>(mut s: Spinner, text: T) {
     s.animation_id = std.sync.next_unique_id()
-    s.label = .Some(text.as_cell())
-    s.text = rich.text.Text {}
+    let cell = text.as_cell()
+    if cell is .Text(label) {
+        s.label = .None
+        s.text = label.clone()
+    } else {
+        s.label = .Some(move cell)
+        s.text = rich.text.Text {}
+    }
+}
+
+pub fn Spinner.copy_label(mut s: Spinner, source: Spinner) {
+    s.text = source.text.clone()
+    s.label = source.label.clone()
 }
 
 test "spinner frames and deferred speed changes" {
@@ -121,3 +132,20 @@ test "console clock advances the spinner and renderable labels use a grid" {
 
 namespace rich.console
 pub fn Console.has_custom_clock(c: Console) -> bool { c.settings.get_time.is_some() }
+
+namespace rich.status
+test "styled status labels survive animation changes and literal markup" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        let status = c.status(rich.text.Text.new("[ready]","green"))?
+        let first = status.renderable.render(0.0)
+        assert first.plain == "⠋ [ready]"
+        assert first.spans[first.spans.len()-1].style == "green"
+        status.update(.None,.Some("line"))?
+        assert status.renderable.render(0.0).plain == "- [ready]"
+        status.update_renderable(rich.text.Text.new("next","blue"))?
+        assert status.renderable.text.style == "blue"
+        status.update(.Some("[bold]done[/]"))?
+        assert status.renderable.text.plain == "done"
+    }
+}
