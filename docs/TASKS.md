@@ -1,8 +1,6 @@
 # Conversion and review
 
-Pinned source revision in UPSTREAM. The full module list is in MODULES.md and source signatures are in reference/api.json.
-
-The [module checklist](MODULES.md) tracks the native implementations. The [interface mapping](COMPATIBILITY.md) records language differences. The checks below cover the public API, runtime behavior and installation.
+[UPSTREAM](../UPSTREAM) pins the source revision. The [module checklist](MODULES.md) tracks implementation and test evidence. Compare the [source signatures](reference/api.json) with the [interface mapping](COMPATIBILITY.md) for language differences. Each combination of arguments still needs behavioral verification.
 
 ## Verification milestones
 
@@ -27,14 +25,12 @@ The [module checklist](MODULES.md) tracks the native implementations. The [inter
 - The data audit checks the Unicode versions, emoji, spinner sequences, default styles and syntax palettes. It compares the native decoder output with the pinned Python dependencies.
 - Conversion tests cover nested cycles, sibling renderables, logging, measurement, custom endings and the errors raised by strict rendering. Console fixtures check alignment, explicit zero dimensions, inherited settings and markup validation.
 - The notebook test publishes both MIME types through a local IPython kernel. It does not exercise a browser frontend.
-- The Windows test uses a simulated console for control dispatch and checks the real adapter at compile time. The adapter tool also contains a read-only probe for an attached Windows terminal.
-- The [interface mapping](COMPATIBILITY.md) records the remaining differences in defaults, dynamic protocols, live refresh and console state. Module review means there is implementation and test evidence for each module. It does not establish compatibility for every combination of arguments.
 - The Markdown fixtures extract all nine input documents from the eight pinned upstream tests. They compare truecolor output including hyperlink targets, with generated OSC 8 identifiers normalized. Extra cases cover nested lists and quotes, image captions, table cells containing literal markup, Unicode URLs and keyboard input tags.
 - Lexer comparisons exercise 927 aliases, 861 filename examples and 70 source-dependent cases against the pinned Rich and Pygments versions. The source cases include competing template languages, PHP documents, Objective-C headers, CMake declarations and Perl shebangs.
 - The syntax fixtures use the Python source example from the pinned upstream tests. Comparisons cover line numbers, highlighting, indent guides, multiple themes, import aliases, background overrides, tab stops, padding and console wrapping. Public highlighter tests check the trailing newline, byte order mark, tab size and line range behavior.
 - The external consumer compares ten file encodings through both Syntax and Theme, including explicit byte orders, mixed line endings and non-BMP characters. Five malformed inputs must fail. Reader tests cover signature handling after a seek, invalid input policies and progress in bytes.
 - The cell audit checks interval endpoints that are valid Unicode scalars, verifies every widening selector and compares all parameterized grapheme spans from the pinned tests. The benchmark validates split positions for ASCII, box drawing, Greek, mixed scripts and emoji.
-- Windows output tests distinguish legacy stderr, virtual terminal stdout, redirected handles and explicit color suppression. The cross-compilation probe renders styled text through the same mode selection and checks the Kernel32 imports. A native Windows TTY remains unverified.
+- Simulated Windows tests cover control dispatch, legacy stderr, virtual terminal stdout, redirected handles and explicit color suppression. The cross-compilation probe checks mode selection and Kernel32 imports. The adapter tool includes a read-only probe for an attached Windows terminal.
 - Event metadata comparisons use the pinned markup parser for valid and malformed tags. They include nested tuples, equal dictionary keys, raw and byte strings, Unicode escapes, radix integers and complex numbers.
 - Custom format comparisons cover numeric task attributes, missing fields, markup boundaries, escaped braces, nested widths, SVG geometry and string indexing. Logging tests verify that numeric line and level fields retain their types.
 - Native worker tests cover redraws during idle work, manual refreshes, frame selection, queued updates, cursor restoration, invalid rates and denied thread creation.

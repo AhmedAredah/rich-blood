@@ -16,3 +16,6 @@ __pycache__/
 
 /rich-cli
 /rich-syntax
+
+/styles.html
+/emoji.html

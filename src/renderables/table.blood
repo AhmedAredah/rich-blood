@@ -133,7 +133,7 @@ pub struct Table {
     pub caption: str = ""
     pub styled_title: Option<rich.text.Text> = .None
     pub styled_caption: Option<rich.text.Text> = .None
-    pub width: Option<u64> = .None
+    pub width: Option<i64> = .None
     pub min_width: Option<u64> = .None
     pub safe_box: Option<bool> = .None
     pub box: Option<rich.box.Box> = .Some(rich.box.HEAVY_HEAD())
@@ -161,7 +161,7 @@ pub struct Table {
 pub struct TableOptions {
     pub title: str = ""
     pub caption: str = ""
-    pub width: Option<u64> = .None
+    pub width: Option<i64> = .None
     pub min_width: Option<u64> = .None
     pub box: Option<rich.box.Box> = .Some(rich.box.HEAVY_HEAD())
     pub safe_box: Option<bool> = .None
@@ -320,7 +320,7 @@ pub fn Table.add_row<T: CellContent>(mut t: Table, renderables: [T], options: Ro
         if item is .Raw(text) { t.columns[i].cells.push(text.clone()) }
         else {
             let index = t.rows.len()
-            t.columns[i].renderables.insert(index,item.clone())
+            t.columns[i].renderables.insert(index,move item)
             t.columns[i].cells.push("")
         }
     }
@@ -331,13 +331,22 @@ pub fn Table.add_section(mut t: Table) {
     if n > 0 { t.rows[n - 1].end_section = true }
 }
 pub fn Table.row_count(t: Table) -> u64 { t.rows.len() }
-pub fn Table.get_row_style(t: Table, console: rich.console.Console, index: u64) -> str fails { rich.errors.MissingStyle } {
-    let row = t.rows[index].style.clone()
-    if !row.is_empty() { let _ = console.get_style(row)? }
-    if t.row_styles.is_empty() { return row }
-    let base = t.row_styles[index % t.row_styles.len()].clone()
-    if !base.is_empty() { let _ = console.get_style(base)? }
-    "$base $row".trim()
+priv fn row_style(t: Table, console: rich.console.Console, position: u64, index: i64) -> rich.style.Style fails { rich.errors.MissingStyle } {
+    let style = rich.style.Style.null()
+    if !t.row_styles.is_empty() {
+        let count = t.row_styles.len().to_i64()
+        let offset = ((index % count) + count) % count
+        style = console.get_style(t.row_styles[offset.to_u64()])?
+    }
+    let row = t.rows[position]
+    if !row.style.is_empty() { rich.style._overlay(mut style,console.get_style(row.style)?) }
+    style
+}
+
+pub fn Table.get_row_style(t: Table, console: rich.console.Console, index: i64) -> rich.style.Style fails { rich.errors.MissingStyle, NotFound } {
+    let position = if index < 0 { t.rows.len().to_i64() + index } else { index }
+    if position < 0 || position.to_u64() >= t.rows.len() { fail NotFound {} }
+    row_style(t,console,position.to_u64(),index)?
 }
 
 priv fn margins(t: Table, index: u64) -> (u64,u64) {
@@ -356,10 +365,45 @@ priv fn footer_text(col: Column, console: rich.console.Console) -> rich.text.Tex
     if col.styled_footer is .Some(text) { return text.clone() }
     console.render_str(col.footer,highlight: .Some(col.highlight))?
 }
-priv fn widest(text: rich.text.Text) -> u64 {
-    let width: u64 = 0
-    for line in text.plain.split("\n") { width = std.num.max(width,rich.cells.cell_len(line,"auto")) }
-    width
+priv fn sizing_padding(t: Table, index: u64) -> u64 {
+    let pad = margins(t,index)
+    if t.collapse_padding { pad.1 } else { pad.0 + pad.1 }
+}
+
+priv fn measure_column(t: Table, console: rich.console.Console, index: u64, limit: u64) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    if limit == 0 { return rich.measure.Measurement.new(0,0) }
+    let col = t.columns[index]
+    let padding = sizing_padding(t,index)
+    if col.width is .Some(width) {
+        let fixed = std.num.min(limit,width+padding).to_i64()
+        return rich.measure.Measurement.new(fixed,fixed)
+    }
+    let pad = margins(t,index)
+    let space = pad.0 + pad.1
+    let options = console.options().update_width(limit - std.num.min(limit,space))
+    let low: i64 = 0
+    let high: i64 = 0
+    let count = col.cells.len()
+    if t.show_header { count += 1 }
+    if t.show_footer { count += 1 }
+    for j in 0..count {
+        let m = if j < col.cells.len() {
+            if col.renderables.lookup(j) is .Some(cell) {
+                cell.__rich_measure__(console,options)?
+            } else {
+                console.render_str(col.cells[j],highlight: .Some(col.highlight))?.measure_content(console,options)
+            }
+        } else if t.show_header && j == col.cells.len() {
+            header_text(col,console)?.measure_content(console,options)
+        } else { footer_text(col,console)?.measure_content(console,options) }
+        low = std.num.max(low,m.minimum)
+        high = std.num.max(high,m.maximum)
+    }
+    let result = if count == 0 { rich.measure.Measurement.new(1,limit.to_i64()) }
+        else { rich.measure.Measurement.new(low+space.to_i64(),high+space.to_i64()).with_maximum(limit.to_i64()) }
+    if col.min_width is .Some(width) { result = result.with_minimum((width+padding).to_i64()) }
+    if col.max_width is .Some(width) { result = result.with_maximum((width+padding).to_i64()) }
+    result
 }
 
 priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> Vec<u64> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
@@ -373,26 +417,11 @@ priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> V
     let widths: Vec<u64> = []
     let edges: u64 = if t.show_edge { 2 } else { 0 }
     let extra: u64 = if t.box.is_some() { edges + t.columns.len() - 1 } else { 0 }
-    let target = std.num.min(max_width, t.width ?? max_width)
+    let target = std.num.max(0,t.width ?? max_width.to_i64()).to_u64()
     let total = extra
     for i in 0..t.columns.len() {
-        let col = t.columns[i]
-        let pad = margins(t,i)
-        let natural: u64 = if t.show_header { widest(header_text(col,console)?) } else { 0 }
-        if t.show_footer { natural = std.num.max(natural,widest(footer_text(col,console)?)) }
-        for j in 0..col.cells.len() {
-            if col.renderables.contains(j) { continue }
-            let parsed = console.render_str(col.cells[j],highlight: .Some(col.highlight))?
-            natural = std.num.max(natural,widest(parsed))
-        }
-        for index in col.renderables.keys() {
-            if col.renderables.lookup(index) is .Some(cell) {
-                let m = cell.__rich_measure__(console,console.options().update_width(target))?
-                natural = std.num.max(natural,m.maximum.to_u64())
-            }
-        }
-        natural = std.num.max(col.min_width ?? 0, std.num.min(natural, col.max_width ?? natural))
-        let width = (col.width ?? natural) + pad.0 + pad.1
+        let measured = measure_column(t,console,i,target-std.num.min(target,extra))?
+        let width = std.num.max(1,measured.maximum.to_u64())
         total += width
         widths.push(width)
     }
@@ -405,9 +434,9 @@ priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> V
         for i in 0..widths.len() {
             if t.columns[i].ratio is .Some(ratio) {
                 if ratio > 0 { active = true }
-                let pad = margins(t,i)
+                let pad = sizing_padding(t,i)
                 ratios.push(ratio.to_i64())
-                minimums.push((std.num.max(1,t.columns[i].width ?? 1)+pad.0+pad.1).to_i64())
+                minimums.push((std.num.max(1,t.columns[i].width ?? 1)+pad).to_i64())
                 flexible.push(i)
             } else { fixed += widths[i] }
         }
@@ -421,6 +450,7 @@ priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> V
             }
         }
     }
+    let collapsed = total > target
     while total > target && total > extra {
         let largest: u64 = 0
         let second: u64 = 0
@@ -449,7 +479,12 @@ priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> V
         }
         if before == total { break }
     }
-    let minimum = if t.expand || t.width.is_some() { target } else { std.num.min(target,t.min_width ?? 0) }
+    if collapsed {
+        for i in 0..widths.len() {
+            widths[i] = measure_column(t,console,i,widths[i])?.maximum.to_u64()
+        }
+    }
+    let minimum = std.num.min(target,t.min_width ?? (if t.expand || t.width.is_some() { target } else { 0 }))
     if minimum > total {
         let weights: Vec<i64> = []
         for i in 0..widths.len() { weights.push(std.num.max(1,widths[i].to_i64())) }
@@ -460,9 +495,11 @@ priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> V
 }
 
 priv fn row_lines(t: Table, console: rich.console.Console, widths: Vec<u64>, row: u64, level: str) -> Vec<rich.text.Text> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    let row_style = if level == "row" { t.get_row_style(console,row)? } else { "" }
+    let first = level == "head" || (!t.show_header && (level == "row" && row == 0 || t.rows.is_empty()))
+    let last = level == "foot" || (!t.show_footer && (level == "row" && row + 1 == t.rows.len() || t.rows.is_empty()))
+    let layer = if level == "row" { row_style(t,console,row,row.to_i64())? } else { rich.style.Style.null() }
     let mut_parts: Vec<str> = ["","","",""]
-    if t.box is .Some(b) { mut_parts = b.parts(match level { "head" => 1, "foot" => 6, _ => 3 }) }
+    if t.box is .Some(b) { mut_parts = b.parts(if first { 1 } else if last { 6 } else { 3 }) }
     let columns: Vec<Vec<rich.text.Text>> = []
     let height: u64 = 1
     let p = rich.padding.Padding.unpack(t.padding) ?? (0,0,0,0)
@@ -485,8 +522,6 @@ priv fn row_lines(t: Table, console: rich.console.Console, widths: Vec<u64>, row
         columns.push(move parts)
     }
     let out: Vec<rich.text.Text> = []
-    let first = level == "head" || (!t.show_header && (level == "row" && row == 0 || t.rows.is_empty()))
-    let last = level == "foot" || (!t.show_footer && (level == "row" && row + 1 == t.rows.len() || t.rows.is_empty()))
     let before = if !t.pad_edge && first { 0 } else { p.0 }
     let bottom = if !t.pad_edge && last { 0 } else if t.collapse_padding && !last { p.0 - std.num.min(p.0,p.2) } else { p.2 }
     for y in 0..(height + before + bottom) {
@@ -498,7 +533,8 @@ priv fn row_lines(t: Table, console: rich.console.Console, widths: Vec<u64>, row
             let col = t.columns[i]
             let available = widths[i] - std.num.min(widths[i], pad.0 + pad.1)
             let gap = height - columns[i].len()
-            let offset = before + match col.vertical { "middle" => gap / 2, "bottom" => gap, _ => 0 }
+            let vertical = match level { "head" => "bottom", "foot" => "top", _ => col.vertical.clone() }
+            let offset = before + match vertical { "middle" => gap / 2, "bottom" => gap, _ => 0 }
             let cell = rich.text.Text {}
             if y >= offset && y - offset < columns[i].len() { cell = columns[i][y - offset].clone() }
             cell.truncate(available, col.overflow, false)
@@ -517,12 +553,16 @@ priv fn row_lines(t: Table, console: rich.console.Console, widths: Vec<u64>, row
                 let rendered = rich.segment.Segment.get_line_length(console.render_spans(cell))
                 if rendered < widths[i] { cell.pad_right(widths[i]-rendered) }
             }
-            let base = match level {
-                "head" => "${t.header_style} ${col.header_style}",
-                "foot" => "${t.footer_style} ${col.footer_style}",
-                _ => "${col.style} $row_style"
+            if level == "row" {
+                if layer.__bool__() { cell.stylize_before(layer) }
+                if !col.style.is_empty() { cell.stylize_before(col.style) }
+            } else if level == "head" {
+                cell.stylize_before(col.header_style)
+                cell.stylize_before(t.header_style)
+            } else {
+                cell.stylize_before(col.footer_style)
+                cell.stylize_before(t.footer_style)
             }
-            cell.stylize_before(base.trim(),0,.None)
             if pad.1 > 0 && ((level == "head" && col.styled_header.is_some()) || (level == "foot" && col.styled_footer.is_some())) {
                 // Alignment and inter-column padding are separate styled segments.
                 cell.stylize("none",-pad.1.to_i64())
@@ -550,37 +590,22 @@ priv fn label(console: rich.console.Console, text: str, styled: Option<rich.text
 
 impl rich.console.ConsoleRenderable for Table {
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        if value.columns.is_empty() { return rich.measure.Measurement { minimum: 0, maximum: 0 } }
-        let widths = widths_for(value,console,value.width ?? options.max_width)?
+        if (value.width ?? 0) < 0 { return rich.measure.Measurement.new(0,0) }
         let edges: u64 = if value.show_edge { 2 } else { 0 }
-        let extra = if value.box.is_none() { 0 } else { edges + value.columns.len()-1 }
+        let extra = if value.box.is_none() { 0 } else { std.num.max(1,edges + value.columns.len())-1 }
+        let limit: u64 = 0
+        if !value.columns.is_empty() {
+            for width in widths_for(value,console,options.max_width)? { limit += width }
+        }
         let low = extra
         let high = extra
         for i in 0..value.columns.len() {
-            let col = value.columns[i]
-            let pad = margins(value,i)
-            let words: u64 = 0
-            if value.show_header { words = header_text(col,console)?.measure_content(console,options).minimum.to_u64() }
-            if value.show_footer {
-                let text = footer_text(col,console)?
-                words = std.num.max(words,text.measure_content(console,options).minimum.to_u64())
-            }
-            for j in 0..col.cells.len() {
-                if col.renderables.contains(j) { continue }
-                let text = console.render_str(col.cells[j],highlight: .Some(col.highlight))?
-                words = std.num.max(words,text.measure_content(console,options).minimum.to_u64())
-            }
-            for index in col.renderables.keys() {
-                if col.renderables.lookup(index) is .Some(cell) {
-                    let m = cell.__rich_measure__(console,options)?
-                    words = std.num.max(words,m.minimum.to_u64())
-                }
-            }
-            low += std.num.min(widths[i],(col.width ?? std.num.max(words,col.min_width ?? 0))+pad.0+pad.1)
-            high += widths[i]
+            let measured = measure_column(value,console,i,limit)?
+            low += measured.minimum.to_u64()
+            high += measured.maximum.to_u64()
         }
         let minimum = value.min_width ?? 0
-        rich.measure.Measurement { minimum: std.num.max(minimum,low).to_i64(), maximum: std.num.max(minimum,value.width ?? high).to_i64() }
+        rich.measure.Measurement { minimum: std.num.max(minimum,low).to_i64(), maximum: std.num.max(minimum.to_i64(),value.width ?? high.to_i64()) }
     }
     fn __rich_console__(original: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let value = original.clone()
@@ -748,4 +773,33 @@ test "empty text labels are skipped and literal labels retain their own style" {
     assert title.plain == "    x     "
     assert title.spans.len() == 1 && title.spans[0].style == "red"
     assert title.spans[0].start == 0 && title.spans[0].end == 10
+}
+
+test "row styles resolve alternating layers before explicit overrides" {
+    let c = rich.console.Console.new()
+    let table = Table.new([],row_styles: ["bold red","italic"])
+    table.add_row(["a"],style: "not bold blue")
+    assert table.get_row_style(c,0)?.__str__() == "not bold blue"
+    assert table.get_row_style(c,-1)?.__str__() == "not bold italic blue"
+    let missing = try { let _ = table.get_row_style(c,1)?; false } catch {
+        NotFound { .. } => true,
+        rich.errors.MissingStyle { .. } => false,
+    }
+    assert missing
+}
+
+test "narrow tables preserve minimums after column collapse" {
+    let c = rich.console.Console.new(width: 20)
+    let table = Table.new()
+    table.add_column("abcdef",min_width: .Some(12))
+    table.add_column("q",min_width: .Some(10))
+    let m = table.__rich_measure__(c,c.options())?
+    assert m.minimum == 29 && m.maximum == 29
+    let negative = Table.new(["test_header"],width: .Some(-1)).__rich_measure__(c,c.options())?
+    assert negative.minimum == 0 && negative.maximum == 0
+    let empty = Table.new().__rich_measure__(c,c.options())?
+    assert empty.minimum == 1 && empty.maximum == 1
+    let expanded = Table.new(["a"],expand: true,min_width: .Some(10))
+    let text = expanded.__rich_console__(c,c.options())?
+    assert text.plain == "┏━━━━━━━━┓\n┃ a      ┃\n┡━━━━━━━━┩\n└────────┘"
 }

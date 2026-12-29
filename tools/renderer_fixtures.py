@@ -907,6 +907,64 @@ for mode, styles in [
         ]
     )
 
+from rich.box import Box
+
+border = "abcd\n1 23\nefgh\n4 56\nijkl\nmnop\n7 89\nqrst\n"
+for header in (True, False):
+    for footer in (True, False):
+        table = Table(
+            box=Box(border), show_header=header, show_footer=footer, padding=0
+        )
+        table.add_column("A", footer="Z")
+        table.add_row("x")
+        table.add_row("y")
+        console = Console(
+            width=60, force_terminal=False, highlight=False, color_system=None
+        )
+        with console.capture() as capture:
+            console.print(table)
+        lines.extend(
+            [
+                "",
+                f'test "reference grid borders with header {header} and footer {footer}" {{',
+                "    provide { std.sys.Host } {",
+                "        let c = rich.console.Console.new(width: 60, highlight: false)",
+                f"        let border = rich.box.Box.new({quote(border)})?",
+                f"        let table = rich.table.Table.new([], box: .Some(border), show_header: {quote(header)}, show_footer: {quote(footer)}, padding: [0])",
+                '        table.add_column("A",footer: "Z")',
+                '        table.add_row(["x"])',
+                '        table.add_row(["y"])',
+                "        c.begin_capture()",
+                "        c.print(table)?",
+                f"        assert c.end_capture() == {quote(capture.get())}",
+                "    }",
+                "}",
+            ]
+        )
+
+for expanded in (False, True):
+    table = Table(title="test table", caption="table caption", expand=expanded)
+    table.add_column("foo", footer=Text("total"), no_wrap=True, overflow="ellipsis")
+    table.add_column("bar", justify="center")
+    table.add_column("baz", justify="right")
+    table.add_row("Averlongwordgoeshere", "banana pancakes", None)
+    low, high = table.__rich_measure__(console, console.options)
+    lines.extend(
+        [
+            "",
+            f'test "reference table measurement with expand {expanded}" {{',
+            "    let c = rich.console.Console.new(width: 60, highlight: false)",
+            f'    let table = rich.table.Table.new([], title: "test table", caption: "table caption", expand: {quote(expanded)})',
+            '    table.add_column("foo",footer: "total",no_wrap: true,overflow: "ellipsis")',
+            '    table.add_column("bar",justify: "center")',
+            '    table.add_column("baz",justify: "right")',
+            '    table.add_row(["Averlongwordgoeshere","banana pancakes",""])',
+            "    let m = table.__rich_measure__(c,c.options())?",
+            f"    assert m.minimum == {low} && m.maximum == {high}",
+            "}",
+        ]
+    )
+
 for width in (13, 24, 41):
     for case, columns in {
         "ratio": ({"ratio": 1}, {"ratio": 2}),

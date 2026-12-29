@@ -1220,6 +1220,84 @@ test "reference custom table theme" {
     }
 }
 
+test "reference grid borders with header True and footer True" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 60, highlight: false)
+        let border = rich.box.Box.new("abcd\n1 23\nefgh\n4 56\nijkl\nmnop\n7 89\nqrst\n")?
+        let table = rich.table.Table.new([], box: .Some(border), show_header: true, show_footer: true, padding: [0])
+        table.add_column("A",footer: "Z")
+        table.add_row(["x"])
+        table.add_row(["y"])
+        c.begin_capture()
+        c.print(table)?
+        assert c.end_capture() == "abd\n1A3\nefh\n4x6\n4y6\nmnp\n7Z9\nqrt\n"
+    }
+}
+
+test "reference grid borders with header True and footer False" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 60, highlight: false)
+        let border = rich.box.Box.new("abcd\n1 23\nefgh\n4 56\nijkl\nmnop\n7 89\nqrst\n")?
+        let table = rich.table.Table.new([], box: .Some(border), show_header: true, show_footer: false, padding: [0])
+        table.add_column("A",footer: "Z")
+        table.add_row(["x"])
+        table.add_row(["y"])
+        c.begin_capture()
+        c.print(table)?
+        assert c.end_capture() == "abd\n1A3\nefh\n4x6\n7y9\nqrt\n"
+    }
+}
+
+test "reference grid borders with header False and footer True" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 60, highlight: false)
+        let border = rich.box.Box.new("abcd\n1 23\nefgh\n4 56\nijkl\nmnop\n7 89\nqrst\n")?
+        let table = rich.table.Table.new([], box: .Some(border), show_header: false, show_footer: true, padding: [0])
+        table.add_column("A",footer: "Z")
+        table.add_row(["x"])
+        table.add_row(["y"])
+        c.begin_capture()
+        c.print(table)?
+        assert c.end_capture() == "abd\n1x3\n4y6\nmnp\n7Z9\nqrt\n"
+    }
+}
+
+test "reference grid borders with header False and footer False" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 60, highlight: false)
+        let border = rich.box.Box.new("abcd\n1 23\nefgh\n4 56\nijkl\nmnop\n7 89\nqrst\n")?
+        let table = rich.table.Table.new([], box: .Some(border), show_header: false, show_footer: false, padding: [0])
+        table.add_column("A",footer: "Z")
+        table.add_row(["x"])
+        table.add_row(["y"])
+        c.begin_capture()
+        c.print(table)?
+        assert c.end_capture() == "abd\n1x3\n7y9\nqrt\n"
+    }
+}
+
+test "reference table measurement with expand False" {
+    let c = rich.console.Console.new(width: 60, highlight: false)
+    let table = rich.table.Table.new([], title: "test table", caption: "table caption", expand: false)
+    table.add_column("foo",footer: "total",no_wrap: true,overflow: "ellipsis")
+    table.add_column("bar",justify: "center")
+    table.add_column("baz",justify: "right")
+    table.add_row(["Averlongwordgoeshere","banana pancakes",""])
+    let m = table.__rich_measure__(c,c.options())?
+    assert m.minimum == 41 && m.maximum == 48
+}
+
+test "reference table measurement with expand True" {
+    let c = rich.console.Console.new(width: 60, highlight: false)
+    let table = rich.table.Table.new([], title: "test table", caption: "table caption", expand: true)
+    table.add_column("foo",footer: "total",no_wrap: true,overflow: "ellipsis")
+    table.add_column("bar",justify: "center")
+    table.add_column("baz",justify: "right")
+    table.add_row(["Averlongwordgoeshere","banana pancakes",""])
+    let m = table.__rich_measure__(c,c.options())?
+    assert m.minimum == 41 && m.maximum == 48
+}
+
 test "reference table ratio at 13" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(width: 13, highlight: false)
