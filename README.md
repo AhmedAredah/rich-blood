@@ -16,7 +16,7 @@ Add this package to a Blood workspace as a member named `rich`. Declare `Dep { n
 - `app/package.blood` contains `Package { name: "app", entry: "app.main", deps: [Dep { name: "rich" }] }`.
 - `app/main.blood` contains the example below.
 
-The consumer test in [tools/consumer.py](tools/consumer.py) builds an isolated workspace with both members. It also passes a custom type with two nested conversions to a panel. See [conversion and type inspection](docs/COMPATIBILITY.md#conversion-and-type-inspection) for the derive syntax.
+The consumer test in [tools/consumer.py](tools/consumer.py) builds an isolated workspace with both members. It passes a custom type with two nested conversions to a panel, exercises all five prompt types and reads two answers from a single input pipe. See [conversion and type inspection](docs/COMPATIBILITY.md#conversion-and-type-inspection) for the derive syntax.
 
 ```blood
 namespace app
@@ -32,7 +32,7 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.Marku
 
 ## Review workflow
 
-Run `python tools/review.py` and `python tools/signatures.py` to update the [name](docs/reference/REVIEW.md) and [parameter](docs/reference/SIGNATURES.md) comparisons, including the [default-value review](docs/reference/DEFAULTS.md). Regenerate Python reference cases with `python tools/fixtures.py`, `python tools/renderer_fixtures.py` and `python tools/export_fixtures.py`. Run `blood test` to check native behavior against the committed fixtures. Run `python tools/consumer.py` to build and compare the sample application.
+Run `python tools/review.py` and `python tools/signatures.py` to update the [declared name](docs/reference/REVIEW.md), [inherited name](docs/reference/INHERITED.md) and [parameter](docs/reference/SIGNATURES.md) comparisons, including the [default-value review](docs/reference/DEFAULTS.md). Regenerate Python reference cases with `python tools/fixtures.py`, `python tools/renderer_fixtures.py` and `python tools/export_fixtures.py`. Run `blood test` to check native behavior against the committed fixtures. Run `python tools/consumer.py` to build and compare the sample application.
 
 ## Terminal demo
 

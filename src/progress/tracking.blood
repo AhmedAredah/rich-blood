@@ -7,7 +7,7 @@ pub fn Progress.__enter__(mut p: Progress) -> view Progress from { p } needs { s
 pub fn Progress.__exit__(mut p: Progress, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     p.stop()?
 }
-pub fn Progress.__rich__(p: Progress) -> rich.console.Group<rich.table.Table> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } { p.get_renderable()? }
+pub fn Progress.__rich__(p: Progress) -> rich.console.Group<rich.table.Table> fails { rich.errors.MarkupError } { p.get_renderable()? }
 impl rich.console.ConsoleRenderable for Progress {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         value.get_renderable()?.__rich_console__(console,options)?
@@ -22,16 +22,17 @@ pub struct Track<T> {
     priv pending: bool = false
     priv detached: bool = false
     pub update_period: f64 = 0.1
+    priv owns_display: bool = false
     priv last_refresh: Option<f64> = .None
 }
 
-pub fn Progress.track<T: std.Clone>(mut p: Progress, sequence: Vec<T>, total: Option<f64> = .None, completed: f64 = 0.0, task_id: Option<TaskID> = .None, description: str = "Working...", update_period: f64 = 0.1) -> Track<T> fails { NotFound } {
+pub fn Progress.track<T: std.Clone>(mut p: Progress, sequence: Vec<T>, total: Option<f64> = .None, completed: f64 = 0.0, task_id: Option<TaskID> = .None, description: str = "Working...", update_period: f64 = 0.1) -> Track<T> needs { std.sys.Stdio } fails { NotFound, std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let size = total
     if size.is_none() && !sequence.is_empty() { size = .Some(sequence.len().to_f64()) }
     let id = if task_id is .Some(existing) {
         apply_changes(mut p,existing,Update { total: size, completed: .Some(completed) })?
         existing
-    } else { p.add_task(description,true,size,completed,true) }
+    } else { p.add_task(description,true,size,completed,true)? }
     Track<T> { progress: p.clone(), task_id: id, sequence: sequence.clone(), update_period }
 }
 
@@ -61,17 +62,24 @@ pub fn track<T: std.Clone>(sequence: Vec<T>, description: str = "Working...", op
     let p = Progress.new(columns,auto_refresh: options.auto_refresh,console: options.console.clone(),transient: options.transient,get_time: options.get_time,refresh_per_second: options.refresh_per_second,disable: options.disable)
     let size = options.total
     if size.is_none() && !sequence.is_empty() { size = .Some(sequence.len().to_f64()) }
-    let id = p.add_task(description,true,size,options.completed,true)
+    let id = create_task(mut p,description,true,size,options.completed,true)
     Track<T> { progress: p, task_id: id, sequence: sequence.clone(), update_period: options.update_period }
 }
 
 pub fn Track.next_with_refresh<T: std.Clone + std.Storable>(mut cursor: Track<T>) -> Option<T> needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
-    if !cursor.progress.is_started && cursor.position < cursor.sequence.len() { cursor.progress.start()? }
+    let starting = !cursor.progress.is_started && cursor.position < cursor.sequence.len()
+    if starting { cursor.progress.start()?; cursor.owns_display = cursor.progress.is_started }
     let item = cursor.next()
     let now = if cursor.progress.get_time is .Some(clock) { clock() } else { std.perf.now_ns().to_f64()/1000000000.0 }
-    if item.is_none() { cursor.progress.__exit__()? }
-    else if cursor.last_refresh.is_none() || now-(cursor.last_refresh ?? now) >= cursor.update_period {
-        errdefer { let _: Option<()> = try cursor.progress.stop() }
+    if item.is_none() {
+        if cursor.owns_display {
+            cursor.owns_display = false
+            cursor.progress.__exit__()?
+        } else if cursor.progress.is_started { cursor.progress.refresh()? }
+    }
+    else if starting { cursor.last_refresh = .Some(now) }
+    else if !cursor.progress.auto_refresh || cursor.last_refresh.is_none() || now-(cursor.last_refresh ?? now) >= cursor.update_period {
+        errdefer { if cursor.owns_display { let _: Option<()> = try cursor.progress.stop() } }
         cursor.progress.refresh()?
         cursor.last_refresh = .Some(now)
     }
@@ -95,6 +103,7 @@ impl<T: std.Clone + std.Storable> std.Iter<T> for Track<T> {
 }
 
 pub struct Reader {
+    priv owns_display: bool = false
     pub progress: Progress
     pub task_id: TaskID
     pub closed: bool = false
@@ -111,7 +120,7 @@ pub struct Reader {
     priv cursor: u64 = 0
     priv position: u64 = 0
 }
-priv fn reader_task(mut p: Progress, total: Option<u64>, task_id: Option<TaskID>, description: str) -> TaskID fails { NotFound } {
+priv fn reader_task(mut p: Progress, total: Option<u64>, task_id: Option<TaskID>, description: str) -> TaskID needs { std.sys.Stdio } fails { NotFound, std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if task_id is .Some(id) {
         let index = find_task(p,id)?
         if total is .Some(length) { apply_changes(mut p,id,Update { total: .Some(length.to_f64()) })? }
@@ -119,9 +128,9 @@ priv fn reader_task(mut p: Progress, total: Option<u64>, task_id: Option<TaskID>
         return id
     }
     let .Some(length) = total else { fail NotFound {} }
-    p.add_task(description,true,.Some(length.to_f64()),0.0,true)
+    p.add_task(description,true,.Some(length.to_f64()),0.0,true)?
 }
-pub fn Progress.wrap_file(mut p: Progress, file: Vec<u8>, total: Option<u64> = .None, task_id: Option<TaskID> = .None, description: str = "Reading...") -> Reader fails { NotFound } {
+pub fn Progress.wrap_file(mut p: Progress, file: Vec<u8>, total: Option<u64> = .None, task_id: Option<TaskID> = .None, description: str = "Reading...") -> Reader needs { std.sys.Stdio } fails { NotFound, std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let id = reader_task(mut p,total,task_id,description)?
     Reader { progress: p.clone(), task_id: id, length: file.len(), data: file.clone() }
 }
@@ -147,7 +156,7 @@ pub fn wrap_file(file: Vec<u8>, total: u64, options: WrapOptions = WrapOptions {
     columns.push(.Progress(TaskProgressColumn { show_speed: false }))
     columns.push(.Remaining(TimeRemainingColumn {}))
     let p = Progress.new(columns,auto_refresh: options.auto_refresh,console: options.console.clone(),transient: options.transient,get_time: options.get_time,refresh_per_second: options.refresh_per_second,disable: options.disable)
-    let id = p.add_task(description,true,.Some(total.to_f64()))
+    let id = create_task(mut p,description,true,.Some(total.to_f64()))
     Reader { progress: p, task_id: id, length: file.len(), data: file.clone() }
 }
 pub struct ReaderOptions {
@@ -159,7 +168,7 @@ pub struct ReaderOptions {
     pub task_id: Option<TaskID> = .None
     pub description: str = "Reading..."
 }
-pub fn Progress.open(mut p: Progress, file: str, mode: str = "r", options: ReaderOptions = ReaderOptions {}) -> Reader needs { std.sys.Fs } fails { std.sys.IoError,NotFound } {
+pub fn Progress.open(mut p: Progress, file: str, mode: str = "r", options: ReaderOptions = ReaderOptions {}) -> Reader needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if mode != "rb" && mode != "r" && mode != "rt" { fail std.sys.io(.Invalid,file) }
     if mode == "rb" && (!options.encoding.is_empty() || !options.errors.is_empty() || options.newline.is_some()) { fail std.sys.io(.Invalid,file) }
     if mode != "rb" && options.buffering == 0 { fail std.sys.io(.Invalid,file) }
@@ -187,7 +196,7 @@ pub struct OpenOptions {
     pub pulse_style: str = "bar.pulse"
     pub disable: bool = false
 }
-pub fn open(file: str, mode: str = "r", options: OpenOptions = OpenOptions {}) -> Reader needs { std.sys.Fs } fails { std.sys.IoError,NotFound } {
+pub fn open(file: str, mode: str = "r", options: OpenOptions = OpenOptions {}) -> Reader needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let description = options.description.clone()
     let bar = BarColumn { style: options.style.clone(), complete_style: options.complete_style.clone(), finished_style: options.finished_style.clone(), pulse_style: options.pulse_style.clone() }
     let columns: Vec<ColumnSpec> = []
@@ -202,7 +211,7 @@ pub fn Reader.tell(r: Reader) -> u64 { r.position }
 pub fn Reader.close(mut r: Reader) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if r.closed { return }
     r.closed = true
-    r.progress.stop()?
+    if r.owns_display { r.progress.stop()? }
 }
 pub fn Reader.readable(r: Reader) -> bool { !r.closed }
 pub fn Reader.seekable(r: Reader) -> bool { !r.closed }
@@ -276,7 +285,7 @@ priv fn Reader.block(r: Reader, n: u64, offset: u64 = 0) -> Vec<u8> needs { std.
 pub fn Reader.writable(r: Reader) -> bool { false }
 pub fn Reader.isatty(r: Reader) -> bool { false }
 pub fn Reader.__enter__(mut r: Reader) -> view Reader from { r } needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
-    r.progress.start()?
+    if !r.progress.is_started { r.progress.start()?; r.owns_display = r.progress.is_started }
     r
 }
 pub fn Reader.__exit__(mut r: Reader) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } { r.close()? }
@@ -359,7 +368,7 @@ pub fn Reader.writelines(r: Reader, lines: Vec<Vec<u8>>) fails { std.sys.IoError
 test "reader line boundaries, byte totals and reused task IDs" {
     provide { std.sys.Host } {
         let progress = Progress.new()
-        let id = progress.add_task("read",true,.Some(6.0))
+        let id = provide { std.sys.Stdio.Capture } { progress.add_task("read",true,.Some(6.0))? }
         let reader = progress.wrap_file([65,13,10,66,10,67],.None,.Some(id))?
         assert reader.readline()?.len() == 3
         assert reader.tell() == 3
@@ -396,4 +405,38 @@ test "removing the progress task does not interrupt iteration" {
     cursor.progress.remove_task(id)?
     assert (cursor.next() ?? "") == "second"
     assert cursor.detached && cursor.next().is_none()
+}
+
+test "manual tracking refreshes after each completed item even at a fixed time" {
+    provide { std.sys.Stdio.Capture } {
+        let values: Vec<str> = ["a","b"]
+        let cursor = track(values,"items",auto_refresh: false,get_time: .Some(sample_time),update_period: 60.0)
+        assert cursor.next_with_refresh()? == .Some("a")
+        assert cursor.progress.live.renderable.plain.contains("0%")
+        assert cursor.next_with_refresh()? == .Some("b")
+        assert cursor.progress.live.renderable.plain.contains("50%")
+        assert cursor.next_with_refresh()?.is_none()
+        assert cursor.progress.finished() && !cursor.progress.is_started
+    }
+}
+
+test "adding a tracked reader to an active progress updates its display" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(force_terminal: .Some(true),force_interactive: .Some(true))
+        let p = Progress.new([.Format("{task.description}")],auto_refresh: false,console: c)
+        p.start()?
+        let reader = p.wrap_file([65,66],.Some(2))?
+        assert p.live.renderable.plain == "Reading..."
+        assert reader.progress.live.renderable.plain == "Reading..."
+        let _ = reader.__enter__()?
+        reader.close()?
+        assert reader.progress.is_started
+        let values: Vec<str> = ["a"]
+        let cursor = p.track(values)?
+        assert cursor.next_with_refresh()?.is_some()
+        assert cursor.next_with_refresh()?.is_none()
+        assert cursor.progress.is_started
+        assert !std.sys.Stdio.Capture.stdout_text()?.contains("\x1b[?25h")
+        p.stop()?
+    }
 }

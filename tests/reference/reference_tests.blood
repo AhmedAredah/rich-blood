@@ -1631,7 +1631,7 @@ test "reference progress lifecycle terminal False transient False" {
         let c = rich.console.Console.new(width: 14,force_terminal: .Some(false),highlight: false,color_system: "")
         let columns: Vec<rich.progress.ColumnSpec> = [.Text(rich.progress.TextColumn.new("{task.description}"))]
         let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: false)
-        let task = p.add_task("ready",true,.Some(2.0))
+        let task = p.add_task("ready",true,.Some(2.0))?
         p.start()?
         p.update(task,description: .Some("done"),refresh: true)?
         p.stop()?
@@ -1644,7 +1644,7 @@ test "reference progress lifecycle terminal False transient True" {
         let c = rich.console.Console.new(width: 14,force_terminal: .Some(false),highlight: false,color_system: "")
         let columns: Vec<rich.progress.ColumnSpec> = [.Text(rich.progress.TextColumn.new("{task.description}"))]
         let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: true)
-        let task = p.add_task("ready",true,.Some(2.0))
+        let task = p.add_task("ready",true,.Some(2.0))?
         p.start()?
         p.update(task,description: .Some("done"),refresh: true)?
         p.stop()?
@@ -1657,7 +1657,7 @@ test "reference progress lifecycle terminal True transient False" {
         let c = rich.console.Console.new(width: 14,force_terminal: .Some(true),highlight: false,color_system: "")
         let columns: Vec<rich.progress.ColumnSpec> = [.Text(rich.progress.TextColumn.new("{task.description}"))]
         let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: false)
-        let task = p.add_task("ready",true,.Some(2.0))
+        let task = p.add_task("ready",true,.Some(2.0))?
         p.start()?
         p.update(task,description: .Some("done"),refresh: true)?
         p.stop()?
@@ -1670,10 +1670,154 @@ test "reference progress lifecycle terminal True transient True" {
         let c = rich.console.Console.new(width: 14,force_terminal: .Some(true),highlight: false,color_system: "")
         let columns: Vec<rich.progress.ColumnSpec> = [.Text(rich.progress.TextColumn.new("{task.description}"))]
         let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: true)
-        let task = p.add_task("ready",true,.Some(2.0))
+        let task = p.add_task("ready",true,.Some(2.0))?
         p.start()?
         p.update(task,description: .Some("done"),refresh: true)?
         p.stop()?
         assert std.sys.Stdio.Capture.stdout_text()? == "\x1b[?25lready\r\x1b[2Kdone\r\x1b[2Kdone\n\x1b[?25h\r\x1b[1A\x1b[2K"
+    }
+}
+
+test "reference Prompt transcript 0" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        let c = rich.console.Console.new(width: 80,markup: true,highlight: false,color_system: "")
+        let answer = rich.prompt.Prompt.ask("what is your name",console: c,stream: .Some("egg\nfoo"),choices: ["foo","bar"],r#default: .Some("baz"))?
+        assert answer == "foo"
+        assert std.sys.Stdio.Capture.stdout_text()? == "what is your name [foo/bar] (baz): Please select one of the available options\nwhat is your name [foo/bar] (baz): "
+    }
+}
+
+test "reference Prompt transcript 1" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        let c = rich.console.Console.new(width: 80,markup: true,highlight: false,color_system: "")
+        let answer = rich.prompt.Prompt.ask("what is your name",console: c,stream: .Some("egg\nFoO"),choices: ["foo","bar"],case_sensitive: false,r#default: .Some("baz"))?
+        assert answer == "foo"
+        assert std.sys.Stdio.Capture.stdout_text()? == "what is your name [foo/bar] (baz): Please select one of the available options\nwhat is your name [foo/bar] (baz): "
+    }
+}
+
+test "reference Prompt transcript 2" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        let c = rich.console.Console.new(width: 80,markup: true,highlight: false,color_system: "")
+        let answer = rich.prompt.Prompt.ask("what is your name",console: c,stream: .Some(""),r#default: .Some("Will"))?
+        assert answer == "Will"
+        assert std.sys.Stdio.Capture.stdout_text()? == "what is your name (Will): "
+    }
+}
+
+test "reference IntPrompt transcript 3" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        let c = rich.console.Console.new(width: 80,markup: true,highlight: false,color_system: "")
+        let answer = rich.prompt.IntPrompt.ask("Enter a number",console: c,stream: .Some("foo\n100"))?
+        assert answer == 100
+        assert std.sys.Stdio.Capture.stdout_text()? == "Enter a number: Please enter a valid integer number\nEnter a number: "
+    }
+}
+
+test "reference Confirm transcript 4" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        let c = rich.console.Console.new(width: 80,markup: true,highlight: false,color_system: "")
+        let answer = rich.prompt.Confirm.ask("continue",console: c,stream: .Some("foo\nNO\nn"))?
+        assert answer == false
+        assert std.sys.Stdio.Capture.stdout_text()? == "continue [y/n]: Please enter Y or N\ncontinue [y/n]: Please enter Y or N\ncontinue [y/n]: "
+    }
+}
+
+test "reference Confirm transcript 5" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        let c = rich.console.Console.new(width: 80,markup: true,highlight: false,color_system: "")
+        let answer = rich.prompt.Confirm.ask("continue",console: c,stream: .Some("foo\nNO\ny"))?
+        assert answer == true
+        assert std.sys.Stdio.Capture.stdout_text()? == "continue [y/n]: Please enter Y or N\ncontinue [y/n]: Please enter Y or N\ncontinue [y/n]: "
+    }
+}
+
+test "reference Confirm transcript 6" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        let c = rich.console.Console.new(width: 80,markup: true,highlight: false,color_system: "")
+        let answer = rich.prompt.Confirm.ask("continue",console: c,stream: .Some("foo\nNO\ny"),r#default: .Some(true))?
+        assert answer == true
+        assert std.sys.Stdio.Capture.stdout_text()? == "continue [y/n] (y): Please enter Y or N\ncontinue [y/n] (y): Please enter Y or N\ncontinue [y/n] (y): "
+    }
+}
+
+test "reference Confirm transcript 7" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        let c = rich.console.Console.new(width: 80,markup: false,highlight: false,color_system: "")
+        let answer = rich.prompt.Confirm.ask("continue",console: c,stream: .Some("foo\nNO\ny"),r#default: .Some(true))?
+        assert answer == true
+        assert std.sys.Stdio.Capture.stdout_text()? == "continue [y/n] (y): Please enter Y or N\ncontinue [y/n] (y): Please enter Y or N\ncontinue [y/n] (y): "
+    }
+}
+
+test "reference Confirm transcript 8" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        let c = rich.console.Console.new(width: 80,markup: true,highlight: false,color_system: "")
+        let answer = rich.prompt.Confirm.ask("Continuer",console: c,stream: .Some(""),r#default: .Some(false),choices: ["oui","non"])?
+        assert answer == false
+        assert std.sys.Stdio.Capture.stdout_text()? == "Continuer [oui/non] (non): "
+    }
+}
+
+test "reference Confirm transcript 9" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        let c = rich.console.Console.new(width: 80,markup: true,highlight: false,color_system: "")
+        let answer = rich.prompt.Confirm.ask("Continue",console: c,stream: .Some("Ö\n"),choices: ["ö","n"])?
+        assert answer == true
+        assert std.sys.Stdio.Capture.stdout_text()? == "Continue [ö/n]: "
+    }
+}
+
+test "reference Confirm transcript 10" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        let c = rich.console.Console.new(width: 80,markup: true,highlight: false,color_system: "")
+        let answer = rich.prompt.Confirm.ask("Continue",console: c,stream: .Some("later"),choices: ["yes","no","later"])?
+        assert answer == false
+        assert std.sys.Stdio.Capture.stdout_text()? == "Continue [yes/no/later]: "
+    }
+}
+
+test "reference PromptBase transcript 11" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        let c = rich.console.Console.new(width: 80,markup: true,highlight: false,color_system: "")
+        let answer = rich.prompt.PromptBase.ask("raw",console: c,stream: .Some("\n"),r#default: .Some("Will"))?
+        assert answer == ""
+        assert std.sys.Stdio.Capture.stdout_text()? == "raw (Will): "
+    }
+}
+
+test "reference IntPrompt transcript 12" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        let c = rich.console.Console.new(width: 80,markup: true,highlight: false,color_system: "")
+        let answer = rich.prompt.IntPrompt.ask("size",console: c,stream: .Some("\n"),r#default: .Some(42))?
+        assert answer == 42
+        assert std.sys.Stdio.Capture.stdout_text()? == "size (42): Please enter a valid integer number\nsize (42): "
+    }
+}
+
+test "reference IntPrompt transcript 13" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        let c = rich.console.Console.new(width: 80,markup: true,highlight: false,color_system: "")
+        let answer = rich.prompt.IntPrompt.ask("size",console: c,stream: .Some("1__0\n١_٢٣"))?
+        assert answer == 123
+        assert std.sys.Stdio.Capture.stdout_text()? == "size: Please enter a valid integer number\nsize: "
+    }
+}
+
+test "reference FloatPrompt transcript 14" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        let c = rich.console.Console.new(width: 80,markup: true,highlight: false,color_system: "")
+        let answer = rich.prompt.FloatPrompt.ask("size",console: c,stream: .Some("1_.0\n1.2_5e1_0"),r#default: .Some(1e-07))?
+        assert answer == 12500000000.0
+        assert std.sys.Stdio.Capture.stdout_text()? == "size (1e-07): Please enter a number\nsize (1e-07): "
+    }
+}
+
+test "reference FloatPrompt transcript 15" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        let c = rich.console.Console.new(width: 80,markup: true,highlight: false,color_system: "")
+        let answer = rich.prompt.FloatPrompt.ask("[bold]Ratio[/]",console: c,stream: .Some("2.5\n"),choices: ["2.5","3.5"],show_choices: false,show_default: false,r#default: .Some(1.0))?
+        assert answer == 2.5
+        assert std.sys.Stdio.Capture.stdout_text()? == "Ratio: "
     }
 }

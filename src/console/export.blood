@@ -131,7 +131,7 @@ priv fn export_field(field: str, fields: Map<str,str>, at: u64) -> str fails { N
 }
 
 // Substitute fields once so braces in user text and escaped fields stay literal.
-priv fn export_template(template: str, fields: Map<str,str>) -> str fails { std.Malformed, NotFound } {
+pub fn export_template(template: str, fields: Map<str,str>) -> str fails { std.Malformed, NotFound } {
     let output = ""
     let start: u64 = 0
     let i: u64 = 0
@@ -382,7 +382,7 @@ test "failed export templates preserve HTML records and consume SVG records" {
 
 namespace rich.jupyter
 pub struct JupyterRenderable { pub html: str, pub text: str }
-pub fn JupyterRenderable._repr_mimebundle_(j: JupyterRenderable, include: Vec<str> = [], exclude: Vec<str> = []) -> Map<str,str> {
+pub fn JupyterRenderable._repr_mimebundle_(j: JupyterRenderable, include: Vec<str> = [], exclude: Vec<str> = [], kwargs: Map<str,std.json.Value> = Map.new()) -> Map<str,str> {
     let data: Map<str,str> = Map.new()
     if (include.is_empty() || include.contains("text/plain")) && !exclude.contains("text/plain") { data.insert("text/plain",j.text.clone()) }
     if (include.is_empty() || include.contains("text/html")) && !exclude.contains("text/html") { data.insert("text/html",j.html.clone()) }
@@ -407,9 +407,12 @@ pub fn display(segments: Vec<rich.segment.Segment>, text: str) -> JupyterRendera
 
 pub fn JupyterRenderable.new(html: str, text: str) -> JupyterRenderable { JupyterRenderable { html: html.clone(), text: text.clone() } }
 pub struct JupyterMixin<T> { pub renderable: T }
-pub fn JupyterMixin._repr_mimebundle_<T: rich.console.ConsoleRenderable>(value: JupyterMixin<T>, include: Vec<str> = [], exclude: Vec<str> = []) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn JupyterMixin._repr_mimebundle_<T: rich.console.ConsoleRenderable>(value: JupyterMixin<T>, include: Vec<str> = [], exclude: Vec<str> = [], kwargs: Map<str,std.json.Value> = Map.new()) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    mime_bundle(value.renderable,include,exclude)?
+}
+pub fn mime_bundle<T: rich.console.ConsoleRenderable>(renderable: T, include: Vec<str>, exclude: Vec<str>) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let c = rich.get_console()
-    let segments = value.renderable.render_segments(c,c.options())?
+    let segments = c.render(renderable)?
     let text = rich.text.from_segments(segments)
     display(segments,c.format(text))._repr_mimebundle_(include,exclude)
 }
@@ -445,6 +448,15 @@ test "notebook print delegates to the configured console and handles options" {
 
 test "notebook MIME representation honors includes and excludes" {
     provide { rich.ConfiguredConsole } {
+        let text = rich.text.Text.new("notebook")
+        assert (text._repr_mimebundle_()?.lookup("text/plain") ?? "") == "notebook\n"
+        let panel = rich.panel.Panel.fit("notebook")
+        let metadata: Map<str,std.json.Value> = Map.new()
+        metadata.insert("isolated",std.json.Value.parse("true")?)
+        assert panel._repr_mimebundle_(["text/html"],[],metadata)?.len() == 1
+        let live = rich.live.Live.new("")
+        let rejected: Option<Map<str,str>> = try live._repr_mimebundle_()
+        assert rejected.is_none()
         let wrapper = JupyterMixin<str> { renderable: "[bold]a < b[/]" }
         let data = wrapper._repr_mimebundle_([],[])?
         assert (data.lookup("text/plain") ?? "") == "a < b\n"

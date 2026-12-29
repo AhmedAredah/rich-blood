@@ -1,12 +1,12 @@
 # Parameter review
 
-This comparison maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.
+This comparison includes inherited Rich callables. It maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.
 
-- Different count — 17
+- Different count — 25
 - Field access — 31
 - No function — 4
-- Same names — 554
-- Same names with labeled options — 50
+- Same names — 713
+- Same names with labeled options — 63
 
 | Callable | Python parameters | Blood parameters | Review |
 |---|---|---|---|
@@ -70,10 +70,31 @@ This comparison maps setters to set_ methods, retains all service parameters, re
 | `rich.progress.Progress.open` | `file`, `mode`, `buffering`, `encoding`, `errors`, `newline`, `total`, `task_id`, `description` | `file`, `mode`, `buffering`, `encoding`, `errors`, `newline`, `total`, `task_id`, `description` | Same names with labeled options |
 | `rich.progress.Progress.update` | `task_id`, `total`, `completed`, `advance`, `description`, `visible`, `refresh`, `fields` | `task_id`, `total`, `completed`, `advance`, `description`, `visible`, `refresh`, `fields` | Same names with labeled options |
 | `rich.progress.Progress.reset` | `task_id`, `start`, `total`, `completed`, `visible`, `description`, `fields` | `task_id`, `start`, `total`, `completed`, `visible`, `description`, `fields` | Same names with labeled options |
+| `rich.prompt.PromptBase.__init__` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices` | Same names with labeled options |
 | `rich.prompt.PromptBase.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Same names with labeled options |
 | `rich.prompt.PromptBase.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Different count |
 | `rich.prompt.PromptBase.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Same names with labeled options |
 | `rich.prompt.PromptBase.__call__` | `stream` | `default`, `stream` | Different count |
+| `rich.prompt.Confirm.__call__` | `stream` | `default`, `stream` | Different count |
+| `rich.prompt.Confirm.__init__` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices` | Same names with labeled options |
+| `rich.prompt.Confirm.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Same names with labeled options |
+| `rich.prompt.Confirm.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Different count |
+| `rich.prompt.Confirm.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Same names with labeled options |
+| `rich.prompt.FloatPrompt.__call__` | `stream` | `default`, `stream` | Different count |
+| `rich.prompt.FloatPrompt.__init__` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices` | Same names with labeled options |
+| `rich.prompt.FloatPrompt.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Same names with labeled options |
+| `rich.prompt.FloatPrompt.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Different count |
+| `rich.prompt.FloatPrompt.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Same names with labeled options |
+| `rich.prompt.IntPrompt.__call__` | `stream` | `default`, `stream` | Different count |
+| `rich.prompt.IntPrompt.__init__` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices` | Same names with labeled options |
+| `rich.prompt.IntPrompt.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Same names with labeled options |
+| `rich.prompt.IntPrompt.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Different count |
+| `rich.prompt.IntPrompt.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Same names with labeled options |
+| `rich.prompt.Prompt.__call__` | `stream` | `default`, `stream` | Different count |
+| `rich.prompt.Prompt.__init__` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices` | Same names with labeled options |
+| `rich.prompt.Prompt.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Same names with labeled options |
+| `rich.prompt.Prompt.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Different count |
+| `rich.prompt.Prompt.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Same names with labeled options |
 | `rich.repr.auto` | — | `name`, `object`, `angular` | Different count |
 | `rich.repr.auto` | `angular` | `name`, `object`, `angular` | Different count |
 | `rich.repr.auto` | `angular` | `name`, `object`, `angular` | Different count |

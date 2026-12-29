@@ -1,0 +1,298 @@
+namespace rich.logging
+
+/// Native counterpart of the standard-library formatter accepted by RichHandler.
+pub struct Formatter {
+    pub fmt: str = "%(message)s"
+    pub datefmt: str = ""
+    pub style: str = "%"
+    pub defaults: Map<str,str> = Map.new()
+}
+
+pub fn Formatter.new(fmt: str = "", datefmt: str = "", style: str = "%", defaults: Map<str,str> = Map.new()) -> Formatter {
+    let pattern = if fmt.is_empty() {
+        match style { "{" => "{message}", "$$" => "$$message", _ => "%(message)s" }
+    } else { fmt.clone() }
+    Formatter { fmt: pattern, datefmt: datefmt.clone(), style: style.clone(), defaults: defaults.clone() }
+}
+pub fn Formatter.usesTime(f: Formatter) -> bool {
+    match f.style {
+        "{" => f.fmt.contains("{asctime")
+        "$$" => f.fmt.contains("$$asctime") || f.fmt.contains("$${asctime}")
+        _ => f.fmt.contains("%(asctime)")
+    }
+}
+pub fn Formatter.formatTime(f: Formatter, record: LogRecord, datefmt: str = "") -> str needs { std.sys.Clock } fails { std.sys.IoError } {
+    if !record.asctime.is_empty() { return record.asctime.clone() }
+    let instant = record.created ?? std.sys.Clock.wall()
+    let date = std.time.local(instant)?
+    if !datefmt.is_empty() { return std.time.format_civil(date,datefmt) }
+    let result = std.time.format_civil(date,"%Y-%m-%d %H:%M:%S,")
+    let ns = (instant.ns%1000000000+1000000000)%1000000000
+    std.text.push_u64_pad_start(mut result,ns.to_u64()/1000000,3,std.text.Char('0'))
+    result
+}
+
+priv fn record_fields(record: LogRecord, defaults: Map<str,str>) -> Map<str,str> {
+    let fields = defaults.clone()
+    for key in record.extra.keys() {
+        if record.extra.lookup(key) is .Some(value) { fields.insert(key.clone(),value.clone()) }
+    }
+    let path = record.pathname.replace("\\","/")
+    let parts = path.split("/")
+    let filename = parts[parts.len()-1].clone()
+    let dot = filename.rfind(".") ?? filename.len()
+    fields.insert("name",record.name.clone())
+    fields.insert("message",record.message.clone())
+    fields.insert("msg",record.message.clone())
+    fields.insert("asctime",record.asctime.clone())
+    fields.insert("levelname",record.levelname.clone())
+    fields.insert("levelno","${record.levelno}")
+    fields.insert("pathname",record.pathname.clone())
+    fields.insert("filename",filename.clone())
+    fields.insert("module",filename[0..dot].clone())
+    fields.insert("lineno","${record.lineno}")
+    fields.insert("funcName",record.funcName.clone())
+    fields
+}
+
+priv fn identifier(ch: u8) -> bool {
+    ch == 95 || (ch >= 48 && ch <= 57) || (ch >= 65 && ch <= 90) || (ch >= 97 && ch <= 122)
+}
+
+// Parse only the pattern. A message may itself contain literal format fields.
+priv fn substitute(pattern: str, fields: Map<str,str>, dollar: bool) -> str fails { std.Malformed, NotFound } {
+    let marker: u8 = if dollar { 36 } else { 37 }
+    let out = ""
+    let start: u64 = 0
+    let i: u64 = 0
+    while i < pattern.len() {
+        if pattern.byte(i) != marker { i += 1; continue }
+        out.push(pattern[start..i])
+        i += 1
+        if i >= pattern.len() { fail std.Malformed { at: i } }
+        if pattern.byte(i) == marker {
+            out.push(pattern[i..i+1])
+            i += 1
+            start = i
+            continue
+        }
+        let enclosed = !dollar || pattern.byte(i) == 123
+        if !dollar && pattern.byte(i) != 40 { fail std.Malformed { at: i } }
+        if enclosed { i += 1 }
+        let name = i
+        while i < pattern.len() && identifier(pattern.byte(i)) { i += 1 }
+        if name == i { fail std.Malformed { at: i } }
+        let value = fields.get(pattern[name..i])?.clone()
+        if enclosed {
+            let close: u8 = if dollar { 125 } else { 41 }
+            if i >= pattern.len() || pattern.byte(i) != close { fail std.Malformed { at: i } }
+            i += 1
+        }
+        if !dollar {
+            let left = i < pattern.len() && pattern.byte(i) == 45
+            if left { i += 1 }
+            let digits = i
+            while i < pattern.len() && pattern.byte(i) >= 48 && pattern.byte(i) <= 57 { i += 1 }
+            if i == pattern.len() { fail std.Malformed { at: i } }
+            let code = pattern.byte(i)
+            if code == 114 { value = rich.pretty.pretty_repr(value) }
+            else if code != 115 && code != 100 && code != 105 { fail std.Malformed { at: i } }
+            if digits != i {
+                let width: Option<u64> = try std.num.parse_u64(pattern[digits..i])
+                if width.is_none() { fail std.Malformed { at: digits } }
+                let size = width ?? 0
+                let padding = std.text.repeat(if code != 115 && pattern.byte(digits) == 48 { "0" } else { " " },size-std.num.min(size,std.text.char_count(value)))
+                value = if left { "${value}$padding" } else { "${padding}$value" }
+            }
+            i += 1
+        }
+        out.push(value)
+        start = i
+    }
+    out.push(pattern[start..pattern.len()])
+    out
+}
+
+pub fn Formatter.formatMessage(f: Formatter, record: LogRecord) -> str fails { std.Malformed, NotFound } {
+    if f.style == "%" && f.fmt == "%(message)s" { return record.message.clone() }
+    let fields = record_fields(record,f.defaults)
+    if f.style == "{" { return rich.console.export_template(f.fmt,fields)? }
+    if f.style != "%" && f.style != "$$" { fail std.Malformed { at: 0 } }
+    substitute(f.fmt,fields,f.style == "$$")?
+}
+
+/// Render a structured exception chain for plain text logging.
+pub fn Formatter.formatException(f: Formatter, report: rich.traceback.Traceback) -> str {
+    let lines: Vec<str> = []
+    for i in 0..report.trace.stacks.len() {
+        let stack = report.trace.stacks[report.trace.stacks.len()-1-i]
+        if !stack.frames.is_empty() { lines.push("Traceback (most recent call last):") }
+        for frame in stack.frames {
+            lines.push("  File \"${frame.filename}\", line ${frame.lineno}, in ${frame.name}")
+            if !frame.line.trim().is_empty() { lines.push("    ${frame.line.trim()}") }
+        }
+        if stack.syntax_error is .Some(error) {
+            lines.push("  File \"${error.filename}\", line ${error.lineno}")
+            lines.push("    ${error.line.trim()}")
+        }
+        lines.push(if stack.exc_value.is_empty() { stack.exc_type.clone() } else { "${stack.exc_type}: ${stack.exc_value}" })
+        for note in stack.notes { lines.push(note.clone()) }
+        for child in stack.exceptions { lines.push(f.formatException(rich.traceback.Traceback.new(child))) }
+        if i+1 < report.trace.stacks.len() {
+            lines.push("")
+            lines.push(if stack.is_cause { "The above exception was the direct cause of the following exception:" } else { "During handling of the above exception, another exception occurred:" })
+            lines.push("")
+        }
+    }
+    std.text.join(lines,"\n")
+}
+pub fn Formatter.format(f: Formatter, record: LogRecord) -> str needs { std.sys.Clock } fails { std.sys.IoError, std.Malformed, NotFound } {
+    let message = if f.usesTime() {
+        let item = record.clone()
+        item.asctime = f.formatTime(record,f.datefmt)?
+        f.formatMessage(item)?
+    } else { f.formatMessage(record)? }
+    if record.traceback is .Some(report) {
+        let separator = if message.ends_with("\n") { "" } else { "\n" }
+        return "$message$separator${f.formatException(report)}"
+    }
+    message
+}
+
+pub fn RichHandler.setFormatter(mut handler: RichHandler, fmt: Formatter) { handler.formatter = .Some(fmt.clone()) }
+pub fn RichHandler.format(handler: RichHandler, record: LogRecord) -> str needs { std.sys.Clock } fails { std.sys.IoError, std.Malformed, NotFound } {
+    if handler.formatter is .Some(f) { return f.format(record)? }
+    if record.traceback.is_some() { return Formatter.new().format(record)? }
+    record.message.clone()
+}
+
+pub trait Level {
+    fn level_number(value: Self) -> u64 fails { std.Malformed }
+}
+impl Level for u64 {
+    fn level_number(value: Self) -> u64 fails { std.Malformed } { value }
+}
+impl Level for i64 {
+    fn level_number(value: Self) -> u64 fails { std.Malformed } {
+        if value < 0 { fail std.Malformed { at: 0 } }
+        value.to_u64()
+    }
+}
+impl Level for str {
+    fn level_number(value: Self) -> u64 fails { std.Malformed } {
+        match value {
+            "NOTSET" => 0
+            "DEBUG" => 10
+            "INFO" => 20
+            "WARNING" => 30
+            "WARN" => 30
+            "ERROR" => 40
+            "CRITICAL" => 50
+            "FATAL" => 50
+            _ => fail std.Malformed { at: 0 }
+        }
+    }
+}
+pub fn RichHandler.setLevel<T: Level>(mut handler: RichHandler, level: T) fails { std.Malformed } {
+    handler.level = level.level_number()?
+}
+
+pub struct Filter { pub name: str = "" }
+pub fn Filter.new(name: str = "") -> Filter { Filter { name: name.clone() } }
+pub fn Filter.filter(f: Filter, record: LogRecord) -> bool {
+    f.name.is_empty() || record.name == f.name || record.name.starts_with("${f.name}.")
+}
+pub fn RichHandler.addFilter(mut handler: RichHandler, filter: Filter) {
+    for item in handler.filters { if item.name == filter.name { return } }
+    handler.filters.push(filter.clone())
+}
+pub fn RichHandler.removeFilter(mut handler: RichHandler, filter: Filter) {
+    for i in 0..handler.filters.len() {
+        if handler.filters[i].name == filter.name { let _ = handler.filters.remove(i) ?? Filter.new(""); return }
+    }
+}
+pub fn RichHandler.filter(handler: RichHandler, record: LogRecord) -> bool {
+    for item in handler.filters { if !item.filter(record) { return false } }
+    true
+}
+
+pub fn RichHandler.handleError(mut handler: RichHandler, record: LogRecord) {
+    handler.last_error = .Some(record.clone())
+    if handler.error_handler is .Some(report) { report(record.clone()) }
+}
+// As in logging.Handler, level selection is the logger's responsibility.
+pub fn RichHandler.handle(mut handler: RichHandler, record: LogRecord) -> bool needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    if !handler.filter(record) { return false }
+    handler.emit(record)?
+    true
+}
+
+test "format messages without reinterpreting literal placeholders" {
+    provide { std.sys.Host } {
+        let record = LogRecord { levelname: "ERROR", levelno: 40, message: "literal %(name)s {message}", pathname: "/tmp/demo.py", lineno: 42, name: "app.ui" }
+        let h = RichHandler.new(show_time: false,show_path: false,show_level: false)
+        h.setFormatter(Formatter.new("%(name)s %(levelname)-8s %(module)s:%(lineno)04d %(message)s %%"))
+        assert h.format(record)? == "app.ui ERROR    demo:0042 literal %(name)s {message} %"
+        h.setFormatter(Formatter.new("{filename} {message}","","{"))
+        assert h.format(record)? == "demo.py literal %(name)s {message}"
+        h.setFormatter(Formatter.new("$$name $${message}","","$$"))
+        assert h.format(record)? == "app.ui literal %(name)s {message}"
+        h.setLevel("WARNING")?
+        assert h.level == 30
+        h.setLevel(20u64)?
+        assert h.level == 20
+        let filter = Filter.new("app")
+        h.addFilter(filter)
+        assert h.filter(record)
+        let hidden = LogRecord { name: "apple", message: "outside" }
+        assert !h.handle(hidden)?
+        h.removeFilter(filter)
+        assert h.filter(hidden)
+        h.console.file = -1
+        assert h.handle(record)?
+        assert h.last_error.is_some()
+    }
+}
+
+test "RichHandler formatter, markup and explicit highlighter override" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 140,force_terminal: .Some(true),color_system: "truecolor")
+        let h = RichHandler.new(console: c,show_time: false,show_level: false,show_path: false)
+        h.setFormatter(Formatter.new("FORMATTER %(message)s %(asctime)s","[DATE]"))
+        let message = "foo 3.141 127.0.0.1 [red]alert[/red]"
+        let record = LogRecord { message: message.clone() }
+        h.console.begin_capture()
+        h.emit(record)?
+        let fancy = h.console.end_capture()
+        assert fancy.contains("FORMATTER") && !fancy.contains(message) && fancy.contains("red")
+        record.markup = .Some(true)
+        h.console.begin_capture()
+        h.emit(record)?
+        let marked = h.console.end_capture()
+        assert marked.contains("FORMATTER") && !marked.contains(message) && !marked.contains("red")
+        record.markup = .None
+        record.highlighter = .None
+        h.console.begin_capture()
+        h.emit(record)?
+        assert h.console.end_capture().trim() == "FORMATTER $message [DATE]"
+    }
+}
+
+test "plain and rich logging report an exception once" {
+    provide { std.sys.Host } {
+        let frame = rich.traceback.Frame { filename: "demo.py", lineno: 7, name: "run", line: "    fail()" }
+        let stack = rich.traceback.Stack { frames: [frame], exc_type: "ValueError", exc_value: "broken" }
+        let trace = rich.traceback.Traceback.new(rich.traceback.Trace { stacks: [stack] })
+        let record = LogRecord { message: "error", traceback: .Some(trace) }
+        let h = RichHandler.new(console: rich.console.Console.new(width: 100,force_terminal: .Some(false)),show_path: false,show_level: false,show_time: false)
+        h.setFormatter(Formatter.new("app %(message)s"))
+        assert h.format(record)? == "app error\nTraceback (most recent call last):\n  File \"demo.py\", line 7, in run\n    fail()\nValueError: broken"
+        for mode in [false,true] {
+            h.rich_tracebacks = mode
+            h.console.begin_capture()
+            h.emit(record)?
+            let output = h.console.end_capture()
+            assert output.contains("app error") && output.split("ValueError").len() == 2
+        }
+    }
+}

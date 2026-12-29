@@ -685,7 +685,7 @@ for terminal in (False, True):
                 f'        let c = rich.console.Console.new(width: 14,force_terminal: .Some({str(terminal).lower()}),highlight: false,color_system: "")',
                 '        let columns: Vec<rich.progress.ColumnSpec> = [.Text(rich.progress.TextColumn.new("{task.description}"))]',
                 f"        let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: {str(transient).lower()})",
-                '        let task = p.add_task("ready",true,.Some(2.0))',
+                '        let task = p.add_task("ready",true,.Some(2.0))?',
                 "        p.start()?",
                 '        p.update(task,description: .Some("done"),refresh: true)?',
                 "        p.stop()?",
@@ -694,6 +694,76 @@ for terminal in (False, True):
             ]
         )
         end()
+
+from rich.prompt import Confirm, FloatPrompt, IntPrompt, Prompt, PromptBase
+
+# Prompt retries, defaults, and exact transcripts from the upstream prompt suite.
+for index, (kind, label, source, config) in enumerate(
+    [
+        (
+            Prompt,
+            "what is your name",
+            "egg\nfoo",
+            {"choices": ["foo", "bar"], "default": "baz"},
+        ),
+        (
+            Prompt,
+            "what is your name",
+            "egg\nFoO",
+            {"choices": ["foo", "bar"], "case_sensitive": False, "default": "baz"},
+        ),
+        (Prompt, "what is your name", "", {"default": "Will"}),
+        (IntPrompt, "Enter a number", "foo\n100", {}),
+        (Confirm, "continue", "foo\nNO\nn", {}),
+        (Confirm, "continue", "foo\nNO\ny", {}),
+        (Confirm, "continue", "foo\nNO\ny", {"default": True}),
+        (Confirm, "continue", "foo\nNO\ny", {"default": True, "markup": False}),
+        (Confirm, "Continuer", "", {"default": False, "choices": ["oui", "non"]}),
+        (Confirm, "Continue", "Ö\n", {"choices": ["ö", "n"]}),
+        (Confirm, "Continue", "later", {"choices": ["yes", "no", "later"]}),
+        (PromptBase, "raw", "\n", {"default": "Will"}),
+        (IntPrompt, "size", "\n", {"default": 42}),
+        (IntPrompt, "size", "1__0\n١_٢٣", {}),
+        (FloatPrompt, "size", "1_.0\n1.2_5e1_0", {"default": 1e-7}),
+        (
+            FloatPrompt,
+            "[bold]Ratio[/]",
+            "2.5\n",
+            {
+                "choices": ["2.5", "3.5"],
+                "show_choices": False,
+                "show_default": False,
+                "default": 1.0,
+            },
+        ),
+    ]
+):
+    markup = config.pop("markup", True)
+    output = StringIO()
+    c = Console(
+        file=output, width=80, markup=markup, highlight=False, color_system=None
+    )
+    result = kind.ask(label, console=c, stream=StringIO(source), **config)
+    group(f"{kind.__name__} transcript {index}")
+    options = ["console: c", f"stream: .Some({q(source)})"]
+    for name, value in config.items():
+        if name == "default":
+            options.append(f"r#default: .Some({q(value)})")
+        elif name == "choices":
+            options.append("choices: [" + ",".join(map(q, value)) + "]")
+        else:
+            options.append(f"{name}: {q(value)}")
+    lines.extend(
+        [
+            "    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {",
+            f'        let c = rich.console.Console.new(width: 80,markup: {q(markup)},highlight: false,color_system: "")',
+            f"        let answer = rich.prompt.{kind.__name__}.ask({q(label)},{','.join(options)})?",
+            f"        assert answer == {q(result)}",
+            f"        assert std.sys.Stdio.Capture.stdout_text()? == {q(output.getvalue())}",
+            "    }",
+        ]
+    )
+    end()
 
 (root / "tests/reference/reference_tests.blood").write_text(
     "\n".join(lines) + "\n", encoding="utf-8", newline="\n"

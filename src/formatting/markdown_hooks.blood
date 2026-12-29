@@ -1,0 +1,163 @@
+namespace rich.markdown
+
+/// Unstyled elements do not affect the style stack or collect inline text.
+pub trait ElementEvents {
+    fn on_enter(mut element: Self, mut context: MarkdownContext) {}
+    fn on_leave(mut element: Self, mut context: MarkdownContext) {}
+}
+pub trait InlineText {
+    fn append_inline(text: Self, mut target: rich.text.Text, context: MarkdownContext)
+}
+impl InlineText for str {
+    fn append_inline(text: Self, mut target: rich.text.Text, context: MarkdownContext) {
+        let _ = target.append(text,context.current_style().__str__())
+    }
+}
+impl InlineText for rich.text.Text {
+    fn append_inline(text: Self, mut target: rich.text.Text, context: MarkdownContext) {
+        let _ = target.append_text(text)
+    }
+}
+
+impl ElementEvents for MarkdownElement {}
+pub fn MarkdownElement.on_text<T: InlineText>(mut element: MarkdownElement, context: MarkdownContext, text: T) {}
+impl ElementEvents for UnknownElement {}
+pub fn UnknownElement.on_text<T: InlineText>(mut element: UnknownElement, context: MarkdownContext, text: T) {}
+impl ElementEvents for HorizontalRule {}
+pub fn HorizontalRule.on_text<T: InlineText>(mut element: HorizontalRule, context: MarkdownContext, text: T) {}
+impl ElementEvents for ListElement {}
+pub fn ListElement.on_text<T: InlineText>(mut element: ListElement, context: MarkdownContext, text: T) {}
+impl ElementEvents for TableElement {}
+pub fn TableElement.on_text<T: InlineText>(mut element: TableElement, context: MarkdownContext, text: T) {}
+impl ElementEvents for TableHeaderElement {}
+pub fn TableHeaderElement.on_text<T: InlineText>(mut element: TableHeaderElement, context: MarkdownContext, text: T) {}
+impl ElementEvents for TableBodyElement {}
+pub fn TableBodyElement.on_text<T: InlineText>(mut element: TableBodyElement, context: MarkdownContext, text: T) {}
+impl ElementEvents for TableRowElement {}
+pub fn TableRowElement.on_text<T: InlineText>(mut element: TableRowElement, context: MarkdownContext, text: T) {}
+impl ElementEvents for TableDataElement {}
+pub fn UnknownElement.create(markdown: Markdown, token: Token) -> UnknownElement { UnknownElement {} }
+pub fn TextElement.create(markdown: Markdown, token: Token) -> TextElement { TextElement {} }
+pub fn BlockQuote.create(markdown: Markdown, token: Token) -> BlockQuote { BlockQuote.new() }
+pub fn HorizontalRule.create(markdown: Markdown, token: Token) -> HorizontalRule { HorizontalRule {} }
+pub fn ListItem.create(markdown: Markdown, token: Token) -> ListItem { ListItem.new() }
+pub fn TableElement.create(markdown: Markdown, token: Token) -> TableElement { TableElement.new() }
+pub fn TableHeaderElement.create(markdown: Markdown, token: Token) -> TableHeaderElement { TableHeaderElement.new() }
+pub fn TableBodyElement.create(markdown: Markdown, token: Token) -> TableBodyElement { TableBodyElement.new() }
+pub fn TableRowElement.create(markdown: Markdown, token: Token) -> TableRowElement { TableRowElement.new() }
+
+// The default close hook leaves rendering of the child to the parent parser.
+pub fn MarkdownElement.on_child_close<T>(mut element: MarkdownElement, mut context: MarkdownContext, child: T) -> bool { true }
+pub fn UnknownElement.on_child_close<T>(mut element: UnknownElement, mut context: MarkdownContext, child: T) -> bool { true }
+pub fn TextElement.on_child_close<T>(mut element: TextElement, mut context: MarkdownContext, child: T) -> bool { true }
+pub fn Paragraph.on_child_close<T>(mut element: Paragraph, mut context: MarkdownContext, child: T) -> bool { true }
+pub fn Heading.on_child_close<T>(mut element: Heading, mut context: MarkdownContext, child: T) -> bool { true }
+pub fn CodeBlock.on_child_close<T>(mut element: CodeBlock, mut context: MarkdownContext, child: T) -> bool { true }
+pub fn HorizontalRule.on_child_close<T>(mut element: HorizontalRule, mut context: MarkdownContext, child: T) -> bool { true }
+pub fn TableDataElement.on_child_close<T>(mut element: TableDataElement, mut context: MarkdownContext, child: T) -> bool { true }
+pub fn Link.on_child_close<T>(mut element: Link, mut context: MarkdownContext, child: T) -> bool { true }
+pub fn ImageItem.on_child_close<T>(mut element: ImageItem, mut context: MarkdownContext, child: T) -> bool { true }
+
+pub fn TextElement.on_enter(mut element: TextElement, mut context: MarkdownContext) {
+    element.style = context.enter_style(element.style_name)
+    element.text = rich.text.Text { justify: "left" }
+}
+pub fn TextElement.on_text<T: InlineText>(mut element: TextElement, context: MarkdownContext, text: T) {
+    text.append_inline(mut element.text,context)
+}
+pub fn TextElement.on_leave(mut element: TextElement, mut context: MarkdownContext) { let _ = context.leave_style() }
+
+pub fn Paragraph.on_enter(mut element: Paragraph, mut context: MarkdownContext) {
+    element.style = context.enter_style(element.style_name)
+    element.text = rich.text.Text { justify: "left" }
+}
+pub fn Paragraph.on_text<T: InlineText>(mut element: Paragraph, context: MarkdownContext, text: T) {
+    text.append_inline(mut element.text,context)
+}
+pub fn Paragraph.on_leave(mut element: Paragraph, mut context: MarkdownContext) { let _ = context.leave_style() }
+pub fn Heading.on_text<T: InlineText>(mut element: Heading, context: MarkdownContext, text: T) {
+    text.append_inline(mut element.text,context)
+}
+pub fn Heading.on_leave(mut element: Heading, mut context: MarkdownContext) { let _ = context.leave_style() }
+
+pub fn CodeBlock.on_enter(mut element: CodeBlock, mut context: MarkdownContext) {
+    element.style = context.enter_style(element.style_name)
+    element.text = rich.text.Text { justify: "left" }
+}
+pub fn CodeBlock.on_text<T: InlineText>(mut element: CodeBlock, context: MarkdownContext, text: T) {
+    text.append_inline(mut element.text,context)
+}
+pub fn CodeBlock.on_leave(mut element: CodeBlock, mut context: MarkdownContext) { let _ = context.leave_style() }
+
+pub fn BlockQuote.on_enter(mut element: BlockQuote, mut context: MarkdownContext) {
+    element.style = context.enter_style(element.style_name)
+    element.text = rich.text.Text { justify: "left" }
+}
+pub fn BlockQuote.on_text<T: InlineText>(mut element: BlockQuote, context: MarkdownContext, text: T) {
+    text.append_inline(mut element.text,context)
+}
+pub fn BlockQuote.on_leave(mut element: BlockQuote, mut context: MarkdownContext) { let _ = context.leave_style() }
+
+pub fn ListItem.on_enter(mut element: ListItem, mut context: MarkdownContext) {
+    element.style = context.enter_style(element.style_name)
+    element.text = rich.text.Text { justify: "left" }
+}
+pub fn ListItem.on_text<T: InlineText>(mut element: ListItem, context: MarkdownContext, text: T) {
+    text.append_inline(mut element.text,context)
+}
+pub fn ListItem.on_leave(mut element: ListItem, mut context: MarkdownContext) { let _ = context.leave_style() }
+
+pub fn Link.on_enter(mut element: Link, mut context: MarkdownContext) {
+    element.style = context.enter_style(element.style_name)
+    element.text = rich.text.Text { justify: "left" }
+}
+pub fn Link.on_text<T: InlineText>(mut element: Link, context: MarkdownContext, text: T) {
+    text.append_inline(mut element.text,context)
+}
+pub fn Link.on_leave(mut element: Link, mut context: MarkdownContext) { let _ = context.leave_style() }
+pub fn ImageItem.on_text<T: InlineText>(mut element: ImageItem, context: MarkdownContext, text: T) {
+    text.append_inline(mut element.text,context)
+}
+pub fn ImageItem.on_leave(mut element: ImageItem, mut context: MarkdownContext) { let _ = context.leave_style() }
+
+// Structural nodes hand their contents to a parent and emit no segments directly.
+impl rich.console.ConsoleRenderable for UnknownElement {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+        rich.text.Text { end: "" }
+    }
+}
+impl rich.console.ConsoleRenderable for TextElement {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+        rich.text.Text { end: "" }
+    }
+}
+impl rich.console.ConsoleRenderable for ListItem {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+        rich.text.Text { end: "" }
+    }
+}
+impl rich.console.ConsoleRenderable for Link {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+        rich.text.Text { end: "" }
+    }
+}
+impl rich.console.ConsoleRenderable for TableRowElement {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+        rich.text.Text { end: "" }
+    }
+}
+impl rich.console.ConsoleRenderable for TableBodyElement {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+        rich.text.Text { end: "" }
+    }
+}
+impl rich.console.ConsoleRenderable for TableHeaderElement {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+        rich.text.Text { end: "" }
+    }
+}
+impl rich.console.ConsoleRenderable for TableDataElement {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+        rich.text.Text { end: "" }
+    }
+}

@@ -176,7 +176,7 @@ test "ANSI clamps channel values and keeps only active attributes" {
     assert (try rich.color.Color.parse("color(0001)")).is_err()
 }
 test "case insensitive prompt returns the spelling in the choices" {
-    let p = rich.prompt.PromptBase.new("",rich.console.Console.new(),false,["Été"],false)
+    let p = rich.prompt.PromptBase.new("",choices: ["Été"],case_sensitive: false)?
     assert p.check_choice("été")
     assert p.process_response("été")? == "Été"
 }

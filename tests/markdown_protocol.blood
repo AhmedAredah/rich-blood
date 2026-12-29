@@ -1,0 +1,48 @@
+namespace rich.reference
+
+test "Markdown callbacks preserve the style stack and nested inline spans" {
+    let c = rich.console.Console.new(width: 12)
+    let context = rich.markdown.MarkdownContext.new(c,c.options(),"bold")
+    let md = rich.markdown.Markdown.new("")
+    let token = rich.markdown.Token { r#type: "paragraph_open" }
+    let paragraph = rich.markdown.Paragraph.create(md,token)
+    paragraph.on_enter(mut context)
+    assert context.style_stack.len() == 2
+    paragraph.on_text(context,"hi ")
+    paragraph.on_text(context,rich.text.Text.new("all","italic"))
+    paragraph.on_leave(mut context)
+    assert context.style_stack.len() == 1
+    assert paragraph.text.plain == "hi all" && paragraph.text.spans.len() >= 2
+    let item = rich.markdown.ListItem.new()
+    item.on_enter(mut context)
+    assert !item.on_child_close(context,paragraph)
+    item.on_leave(mut context)
+    let bullet = item.render_bullet(c,c.options())?
+    assert bullet.plain == " • hi all   "
+    let list = rich.markdown.ListElement.new("bullet_list_open",.None)
+    assert !list.on_child_close(context,item)
+    let quote = rich.markdown.BlockQuote.new()
+    quote.on_enter(mut context)
+    assert !quote.on_child_close(context,list)
+    quote.on_leave(mut context)
+    assert quote.__rich_console__(c,c.options())?.plain.starts_with("▌  • hi")
+    assert !quote.on_child_close(context,paragraph)
+    let clipped = quote.__rich_console__(c,c.options().update_height(1))?
+    assert clipped.plain.split("▌ ").len() == 2
+    let unknown = rich.markdown.UnknownElement.create(md,token)
+    unknown.on_text(context,rich.text.Text.new("ignored"))
+    assert c.render(unknown)?.is_empty()
+}
+
+test "Markdown context dispatches inline code into the active table cell" {
+    let c = rich.console.Console.new(width: 30)
+    let context = rich.markdown.MarkdownContext.new(c,c.options(),"bold","python")
+    context.stack.push(.TableDataElement(rich.markdown.TableDataElement.new("right")))
+    context.on_text("code ","text")
+    context.on_text("print(1)","code_inline")
+    assert context.text.plain.is_empty()
+    if context.stack.pop()? is .TableDataElement(cell) {
+        assert cell.content.plain == "code print(1)"
+        assert cell.content.spans.len() > 1
+    } else { assert false }
+}

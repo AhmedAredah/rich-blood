@@ -3522,10 +3522,24 @@
       "returns": "None"
     },
     {
+      "name": "JupyterRenderable._repr_mimebundle_",
+      "kind": "FunctionDef",
+      "decorators": [],
+      "args": "self, include: Sequence[str], exclude: Sequence[str], **kwargs: Any",
+      "returns": "dict[str, str]"
+    },
+    {
       "name": "JupyterMixin",
       "kind": "ClassDef",
       "decorators": [],
       "bases": []
+    },
+    {
+      "name": "JupyterMixin._repr_mimebundle_",
+      "kind": "FunctionDef",
+      "decorators": [],
+      "args": "self: 'ConsoleRenderable', include: Sequence[str], exclude: Sequence[str], **kwargs: Any",
+      "returns": "dict[str, str]"
     },
     {
       "name": "display",

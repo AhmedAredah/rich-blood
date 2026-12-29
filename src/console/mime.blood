@@ -1,0 +1,101 @@
+// The notebook protocol uses the active console and therefore requires ConsoleState.
+
+namespace rich._inspect
+pub fn Inspect._repr_mimebundle_<T: std.Show>(value: Inspect<T>, include: Vec<str> = [], exclude: Vec<str> = [], kwargs: Map<str,std.json.Value> = Map.new()) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    rich.jupyter.mime_bundle(value,include,exclude)?
+}
+
+namespace rich.align
+pub fn Align._repr_mimebundle_<T: rich.console.ConsoleRenderable>(value: Align<T>, include: Vec<str> = [], exclude: Vec<str> = [], kwargs: Map<str,std.json.Value> = Map.new()) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    rich.jupyter.mime_bundle(value,include,exclude)?
+}
+
+namespace rich.align
+pub fn VerticalCenter._repr_mimebundle_<T: rich.console.ConsoleRenderable>(value: VerticalCenter<T>, include: Vec<str> = [], exclude: Vec<str> = [], kwargs: Map<str,std.json.Value> = Map.new()) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    rich.jupyter.mime_bundle(value,include,exclude)?
+}
+
+namespace rich.bar
+pub fn Bar._repr_mimebundle_(value: Bar, include: Vec<str> = [], exclude: Vec<str> = [], kwargs: Map<str,std.json.Value> = Map.new()) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    rich.jupyter.mime_bundle(value,include,exclude)?
+}
+
+namespace rich.columns
+pub fn Columns._repr_mimebundle_(value: Columns, include: Vec<str> = [], exclude: Vec<str> = [], kwargs: Map<str,std.json.Value> = Map.new()) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    rich.jupyter.mime_bundle(value,include,exclude)?
+}
+
+namespace rich.constrain
+pub fn Constrain._repr_mimebundle_<T: rich.console.ConsoleRenderable>(value: Constrain<T>, include: Vec<str> = [], exclude: Vec<str> = [], kwargs: Map<str,std.json.Value> = Map.new()) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    rich.jupyter.mime_bundle(value,include,exclude)?
+}
+
+namespace rich.emoji
+pub fn Emoji._repr_mimebundle_(value: Emoji, include: Vec<str> = [], exclude: Vec<str> = [], kwargs: Map<str,std.json.Value> = Map.new()) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    rich.jupyter.mime_bundle(value,include,exclude)?
+}
+
+namespace rich.live
+pub fn Live._repr_mimebundle_<T>(value: Live<T>, include: Vec<str> = [], exclude: Vec<str> = [], kwargs: Map<str,std.json.Value> = Map.new()) -> Map<str,str> fails { rich.errors.NotRenderableError } {
+    fail rich.errors.NotRenderableError { message: "Live manages a display. Render the current value with get_renderable()." }
+}
+
+namespace rich.markdown
+pub fn Markdown._repr_mimebundle_(value: Markdown, include: Vec<str> = [], exclude: Vec<str> = [], kwargs: Map<str,std.json.Value> = Map.new()) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    rich.jupyter.mime_bundle(value,include,exclude)?
+}
+
+namespace rich.padding
+pub fn Padding._repr_mimebundle_<T: rich.console.ConsoleRenderable>(value: Padding<T>, include: Vec<str> = [], exclude: Vec<str> = [], kwargs: Map<str,std.json.Value> = Map.new()) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    rich.jupyter.mime_bundle(value,include,exclude)?
+}
+
+namespace rich.panel
+pub fn Panel._repr_mimebundle_<T: rich.console.ConsoleRenderable>(value: Panel<T>, include: Vec<str> = [], exclude: Vec<str> = [], kwargs: Map<str,std.json.Value> = Map.new()) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    rich.jupyter.mime_bundle(value,include,exclude)?
+}
+
+namespace rich.pretty
+pub fn Pretty._repr_mimebundle_<T: rich.pretty.Represent>(value: Pretty<T>, include: Vec<str> = [], exclude: Vec<str> = [], kwargs: Map<str,std.json.Value> = Map.new()) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    rich.jupyter.mime_bundle(value,include,exclude)?
+}
+
+namespace rich.progress
+pub fn Progress._repr_mimebundle_(value: Progress, include: Vec<str> = [], exclude: Vec<str> = [], kwargs: Map<str,std.json.Value> = Map.new()) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    rich.jupyter.mime_bundle(value,include,exclude)?
+}
+
+namespace rich.progress_bar
+pub fn ProgressBar._repr_mimebundle_(value: ProgressBar, include: Vec<str> = [], exclude: Vec<str> = [], kwargs: Map<str,std.json.Value> = Map.new()) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    rich.jupyter.mime_bundle(value,include,exclude)?
+}
+
+namespace rich.rule
+pub fn Rule._repr_mimebundle_(value: Rule, include: Vec<str> = [], exclude: Vec<str> = [], kwargs: Map<str,std.json.Value> = Map.new()) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    rich.jupyter.mime_bundle(value,include,exclude)?
+}
+
+namespace rich.status
+pub fn Status._repr_mimebundle_(value: Status, include: Vec<str> = [], exclude: Vec<str> = [], kwargs: Map<str,std.json.Value> = Map.new()) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    rich.jupyter.mime_bundle(value,include,exclude)?
+}
+
+namespace rich.syntax
+pub fn Syntax._repr_mimebundle_(value: Syntax, include: Vec<str> = [], exclude: Vec<str> = [], kwargs: Map<str,std.json.Value> = Map.new()) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    rich.jupyter.mime_bundle(value,include,exclude)?
+}
+
+namespace rich.table
+pub fn Table._repr_mimebundle_(value: Table, include: Vec<str> = [], exclude: Vec<str> = [], kwargs: Map<str,std.json.Value> = Map.new()) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    rich.jupyter.mime_bundle(value,include,exclude)?
+}
+
+namespace rich.text
+pub fn Text._repr_mimebundle_(value: Text, include: Vec<str> = [], exclude: Vec<str> = [], kwargs: Map<str,std.json.Value> = Map.new()) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    rich.jupyter.mime_bundle(value,include,exclude)?
+}
+
+namespace rich.tree
+pub fn Tree._repr_mimebundle_(value: Tree, include: Vec<str> = [], exclude: Vec<str> = [], kwargs: Map<str,std.json.Value> = Map.new()) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    rich.jupyter.mime_bundle(value,include,exclude)?
+}

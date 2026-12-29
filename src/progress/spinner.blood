@@ -1,5 +1,6 @@
 namespace rich.spinner
 pub struct Spinner {
+    pub animation_id: u64 = std.sync.next_unique_id()
     pub text: rich.text.Text
     pub name: str
     pub frames: Vec<str>
@@ -19,31 +20,63 @@ pub fn Spinner.new(name: str, text: str = "", style: str = "", speed: f64 = 1.0)
     Spinner { created: std.perf.now_ns().to_f64()/1000000000.0, text: rich.text.Text.from_markup(text)?, name: name.clone(), frames: spec.1.clone(), interval: spec.0.to_f64(), style: style.clone(), speed }
 }
 
-pub fn Spinner.render(mut s: Spinner, time: f64) -> rich.text.Text {
-    let start = s.start_time ?? time
-    s.start_time = .Some(start)
-    let frame = ((time - start) * s.speed) / (s.interval / 1000.0) + s.frame_no_offset
+priv fn frame_text(s: Spinner, frame: f64) -> rich.text.Text {
     let count = s.frames.len().to_i64()
     let index = ((frame.to_i64() % count + count) % count).to_u64()
     let result = rich.text.Text {}
-    result.append(s.frames[index], s.style)
-    if s.update_speed != 0.0 {
-        s.frame_no_offset = frame
-        s.start_time = .Some(time)
-        s.speed = s.update_speed
-        s.update_speed = 0.0
-    }
+    result.append(s.frames[index],s.style)
     if !s.text.plain.is_empty() { result.append(" ", ""); result.append_text(s.text) }
     result
 }
 
+/// Render a borrowed spinner with an externally maintained start time.
+pub fn Spinner.frame_at(s: Spinner, time: f64, start: f64) -> rich.text.Text {
+    let state = s.playback()
+    state.start = .Some(start)
+    s.play(time,mut state)
+}
+/// Mutable animation state is separate from the shared frame and label data.
+@derive(Copy)
+pub struct Playback {
+    pub start: Option<f64> = .None
+    pub speed: f64 = 1.0
+    pub offset: f64 = 0.0
+    pub pending_speed: f64 = 0.0
+}
+pub fn Spinner.playback(s: Spinner) -> Playback {
+    Playback { start: s.start_time, speed: s.speed, offset: s.frame_no_offset, pending_speed: s.update_speed }
+}
+pub fn Spinner.play(s: Spinner, time: f64, mut state: Playback) -> rich.text.Text {
+    let start = state.start ?? time
+    state.start = .Some(start)
+    let frame = ((time-start)*state.speed)/(s.interval/1000.0)+state.offset
+    if state.pending_speed != 0.0 {
+        state.offset = frame
+        state.start = .Some(time)
+        state.speed = state.pending_speed
+        state.pending_speed = 0.0
+    }
+    frame_text(s,frame)
+}
+pub fn Spinner.render(mut s: Spinner, time: f64) -> rich.text.Text {
+    let state = s.playback()
+    let result = s.play(time,mut state)
+    s.frame_no_offset = state.offset
+    s.start_time = state.start
+    s.speed = state.speed
+    s.update_speed = state.pending_speed
+    result
+}
+
 pub fn Spinner.update(mut s: Spinner, text: str = "", style: str = "", speed: Option<f64> = .None) fails { rich.errors.MarkupError } {
+    s.animation_id = std.sync.next_unique_id()
     if !text.is_empty() { s.label = .None; s.text = rich.text.Text.from_markup(text)? }
     if !style.is_empty() { s.style = style.clone() }
     if speed is .Some(value) { s.update_speed = value }
 }
 
 pub fn Spinner.update_renderable<T: rich.table.CellContent>(mut s: Spinner, text: T) {
+    s.animation_id = std.sync.next_unique_id()
     s.label = .Some(text.as_cell())
     s.text = rich.text.Text {}
 }
@@ -60,16 +93,11 @@ test "spinner frames and deferred speed changes" {
 namespace rich.spinner
 impl rich.console.ConsoleRenderable for Spinner {
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
-        let spinner = value.clone()
-        rich.measure.Measurement.get(console,options,spinner.render(0.0))?
+        rich.measure.Measurement.get(console,options,value.frame_at(0.0,value.start_time ?? 0.0))?
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
-        let s = value.clone()
-        let time = console.get_time()
-        if s.start_time.is_none() {
-            s.start_time = .Some(if console.has_custom_clock() { 0.0 } else { s.created })
-        }
-        let frame = s.render(time)
+        let start = value.start_time ?? (if console.has_custom_clock() { 0.0 } else { value.created })
+        let frame = value.frame_at(console.get_time(),start)
         if value.label is .Some(label) {
             let table = rich.table.Table.grid([],[0,1])
             let cells: Vec<rich.table.Cell> = [.Text(frame.clone()),label.clone()]

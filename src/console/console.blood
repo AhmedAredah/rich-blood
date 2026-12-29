@@ -67,7 +67,6 @@ pub struct Console {
     pub quiet: bool = false
     pub no_color: bool = false
     priv themes: rich.theme.ThemeStack = rich.theme.ThemeStack.new(rich.themes.DEFAULT())
-    priv input_buffer: str = ""
     priv last_log_time: Option<str> = .None
     priv captures: Vec<str> = []
     priv recorded_segments: Vec<rich.segment.Segment> = []
@@ -496,7 +495,6 @@ pub struct ConsoleSnapshot {
     priv quiet: bool
     priv no_color: bool
     priv themes: rich.theme.ThemeStack
-    priv input_buffer: str
     priv captures: Vec<str>
     priv recorded_segments: Vec<rich.segment.Segment>
     priv recorded: str
@@ -539,7 +537,6 @@ pub fn Console.snapshot(c: Console) -> ConsoleSnapshot {
         quiet: c.quiet,
         no_color: c.no_color,
         themes: c.themes.clone(),
-        input_buffer: c.input_buffer.clone(),
         captures: c.captures.clone(),
         recorded_segments: c.recorded_segments.clone(),
         recorded: c.recorded.clone(),
@@ -582,7 +579,6 @@ pub fn ConsoleSnapshot.restore(state: ConsoleSnapshot) -> Console {
     c.quiet = state.quiet
     c.no_color = state.no_color
     c.themes = state.themes.clone()
-    c.input_buffer = state.input_buffer.clone()
     c.captures = state.captures.clone()
     c.recorded_segments = state.recorded_segments.clone()
     c.recorded = state.recorded.clone()

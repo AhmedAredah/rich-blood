@@ -3,6 +3,7 @@ pub struct ProgressColumn {
     pub table_column: rich.table.Column = rich.table.Column {}
     pub max_refresh: Option<f64> = .None
     pub renderer: Option<fn(Task) -> rich.text.Text> = .None
+    priv cache_id: u64 = std.sync.next_unique_id()
     priv cache: Map<u64,(f64,rich.text.Text)> = Map.new()
 }
 @derive(Copy)
@@ -11,40 +12,113 @@ pub fn ProgressColumn.new(table_column: Option<rich.table.Column> = .None) -> Pr
     ProgressColumn { table_column: (table_column ?? rich.table.Column {}).clone() }
 }
 pub fn ProgressColumn.render(c: ProgressColumn, task: Task) -> rich.text.Text fails { AbstractColumn } {
-    if c.renderer is .Some(render) { return render(task.clone()).clone() }
+    if c.renderer is .Some(render) { return render(task).clone() }
     fail AbstractColumn {}
 }
 pub fn ProgressColumn.__call__(mut c: ProgressColumn, task: Task) -> rich.text.Text fails { AbstractColumn } {
     let now = task.get_time()
-    if c.max_refresh is .Some(period) {
-        if task.completed == 0.0 {
-            if c.cache.lookup(task.id.value) is .Some(previous) {
-                if previous.0 + period > now { return previous.1.clone() }
-            }
-        }
-    }
+    if recent(c.cache,task,now,c.max_refresh) is .Some(hit) { return hit.clone() }
     let text = c.render(task)?
     c.cache.insert(task.id.value,(now,text.clone()))
     text
 }
 pub fn ProgressColumn.get_table_column(c: ProgressColumn) -> rich.table.Column { c.table_column.clone() }
-pub struct RenderableColumn<T> { pub table_column: Option<rich.table.Column> = .None, pub renderable: T }
+pub struct RenderableColumn<T: std.Clone> {
+    pub max_refresh: Option<f64> = .None
+    priv cache_id: u64 = std.sync.next_unique_id()
+    priv cache: Map<u64,(f64,T)> = Map.new()
+    pub table_column: Option<rich.table.Column> = .None
+    pub renderable: T
+}
 pub fn RenderableColumn.render<T: std.Clone>(c: RenderableColumn<T>, task: Task) -> T { c.renderable.clone() }
-pub struct TextColumn { pub highlighter: Option<fn(mut rich.text.Text) -> ()> = .None, pub table_column: Option<rich.table.Column> = .None, pub text_format: str, pub style: str = "", pub justify: str = "left", pub markup: bool = true }
-pub struct TaskProgressColumn { pub style: str = "none", pub justify: str = "left", pub markup: bool = true, pub highlighter: Option<fn(mut rich.text.Text) -> ()> = .None, pub table_column: Option<rich.table.Column> = .None, pub show_speed: bool = false, pub text_format: str = "[progress.percentage]{task.percentage:>3.0f}%", pub text_format_no_percentage: str = "" }
-@derive(Copy)
-pub struct TimeElapsedColumn {}
-pub struct TimeRemainingColumn { pub max_refresh: f64 = 0.5, pub table_column: Option<rich.table.Column> = .None, pub compact: bool = false, pub elapsed_when_finished: bool = false }
-@derive(Copy)
-pub struct FileSizeColumn {}
-@derive(Copy)
-pub struct TotalFileSizeColumn {}
-@derive(Copy)
-pub struct TransferSpeedColumn {}
-pub struct MofNCompleteColumn { pub table_column: Option<rich.table.Column> = .None, pub separator: str = "/" }
-pub struct DownloadColumn { pub table_column: Option<rich.table.Column> = .None, pub binary_units: bool = false }
-pub struct BarColumn { pub table_column: Option<rich.table.Column> = .None, pub bar_width: Option<u64> = .Some(40), pub style: str = "bar.back", pub complete_style: str = "bar.complete", pub finished_style: str = "bar.finished", pub pulse_style: str = "bar.pulse" }
-pub struct SpinnerColumn { pub table_column: Option<rich.table.Column> = .None, pub spinner: rich.spinner.Spinner, pub finished_text: str = " " }
+pub struct TextColumn {
+    pub max_refresh: Option<f64> = .None
+    priv cache_id: u64 = std.sync.next_unique_id()
+    priv cache: Map<u64,(f64,rich.text.Text)> = Map.new()
+    pub highlighter: Option<fn(mut rich.text.Text) -> ()> = .None
+    pub table_column: Option<rich.table.Column> = .None
+    pub text_format: str
+    pub style: str = ""
+    pub justify: str = "left"
+    pub markup: bool = true
+}
+pub struct TaskProgressColumn {
+    pub max_refresh: Option<f64> = .None
+    priv cache_id: u64 = std.sync.next_unique_id()
+    priv cache: Map<u64,(f64,rich.text.Text)> = Map.new()
+    pub style: str = "none"
+    pub justify: str = "left"
+    pub markup: bool = true
+    pub highlighter: Option<fn(mut rich.text.Text) -> ()> = .None
+    pub table_column: Option<rich.table.Column> = .None
+    pub show_speed: bool = false
+    pub text_format: str = "[progress.percentage]{task.percentage:>3.0f}%"
+    pub text_format_no_percentage: str = ""
+}
+pub struct TimeElapsedColumn {
+    pub max_refresh: Option<f64> = .None
+    priv cache_id: u64 = std.sync.next_unique_id()
+    priv cache: Map<u64,(f64,rich.text.Text)> = Map.new()
+    pub table_column: Option<rich.table.Column> = .None
+}
+pub struct TimeRemainingColumn {
+    priv cache_id: u64 = std.sync.next_unique_id()
+    priv cache: Map<u64,(f64,rich.text.Text)> = Map.new()
+    pub max_refresh: f64 = 0.5
+    pub table_column: Option<rich.table.Column> = .None
+    pub compact: bool = false
+    pub elapsed_when_finished: bool = false
+}
+pub struct FileSizeColumn {
+    pub max_refresh: Option<f64> = .None
+    priv cache_id: u64 = std.sync.next_unique_id()
+    priv cache: Map<u64,(f64,rich.text.Text)> = Map.new()
+    pub table_column: Option<rich.table.Column> = .None
+}
+pub struct TotalFileSizeColumn {
+    pub max_refresh: Option<f64> = .None
+    priv cache_id: u64 = std.sync.next_unique_id()
+    priv cache: Map<u64,(f64,rich.text.Text)> = Map.new()
+    pub table_column: Option<rich.table.Column> = .None
+}
+pub struct TransferSpeedColumn {
+    pub max_refresh: Option<f64> = .None
+    priv cache_id: u64 = std.sync.next_unique_id()
+    priv cache: Map<u64,(f64,rich.text.Text)> = Map.new()
+    pub table_column: Option<rich.table.Column> = .None
+}
+pub struct MofNCompleteColumn {
+    pub max_refresh: Option<f64> = .None
+    priv cache_id: u64 = std.sync.next_unique_id()
+    priv cache: Map<u64,(f64,rich.text.Text)> = Map.new()
+    pub table_column: Option<rich.table.Column> = .None
+    pub separator: str = "/"
+}
+pub struct DownloadColumn {
+    pub max_refresh: Option<f64> = .None
+    priv cache_id: u64 = std.sync.next_unique_id()
+    priv cache: Map<u64,(f64,rich.text.Text)> = Map.new()
+    pub table_column: Option<rich.table.Column> = .None
+    pub binary_units: bool = false
+}
+pub struct BarColumn {
+    pub max_refresh: Option<f64> = .None
+    priv cache_id: u64 = std.sync.next_unique_id()
+    priv cache: Map<u64,(f64,rich.progress_bar.ProgressBar)> = Map.new()
+    pub table_column: Option<rich.table.Column> = .None
+    pub bar_width: Option<u64> = .Some(40)
+    pub style: str = "bar.back"
+    pub complete_style: str = "bar.complete"
+    pub finished_style: str = "bar.finished"
+    pub pulse_style: str = "bar.pulse"
+}
+pub struct SpinnerColumn {
+    pub max_refresh: Option<f64> = .None
+    priv cache: Map<u64,(f64,rich.text.Text)> = Map.new()
+    pub table_column: Option<rich.table.Column> = .None
+    pub spinner: rich.spinner.Spinner
+    pub finished_text: str = " "
+}
 
 pub fn SpinnerColumn.set_spinner(mut c: SpinnerColumn, spinner_name: str, spinner_style: str = "progress.spinner", speed: f64 = 1.0) fails { NotFound, rich.errors.MarkupError } {
     c.spinner = rich.spinner.Spinner.new(spinner_name,"",spinner_style,speed)?
@@ -142,18 +216,230 @@ pub fn TaskProgressColumn.render(c: TaskProgressColumn, task: Task) -> rich.text
     column.render(task)?
 }
 
-priv fn column_text(spec: ColumnSpec, task: Task, console: rich.console.Console) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn TextColumn.get_table_column(c: TextColumn) -> rich.table.Column {
+    c.table_column.clone() ?? rich.table.Column { no_wrap: true }
+}
+pub fn TextColumn.__call__(mut c: TextColumn, task: Task) -> rich.text.Text fails { rich.errors.MarkupError } {
+    let now = task.get_time()
+    if recent(c.cache,task,now,c.max_refresh) is .Some(hit) { return hit.clone() }
+    let text = c.render(task)?
+    c.cache.insert(task.id.value,(now,text.clone()))
+    text
+}
+pub fn TaskProgressColumn.get_table_column(c: TaskProgressColumn) -> rich.table.Column {
+    c.table_column.clone() ?? rich.table.Column { no_wrap: true }
+}
+pub fn TaskProgressColumn.__call__(mut c: TaskProgressColumn, task: Task) -> rich.text.Text fails { rich.errors.MarkupError } {
+    let now = task.get_time()
+    if recent(c.cache,task,now,c.max_refresh) is .Some(hit) { return hit.clone() }
+    let text = c.render(task)?
+    c.cache.insert(task.id.value,(now,text.clone()))
+    text
+}
+pub fn BarColumn.get_table_column(c: BarColumn) -> rich.table.Column {
+    c.table_column.clone() ?? rich.table.Column {}
+}
+pub fn BarColumn.__call__(mut c: BarColumn, task: Task) -> rich.progress_bar.ProgressBar {
+    let now = task.get_time()
+    if recent(c.cache,task,now,c.max_refresh) is .Some(hit) { return hit.clone() }
+    let value = c.render(task)
+    c.cache.insert(task.id.value,(now,value.clone()))
+    value
+}
+pub fn TimeRemainingColumn.get_table_column(c: TimeRemainingColumn) -> rich.table.Column {
+    c.table_column.clone() ?? rich.table.Column {}
+}
+pub fn TimeRemainingColumn.__call__(mut c: TimeRemainingColumn, task: Task) -> rich.text.Text {
+    let now = task.get_time()
+    if recent(c.cache,task,now,.Some(c.max_refresh)) is .Some(hit) { return hit.clone() }
+    let text = c.render(task)
+    c.cache.insert(task.id.value,(now,text.clone()))
+    text
+}
+pub fn TimeElapsedColumn.new(table_column: Option<rich.table.Column> = .None) -> TimeElapsedColumn {
+    TimeElapsedColumn { table_column: table_column.clone() }
+}
+pub fn TimeElapsedColumn.get_table_column(c: TimeElapsedColumn) -> rich.table.Column {
+    c.table_column.clone() ?? rich.table.Column {}
+}
+pub fn TimeElapsedColumn.__call__(mut c: TimeElapsedColumn, task: Task) -> rich.text.Text {
+    let now = task.get_time()
+    if recent(c.cache,task,now,c.max_refresh) is .Some(hit) { return hit.clone() }
+    let value = c.render(task)
+    c.cache.insert(task.id.value,(now,value.clone()))
+    value
+}
+pub fn SpinnerColumn.get_table_column(c: SpinnerColumn) -> rich.table.Column {
+    c.table_column.clone() ?? rich.table.Column {}
+}
+pub fn SpinnerColumn.__call__(mut c: SpinnerColumn, task: Task) -> rich.text.Text {
+    let now = task.get_time()
+    if recent(c.cache,task,now,c.max_refresh) is .Some(hit) { return hit.clone() }
+    let value = c.render(task)
+    c.cache.insert(task.id.value,(now,value.clone()))
+    value
+}
+pub fn FileSizeColumn.new(table_column: Option<rich.table.Column> = .None) -> FileSizeColumn {
+    FileSizeColumn { table_column: table_column.clone() }
+}
+pub fn FileSizeColumn.get_table_column(c: FileSizeColumn) -> rich.table.Column {
+    c.table_column.clone() ?? rich.table.Column {}
+}
+pub fn FileSizeColumn.__call__(mut c: FileSizeColumn, task: Task) -> rich.text.Text {
+    let now = task.get_time()
+    if recent(c.cache,task,now,c.max_refresh) is .Some(hit) { return hit.clone() }
+    let value = c.render(task)
+    c.cache.insert(task.id.value,(now,value.clone()))
+    value
+}
+pub fn TotalFileSizeColumn.new(table_column: Option<rich.table.Column> = .None) -> TotalFileSizeColumn {
+    TotalFileSizeColumn { table_column: table_column.clone() }
+}
+pub fn TotalFileSizeColumn.get_table_column(c: TotalFileSizeColumn) -> rich.table.Column {
+    c.table_column.clone() ?? rich.table.Column {}
+}
+pub fn TotalFileSizeColumn.__call__(mut c: TotalFileSizeColumn, task: Task) -> rich.text.Text {
+    let now = task.get_time()
+    if recent(c.cache,task,now,c.max_refresh) is .Some(hit) { return hit.clone() }
+    let value = c.render(task)
+    c.cache.insert(task.id.value,(now,value.clone()))
+    value
+}
+pub fn TransferSpeedColumn.new(table_column: Option<rich.table.Column> = .None) -> TransferSpeedColumn {
+    TransferSpeedColumn { table_column: table_column.clone() }
+}
+pub fn TransferSpeedColumn.get_table_column(c: TransferSpeedColumn) -> rich.table.Column {
+    c.table_column.clone() ?? rich.table.Column {}
+}
+pub fn TransferSpeedColumn.__call__(mut c: TransferSpeedColumn, task: Task) -> rich.text.Text {
+    let now = task.get_time()
+    if recent(c.cache,task,now,c.max_refresh) is .Some(hit) { return hit.clone() }
+    let value = c.render(task)
+    c.cache.insert(task.id.value,(now,value.clone()))
+    value
+}
+pub fn MofNCompleteColumn.get_table_column(c: MofNCompleteColumn) -> rich.table.Column {
+    c.table_column.clone() ?? rich.table.Column {}
+}
+pub fn MofNCompleteColumn.__call__(mut c: MofNCompleteColumn, task: Task) -> rich.text.Text {
+    let now = task.get_time()
+    if recent(c.cache,task,now,c.max_refresh) is .Some(hit) { return hit.clone() }
+    let value = c.render(task)
+    c.cache.insert(task.id.value,(now,value.clone()))
+    value
+}
+pub fn DownloadColumn.get_table_column(c: DownloadColumn) -> rich.table.Column {
+    c.table_column.clone() ?? rich.table.Column {}
+}
+pub fn DownloadColumn.__call__(mut c: DownloadColumn, task: Task) -> rich.text.Text {
+    let now = task.get_time()
+    if recent(c.cache,task,now,c.max_refresh) is .Some(hit) { return hit.clone() }
+    let value = c.render(task)
+    c.cache.insert(task.id.value,(now,value.clone()))
+    value
+}
+pub fn RenderableColumn.get_table_column<T: std.Clone>(c: RenderableColumn<T>) -> rich.table.Column {
+    c.table_column.clone() ?? rich.table.Column {}
+}
+pub fn RenderableColumn.__call__<T: std.Clone>(mut c: RenderableColumn<T>, task: Task) -> T {
+    let now = task.get_time()
+    if recent(c.cache,task,now,c.max_refresh) is .Some(hit) { return hit.clone() }
+    let value = c.render(task)
+    c.cache.insert(task.id.value,(now,value.clone()))
+    value
+}
+priv fn column_layout(spec: ColumnSpec) -> rich.table.Column {
     match spec {
+        .Format(_) => rich.table.Column { no_wrap: true }
+        .Text(column) => column.get_table_column()
+        .Progress(column) => column.get_table_column()
+        .Bar(column) => column.get_table_column()
+        .Remaining(column) => column.get_table_column()
+        .Elapsed(column) => column.get_table_column()
+        .Spinner(column) => column.get_table_column()
+        .Size(column) => column.get_table_column()
+        .Total(column) => column.get_table_column()
+        .Speed(column) => column.get_table_column()
+        .Count(column) => column.get_table_column()
+        .Download(column) => column.get_table_column()
+        .Renderable(column) => column.get_table_column()
+        .Custom(column) => column.get_table_column()
+    }
+}
+
+priv struct ColumnCache {
+    pub key: u64 = 0
+    pub entries: Map<u64,(f64,rich.table.Cell)> = Map.new()
+    pub playback: Option<rich.spinner.Playback> = .None
+}
+
+priv fn recent<T: std.Clone>(entries: Map<u64,(f64,T)>, task: Task, now: f64, period: Option<f64>) -> Option<T> {
+    if task.completed == 0.0 {
+        if period is .Some(seconds) {
+            if entries.lookup(task.id.value) is .Some(previous) {
+                if previous.0+seconds > now { return .Some(previous.1.clone()) }
+            }
+        }
+    }
+    .None
+}
+
+priv fn cache_key(spec: ColumnSpec) -> u64 {
+    match spec {
+        .Format(_) => 0
+        .Text(c) => c.cache_id
+        .Progress(c) => c.cache_id
+        .Bar(c) => c.cache_id
+        .Remaining(c) => c.cache_id
+        .Elapsed(c) => c.cache_id
+        .Spinner(c) => c.spinner.animation_id
+        .Size(c) => c.cache_id
+        .Total(c) => c.cache_id
+        .Speed(c) => c.cache_id
+        .Count(c) => c.cache_id
+        .Download(c) => c.cache_id
+        .Renderable(c) => c.cache_id
+        .Custom(c) => c.cache_id
+    }
+}
+
+priv fn refresh_period(spec: ColumnSpec) -> Option<f64> {
+    match spec {
+        .Format(_) => .None
+        .Remaining(c) => .Some(c.max_refresh)
+        .Text(c) => c.max_refresh
+        .Progress(c) => c.max_refresh
+        .Bar(c) => c.max_refresh
+        .Elapsed(c) => c.max_refresh
+        .Spinner(c) => c.max_refresh
+        .Size(c) => c.max_refresh
+        .Total(c) => c.max_refresh
+        .Speed(c) => c.max_refresh
+        .Count(c) => c.max_refresh
+        .Download(c) => c.max_refresh
+        .Renderable(c) => c.max_refresh
+        .Custom(c) => c.max_refresh
+    }
+}
+
+priv fn column_cell(spec: ColumnSpec, task: Task, mut playback: Option<rich.spinner.Playback>) -> rich.table.Cell fails { rich.errors.MarkupError } {
+    let text = match spec {
         .Format(pattern) => TextColumn.new(pattern).render(task)?
         .Text(column) => column.render(task)?
         .Progress(column) => column.render(task)?
-        .Bar(column) => column.render(task).__rich_console__(console,console.options())?
+        .Bar(column) => return .Bar(column.render(task))
+        .Renderable(column) => return column.render(task)
         .Remaining(column) => column.render(task)
         .Elapsed(column) => column.render(task)
         .Spinner(column) => {
-            let spinner = column.clone()
-            if spinner.spinner.start_time.is_none() { spinner.spinner.start_time = task.start_time }
-            spinner.render(task)
+            if task.finished() { rich.text.Text.new(column.finished_text) }
+            else {
+                let now = task.get_time()
+                let state = playback ?? column.spinner.playback()
+                let result = column.spinner.play(now,mut state)
+                playback = .Some(state)
+                result
+            }
         }
         .Size(column) => column.render(task)
         .Total(column) => column.render(task)
@@ -162,43 +448,51 @@ priv fn column_text(spec: ColumnSpec, task: Task, console: rich.console.Console)
         .Download(column) => column.render(task)
         .Custom(column) => column.render(task) ?? rich.text.Text {}
     }
+    .Text(move text)
 }
-priv fn column_layout(spec: ColumnSpec) -> rich.table.Column {
-    let options: Option<rich.table.Column> = match spec {
-        .Text(c) => c.table_column.clone()
-        .Progress(c) => c.table_column.clone()
-        .Bar(c) => c.table_column.clone()
-        .Remaining(c) => c.table_column.clone()
-        .Spinner(c) => c.table_column.clone()
-        .Count(c) => c.table_column.clone()
-        .Download(c) => c.table_column.clone()
-        .Custom(c) => .Some(c.get_table_column())
-        _ => .None
-    }
-    options ?? rich.table.Column { no_wrap: true }
-}
-pub fn Progress.make_tasks_table(p: Progress, tasks: Vec<Task>) -> rich.table.Table fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+
+priv fn tasks_table(columns: Vec<ColumnSpec>, tasks: Vec<Task>, expand: bool, mut cache: Vec<ColumnCache>, prior: Vec<ColumnCache> = []) -> rich.table.Table fails { rich.errors.MarkupError } {
     let table = rich.table.Table.grid([],[0,1])
-    table.expand = p.expand
-    for spec in p.columns {
-        let column = column_layout(spec)
-        column.header = ""
-        column.cells = []
-        column.renderables = Map.new()
-        table.columns.push(move column)
+    table.expand = expand
+    if cache.len() != columns.len() { cache.clear() }
+    for i in 0..columns.len() {
+        let spec = columns[i]
+        table.columns.push(column_layout(spec).duplicate())
+        let key = cache_key(spec)
+        if cache.len() <= i { cache.push(ColumnCache { key }) }
+        else if cache[i].key != key { cache[i] = ColumnCache { key } }
+        if i < prior.len() && prior[i].key == cache[i].key { cache[i].playback = prior[i].playback }
     }
     for task in tasks {
         if !task.visible { continue }
-        let cells: Vec<rich.text.Text> = []
-        for spec in p.columns { cells.push(column_text(spec,task,p.console)?) }
+        let cells: Vec<rich.table.Cell> = []
+        for i in 0..columns.len() {
+            let period = refresh_period(columns[i])
+            let now = if columns[i] is .Format(_) { 0.0 } else { task.get_time() }
+            if period.is_some() {
+                let hit = if i < prior.len() && prior[i].key == cache[i].key {
+                    recent(prior[i].entries,task,now,period)
+                } else { recent(cache[i].entries,task,now,period) }
+                if hit is .Some(cell) { cells.push(cell.clone()); continue }
+            }
+            let cell = column_cell(columns[i],task,mut cache[i].playback)?
+            if period.is_some() && prior.is_empty() { cache[i].entries.insert(task.id.value,(now,cell.clone())) }
+            cells.push(move cell)
+        }
         table.add_row(cells)
     }
     table
 }
-pub fn Progress.get_renderable(p: Progress) -> rich.console.Group<rich.table.Table> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+
+// Borrowed renders can reuse live entries without cloning the frame cache.
+pub fn Progress.make_tasks_table(p: Progress, tasks: Vec<Task>) -> rich.table.Table fails { rich.errors.MarkupError } {
+    let scratch: Vec<ColumnCache> = []
+    tasks_table(p.columns,tasks,p.expand,mut scratch,p.column_cache)?
+}
+pub fn Progress.get_renderable(p: Progress) -> rich.console.Group<rich.table.Table> fails { rich.errors.MarkupError } {
     rich.console.Group.new(p.get_renderables()?)
 }
-pub fn Progress.get_renderables(p: Progress) -> Vec<rich.table.Table> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } { [p.make_tasks_table(p.tasks)?] }
+pub fn Progress.get_renderables(p: Progress) -> Vec<rich.table.Table> fails { rich.errors.MarkupError } { [p.make_tasks_table(p.tasks)?] }
 
 test "progress column formatting" {
     let task = Task { id: TaskID { value: 1 }, description: "read", total: .Some(2000.0), completed: 1000.0 }
@@ -249,4 +543,83 @@ test "custom progress column cache and refresh on advance" {
 
 pub fn RenderableColumn.empty(table_column: Option<rich.table.Column> = .None) -> RenderableColumn<str> {
     RenderableColumn.new("",table_column)
+}
+
+priv fn later() -> f64 { 32.0 }
+
+test "inherited column options, refresh periods and task eviction" {
+    let task = Task { id: TaskID { value: 1 }, description: "initial", clock: .Some(sample_time) }
+    let column = TextColumn.new("{task.description}")
+    column.max_refresh = .Some(3.0)
+    assert column.get_table_column().no_wrap
+    assert column.__call__(task)?.plain == "initial"
+    task.description = "changed"
+    assert column.__call__(task)?.plain == "initial"
+    task.clock = .Some(later)
+    assert column.__call__(task)?.plain == "changed"
+    task.completed = 1.0
+    task.description = "progress"
+    assert column.__call__(task)?.plain == "progress"
+    let size = FileSizeColumn.new(.Some(rich.table.Column { width: .Some(8) }))
+    assert size.get_table_column().width == .Some(8)
+    assert !size.get_table_column().no_wrap
+    assert size.__call__(task).plain == size.render(task).plain
+    assert !TimeElapsedColumn.new().get_table_column().no_wrap
+    assert !TransferSpeedColumn.new().get_table_column().no_wrap
+    assert !TotalFileSizeColumn.new().get_table_column().no_wrap
+    assert !TimeRemainingColumn.new().get_table_column().no_wrap
+    let label = RenderableColumn.new("heading")
+    assert label.__call__(task) == "heading"
+    let p = Progress.new([.Text(column)],get_time: .Some(sample_time),auto_refresh: false)
+    provide { std.sys.Stdio.Capture } {
+        p.start()?
+        let id = p.add_task("ready")?
+        assert p.live.renderable.plain == "ready"
+        p.update(id,description: .Some("second"),refresh: true)?
+        assert p.live.renderable.plain == "ready"
+        p.update(id,advance: .Some(1.0),refresh: true)?
+        assert p.live.renderable.plain == "second"
+        p.tasks[0].completed = 0.0
+        p.columns[0] = .Remaining(TimeRemainingColumn {})
+        p.refresh()?
+        assert p.live.renderable.plain == "-:--:--"
+        p.columns[0] = .Remaining(TimeRemainingColumn.new(true))
+        p.refresh()?
+        assert p.live.renderable.plain == "--:--"
+        p.remove_task(id)?
+        assert p.column_cache[0].entries.is_empty()
+        p.stop()?
+    }
+}
+
+
+test "bar columns cache typed renderables until completion advances" {
+    let task = Task { id: TaskID { value: 0 }, description: "", clock: .Some(sample_time) }
+    let bar = BarColumn.new()
+    bar.max_refresh = .Some(2.0)
+    assert bar.__call__(task).total == .Some(100.0)
+    task.total = .Some(50.0)
+    assert bar.__call__(task).total == .Some(100.0)
+    task.completed = 1.0
+    assert bar.__call__(task).total == .Some(50.0)
+}
+
+priv fn second_label(task: Task) -> rich.text.Text { rich.text.Text.new("second") }
+test "replacing a custom progress renderer invalidates the previous task cells" {
+    let first = ProgressColumn.new()
+    first.renderer = .Some(description)
+    first.max_refresh = .Some(12.0)
+    let second = ProgressColumn.new()
+    second.renderer = .Some(second_label)
+    second.max_refresh = .Some(12.0)
+    let p = Progress.new([.Custom(first)],get_time: .Some(sample_time),auto_refresh: false)
+    provide { std.sys.Stdio.Capture } {
+        let _ = p.add_task("first")?
+        p.start()?
+        assert p.live.renderable.plain == "first"
+        p.columns[0] = .Custom(second)
+        p.refresh()?
+        assert p.live.renderable.plain == "second"
+        p.stop()?
+    }
 }

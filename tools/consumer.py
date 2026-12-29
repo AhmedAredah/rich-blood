@@ -1,6 +1,7 @@
 """Build a separate application using the library and compare its stdout to Rich."""
 
 import io
+import json
 import shutil
 import subprocess
 import sys
@@ -37,6 +38,55 @@ class Envelope:
 
 
 console.print(Panel.fit(Envelope(), padding=0))
+from rich.prompt import (
+    Confirm,
+    FloatPrompt,
+    IntPrompt,
+    InvalidResponse,
+    Prompt,
+    PromptBase,
+)
+
+prompt_checks = []
+for kind, choices, default in (
+    (PromptBase, ["yes", "no"], "yes"),
+    (Prompt, ["yes", "no"], "yes"),
+    (IntPrompt, ["123", "456"], 123),
+    (FloatPrompt, ["0.25", "0.5"], 0.25),
+    (Confirm, ["oui", "non"], True),
+):
+    name = kind.__name__
+    instance = kind("Pick", console=console, choices=choices)
+    instance.prompt_suffix = "> "
+    instance.pre_prompt()
+    question = instance.make_prompt(default)
+    answer = instance(default=default, stream=io.StringIO(""))
+    instance.on_validate_error("X", InvalidResponse("[red]Invalid[/]"))
+    raw = kind.get_input(console, Text("Input> "), False, stream=io.StringIO("a\r\nb"))
+    literal = json.dumps(default)
+    mark = "?" if kind is Confirm else ""
+    variable = "p" + name
+    prompt_checks.extend(
+        [
+            f'    let {variable} = rich.prompt.{name}.new("Pick",console: console.clone(),choices: {json.dumps(choices)})?',
+            f'    {variable}.prompt_suffix = "> "',
+            f"    {variable}.pre_prompt()",
+            f'    assert {variable}.check_choice("{choices[0]}")',
+            f"    assert {variable}.make_prompt(.Some({literal})){mark}.plain == {json.dumps(question.plain)}",
+            f"    assert {variable}.render_default({literal}){mark}.plain == {json.dumps(instance.render_default(default).plain)}",
+            f'    assert {variable}.__call__(.Some({literal}),.Some(""))? == {json.dumps(answer)}',
+            f'    {variable}.on_validate_error("X",rich.prompt.InvalidResponse.new("[red]Invalid[/]"))?',
+            f'    assert rich.prompt.{name}.get_input(mut console,rich.text.Text.new("Input> "),false,.Some("a\\r\\nb"))? == {json.dumps(raw)}',
+        ]
+    )
+
+for name, kind, answer in (("Name", Prompt, "Zoë"), ("Count", IntPrompt, 42)):
+    response = kind.ask(name, console=console, stream=io.StringIO(str(answer)))
+    if response != answer:
+        raise ValueError(f"{name} returned {response!r} instead of {answer!r}")
+    prompt_checks.append(
+        f'    assert rich.prompt.{kind.__name__}.ask("{name}")? == {json.dumps(answer, ensure_ascii=False)}'
+    )
 expected = output.getvalue()
 
 with tempfile.TemporaryDirectory(prefix="rich-consumer-") as directory:
@@ -68,7 +118,7 @@ pub struct Envelope {}
 impl rich.console.RichCast<Message> for Envelope {
     fn __rich__(value: Self) -> Message { Message {} }
 }
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let console = rich.console.Console.new(width: 28, highlight: false)
     console.print("[bold]Welcome[/] :rocket:")?
     console.print(rich.panel.Panel.fit("Hello, 世界"))?
@@ -76,6 +126,11 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.Marku
     table.add_row(["answer","42"])
     console.print(table)?
     console.print(rich.panel.Panel.fit(Envelope {},padding: [0]))?
+    provide { std.sys.Tty.Live, rich.console.BufferedInput } {
+"""
+        + "\n".join(prompt_checks)
+        + """
+    }
 }
 """,
         encoding="utf-8",
@@ -84,7 +139,9 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.Marku
     subprocess.run(
         ["blood", "build", "app.main", "-o", "./demo"], cwd=workspace, check=True
     )
-    actual = subprocess.check_output([workspace / "demo"], cwd=workspace, text=True)
+    actual = subprocess.check_output(
+        [workspace / "demo"], cwd=workspace, text=True, input="Zoë\n42\n"
+    )
     if actual != expected:
         import difflib
 

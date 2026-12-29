@@ -71,6 +71,8 @@ with (root / "src/generated/data.blood").open("w", encoding="utf-8", newline="\n
     if previous:
         boundaries.append(encode(0x110000))
     emit("priv const NONPRINTING: str = " + lit("".join(boundaries)))
+    zeros = [cp for cp in range(0x110000) if unicodedata.decimal(chr(cp), -1) == 0]
+    emit("priv const DECIMAL_ZEROS: str = " + lit("".join(map(encode, zeros))))
     emit("namespace rich.emoji")
     groups = {}
     for k, v in sorted(EMOJI.items()):

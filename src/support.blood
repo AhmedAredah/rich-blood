@@ -76,6 +76,9 @@ pub fn FileProxy.write(mut proxy: FileProxy, text: str) -> u64 needs { std.sys.S
     // Rich returns the length of the unconsumed argument after partitioning.
     0
 }
+pub fn FileProxy.writelines(mut proxy: FileProxy, lines: [str]) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    for line in lines { let _ = proxy.write(line)? }
+}
 pub fn FileProxy.flush(mut proxy: FileProxy) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if !proxy.buffer.is_empty() { proxy.console.print(proxy.buffer)?; proxy.buffer = "" }
 }
@@ -86,8 +89,9 @@ test "buffered proxy writes complete lines and flushes the tail" {
         proxy.console.begin_capture()
         assert proxy.write("a")? == 0
         assert proxy.write("b\nc")? == 0
+        proxy.writelines(["d","e\nf","g\n","tail"])?
         proxy.flush()?
-        assert proxy.console.end_capture() == "ab\nc\n"
+        assert proxy.console.end_capture() == "ab\ncde\nfg\ntail\n"
     }
 }
 

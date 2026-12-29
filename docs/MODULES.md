@@ -67,7 +67,7 @@ Each module requires a public API review and output or behavior tests. Generated
 - [x] `rich.filesize` (2 declarations)
 - [x] `rich.highlighter` (21 declarations)
 - [x] `rich.json` (4 declarations)
-- [x] `rich.jupyter` (6 declarations)
+- [x] `rich.jupyter` (8 declarations)
 - [x] `rich.layout` (38 declarations)
 - [x] `rich.live` (12 declarations)
 - [x] `rich.live_render` (8 declarations)

@@ -26,7 +26,7 @@ Source declarations matched by spelling only. Properties, inheritance, construct
 | rich.filesize | 2 |  |
 | rich.highlighter | 21 |  |
 | rich.json | 4 |  |
-| rich.jupyter | 6 |  |
+| rich.jupyter | 8 |  |
 | rich.layout | 38 |  |
 | rich.live | 12 |  |
 | rich.live_render | 8 |  |

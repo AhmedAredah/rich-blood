@@ -21,7 +21,11 @@ def entries(nodes, prefix=""):
                 for handler in node.handlers:
                     yield from entries(handler.body, prefix)
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            if node.name.startswith("_") and not node.name.endswith("__"):
+            if (
+                node.name.startswith("_")
+                and not node.name.endswith("__")
+                and node.name != "_repr_mimebundle_"
+            ):
                 continue
             name = prefix + node.name
             row = {

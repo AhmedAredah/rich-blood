@@ -1,0 +1,97 @@
+namespace rich.console
+
+@derive(Copy)
+pub struct EndOfInput {}
+pub struct InputOptions {
+    pub markup: bool = true
+    pub emoji: bool = true
+    pub password: bool = false
+    pub stream: Option<str> = .None
+}
+
+pub fn Console.input(mut c: Console, prompt: str = "", options: InputOptions = InputOptions {}) -> str needs { InputState, std.sys.Stdio, std.sys.Tty } fails { std.sys.IoError, std.Malformed, EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    if !prompt.is_empty() { c.print(prompt,markup: .Some(options.markup),emoji: .Some(options.emoji),end: "")? }
+    let cursor: u64 = 0
+    read_response(mut c,options.password,options.stream,mut cursor)?
+}
+
+pub fn Console.input_text(mut c: Console, prompt: rich.text.Text) -> str needs { InputState, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    if !prompt.plain.is_empty() { c.print(prompt,end: "")? }
+    read_line()?
+}
+
+// Standard input belongs to the caller's service scope, including across
+// independent Prompt.ask calls and temporary console snapshots.
+pub struct PendingInput {
+    pub input_buffer: std.bytes.Bytes = std.bytes.Bytes.new()
+    pub input_at: u64 = 0
+}
+pub service InputState default BufferedInput {
+    fn acquire() -> Option<PendingInput>
+    fn release(mut pending: PendingInput)
+}
+pub layer BufferedInput: InputState {
+    let state: std.sync.Shared<std.sync.Mutex<Option<PendingInput>>> = std.sync.Shared.new_mutex<Option<PendingInput>>(.Some(PendingInput {}))
+    fn acquire() -> Option<PendingInput> {
+        std.sync.Shared.with_mutex<Option<PendingInput>,Option<PendingInput>>(state, |mut saved: Option<PendingInput>| {
+            std.mem.replace(mut saved,.None)
+        })
+    }
+    fn release(mut pending: PendingInput) {
+        std.sync.Shared.with_mutex<Option<PendingInput>, ()>(state, |mut saved: Option<PendingInput>| {
+            saved = .Some(std.mem.replace(mut pending,PendingInput {}))
+        })
+    }
+}
+
+// Keep unread bytes, including any incomplete Unicode character after a newline.
+priv fn read_line() -> str needs { InputState, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, EndOfInput } {
+    let .Some(c) = InputState.acquire() else { fail std.sys.io(.Invalid,"standard input already has a reader") }
+    defer InputState.release(mut c)
+    let start = c.input_at
+    let end = start
+    loop {
+        while end < c.input_buffer.len() && c.input_buffer.view_of()[end] != 10 { end += 1 }
+        if end < c.input_buffer.len() { break }
+        if std.sys.Stdio.read_in(mut c.input_buffer)? == 0 {
+            if start == end { fail EndOfInput {} }
+            break
+        }
+    }
+    c.input_at = std.num.min(end+1,c.input_buffer.len())
+    defer {
+        if c.input_at == c.input_buffer.len() {
+            c.input_buffer.clear()
+            c.input_at = 0
+        }
+    }
+    let line = c.input_buffer.to_str_range(start,end)?
+    line.strip_suffix("\r") ?? line.clone()
+}
+
+pub fn read_response(mut console: Console, password: bool, stream: Option<str>, mut cursor: u64) -> str needs { InputState, std.sys.Stdio, std.sys.Tty } fails { std.sys.IoError, std.Malformed, EndOfInput } {
+    if password {
+        let bytes = std.sys.Tty.prompt_no_echo("",65536)?
+        defer bytes.zeroize()
+        return bytes.to_str()?
+    }
+    if stream is .Some(source) {
+        let start = cursor
+        let end = source.find_from("\n",start) ?? source.len()
+        cursor = std.num.min(end+1,source.len())
+        return source[start..cursor].clone()
+    }
+    read_line()?
+}
+
+test "failed simultaneous acquisition preserves pending input" {
+    provide { BufferedInput, std.sys.Stdio.Capture, std.sys.Tty.Live } {
+        let .Some(buffer) = InputState.acquire() else { assert false; return }
+        buffer.input_buffer.push_str("saved\n")
+        let c = Console.new()
+        let rejected: Option<str> = try c.input()
+        assert rejected.is_none()
+        InputState.release(mut buffer)
+        assert c.input()? == "saved"
+    }
+}

@@ -27,7 +27,7 @@ Use a vector for multiple positional print objects of the same type. Blood gener
 
 - Blood runs without the Python interpreter. For interactive hosts, provide `rich._extension.Interactive`, call `rich.pretty.install()` and `rich.traceback.install()`, and obtain a shell through `rich._extension.InstalledHooks.current()`. The host passes results to `displayhook` and structured traces to `excepthook`. These handlers do not change CPython's global hooks.
 - A traceback takes explicit frame data. Python frame inspection and exception-chain discovery have no direct equivalent in this runtime.
-- Prompt streams currently take input text. The default input source is the provided standard input service. Hidden prompts require a TTY.
+- Prompt streams take input text. Supply `rich.console.BufferedInput` together with the standard input and TTY services. Keep the same layer around consecutive calls so unread input stays available. Each scope supports one standard input reader at a time. Hidden prompts require a TTY.
 - The JSON encoder accepts Blood values implementing `std.Json`. Use `.None` for compact output and `.Some(n)` for an indentation width. Text input accepts the extended numbers NaN, Infinity and -Infinity unless `allow_nan` is false. Values passed to `from_data` are encoded by `std.Json`, which serializes non-finite floats as null. For objects with custom conversion, non-string dictionary keys or references to other containers, use `JSON.from_graph`. The `std.Json` encoder has already resolved these details before `from_data` sees the encoded value.
 - Windows terminal detection uses environment hints and a TTY check. The optional Win32 package exposes the legacy console API. Windows runtime testing and automatic selection of the adapter remain open. SVG and HTML reference tests cover plain and styled Unicode text, multiline recordings, alternate themes, custom titles, escaped fields, dimensions and font ratios.
 
@@ -47,6 +47,14 @@ For mixed table rows, pass a `Vec<rich.table.Cell>` with variants such as `.Raw(
 
 ## Input, tracking and exception data
 
+Construct prompts with `Prompt.new("Name")?` or call `Prompt.ask("Name")?` directly. Use `new_text` and `ask_text` for styled Text arguments. Invalid markup fails when the prompt is created. A typed default must match the result type. An empty choice vector means unrestricted input for text and numeric prompts. The `pre_prompt` trait supplies the default hook. Blood does not dynamically dispatch Python subclass overrides.
+
+A supplied string stream retains line endings. End of input selects a supplied default. When the supplied stream is exhausted after invalid input and no usable response is possible, validation can return `EndOfInput`. Password entry uses the TTY.
+
+Progress columns expose `get_table_column`, `render` and a mutable `__call__` that caches results by task. `add_task` and instance methods that create tasks may refresh a running display, so they require the standard output service and propagate rendering errors. Use `.Renderable` with a tagged table cell for a column in a mixed table.
+
+`RichHandler` consumes a native `LogRecord`. Use `setFormatter` with `rich.logging.Formatter` for percent, brace or dollar placeholders. Use `setLevel` for the threshold and `addFilter` for named logger filters. The calling logger applies the threshold. A record highlighter can inherit, disable or replace the handler highlighter. Supply exception data in `record.traceback`. Plain formatting uses the supplied frames and notes. Rich tracebacks use the handler layout options. Python runtime frame discovery, arbitrary formatter subclasses and Python's full formatting grammar are outside this adapter.
+
 `Progress.open` and `wrap_file` return an owning reader. Inspect the task on `reader.progress`. Byte reads, line reads and seeks update the byte position. Use `read_text()` to decode the remaining bytes. The supported encodings are UTF-8, UTF-8 with a signature, ASCII and Latin-1. This reader reopens its path for positional reads, so replacing a file during a read can change the source. It does not implement the full Python codec registry or text stream buffering.
 
 `Console.print_exception` needs a structured traceback as its first argument. Supply frames to `Traceback.from_exception`, or construct a `Trace` for an exception chain or group. Local variables are explicit pretty-print nodes. The Python extractor's private set of visited exception objects has no counterpart in an owned tree of frames. Frame source context and themes still require output comparisons.
@@ -58,6 +66,8 @@ For mixed table rows, pass a `Vec<rich.table.Cell>` with variants such as `.Raw(
 Context exit methods accept optional exception type and value strings and an optional structured trace. Blood callers can omit them on success. `rich.reconfigure` accepts the same labeled settings as `Console.new`. To retain an already constructed console and its captures in a `ConfiguredConsole` scope, use `rich.ConsoleConfiguration.replace(console)`.
 
 ## Notebook rendering
+
+Rich renderables that inherit the notebook protocol expose `_repr_mimebundle_()` directly. Provide `rich.ConfiguredConsole` for shared width and theme settings. The `include` and `exclude` vectors filter MIME types. Supply optional notebook metadata in `kwargs` as a map of JSON values. Rich ignores these extra entries. A live display requires a renderable snapshot from `get_renderable()`.
 
 `rich.jupyter.print` takes the same print options as the console and uses the configured console. For a notebook, provide a `rich.jupyter.Display` implementation with a `publish` method and configure `force_jupyter: true`. The default display discards bundles when no notebook host is present. `Console.print_jupyter` exposes the host-aware path explicitly. Regular `Console.print` writes to the selected Blood stream. The integration test compares a narrow configured console with Rich and publishes both representations through a local IPython kernel.
 

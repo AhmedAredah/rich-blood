@@ -4,13 +4,25 @@ import json
 import re
 from pathlib import Path
 
+from inheritance import inherited_members
+
 root = Path(__file__).resolve().parents[1]
 api = json.loads((root / "docs/reference" / "api.json").read_text(encoding="utf-8"))
 declared = set()
+traits = {}
+implementations = []
 for source in (root / "src").rglob("*.blood"):
     namespace = ""
     owner = None
     for line in source.read_text(encoding="utf-8").splitlines():
+        if impl := re.match(r"impl(?:<.*?>)? ([\w.]+)(?:<.+?>)? for ([\w.]+)", line):
+            trait_name, receiver = impl.groups()
+            implementations.append(
+                (
+                    trait_name if "." in trait_name else namespace + "." + trait_name,
+                    receiver if "." in receiver else namespace + "." + receiver,
+                )
+            )
         if match := re.match(r"namespace (\S+)", line):
             namespace = match[1]
             owner = None
@@ -35,6 +47,8 @@ for source in (root / "src").rglob("*.blood"):
                 fields = re.findall(r"(?:^|,)\s*(?:r#)?(\w+)", line)
             else:
                 fields = re.findall(r"\bfn (?:r#)?(\w+)", line)
+            if kind == "trait":
+                traits.setdefault(owner, set()).update(fields)
             declared.update(owner + "." + field for field in fields)
             if (
                 line.startswith("}")
@@ -42,6 +56,9 @@ for source in (root / "src").rglob("*.blood"):
                 and not line.startswith("    ")
             ):
                 owner = None
+# A compiled impl provides every method in its trait, including defaults.
+for trait_name, receiver in implementations:
+    declared.update(receiver + "." + field for field in traits.get(trait_name, ()))
 result = {}
 for module, items in api.items():
     missing = []
@@ -82,3 +99,30 @@ for internal, filename, title in [
         "\n".join(report) + "\n", encoding="utf-8", newline="\n"
     )
     print(title, found, "matched,", missing, "unmatched")
+
+# Resolve Rich-defined parents separately so a class name alone cannot hide
+# an absent inherited operation. The source inventory retains all overloads.
+report = [
+    "# Inherited Rich declarations",
+    "",
+    "This check resolves Rich-defined parents, removes overridden members and compares native spellings. It excludes inherited Python standard library methods. A name match alone does not establish runtime parity.",
+    "",
+    "| Class | Inherited names | Unmatched |",
+    "|---|---:|---|",
+]
+total = gaps = 0
+for cls, members in inherited_members(api).items():
+    if not members:
+        continue
+    absent = []
+    for member, parent in sorted(members.items()):
+        native = "new" if member == "__init__" else member
+        if f"{cls}.{native}" not in declared:
+            absent.append(f"`{parent}.{member}`")
+    total += len(members)
+    gaps += len(absent)
+    report.append(f"| `{cls}` | {len(members)} | {', '.join(absent)} |")
+(root / "docs/reference/INHERITED.md").write_text(
+    "\n".join(report) + "\n", encoding="utf-8", newline="\n"
+)
+print("Inherited name review", total - gaps, "matched,", gaps, "unmatched")

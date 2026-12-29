@@ -241,3 +241,20 @@ test "all source Unicode versions and nearest lower version lookup" {
         assert rich.cells.resolve_version("invalid") == "17.0.0"
     }
 }
+
+namespace rich.cells
+
+/// Map any Unicode decimal digit to its ASCII code point.
+pub fn decimal_digit(cp: u32) -> u32 {
+    if cp < 128 { return cp }
+    let lo: u64 = 0
+    let hi = DECIMAL_ZEROS.len()/6
+    while lo < hi {
+        let mid = (lo+hi)/2
+        let zero = number(DECIMAL_ZEROS,mid*6)
+        if cp.to_u64() < zero { hi = mid }
+        else if cp.to_u64() >= zero+10 { lo = mid+1 }
+        else { return 48+(cp.to_u64()-zero).to_u32() }
+    }
+    cp
+}

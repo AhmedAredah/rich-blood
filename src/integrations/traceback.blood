@@ -85,7 +85,7 @@ pub fn Traceback.new(trace: Trace, options: TracebackOptions = TracebackOptions 
         max_frames: options.max_frames,
     }
 }
-pub struct PathHighlighter { pub highlights: Vec<str> = ["(?P<dim>.*/)(?P<bold>.+)"] }
+pub struct PathHighlighter { pub base_style: str = "", pub highlights: Vec<str> = ["(?P<dim>.*/)(?P<bold>.+)"] }
 pub fn Traceback.LEXERS() -> Map<str,str> {
     let names: Map<str,str> = Map.new()
     names.insert("","text")
@@ -95,13 +95,25 @@ pub fn Traceback.LEXERS() -> Map<str,str> {
     names.insert(".pxi","pyrex")
     names
 }
-pub fn PathHighlighter.highlight(h: PathHighlighter, mut text: rich.text.Text) {
-    if !text.plain.contains("/") || text.plain.ends_with("/") { return }
-    let parts = text.plain.split("/")
-    let name = parts[parts.len()-1].clone()
-    let start = text.len()-std.text.char_count(name).to_i64()
-    text.stylize("dim",0,.Some(start))
-    text.stylize("bold",start,.None)
+impl rich.highlighter.Highlighter for PathHighlighter {
+    fn highlight(h: Self, mut text: rich.text.Text) fails { regex.Refused } {
+        for pattern in h.highlights { let _ = text.highlight_regex(pattern,"",h.base_style)? }
+    }
+}
+pub fn PathHighlighter.__call__<T: rich.highlighter.HighlightInput>(h: PathHighlighter, text: T) -> rich.text.Text fails { regex.Refused } {
+    rich.highlighter.Highlighter.__call__(h,text)?
+}
+
+test "path highlighter copies text and respects custom expressions" {
+    let path = rich.text.Text.new("src/dir/name.py")
+    let styled = PathHighlighter {}.__call__(path)?
+    assert path.spans.is_empty()
+    assert styled.spans.len() == 2
+    assert styled.spans[0].style == "dim" && styled.spans[0].end == 8
+    assert styled.spans[1].style == "bold" && styled.spans[1].start == 8
+    let custom = PathHighlighter { highlights: ["(?P<name>abc)"], base_style: "custom." }
+    let word = custom.__call__("abc")?
+    assert word.spans[0].style == "custom.name"
 }
 
 @derive(Copy)

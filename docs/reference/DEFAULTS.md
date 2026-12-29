@@ -2,9 +2,9 @@
 
 Each Python default is compared with the Blood parameter or its labeled option. Overloads are counted separately. Matching literals have identical types and values after unwrapping an optional value. Expressions and alternative representations such as an empty style string for None need manual review. A required Blood argument can also indicate an overload or a typed context parameter.
 
-- Different literal — 152
-- Expression — 66
-- Matching literal — 656
+- Different literal — 176
+- Expression — 82
+- Matching literal — 768
 - No named parameter — 3
 - Required in Blood — 3
 
@@ -144,6 +144,46 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.prompt.PromptBase.ask` | `choices` | `None` | `[]` | `Different literal` |
 | `rich.prompt.PromptBase.ask` | `default` | `...` | `.None` | `Different literal` |
 | `rich.prompt.PromptBase.__call__` | `default` | `...` | `.None` | `Different literal` |
+| `rich.prompt.Confirm.__call__` | `default` | `...` | `.None` | `Different literal` |
+| `rich.prompt.Confirm.__init__` | `console` | `None` | `rich.console.default_console()` | `Expression` |
+| `rich.prompt.Confirm.__init__` | `choices` | `None` | `["y","n"]` | `Different literal` |
+| `rich.prompt.Confirm.ask` | `console` | `None` | `rich.console.default_console()` | `Expression` |
+| `rich.prompt.Confirm.ask` | `choices` | `None` | `["y","n"]` | `Different literal` |
+| `rich.prompt.Confirm.ask` | `console` | `None` | `rich.console.default_console()` | `Expression` |
+| `rich.prompt.Confirm.ask` | `choices` | `None` | `["y","n"]` | `Different literal` |
+| `rich.prompt.Confirm.ask` | `console` | `None` | `rich.console.default_console()` | `Expression` |
+| `rich.prompt.Confirm.ask` | `choices` | `None` | `["y","n"]` | `Different literal` |
+| `rich.prompt.Confirm.ask` | `default` | `...` | `.None` | `Different literal` |
+| `rich.prompt.FloatPrompt.__call__` | `default` | `...` | `.None` | `Different literal` |
+| `rich.prompt.FloatPrompt.__init__` | `console` | `None` | `rich.console.default_console()` | `Expression` |
+| `rich.prompt.FloatPrompt.__init__` | `choices` | `None` | `[]` | `Different literal` |
+| `rich.prompt.FloatPrompt.ask` | `console` | `None` | `rich.console.default_console()` | `Expression` |
+| `rich.prompt.FloatPrompt.ask` | `choices` | `None` | `[]` | `Different literal` |
+| `rich.prompt.FloatPrompt.ask` | `console` | `None` | `rich.console.default_console()` | `Expression` |
+| `rich.prompt.FloatPrompt.ask` | `choices` | `None` | `[]` | `Different literal` |
+| `rich.prompt.FloatPrompt.ask` | `console` | `None` | `rich.console.default_console()` | `Expression` |
+| `rich.prompt.FloatPrompt.ask` | `choices` | `None` | `[]` | `Different literal` |
+| `rich.prompt.FloatPrompt.ask` | `default` | `...` | `.None` | `Different literal` |
+| `rich.prompt.IntPrompt.__call__` | `default` | `...` | `.None` | `Different literal` |
+| `rich.prompt.IntPrompt.__init__` | `console` | `None` | `rich.console.default_console()` | `Expression` |
+| `rich.prompt.IntPrompt.__init__` | `choices` | `None` | `[]` | `Different literal` |
+| `rich.prompt.IntPrompt.ask` | `console` | `None` | `rich.console.default_console()` | `Expression` |
+| `rich.prompt.IntPrompt.ask` | `choices` | `None` | `[]` | `Different literal` |
+| `rich.prompt.IntPrompt.ask` | `console` | `None` | `rich.console.default_console()` | `Expression` |
+| `rich.prompt.IntPrompt.ask` | `choices` | `None` | `[]` | `Different literal` |
+| `rich.prompt.IntPrompt.ask` | `console` | `None` | `rich.console.default_console()` | `Expression` |
+| `rich.prompt.IntPrompt.ask` | `choices` | `None` | `[]` | `Different literal` |
+| `rich.prompt.IntPrompt.ask` | `default` | `...` | `.None` | `Different literal` |
+| `rich.prompt.Prompt.__call__` | `default` | `...` | `.None` | `Different literal` |
+| `rich.prompt.Prompt.__init__` | `console` | `None` | `rich.console.default_console()` | `Expression` |
+| `rich.prompt.Prompt.__init__` | `choices` | `None` | `[]` | `Different literal` |
+| `rich.prompt.Prompt.ask` | `console` | `None` | `rich.console.default_console()` | `Expression` |
+| `rich.prompt.Prompt.ask` | `choices` | `None` | `[]` | `Different literal` |
+| `rich.prompt.Prompt.ask` | `console` | `None` | `rich.console.default_console()` | `Expression` |
+| `rich.prompt.Prompt.ask` | `choices` | `None` | `[]` | `Different literal` |
+| `rich.prompt.Prompt.ask` | `console` | `None` | `rich.console.default_console()` | `Expression` |
+| `rich.prompt.Prompt.ask` | `choices` | `None` | `[]` | `Different literal` |
+| `rich.prompt.Prompt.ask` | `default` | `...` | `.None` | `Different literal` |
 | `rich.repr.auto` | `cls` | `None` | `—` | `No named parameter` |
 | `rich.repr.auto` | `angular` | `None` | `false` | `Different literal` |
 | `rich.repr.rich_repr` | `cls` | `None` | `—` | `No named parameter` |

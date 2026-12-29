@@ -6,9 +6,12 @@ import re
 from collections import Counter
 from pathlib import Path
 
+from inheritance import expanded_contract
+
 root = Path(__file__).resolve().parents[1]
 contract = json.loads((root / "docs/reference/api.json").read_text(encoding="utf-8"))
 native = {}
+implementations = []
 services = set()
 structs = {}
 options = {}
@@ -91,6 +94,13 @@ for path in sorted((root / "src").rglob("*.blood")):
             owner = None
         if line.startswith("}"):
             owner = None
+        if impl := re.match(r"impl(?:<.*?>)? ([\w.]+)(?:<.+?>)? for ([\w.]+)", line):
+            implementations.append(
+                tuple(
+                    name if "." in name else f"{namespace}.{name}"
+                    for name in impl.groups()
+                )
+            )
         if match := re.match(r"impl(?:<.*?>)? [\w.]+(?:<.+?>)? for ([\w.]+)", line):
             owner = match[1] if "." in match[1] else f"{namespace}.{match[1]}"
         elif match := re.match(r"pub (?:trait|service) (\w+)", line):
@@ -141,9 +151,17 @@ for path in sorted((root / "src").rglob("*.blood")):
                 options[key] = structs[typename]
                 option_defaults[key] = struct_defaults[typename]
 
+# Trait methods with default bodies may be omitted by a concrete implementation.
+for trait, receiver in implementations:
+    for key in list(native):
+        if key.startswith(trait + "."):
+            method = receiver + key[len(trait) :]
+            for mapping in (native, defaults, options, option_defaults):
+                if key in mapping:
+                    mapping.setdefault(method, mapping[key])
 counts = Counter()
 rows = []
-for mod, entries in contract.items():
+for mod, entries in expanded_contract(contract).items():
     if mod.startswith("rich._"):
         continue
     for entry in entries:
@@ -209,7 +227,7 @@ for mod, entries in contract.items():
 header = [
     "# Parameter review",
     "",
-    "This comparison maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.",
+    "This comparison includes inherited Rich callables. It maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.",
     "",
     *[f"- {name} — {count}" for name, count in sorted(counts.items())],
     "",

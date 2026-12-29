@@ -1,6 +1,6 @@
 namespace rich.markdown
 
-pub struct TableDataElement { pub content: rich.text.Text, pub justify: str }
+pub struct TableDataElement { pub new_line: bool = true, pub content: rich.text.Text, pub justify: str }
 pub fn TableDataElement.new(justify: str) -> TableDataElement {
     TableDataElement { content: rich.text.Text { justify: justify.clone() }, justify: justify.clone() }
 }
@@ -11,13 +11,13 @@ pub fn TableDataElement.create(markdown: Markdown, token: Token) -> TableDataEle
         else if css.contains("text-align:left") { "left" } else { "default" }
     TableDataElement.new(justify)
 }
-pub fn TableDataElement.on_text(mut cell: TableDataElement, context: MarkdownContext, text: str) {
-    let _ = cell.content.append(text,context.current_style().__str__())
+pub fn TableDataElement.on_text<T: InlineText>(mut cell: TableDataElement, context: MarkdownContext, text: T) {
+    text.append_inline(mut cell.content,context)
 }
-pub struct TableRowElement { pub cells: Vec<TableDataElement> = [] }
-pub struct TableHeaderElement { pub row: Option<TableRowElement> = .None }
-pub struct TableBodyElement { pub rows: Vec<TableRowElement> = [] }
-pub struct TableElement { pub header: Option<TableHeaderElement> = .None, pub body: Option<TableBodyElement> = .None }
+pub struct TableRowElement { pub new_line: bool = true, pub cells: Vec<TableDataElement> = [] }
+pub struct TableHeaderElement { pub new_line: bool = true, pub row: Option<TableRowElement> = .None }
+pub struct TableBodyElement { pub new_line: bool = true, pub rows: Vec<TableRowElement> = [] }
+pub struct TableElement { pub new_line: bool = true, pub header: Option<TableHeaderElement> = .None, pub body: Option<TableBodyElement> = .None }
 pub enum TableChild { Header(TableHeaderElement), Body(TableBodyElement) }
 pub fn TableRowElement.new() -> TableRowElement { TableRowElement {} }
 pub fn TableHeaderElement.new() -> TableHeaderElement { TableHeaderElement {} }

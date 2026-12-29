@@ -65,7 +65,7 @@ pub enum ColumnSpec {
     Format(str), Text(TextColumn), Progress(TaskProgressColumn), Bar(BarColumn),
     Elapsed(TimeElapsedColumn), Remaining(TimeRemainingColumn), Spinner(SpinnerColumn),
     Size(FileSizeColumn), Total(TotalFileSizeColumn), Speed(TransferSpeedColumn),
-    Count(MofNCompleteColumn), Download(DownloadColumn), Custom(ProgressColumn)
+    Count(MofNCompleteColumn), Download(DownloadColumn), Renderable(RenderableColumn<rich.table.Cell>), Custom(ProgressColumn)
 }
 pub struct ProgressOptions {
     pub console: rich.console.Console = rich.console.default_console()
@@ -96,6 +96,7 @@ pub struct Progress {
     pub is_started: bool = false
     pub live: rich.live.Live<rich.text.Text> = empty_display()
     priv next_id: u64 = 0
+    priv column_cache: Vec<ColumnCache> = []
 }
 
 pub fn Progress.new(columns: Vec<ColumnSpec> = [], options: ProgressOptions = ProgressOptions {}) -> Progress {
@@ -112,9 +113,9 @@ pub fn Progress.new(columns: Vec<ColumnSpec> = [], options: ProgressOptions = Pr
         disable: options.disable, expand: options.expand
     }
 }
-priv fn progress_frame(p: Progress) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
-    let group = p.get_renderable()?
-    let frame = group.__rich_console__(p.console,p.console.options())?
+priv fn progress_frame(mut p: Progress) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    let table = tasks_table(p.columns,p.tasks,p.expand,mut p.column_cache)?
+    let frame = table.__rich_console__(p.console,p.console.options())?
     frame.remove_suffix("\n")
     frame.end = "\n"
     frame
@@ -122,7 +123,7 @@ priv fn progress_frame(p: Progress) -> rich.text.Text fails { rich.errors.Markup
 
 pub fn Progress.start(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if p.disable || p.live.is_started { return }
-    let frame = progress_frame(p)?
+    let frame = progress_frame(mut p)?
     p.live = rich.live.Live.new(frame,console: p.console.clone(),auto_refresh: p.auto_refresh,
         refresh_per_second: p.refresh_per_second,transient: p.transient,
         redirect_stdout: p.redirect_stdout,redirect_stderr: p.redirect_stderr)
@@ -135,7 +136,7 @@ pub fn Progress.stop(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.Io
     errdefer {
         if p.is_started { let _: Option<()> = try finish_progress(mut p) }
     }
-    let frame = progress_frame(p)?
+    let frame = progress_frame(mut p)?
     p.live.renderable = move frame
     finish_progress(mut p)?
 }
@@ -148,7 +149,7 @@ priv fn finish_progress(mut p: Progress) needs { std.sys.Stdio } fails { std.sys
 }
 pub fn Progress.refresh(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if !p.is_started || p.disable { return }
-    let frame = progress_frame(p)?
+    let frame = progress_frame(mut p)?
     p.live.renderable = move frame
     p.live.last_refresh = p.console.get_time()
     if p.console.is_terminal() && !p.console.is_dumb_terminal() && p.console.is_interactive() {
@@ -173,7 +174,12 @@ priv fn find_task(p: Progress, id: TaskID) -> u64 fails { NotFound } {
     for i in 0..p.tasks.len() { if p.tasks[i].id == id { return i } }
     fail NotFound {}
 }
-pub fn Progress.add_task(mut p: Progress, description: str, start: bool = true, total: Option<f64> = .Some(100.0), completed: f64 = 0.0, visible: bool = true, fields: Map<str,str> = Map.new()) -> TaskID {
+pub fn Progress.add_task(mut p: Progress, description: str, start: bool = true, total: Option<f64> = .Some(100.0), completed: f64 = 0.0, visible: bool = true, fields: Map<str,str> = Map.new()) -> TaskID needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    let id = create_task(mut p,description,start,total,completed,visible,fields)
+    if p.is_started { p.refresh()? }
+    id
+}
+priv fn create_task(mut p: Progress, description: str, start: bool = true, total: Option<f64> = .Some(100.0), completed: f64 = 0.0, visible: bool = true, fields: Map<str,str> = Map.new()) -> TaskID {
     let id = TaskID { value: p.next_id }
     p.next_id += 1
     let task = Task { id, description: description.clone(), total, completed, visible, fields: fields.clone(), clock: p.get_time }
@@ -184,6 +190,7 @@ pub fn Progress.add_task(mut p: Progress, description: str, start: bool = true, 
 pub fn Progress.remove_task(mut p: Progress, task_id: TaskID) fails { NotFound } {
     let i = find_task(p,task_id)?
     let _ = p.tasks.remove(i)?
+    for cache in mut p.column_cache { let _ = cache.entries.remove(task_id.value) }
 }
 pub fn Progress.start_task(mut p: Progress, task_id: TaskID) fails { NotFound } {
     let i = find_task(p,task_id)?
@@ -278,7 +285,7 @@ test "reset replaces supplied fields without finishing or sampling" {
     let p = Progress.new([],get_time: .Some(sample_time))
     let fields: Map<str,str> = Map.new()
     fields.insert("old","old")
-    let id = p.add_task("x",true,.Some(1.0),1.0,true,fields)
+    let id = provide { std.sys.Stdio.Capture } { p.add_task("x",true,.Some(1.0),1.0,true,fields)? }
     fields.clear()
     fields.insert("new","v")
     p.reset(id,completed: 1.0,fields: fields)?
@@ -293,8 +300,8 @@ test "reset replaces supplied fields without finishing or sampling" {
 
 test "task lifecycle, stable IDs and speed sampling" {
     let progress = Progress.new()
-    let a = progress.add_task("A",true,.Some(10.0),0.0,true)
-    let b = progress.add_task("B",false,.None,0.0,true)
+    let a = provide { std.sys.Stdio.Capture } { progress.add_task("A",true,.Some(10.0),0.0,true)? }
+    let b = provide { std.sys.Stdio.Capture } { progress.add_task("B",false,.None,0.0,true)? }
     progress.advance(a,5.0)?
     assert progress.tasks[0].percentage() == 50.0
     progress.advance(a,5.0)?
@@ -315,7 +322,7 @@ test "custom columns, task fields and a supplied clock" {
     let progress = Progress.new([.Format("{task.description} {task.fields[unit]}"),.Count(MofNCompleteColumn {})],get_time: .Some(sample_time))
     let fields: Map<str,str> = Map.new()
     fields.insert("unit","files")
-    let id = progress.add_task("Copy",true,.Some(10.0),2.0,true,fields)
+    let id = provide { std.sys.Stdio.Capture } { progress.add_task("Copy",true,.Some(10.0),2.0,true,fields)? }
     assert progress.tasks[0].get_time() == 27.0
     provide { std.sys.Stdio.Capture } { progress.update(id,advance: .Some(3.0))? }
     let group = progress.get_renderable()?
@@ -353,7 +360,7 @@ test "progress restores the console on failure of the final frame" {
         let columns: Vec<ColumnSpec> = [.Text(TextColumn.new("{task.description}"))]
         let p = Progress.new(columns,console: rich.console.Console.new(force_terminal: .Some(true)))
         p.console.begin_capture()
-        let _ = p.add_task("valid")
+        let _ = provide { std.sys.Stdio.Capture } { p.add_task("valid")? }
         p.start()?
         p.refresh()?
         p.tasks[0].description = "[/bad]"

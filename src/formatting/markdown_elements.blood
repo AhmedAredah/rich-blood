@@ -29,40 +29,27 @@ pub fn Markdown.elements() -> Map<str,str> {
 pub fn Markdown.inlines() -> Vec<str> { ["em","strong","code","s"] }
 
 pub struct MarkdownElement { pub new_line: bool = true, pub text: rich.text.Text = rich.text.Text {} }
-pub struct UnknownElement { pub token: Token }
+pub struct UnknownElement { pub new_line: bool = true, pub token: Token = Token { r#type: "" } }
 pub fn MarkdownElement.create(markdown: Markdown, token: Token) -> MarkdownElement { MarkdownElement {} }
-pub fn MarkdownElement.on_enter(mut element: MarkdownElement, mut context: MarkdownContext) {}
-pub fn MarkdownElement.on_text(mut element: MarkdownElement, mut context: MarkdownContext, text: str) {}
-pub fn MarkdownElement.on_leave(mut element: MarkdownElement, mut context: MarkdownContext) {}
-pub fn MarkdownElement.on_child_close(mut element: MarkdownElement, mut context: MarkdownContext, child: MarkdownElement) -> bool { true }
 impl rich.console.ConsoleRenderable for MarkdownElement {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         rich.text.Text { end: "" }
     }
 }
-pub struct TextElement { pub style_name: str = "none", pub text: rich.text.Text = rich.text.Text {} }
-pub fn TextElement.on_enter(mut element: TextElement, mut context: MarkdownContext) {
-    context.enter_style(element.style_name)
-    element.text = rich.text.Text { justify: "left" }
-}
-pub fn TextElement.on_text(mut element: TextElement, context: MarkdownContext, text: str) {
-    let _ = element.text.append(text,context.current_style().__str__())
-}
-pub fn TextElement.on_leave(mut element: TextElement, mut context: MarkdownContext) { let _ = context.leave_style() }
-
+pub struct TextElement { pub new_line: bool = true, pub style: rich.style.Style = rich.style.Style.null(), pub style_name: str = "none", pub text: rich.text.Text = rich.text.Text {} }
 pub fn Paragraph.new(justify: str) -> Paragraph { Paragraph { text: rich.text.Text {}, justify: justify.clone() } }
-pub fn Paragraph.create(markdown: Markdown, token: Token) -> Paragraph { Paragraph.new(markdown.justify) }
+pub fn Paragraph.create(markdown: Markdown, token: Token) -> Paragraph { Paragraph.new(if markdown.justify.is_empty() { "left" } else { markdown.justify.clone() }) }
 pub struct HeadingFormat { pub justify: str = "left", pub style: str = "" }
 pub fn Heading.LEVEL_ALIGN() -> Map<str,str> {
     let result: Map<str,str> = Map.new()
     for i in 1..7 { result.insert("h$i",if i == 1 { "center" } else { "left" }) }
     result
 }
-pub fn Heading.new(tag: str) -> Heading { Heading { tag: tag.clone(), text: rich.text.Text {} } }
+pub fn Heading.new(tag: str) -> Heading { Heading { tag: tag.clone(), style_name: "markdown.$tag", text: rich.text.Text {} } }
 pub fn Heading.create(markdown: Markdown, token: Token) -> Heading { Heading.new(token.tag) }
 pub fn Heading.on_enter(mut h: Heading, mut context: MarkdownContext) {
-    h.text = rich.text.Text { justify: Heading.LEVEL_ALIGN().lookup(h.tag) ?? "left" }
-    context.enter_style("markdown.${h.tag}")
+    h.text = rich.text.Text {}
+    h.style = context.enter_style(h.style_name)
 }
 pub fn CodeBlock.new(lexer_name: str, theme: str) -> CodeBlock { CodeBlock { lexer_name: lexer_name.clone(), theme: theme.clone(), text: rich.text.Text {} } }
 pub fn CodeBlock.create(markdown: Markdown, token: Token) -> CodeBlock {
@@ -70,24 +57,24 @@ pub fn CodeBlock.create(markdown: Markdown, token: Token) -> CodeBlock {
     CodeBlock.new(if language.is_empty() { "text" } else { language.clone() },markdown.code_theme)
 }
 pub fn BlockQuote.new() -> BlockQuote { BlockQuote {} }
-pub fn BlockQuote.on_child_close(mut quote: BlockQuote, context: MarkdownContext, child: rich.text.Text) -> bool {
-    quote.elements.push(child.clone())
+pub fn BlockQuote.on_child_close<T: Child>(mut quote: BlockQuote, context: MarkdownContext, child: T) -> bool {
+    quote.elements.push(child.as_element())
     false
 }
 impl rich.console.ConsoleRenderable for BlockQuote {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let result = rich.text.Text { end: "" }
         let width = options.max_width - std.num.min(options.max_width,4)
-        for child in value.elements {
-            let lines = child.wrap(console,width,"left","fold",4,.Some(false))
-            for line in lines.lines { result.append("▌ ","markdown.block_quote"); result.append_text(line); result.append("\n","") }
-        }
+        let style = value.style.__str__()
+        let group = rich.console.Group.new(value.elements)
+        let lines = console.render_lines(group,.Some(options.update_width(width)),style)?
+        for line in lines { result.append("▌ ",style); result.append_text(rich.text.from_segments(line)); result.append("\n","") }
         result
     }
 }
 impl rich.console.ConsoleRenderable for HorizontalRule {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
-        rich.text.Text { plain: std.text.repeat("-",options.max_width), style: "markdown.hr" }
+        rich.text.Text { plain: std.text.repeat("-",options.max_width), style: "markdown.hr", end: "\n\n" }
     }
 }
 pub fn ListElement.new(list_type: str, list_start: Option<u64>) -> ListElement { ListElement { list_type: list_type.clone(), list_start: list_start ?? 1 } }
@@ -97,9 +84,8 @@ pub fn ListElement.create(markdown: Markdown, token: Token) -> ListElement {
 }
 pub fn ListElement.on_child_close(mut list: ListElement, context: MarkdownContext, child: ListItem) -> bool { list.items.push(child.clone()); false }
 pub fn ListItem.new() -> ListItem { ListItem { text: rich.text.Text {} } }
-pub fn ListItem.on_child_close(mut item: ListItem, context: MarkdownContext, child: rich.text.Text) -> bool {
-    if !item.text.plain.is_empty() { item.text.append("\n","") }
-    item.text.append_text(child)
+pub fn ListItem.on_child_close<T: Child>(mut item: ListItem, context: MarkdownContext, child: T) -> bool {
+    item.elements.push(child.as_element())
     false
 }
 impl rich.console.ConsoleRenderable for ListElement {
@@ -107,8 +93,9 @@ impl rich.console.ConsoleRenderable for ListElement {
         let result = rich.text.Text { end: "" }
         for i in 0..value.items.len() {
             let item = value.items[i]
-            let line = if value.list_type == "bullet_list_open" { item.render_bullet(console,options) }
-                else { item.render_number(console,options,value.list_start+i,value.list_start+value.items.len()) }
+            let line = if value.list_type == "bullet_list_open" { item.render_bullet(console,options)? }
+                else { item.render_number(console,options,value.list_start+i,value.list_start+value.items.len())? }
+            if line.plain.is_empty() { continue }
             result.append_text(line)
             result.append("\n","")
         }
@@ -116,15 +103,14 @@ impl rich.console.ConsoleRenderable for ListElement {
     }
 }
 pub fn Link.new(text: str, href: str) -> Link { Link { text: rich.text.Text.new(text), href: href.clone() } }
-pub fn Link.create(markdown: Markdown, token: Token) -> Link { Link.new(token.content,token.attrs.lookup("href") ?? "") }
+pub fn Link.create(markdown: Markdown, token: Token) -> Link { Link.new(token.content,token.attrs.lookup("href") ?? "#") }
 pub fn ImageItem.new(destination: str, hyperlinks: bool) -> ImageItem { ImageItem { text: rich.text.Text {}, destination: destination.clone(), hyperlinks } }
 pub fn ImageItem.create(markdown: Markdown, token: Token) -> ImageItem {
-    let image = ImageItem.new(token.attrs.lookup("src") ?? "",markdown.hyperlinks)
-    image.text = rich.text.Text.new(token.content)
-    image
+    ImageItem.new(token.attrs.lookup("src") ?? "",markdown.hyperlinks)
 }
-pub fn ImageItem.on_enter(mut image: ImageItem, context: MarkdownContext) {
+pub fn ImageItem.on_enter(mut image: ImageItem, mut context: MarkdownContext) {
     image.link = context.current_style().link.clone()
+    image.style = context.enter_style(image.style_name)
     image.text = rich.text.Text { justify: "left" }
 }
 impl rich.console.ConsoleRenderable for ImageItem {

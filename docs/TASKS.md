@@ -30,9 +30,12 @@ The port milestones record native implementations. The separate module checklist
 - [x] Compare Python default arguments to native declarations and report required arguments, expressions and differing literal values.
 - [x] Review the remaining default values, including optional object arguments and the difference between unset and empty values.
 
+- [x] Resolve inherited Rich members and check concrete methods, including defaults provided by Blood traits.
+- [x] Compare prompt validation, retry output, typed defaults and choice spelling against the pinned Python implementation.
+
 ## Integration evidence
 
-- The isolated consumer compares the full console sample with Rich, including a custom two-step conversion inside a panel. The renderer fixtures include the complete demonstration at 80 and 120 columns.
+- The isolated consumer compares the full console sample with Rich, including a custom two-step conversion inside a panel, prompt hooks and successive requests on a single input stream. The renderer fixtures include the complete demonstration at 80 and 120 columns.
 - The data audit checks the Unicode versions, emoji, spinner sequences, default styles and syntax palettes. It compares the native decoder output with the pinned Python dependencies.
 - Conversion tests cover nested cycles, sibling renderables, logging, measurement, custom endings and the errors raised by strict rendering. Console fixtures check alignment, explicit zero dimensions, inherited settings and markup validation.
 - The notebook test publishes both MIME types through a local IPython kernel. It does not exercise a browser frontend.

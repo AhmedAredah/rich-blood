@@ -17,10 +17,9 @@ from rich.jupyter import _render_segments
 SOURCE = r"""namespace notebook
 pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let sample = rich.text.Text.from_markup("[bold red]Hello, 界[/] & <data>")?
-    let item = rich.jupyter.JupyterMixin<rich.text.Text> { renderable: sample }
     let data = provide { rich.ConfiguredConsole } {
         rich.reconfigure(width: 9,highlight: false,color_system: "")
-        item._repr_mimebundle_()?
+        sample._repr_mimebundle_()?
     }
     let plain = std.json.encode(data.lookup("text/plain") ?? "")
     let html = std.json.encode(data.lookup("text/html") ?? "")

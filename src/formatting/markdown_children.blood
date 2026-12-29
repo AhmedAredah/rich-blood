@@ -1,0 +1,91 @@
+namespace rich.markdown
+
+/// Keep typed children until the container knows its available width.
+pub enum Element {
+    Paragraph(Paragraph),
+    Heading(Heading),
+    CodeBlock(CodeBlock),
+    BlockQuote(BlockQuote),
+    ListElement(ListElement),
+    ListItem(ListItem),
+    ImageItem(ImageItem),
+    Link(Link),
+    HorizontalRule(HorizontalRule),
+    TextElement(TextElement),
+    TableElement(TableElement),
+    TableHeaderElement(TableHeaderElement),
+    TableRowElement(TableRowElement),
+    TableBodyElement(TableBodyElement),
+    TableDataElement(TableDataElement),
+    MarkdownElement(MarkdownElement),
+    UnknownElement(UnknownElement),
+    Text(rich.text.Text),
+}
+pub trait Child { fn as_element(value: Self) -> Element from {} }
+impl Child for Element { fn as_element(value: Self) -> Element { value.clone() } }
+impl Child for Paragraph { fn as_element(value: Self) -> Element { .Paragraph(value.clone()) } }
+impl Child for Heading { fn as_element(value: Self) -> Element { .Heading(value.clone()) } }
+impl Child for CodeBlock { fn as_element(value: Self) -> Element { .CodeBlock(value.clone()) } }
+impl Child for BlockQuote { fn as_element(value: Self) -> Element { .BlockQuote(value.clone()) } }
+impl Child for ListElement { fn as_element(value: Self) -> Element { .ListElement(value.clone()) } }
+impl Child for ListItem { fn as_element(value: Self) -> Element { .ListItem(value.clone()) } }
+impl Child for ImageItem { fn as_element(value: Self) -> Element { .ImageItem(value.clone()) } }
+impl Child for Link { fn as_element(value: Self) -> Element { .Link(value.clone()) } }
+impl Child for HorizontalRule { fn as_element(value: Self) -> Element { .HorizontalRule(value) } }
+impl Child for TextElement { fn as_element(value: Self) -> Element { .TextElement(value.clone()) } }
+impl Child for TableElement { fn as_element(value: Self) -> Element { .TableElement(value.clone()) } }
+impl Child for TableHeaderElement { fn as_element(value: Self) -> Element { .TableHeaderElement(value.clone()) } }
+impl Child for TableRowElement { fn as_element(value: Self) -> Element { .TableRowElement(value.clone()) } }
+impl Child for TableBodyElement { fn as_element(value: Self) -> Element { .TableBodyElement(value.clone()) } }
+impl Child for TableDataElement { fn as_element(value: Self) -> Element { .TableDataElement(value.clone()) } }
+impl Child for MarkdownElement { fn as_element(value: Self) -> Element { .MarkdownElement(value.clone()) } }
+impl Child for UnknownElement { fn as_element(value: Self) -> Element { .UnknownElement(value.clone()) } }
+impl Child for rich.text.Text { fn as_element(value: Self) -> Element { .Text(value.clone()) } }
+
+impl rich.console.ConsoleRenderable for Element {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+        match value {
+            .Paragraph(item) => item.__rich_console__(console,options)?
+            .Heading(item) => item.__rich_console__(console,options)?
+            .CodeBlock(item) => item.__rich_console__(console,options)?
+            .BlockQuote(item) => item.__rich_console__(console,options)?
+            .ListElement(item) => item.__rich_console__(console,options)?
+            .ListItem(item) => item.__rich_console__(console,options)?
+            .ImageItem(item) => item.__rich_console__(console,options)?
+            .Link(item) => item.__rich_console__(console,options)?
+            .HorizontalRule(item) => item.__rich_console__(console,options)?
+            .TextElement(item) => item.__rich_console__(console,options)?
+            .TableElement(item) => item.__rich_console__(console,options)?
+            .TableHeaderElement(item) => item.__rich_console__(console,options)?
+            .TableRowElement(item) => item.__rich_console__(console,options)?
+            .TableBodyElement(item) => item.__rich_console__(console,options)?
+            .TableDataElement(item) => item.__rich_console__(console,options)?
+            .MarkdownElement(item) => item.__rich_console__(console,options)?
+            .UnknownElement(item) => item.__rich_console__(console,options)?
+            .Text(item) => item.__rich_console__(console,options)?
+        }
+    }
+}
+
+priv fn dispatch_text<T: InlineText>(mut context: MarkdownContext, text: T) {
+    let top: Option<Element> = try context.stack.pop()
+    let .Some(active) = move top else {
+        let target = std.mem.replace(mut context.text,rich.text.Text {})
+        text.append_inline(mut target,context)
+        context.text = move target
+        return
+    }
+    let updated: Element = match move active {
+        .Paragraph(item) => { item.on_text(context,text); .Paragraph(move item) }
+        .Heading(item) => { item.on_text(context,text); .Heading(move item) }
+        .CodeBlock(item) => { item.on_text(context,text); .CodeBlock(move item) }
+        .BlockQuote(item) => { item.on_text(context,text); .BlockQuote(move item) }
+        .ListItem(item) => { item.on_text(context,text); .ListItem(move item) }
+        .ImageItem(item) => { item.on_text(context,text); .ImageItem(move item) }
+        .Link(item) => { item.on_text(context,text); .Link(move item) }
+        .TextElement(item) => { item.on_text(context,text); .TextElement(move item) }
+        .TableDataElement(item) => { item.on_text(context,text); .TableDataElement(move item) }
+        other => move other
+    }
+    context.stack.items.push(move updated)
+}

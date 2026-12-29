@@ -1,16 +1,27 @@
 namespace rich.logging
 pub struct LogRecord {
     pub message: str
+    pub name: str = "root"
+    pub created: Option<std.time.Timestamp> = .None
+    pub asctime: str = ""
+    pub levelno: u64 = 20
+    pub funcName: str = ""
+    pub extra: Map<str,str> = Map.new()
     pub levelname: str = "INFO"
     pub pathname: str = ""
     pub lineno: u64 = 0
     pub time: str = ""
-    pub highlighter: Option<fn(mut rich.text.Text) -> ()> = .None
+    pub highlighter: rich.console.OptionChange<fn(mut rich.text.Text) -> ()> = .Unchanged
     pub markup: Option<bool> = .None
     pub traceback: Option<rich.traceback.Traceback> = .None
 }
 
+priv fn default_highlighter() -> Option<fn(mut rich.text.Text) -> ()> { .Some(rich.highlighter.highlight_repr) }
 pub struct RichHandler {
+    pub formatter: Option<Formatter> = .None
+    pub filters: Vec<Filter> = []
+    pub last_error: Option<LogRecord> = .None
+    pub error_handler: Option<fn(LogRecord) -> ()> = .None
     pub console: rich.console.Console = rich.console.default_console()
     pub level: u64 = 0
     pub show_time: bool = true
@@ -18,7 +29,7 @@ pub struct RichHandler {
     pub show_level: bool = true
     pub show_path: bool = true
     pub enable_link_path: bool = true
-    pub highlighter: Option<fn(mut rich.text.Text) -> ()> = .None
+    pub highlighter: Option<fn(mut rich.text.Text) -> ()> = default_highlighter()
     pub markup: bool = false
     pub rich_tracebacks: bool = false
     pub tracebacks_width: Option<u64> = .None
@@ -70,7 +81,7 @@ pub fn RichHandler.new(options: HandlerOptions = HandlerOptions {}) -> RichHandl
         show_level: options.show_level,
         show_path: options.show_path,
         enable_link_path: options.enable_link_path,
-        highlighter: options.highlighter,
+        highlighter: if options.highlighter.is_some() { options.highlighter } else { .Some(rich.highlighter.highlight_repr) },
         markup: options.markup,
         rich_tracebacks: options.rich_tracebacks,
         tracebacks_width: options.tracebacks_width,
@@ -96,8 +107,9 @@ pub fn RichHandler.get_level_text(h: RichHandler, record: LogRecord) -> rich.tex
 pub fn RichHandler.render_message(h: RichHandler, record: LogRecord, message: str) -> rich.text.Text fails { rich.errors.MarkupError } {
     let result = if record.markup ?? h.markup { rich.text.Text.from_markup(message)? } else { rich.text.Text.new(message) }
     if record.highlighter is .Some(custom) { custom(mut result) }
-    else if h.highlighter is .Some(custom) { custom(mut result) }
-    else { rich.highlighter.highlight_repr(mut result) }
+    else if record.highlighter is .Unchanged {
+        if h.highlighter is .Some(custom) { custom(mut result) }
+    }
     let _ = result.highlight_words(h.keywords,"logging.keyword",true)
     result
 }
@@ -133,13 +145,19 @@ pub fn RichHandler.render(mut h: RichHandler, record: LogRecord, traceback: Opti
     table
 }
 
-pub fn RichHandler.emit(mut h: RichHandler, record: LogRecord) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn RichHandler.emit(mut h: RichHandler, record: LogRecord) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let item = record.clone()
-    if h.show_time && item.time.is_empty() {
-        let now = std.time.local(std.sys.Clock.wall())?
-        item.time = std.time.format_civil(now,h.log_time_format)
+    if item.created.is_none() && (h.show_time || h.formatter.is_some()) {
+        item.created = .Some(std.sys.Clock.wall())
     }
-    let message = h.render_message(item,item.message)?
+    if h.show_time && item.time.is_empty() {
+        let pattern = h.log_time_format.clone()
+        if h.formatter is .Some(fmt) {
+            if !fmt.datefmt.is_empty() { pattern = fmt.datefmt.clone() }
+        }
+        let now = std.time.local(item.created ?? std.sys.Clock.wall())?
+        item.time = std.time.format_civil(now,pattern)
+    }
     let exception: Option<rich.traceback.Traceback> = .None
     if h.rich_tracebacks {
         if item.traceback is .Some(trace) {
@@ -152,8 +170,12 @@ pub fn RichHandler.emit(mut h: RichHandler, record: LogRecord) needs { std.sys.S
             exception = .Some(move report)
         }
     }
+    if exception.is_some() { item.traceback = .None }
+    let message = h.render_message(item,h.format(item)?)?
     let output = h.render(item,exception,message)?
-    h.console.print(output)?
+    if h.console.file < 0 { h.handleError(record); return }
+    let printed: Option<()> = try h.console.print(output)
+    if printed.is_none() { h.handleError(record) }
 }
 
 namespace rich.console
