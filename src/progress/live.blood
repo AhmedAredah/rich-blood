@@ -236,7 +236,7 @@ pub fn Status.new<T: rich.table.CellContent>(status: T, options: StatusOptions =
 }
 pub fn Status.start(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     s.live.renderable = s.renderable.clone()
-    s.live.start()?
+    s.live.start(true)?
 }
 pub fn Status.stop(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } { s.live.stop()? }
 pub fn Status.update(mut s: Status, status: Option<str> = .None, spinner: Option<str> = .None, spinner_style: Option<str> = .None, speed: Option<f64> = .None) needs { std.sys.Stdio } fails { NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, std.sys.IoError } {
@@ -525,5 +525,19 @@ test "status keeps the speed change across borrowed live frames" {
         assert spinner.frame_at(0.16,0.08).plain == "⠸ busy"
         assert spinner.frame_at(0.24,0.08).plain == "⠼ busy"
         assert spinner.frame_at(0.241,0.08).plain == "⠴ busy"
+    }
+}
+
+test "starting a status displays the first frame immediately" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(force_terminal: .Some(true),force_interactive: .Some(true))
+        let status = c.status("working")?
+        status.live.console.begin_capture()
+        status.start()?
+        let initial = status.live.console.end_capture()
+        status.live.console.begin_capture()
+        status.stop()?
+        let _ = status.live.console.end_capture()
+        assert initial.contains("working")
     }
 }

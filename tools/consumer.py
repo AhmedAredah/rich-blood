@@ -30,6 +30,9 @@ console.print(table)
 mapping = {"a": 1, "b": 2}
 console.print(mapping, end="!")
 console.print(mapping, width=12)
+console.print("start", mapping, "count", 12, sep="|", end="!")
+console.print(Text("left", "bold"), "right", sep=" + ")
+console.print("", end="!")
 
 
 class Message:
@@ -199,6 +202,9 @@ pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, rich.
     mapping.insert("b",2)
     console.print(mapping,end: "!")?
     console.print(mapping,width: 12)?
+    console.print(("start",mapping,"count",12i64),sep: "|",end: "!")?
+    console.print((rich.text.Text.new("left","bold"),"right"),sep: " + ")?
+    console.print("",end: "!")?
     console.print(rich.panel.Panel.fit(Envelope {},padding: [0]))?
     provide { std.sys.Tty.Live, rich.console.BufferedInput } {
 """

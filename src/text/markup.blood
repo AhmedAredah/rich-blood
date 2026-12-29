@@ -62,6 +62,10 @@ priv fn literal(mut text: rich.text.Text, value: str, emoji: bool, emoji_variant
 
 pub fn render(markup: str, style: str = "", emoji: bool = true, emoji_variant: str = "") -> rich.text.Text fails { rich.errors.MarkupError } {
     let text = rich.text.Text { style: style.clone() }
+    if !markup.contains("[") {
+        literal(mut text,markup,emoji,emoji_variant)
+        return text
+    }
     let stack: Vec<(str, u64)> = []
     let closed: Vec<(i64,u64,u64)> = []
     let start: u64 = 0
@@ -71,15 +75,15 @@ pub fn render(markup: str, style: str = "", emoji: bool = true, emoji_variant: s
         if markup.byte(i) == 92 { slashes += 1; i += 1; continue }
         let j = closing(markup, i)
         if j == 0 { slashes = 0; i += 1; continue }
-        literal(mut text, markup[start..i - slashes], emoji,emoji_variant)
+        literal(mut text, markup[start..i - slashes], emoji,"")
         text.plain.push(std.text.repeat("\\", slashes / 2))
         let escaped = slashes % 2 == 1
         slashes = 0
         start = j + 1
-        if escaped { text.plain.push(markup[i..start]); i = start; continue }
+        if escaped { literal(mut text,markup[i..start],emoji,""); i = start; continue }
         let raw = markup[i + 1..j].clone()
         if raw.starts_with("/") {
-            let closing_name = raw[1..raw.len()].clone().trim()
+            let closing_name = raw[1..(raw.find("=") ?? raw.len())].clone().trim()
             let name = if closing_name.is_empty() { "" } else { rich.style.Style.normalize(closing_name) }
             let k = stack.len()
             let found = false
@@ -89,8 +93,8 @@ pub fn render(markup: str, style: str = "", emoji: bool = true, emoji_variant: s
             }
             if !found {
                 let position = std.text.char_count(markup[0..i])
-                let reason = if name.is_empty() { "has nothing to close" } else { "doesn't match any open tag" }
-                fail rich.errors.MarkupError { message: "closing tag '[$raw]' at position $position $reason" }
+                if name.is_empty() { fail rich.errors.MarkupError { message: "closing tag '[/]' at position $position has nothing to close" } }
+                fail rich.errors.MarkupError { message: "closing tag '[$raw]' at position $position doesn't match any open tag" }
             }
             let index = stack[k].1
             let end = text.len()
@@ -115,7 +119,7 @@ pub fn render(markup: str, style: str = "", emoji: bool = true, emoji_variant: s
         }
         i = start
     }
-    literal(mut text, markup[start..markup.len()], emoji,emoji_variant)
+    literal(mut text, markup[start..markup.len()], emoji,"")
     let end = text.len()
     for i in 0..stack.len() {
         let index = stack[stack.len()-1-i].1

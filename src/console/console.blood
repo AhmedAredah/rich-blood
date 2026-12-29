@@ -371,7 +371,7 @@ priv fn crop_output(c: Console, mut text: rich.text.Text, width: u64) {
         if rich.cells.cell_len(line,"auto") > width { break true }
     } else { false }
     if changed {
-        let parts = text.split("\n",false,true)
+        let parts = rich._wrap.split_text(text,"\n",allow_blank: true)
         for i in 0..parts.lines.len() {
             if !parts.lines[i].spans.is_empty() && (parts.lines[i].plain.contains("️") || parts.lines[i].plain.contains("‍")) {
                 let segments = c.render_spans(parts.lines[i])
@@ -390,8 +390,8 @@ priv fn crop_output(c: Console, mut text: rich.text.Text, width: u64) {
         let result: Vec<str> = []
         for i in 0..endings.len() {
             let limit = if i == 0 { width-std.num.min(last,width) } else { width }
-            let count = std.num.min(limit,rich.cells.cell_len(endings[i],"auto"))
-            result.push(rich.cells.set_cell_size(endings[i],count,"auto"))
+            if rich.cells.cell_len(endings[i]) <= limit { result.push(endings[i].clone()) }
+            else { result.push(rich.cells.set_cell_size(endings[i],limit)) }
         }
         text.end = std.text.join(result,"\n")
     }
@@ -400,7 +400,7 @@ priv fn crop_output(c: Console, mut text: rich.text.Text, width: u64) {
 priv fn print_content<T: ConsoleRenderable>(objects: T, c: Console, options: ConsoleOptions, align: bool) -> Option<rich.text.Text> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if options.max_width == 0 {
         if objects.render_kind() is .String { let _ = objects.__rich_measure__(c,options)? }
-        if (objects.is_sequence() && objects.uses_print_end()) || !objects.conversion_type().is_empty() { let _ = objects.__rich_console__(c,options.update_width(1))? }
+        if objects.is_sequence() || !objects.conversion_type().is_empty() { let _ = objects.__rich_console__(c,options.update_width(1))? }
         return .None
     }
     if align {

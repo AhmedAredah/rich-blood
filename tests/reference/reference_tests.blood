@@ -89,6 +89,34 @@ test "reference nonprinting Unicode strings and bytes" {
     assert rich.pretty.pretty_repr(bytes4,80,4,.None,.Some(2)) == "b'\\x80\\x7f'"
 }
 
+test "reference nested containers and separator widths" {
+    let nested: (Vec<str>,(i64,bool),Vec<str>) = (["世","x"],(1i64,true),["é","中"])
+    assert rich.pretty.pretty_repr(nested,9) == "(\n    [\n        '世',\n        'x'\n    ],\n    (\n        1,\n        True\n    ),\n    [\n        'é',\n        '中'\n    ]\n)"
+    assert rich.pretty.pretty_repr(nested,10) == "(\n    [\n        '世',\n        'x'\n    ],\n    (\n        1,\n        True\n    ),\n    [\n        'é',\n        '中'\n    ]\n)"
+    assert rich.pretty.pretty_repr(nested,11) == "(\n    [\n        '世',\n        'x'\n    ],\n    (\n        1,\n        True\n    ),\n    [\n        'é',\n        '中'\n    ]\n)"
+    assert rich.pretty.pretty_repr(nested,12) == "(\n    [\n        '世',\n        'x'\n    ],\n    (\n        1,\n        True\n    ),\n    [\n        'é',\n        '中'\n    ]\n)"
+    assert rich.pretty.pretty_repr(nested,13) == "(\n    [\n        '世',\n        'x'\n    ],\n    (\n        1,\n        True\n    ),\n    [\n        'é',\n        '中'\n    ]\n)"
+    assert rich.pretty.pretty_repr(nested,14) == "(\n    [\n        '世',\n        'x'\n    ],\n    (\n        1,\n        True\n    ),\n    [\n        'é',\n        '中'\n    ]\n)"
+    assert rich.pretty.pretty_repr(nested,15) == "(\n    [\n        '世',\n        'x'\n    ],\n    (1, True),\n    [\n        'é',\n        '中'\n    ]\n)"
+    assert rich.pretty.pretty_repr(nested,16) == "(\n    [\n        '世',\n        'x'\n    ],\n    (1, True),\n    [\n        'é',\n        '中'\n    ]\n)"
+    assert rich.pretty.pretty_repr(nested,17) == "(\n    ['世', 'x'],\n    (1, True),\n    ['é', '中']\n)"
+    assert rich.pretty.pretty_repr(nested,18) == "(\n    ['世', 'x'],\n    (1, True),\n    ['é', '中']\n)"
+    assert rich.pretty.pretty_repr(nested,19) == "(\n    ['世', 'x'],\n    (1, True),\n    ['é', '中']\n)"
+    assert rich.pretty.pretty_repr(nested,20) == "(\n    ['世', 'x'],\n    (1, True),\n    ['é', '中']\n)"
+    assert rich.pretty.pretty_repr(nested,21) == "(\n    ['世', 'x'],\n    (1, True),\n    ['é', '中']\n)"
+    assert rich.pretty.pretty_repr(nested,22) == "(\n    ['世', 'x'],\n    (1, True),\n    ['é', '中']\n)"
+    assert rich.pretty.pretty_repr(nested) == "(['世', 'x'], (1, True), ['é', '中'])"
+    assert rich.pretty.pretty_repr(nested,80,4,.Some(2)) == "(['世', 'x'], (1, True), ... +1)"
+    assert rich.pretty.pretty_repr(nested,80,4,.None,.None,.Some(1)) == "([...], (...), [...])"
+    assert rich.pretty.Node {}.iter_tokens().len() == 0
+    let root = rich.pretty.traverse(nested)
+    assert root.empty == ""
+    assert root.last == true
+    let empty: (Vec<i64>,Map<str,i64>) = ([],Map.new())
+    assert rich.pretty.pretty_repr(empty,80,4,.None,.None,.Some(1)) == "([...], {...})"
+    assert rich.pretty.traverse(empty).children[0].open_brace == ""
+}
+
 test "reference JSON numeric boundaries and character escapes" {
     assert rich.json.JSON.new("[-0, -0.0, 0.0001, 1e-5, -1.23e-6, 1e15, 1e16, 1.2e25, 5e-324]",indent: .None,ensure_ascii: true)?.text.plain == "[0, -0.0, 0.0001, 1e-05, -1.23e-06, 1000000000000000.0, 1e+16, 1.2e+25, 5e-324]"
     assert rich.json.JSON.new("{\"x\":\"☃\\u007f\\u001b🚀\"}",indent: .None,ensure_ascii: true)?.text.plain == "{\"x\": \"\\u2603\\u007f\\u001b\\ud83d\\ude80\"}"
@@ -1380,6 +1408,40 @@ test "reference markup" {
     assert rich.text.Text.from_markup("[nil, [nil]]")?.spans[0].style == "nil"
     assert rich.markup.escape("\\[red]") == "\\\\\\[red]"
     assert rich.text.Text.from_markup("\\[red]")?.plain == "[red]"
+    assert rich.markup.escape("\\[red :heart:]") == "\\\\\\[red :heart:]"
+    assert rich.text.Text.from_markup("\\[red :heart:]")?.plain == "[red ❤]"
+    assert rich.markup.escape("[link=https://x]X[/link=https://x]") == "\\[link=https://x]X\\[/link=https://x]"
+    assert rich.text.Text.from_markup("[link=https://x]X[/link=https://x]")?.plain == "X"
+    assert rich.text.Text.from_markup("[link=https://x]X[/link=https://x]")?.spans[0].start == 0
+    assert rich.text.Text.from_markup("[link=https://x]X[/link=https://x]")?.spans[0].end == 1
+    assert rich.text.Text.from_markup("[link=https://x]X[/link=https://x]")?.spans[0].style == "link https://x"
+}
+
+test "reference scalar indexing and slices" {
+    let sample = rich.text.Text.from_markup("[red]A世[/]é","blue")?
+    let part0 = sample.__getitem__(1i64)?
+    assert part0.__repr__() == "<text '世' [Span(0, 1, 'red')] ''>"
+    assert part0.end == ""
+    let part1 = sample.__getitem__(-2i64)?
+    assert part1.__repr__() == "<text '世' [] ''>"
+    assert part1.end == ""
+    let part2 = sample.__getitem__(rich.text.Slice { start: .Some(0), stop: .Some(2) })?
+    assert part2.__repr__() == "<text 'A世' [Span(0, 2, 'red')] 'blue'>"
+    assert part2.end == "\n"
+    let part3 = sample.__getitem__(rich.text.Slice { stop: .Some(-1) })?
+    assert part3.__repr__() == "<text 'A世' [Span(0, 2, 'red')] 'blue'>"
+    assert part3.end == "\n"
+    let part4 = sample.__getitem__(rich.text.Slice { start: .Some(-1) })?
+    assert part4.__repr__() == "<text 'é' [] 'blue'>"
+    assert part4.end == "\n"
+    let part5 = sample.__getitem__(rich.text.Slice { start: .Some(2), stop: .Some(1) })?
+    assert part5.__repr__() == "<text '' [] 'blue'>"
+    assert part5.end == "\n"
+    let part6 = sample.__getitem__(rich.text.Slice { start: .Some(-99), stop: .Some(99) })?
+    assert part6.__repr__() == "<text 'A世é' [Span(0, 2, 'red')] 'blue'>"
+    assert part6.end == "\n"
+    assert rich.text.Text.from_markup(":heart:","",true,"text")?.plain == "❤︎"
+    assert rich.text.Text.from_markup("[red]:heart:[/]","",true,"text")?.plain == "❤"
 }
 
 test "reference task attributes and format specifications" {

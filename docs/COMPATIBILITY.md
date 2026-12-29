@@ -2,7 +2,7 @@
 
 The source contract is Textualize Rich 15.1.0 at the revision in UPSTREAM. Keep the Python spelling of every public module, type, field and operation.
 
-Blood 0.0.26 uses dotted namespaces, companion functions and explicit borrowing. Use `rich.color.Color.parse("red")` and `rich.text.Text.new("hi")`. Computed Python properties such as `ColorTriplet.hex` are methods. Reserved names use the raw identifier syntax, such as `Control.r#move`. Python exceptions map to typed failures. Blood supports trailing defaults and labeled fields on an options struct. For example, use `Console.new(width: 28, highlight: false)`. Optional values use `.Some(value)` or `.None`. A Python variadic sequence maps to a Blood vector. Module objects requiring runtime construction, including box presets, use zero-argument functions. Span offsets count Unicode code points.
+Blood 0.0.26 uses dotted namespaces, companion functions and explicit borrowing. Use `rich.color.Color.parse("red")` and `rich.text.Text.new("hi")`. Computed Python properties such as `ColorTriplet.hex` are methods. Reserved names use the raw identifier syntax, such as `Control.r#move`. Python exceptions map to typed failures. Blood supports trailing defaults and labeled fields on an options struct. For example, use `Console.new(width: 28, highlight: false)`. Optional values use `.Some(value)` or `.None`. A Python variadic sequence maps to a Blood vector. For mixed arguments, pass a tuple of two to four objects to `Console.print`, for example `console.print(("count",12i64),sep: "=")?`. To display a tuple as one value, wrap it in `rich.pretty.Pretty.new`. Module objects requiring runtime construction, including box presets, use zero-argument functions. Span offsets count Unicode code points.
 
 ## Outstanding differences
 
@@ -57,7 +57,7 @@ A supplied string stream retains line endings. End of input selects a supplied d
 
 `TextColumn` and `TaskProgressColumn` format task attributes and `{task.fields[name]}` before parsing markup. Replacement text stays literal even if it contains braces. For example, `{task.completed:.1f}/{task.total:g}` preserves fractional progress. Task amounts use Blood floats. Custom fields are strings, so numeric format codes apply only to numeric task attributes. Invalid formats and missing fields propagate as `MarkupError` through the column rendering API.
 
-Progress columns expose `get_table_column`, `render` and a mutable `__call__` that caches results by task. `add_task` and instance methods that create tasks may refresh a running display, so they require the standard output service and propagate rendering errors. Use `.Renderable` with a tagged table cell for a column in a mixed table.
+Progress columns expose `get_table_column`, `render` and a mutable `__call__` that caches results by task. `add_task`, `advance`, `reset` and tracked reads can refresh a running display, so they require the standard output service and propagate rendering errors. `Progress.tick()` rebuilds the frame when the refresh interval has elapsed. Resetting a task refreshes the display even in manual mode. Use `.Renderable` with a tagged table cell for a column in a mixed table.
 
 `RichHandler` consumes a native `LogRecord`. Use `setFormatter` with `rich.logging.Formatter` for percent, brace or dollar placeholders. Use `setLevel` for the threshold and `addFilter` for named logger filters. The calling logger applies the threshold. A record highlighter can inherit, disable or replace the handler highlighter. Supply exception data in `record.traceback`. Plain formatting uses the supplied frames and notes. Rich tracebacks use the handler layout options. Python runtime frame discovery, arbitrary formatter subclasses and Python's full formatting grammar are outside this adapter.
 
@@ -89,6 +89,8 @@ The standard `JSON.new`, `JSON.from_data` and print paths accept the same option
 ## Text mutation and internal utilities
 
 `Text.append` and `Text.__add__` accept strings or styled text. Apply styling to the text object before appending it. Blood requires one failure signature across the generic implementations. The string append path is infallible, so a separate style on an existing text object is ignored instead of raising Python's `ValueError`. `Text.assemble` accepts vectors of strings, text objects or pairs of strings containing the text and style. For mixed parts, build the result with successive calls to `append`.
+
+Use `text.__getitem__(1i64)?` for one character or `text.__getitem__(rich.text.Slice { stop: .Some(5) })?` for a slice. Blood requires the integer type on literals passed to a generic parameter. Omitted bounds and negative offsets follow Python. A step other than one raises `InvalidSlice`, and an out-of-range integer raises `NotFound`. An empty separator in `Text.split` raises `EmptySeparator`.
 
 `Text.append`, `append_text` and `append_tokens` return a borrowed view of the updated text. Use `set_plain` for Rich's property setter behavior, including control stripping and span trimming. A direct assignment to the public field cannot invoke a setter in Blood.
 

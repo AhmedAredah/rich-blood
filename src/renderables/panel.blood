@@ -132,7 +132,7 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Panel
         let subtitle = value.styled_subtitle.clone() ?? console.render_str(value.subtitle.replace("\n", " "),markup: .Some(true))?
         title.plain = title.plain.replace("\n"," ")
         subtitle.plain = subtitle.plain.replace("\n"," ")
-        let lines = child.split("\n",false,true)
+        let lines = rich._wrap.split_text(child,"\n",allow_blank: true)
         if !value.expand {
             let natural = margin
             for line in lines.lines { natural = std.num.max(natural, margin + line.cell_len()) }

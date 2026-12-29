@@ -347,7 +347,7 @@ impl rich.console.ConsoleRenderable for Syntax {
             text = text.with_indent_guides(.Some(value.tab_size),"│","$comment dim$upright")
         }
         let inks = if value.line_numbers { gutter_styles(theme,console,text.style) } else { ("","") }
-        let lines = text.split("\n",false,true)
+        let lines = rich._wrap.split_text(text,"\n",allow_blank: true)
         let bounds = value.line_range ?? (.None,.None)
         let pad = rich.padding.Padding.unpack(value.padding) ?? (0,0,0,0)
         let numbers = number_width(value)
@@ -465,7 +465,7 @@ test "background override covers highlighted tokens and padding" {
     let code = Syntax.new("x = 1","python",padding: [1,3],background_color: "red")
     let output = code.__rich_console__(c,c.options())?
     let red = rich.style.Style.parse("on red")?.bgcolor
-    for line in output.split("\n").lines {
+    for line in output.split("\n")?.lines {
         for offset in 0..line.len() { assert line.get_style_at_offset(c,offset).bgcolor == red }
     }
     let ansi = c.format(output)

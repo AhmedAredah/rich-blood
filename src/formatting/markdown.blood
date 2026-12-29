@@ -124,7 +124,7 @@ impl rich.console.ConsoleRenderable for Markdown {
         for element in blocks_for(value,console) {
             let text = element.__rich_console__(console,options)?
             if !text.style.is_empty() && text.plain.contains("\n") {
-                let lines = text.split("\n",false,true)
+                let lines = rich._wrap.split_text(text,"\n",allow_blank: true)
                 for i in 0..lines.len() {
                     if i > 0 { result.append("\n","") }
                     result.append_text(lines.lines[i])

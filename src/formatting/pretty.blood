@@ -17,52 +17,86 @@ pub struct Node {
     pub separator: str = ", "
 }
 
+// A single traversal drives token collection, output and early width rejection.
+priv trait TokenSink {
+    fn emit_token(mut sink: Self, token: str) -> bool
+}
+priv impl TokenSink for Vec<str> {
+    fn emit_token(mut sink: Self, token: str) -> bool { sink.push(token.clone()); true }
+}
+priv impl TokenSink for str {
+    fn emit_token(mut sink: Self, token: str) -> bool { sink.push(token); true }
+}
+@derive(Copy)
+priv struct WidthBudget { used: u64, limit: u64 }
+priv impl TokenSink for WidthBudget {
+    fn emit_token(mut sink: Self, token: str) -> bool {
+        if sink.used > sink.limit { return false }
+        let cells = rich.cells.cell_len(token)
+        if cells > sink.limit-sink.used { return false }
+        sink.used += cells
+        true
+    }
+}
+
+priv fn visit_tokens<S: TokenSink>(node: Node, mut sink: S) -> bool {
+    if !node.key_repr.is_empty() {
+        if !sink.emit_token(node.key_repr) || !sink.emit_token(node.key_separator) { return false }
+    }
+    if !node.value_repr.is_empty() { return sink.emit_token(node.value_repr) }
+    if node.children.is_empty() { return node.empty.is_empty() || sink.emit_token(node.empty) }
+    if !sink.emit_token(node.open_brace) { return false }
+    let singleton = node.is_tuple && !node.is_namedtuple && node.children.len() == 1
+    for child in node.children {
+        if !visit_tokens(child,mut sink) { return false }
+        if singleton {
+            if !sink.emit_token(",") { return false }
+        } else if !child.last && !sink.emit_token(node.separator) { return false }
+    }
+    sink.emit_token(node.close_brace)
+}
+
 pub fn Node.iter_tokens(node: Node) -> Vec<str> {
     let tokens: Vec<str> = []
-    if !node.key_repr.is_empty() { tokens.push(node.key_repr.clone()); tokens.push(node.key_separator.clone()) }
-    if !node.value_repr.is_empty() { tokens.push(node.value_repr.clone()) }
-    else if node.children.is_empty() { tokens.push(node.empty.clone()) }
-    else {
-        tokens.push(node.open_brace.clone())
-        for i in 0..node.children.len() {
-            let child = node.children[i]
-            for token in child.iter_tokens() { tokens.push(token.clone()) }
-            if node.is_tuple && !node.is_namedtuple && node.children.len() == 1 { tokens.push(",") }
-            else if !child.last { tokens.push(node.separator.clone()) }
-        }
-        tokens.push(node.close_brace.clone())
-    }
+    let _ = visit_tokens(node,mut tokens)
     tokens
 }
 
 pub fn Node.check_length(node: Node, start_length: u64, max_length: u64) -> bool {
-    let width = start_length
-    for token in node.iter_tokens() {
-        width += rich.cells.cell_len(token,"auto")
-        if width > max_length { return false }
-    }
-    true
+    let budget = WidthBudget { used: start_length, limit: max_length }
+    visit_tokens(node,mut budget)
 }
 
-priv fn format_node(n: Node, width: u64, indent: u64, depth: u64, expand: bool) -> str {
-    if n.children.is_empty() || (!expand && n.check_length(indent*depth,width)) { return std.text.join(n.iter_tokens(),"") }
-    let out = ""
+priv fn format_node(n: Node, width: u64, indent: u64, padding: u64, suffix_width: u64, expand: bool, mut out: str) {
+    if n.children.is_empty() || (!expand && n.check_length(padding+suffix_width,width)) {
+        let _ = visit_tokens(n,mut out)
+        return
+    }
     if !n.key_repr.is_empty() { out.push(n.key_repr); out.push(n.key_separator) }
     out.push(n.open_brace)
-    let spaces = std.text.repeat(" ",indent*depth)
+    let spaces = std.text.repeat(" ",padding)
     let child_indent = std.text.repeat(" ",indent)
+    let singleton = n.is_tuple && n.children.len() == 1
+    let separator = if singleton { "," } else { n.separator.clone() }
+    // Rich reserves the untrimmed suffix even on the final child.
+    let suffix = rich.cells.cell_len(separator)
+    let trimmed = std.text.trim_end(separator)
     for i in 0..n.children.len() {
-        out.push("\n$spaces$child_indent")
-        out.push(format_node(n.children[i],width,indent,depth+1,expand))
-        if i+1 < n.children.len() || (n.is_tuple && n.children.len()==1 && !n.is_namedtuple) { out.push(std.text.trim_end(n.separator)) }
+        out.push("\n")
+        out.push(spaces)
+        out.push(child_indent)
+        format_node(n.children[i],width,indent,padding+indent,suffix,expand,mut out)
+        if i+1 < n.children.len() || singleton { out.push(trimmed) }
     }
-    out.push("\n$spaces")
+    out.push("\n")
+    out.push(spaces)
     out.push(n.close_brace)
-    out
 }
 
 pub fn Node.render(n: Node, max_width: u64 = 80, indent_size: u64 = 4, expand_all: bool = false) -> str {
-    format_node(n,max_width,indent_size,0,expand_all)
+    let result = ""
+    format_node(n,max_width,indent_size,0,0,expand_all,mut result)
+    result
 }
 
 pub trait Represent { fn to_node(value: Self) -> Node from {} }
@@ -82,9 +116,25 @@ impl<T: Represent> Represent for Option<T> {
         Node { value_repr: "None" }
     }
 }
+priv fn tuple_node(move children: Vec<Node>) -> Node {
+    let root = Node { open_brace: "(", close_brace: ")", is_tuple: true, children: move children }
+    let count = root.children.len()
+    for i in 0..count { root.children[i].last = i+1 == count }
+    root
+}
+impl<A: Represent, B: Represent> Represent for (A,B) {
+    fn to_node(value: Self) -> Node { tuple_node([value.0.to_node(), value.1.to_node()]) }
+}
+impl<A: Represent, B: Represent, C: Represent> Represent for (A,B,C) {
+    fn to_node(value: Self) -> Node { tuple_node([value.0.to_node(), value.1.to_node(), value.2.to_node()]) }
+}
+impl<A: Represent, B: Represent, C: Represent, D: Represent> Represent for (A,B,C,D) {
+    fn to_node(value: Self) -> Node { tuple_node([value.0.to_node(), value.1.to_node(), value.2.to_node(), value.3.to_node()]) }
+}
 impl<T: Represent> Represent for Vec<T> {
     fn to_node(value: Self) -> Node {
-        let root = Node { open_brace: "[", close_brace: "]", empty: "[]" }
+        if value.is_empty() { return Node { empty: "[]" } }
+        let root = Node { open_brace: "[", close_brace: "]" }
         for i in 0..value.len() {
             let item = value[i].to_node()
             item.last = i+1 == value.len()
@@ -95,7 +145,8 @@ impl<T: Represent> Represent for Vec<T> {
 }
 impl<T: Represent + std.Clone> Represent for Map<str,T> {
     fn to_node(value: Self) -> Node {
-        let root = Node { open_brace: "{", close_brace: "}", empty: "{}" }
+        if value.is_empty() { return Node { empty: "{}" } }
+        let root = Node { open_brace: "{", close_brace: "}" }
         for key in value.keys() {
             if value.lookup(key) is .Some(v) {
                 let item = v.to_node()
@@ -135,14 +186,23 @@ priv fn limit_node(mut node: Node, depth: u64, max_length: Option<u64>, max_stri
         if node.string_value is .Some(raw) { node.value_repr = truncated(raw,limit,node.value_repr) }
         if node.string_key is .Some(raw) { node.key_repr = truncated(raw,limit,node.key_repr) }
     }
-    if node.children.is_empty() { return }
     if max_depth is .Some(limit) {
-        if depth >= limit {
-            node.value_repr = "${node.open_brace}...${node.close_brace}"
+        if depth >= limit && (!node.open_brace.is_empty() || !node.empty.is_empty()) {
+            node.value_repr = match node.empty {
+                "[]" => "[...]",
+                "{}" => "{...}",
+                "()" => "(...)",
+                _ => "${node.open_brace}...${node.close_brace}",
+            }
+            node.open_brace = ""
+            node.close_brace = ""
+            node.empty = ""
             node.children = []
+            if depth == 0 { node.last = false }
             return
         }
     }
+    if node.children.is_empty() { return }
     let count = node.children.len()
     let keep = std.num.min(count,max_length ?? count)
     if keep < count {
@@ -153,10 +213,14 @@ priv fn limit_node(mut node: Node, depth: u64, max_length: Option<u64>, max_stri
 }
 pub fn traverse<T: Represent>(_object: T, max_length: Option<u64> = .None, max_string: Option<u64> = .None, max_depth: Option<u64> = .None) -> Node {
     let root = _object.to_node()
+    root.last = true
     if max_length.is_some() || max_string.is_some() || max_depth.is_some() { limit_node(mut root,0,max_length,max_string,max_depth) }
     root
 }
-pub fn is_expandable<T: Represent>(obj: T) -> bool { !obj.to_node().open_brace.is_empty() }
+pub fn is_expandable<T: Represent>(obj: T) -> bool {
+    let node = obj.to_node()
+    !node.open_brace.is_empty() || !node.empty.is_empty()
+}
 pub fn pretty_repr<T: Represent>(_object: T, max_width: u64 = 80, indent_size: u64 = 4, max_length: Option<u64> = .None, max_string: Option<u64> = .None, max_depth: Option<u64> = .None, expand_all: bool = false) -> str {
     traverse(_object,max_length,max_string,max_depth).render(max_width,indent_size,expand_all)
 }
@@ -312,7 +376,11 @@ pub fn render_scope<T: rich.pretty.Represent + std.Clone>(scope: Map<str,T>, opt
 }
 
 namespace rich.pretty
-pub fn Node.__str__(node: Node) -> str { std.text.join(node.iter_tokens(),"") }
+pub fn Node.__str__(node: Node) -> str {
+    let result = ""
+    let _ = visit_tokens(node,mut result)
+    result
+}
 
 test "pretty shortens both keys and values and escapes control characters" {
     let data: Map<str,str> = Map.new()

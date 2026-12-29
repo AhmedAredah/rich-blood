@@ -23,7 +23,7 @@ from rich.emoji import Emoji
 from rich.errors import MarkupError
 from rich.json import JSON
 from rich.markup import escape, render
-from rich.pretty import pretty_repr
+from rich.pretty import pretty_repr, traverse
 
 
 def q(s):
@@ -107,6 +107,34 @@ for n, data in enumerate([b"a\xff\n", b"hi'\x00", b"'\"\\\t\n\r", b"", b"\x80\x7
         f"rich.pretty.pretty_repr(bytes{n},80,4,.None,.Some(2))",
         pretty_repr(data, max_string=2),
     )
+end()
+
+group("nested containers and separator widths")
+nested = (["世", "x"], (1, True), ["é", "中"])
+lines.append(
+    '    let nested: (Vec<str>,(i64,bool),Vec<str>) = (["世","x"],(1i64,true),["é","中"])'
+)
+for width in range(9, 23):
+    eq(f"rich.pretty.pretty_repr(nested,{width})", pretty_repr(nested, max_width=width))
+eq("rich.pretty.pretty_repr(nested)", pretty_repr(nested))
+eq("rich.pretty.pretty_repr(nested,80,4,.Some(2))", pretty_repr(nested, max_length=2))
+eq(
+    "rich.pretty.pretty_repr(nested,80,4,.None,.None,.Some(1))",
+    pretty_repr(nested, max_depth=1),
+)
+eq("rich.pretty.Node {}.iter_tokens().len()", 0)
+lines.append("    let root = rich.pretty.traverse(nested)")
+eq("root.empty", traverse(nested).empty)
+lines.append(f"    assert root.last == {str(traverse(nested).last).lower()}")
+lines.append("    let empty: (Vec<i64>,Map<str,i64>) = ([],Map.new())")
+eq(
+    "rich.pretty.pretty_repr(empty,80,4,.None,.None,.Some(1))",
+    pretty_repr(([], {}), max_depth=1),
+)
+eq(
+    "rich.pretty.traverse(empty).children[0].open_brace",
+    traverse(([], {})).children[0].open_brace,
+)
 end()
 
 group("JSON numeric boundaries and character escapes")
@@ -439,6 +467,8 @@ for s in [
     "[b]é😽[/]",
     "[nil, [nil]]",
     r"\[red]",
+    r"\[red :heart:]",
+    "[link=https://x]X[/link=https://x]",
 ]:
     eq(f"rich.markup.escape({q(s)})", escape(s))
     t = render(s)
@@ -449,6 +479,31 @@ for s in [
                 f"rich.text.Text.from_markup({q(s)})?.spans[{i}].{key}",
                 getattr(span, key),
             )
+end()
+from rich.text import Text
+
+group("scalar indexing and slices")
+sample = Text.from_markup("[red]A世[/]é", style="blue")
+lines.append('    let sample = rich.text.Text.from_markup("[red]A世[/]é","blue")?')
+for i, index in enumerate(
+    [1, -2, slice(0, 2), slice(None, -1), slice(-1, None), slice(2, 1), slice(-99, 99)]
+):
+    arg = f"{index}i64"
+    if isinstance(index, slice):
+        fields = [
+            f"{name}: .Some({value})"
+            for name, value in (("start", index.start), ("stop", index.stop))
+            if value is not None
+        ]
+        arg = "rich.text.Slice { " + ", ".join(fields) + " }"
+    lines.append(f"    let part{i} = sample.__getitem__({arg})?")
+    eq(f"part{i}.__repr__()", repr(sample[index]))
+    eq(f"part{i}.end", sample[index].end)
+for markup in (":heart:", "[red]:heart:[/]"):
+    eq(
+        f'rich.text.Text.from_markup({q(markup)},"",true,"text")?.plain',
+        Text.from_markup(markup, emoji_variant="text").plain,
+    )
 end()
 from rich.progress import Task, TextColumn
 

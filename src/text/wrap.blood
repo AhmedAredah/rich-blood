@@ -68,7 +68,7 @@ pub fn Lines.justify(mut l: Lines, console: rich.console.Console, width: u64, ju
             l.lines[i].truncate(width,overflow,false)
             l.lines[i].align(justify,width," ")
         } else if justify == "full" && i + 1 < l.len() {
-            let pieces = l.lines[i].split(" ",false,false)
+            let pieces = rich._wrap.split_text(l.lines[i]," ")
             if pieces.len() == 0 { l.lines[i] = rich.text.Text {}; continue }
             let total: u64 = 0
             for part in pieces.lines { total += part.cell_len() }
@@ -142,25 +142,39 @@ pub fn Text.divide(t: Text, offsets: Vec<u64>) -> rich.containers.Lines {
     result
 }
 
-pub fn Text.split(t: Text, separator: str = "\n", include_separator: bool = false, allow_blank: bool = false) -> rich.containers.Lines {
-    if separator.is_empty() || !t.plain.contains(separator) { return rich.containers.Lines { lines: [t.clone()] } }
+pub struct EmptySeparator { pub message: str = "separator must not be empty" }
+pub fn Text.split(t: Text, separator: str = "\n", include_separator: bool = false, allow_blank: bool = false) -> rich.containers.Lines fails { EmptySeparator } {
+    if separator.is_empty() { fail EmptySeparator {} }
+    rich._wrap.split_text(t,separator,include_separator: include_separator,allow_blank: allow_blank)
+}
+test "text split rejects an empty separator" {
+    assert (try Text.new("text").split("")).is_err()
+}
+
+namespace rich._wrap
+@derive(Copy)
+pub struct SplitOptions { pub include_separator: bool = false, pub allow_blank: bool = false }
+pub fn split_text(t: rich.text.Text, separator: str, options: SplitOptions = SplitOptions {}) -> rich.containers.Lines {
+    if !t.plain.contains(separator) { return rich.containers.Lines { lines: [t.clone()] } }
     let pieces = t.plain.split(separator)
     let cuts: Vec<u64> = []
     let n: u64 = 0
+    let separator_length = std.text.char_count(separator)
     for i in 0..(pieces.len()-1) {
-        n += std.text.char_count(pieces[i]) + std.text.char_count(separator)
+        n += std.text.char_count(pieces[i]) + separator_length
         cuts.push(n)
     }
     let result = t.divide(cuts)
-    if !include_separator {
+    if !options.include_separator {
         for i in 0..cuts.len() { result.lines[i].remove_suffix(separator) }
     }
-    if !allow_blank && t.plain.ends_with(separator) { let _ = result.lines.pop() ?? Text {} }
+    if !options.allow_blank && t.plain.ends_with(separator) { let _ = result.lines.pop() ?? rich.text.Text {} }
     result
 }
 
+namespace rich.text
 pub fn Text.fit(t: Text, width: u64) -> rich.containers.Lines {
-    let lines = t.split("\n",false,false)
+    let lines = rich._wrap.split_text(t,"\n")
     for i in 0..lines.len() { lines.lines[i].set_length(width) }
     lines
 }
@@ -169,10 +183,10 @@ pub fn Text.expand_tabs(mut t: Text, tab_size: u64 = 0) {
     let size = if tab_size > 0 { tab_size } else if t.tab_size > 0 { t.tab_size } else { 8 }
     if !t.plain.contains("\t") { return }
     let result = t.blank_copy("")
-    let rows = t.split("\n",true)
+    let rows = rich._wrap.split_text(t,"\n",include_separator: true)
     for row in rows.lines {
         let position: u64 = 0
-        let parts = row.split("\t",true)
+        let parts = rich._wrap.split_text(row,"\t",include_separator: true)
         for piece in parts.lines {
             let part = piece.clone()
             if part.plain.ends_with("\t") {
@@ -196,7 +210,7 @@ pub fn Text.wrap(t: Text, console: rich.console.Console, width: u64, justify: st
     let out = rich.containers.Lines {}
     let mode = if overflow.is_empty() { if t.overflow.is_empty() { "fold" } else { t.overflow.clone() } } else { overflow.clone() }
     let align = if justify.is_empty() { t.justify.clone() } else { justify.clone() }
-    let rows = t.split("\n",false,true)
+    let rows = rich._wrap.split_text(t,"\n",allow_blank: true)
     for row in rows.lines {
         let line = row.clone()
         line.expand_tabs(if tab_size == 0 { console.tab_size } else { tab_size })

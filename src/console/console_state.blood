@@ -77,7 +77,7 @@ pub fn Console.combined_frame(c: Console) -> LiveFrame {
         }
     }
     if height > c.height && overflow != "visible" && !c.is_alt_screen() {
-        let rows = text.split("\n",false,true)
+        let rows = rich._wrap.split_text(text,"\n",allow_blank: true)
         rows.lines.truncate(c.height)
         if overflow == "ellipsis" && c.height != 0 {
             let dots = rich.text.Text.new("...","live.ellipsis")

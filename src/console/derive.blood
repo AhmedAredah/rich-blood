@@ -11,10 +11,10 @@ pub fn derive_renderable(schema: std.meta.Schema) -> std.meta.DerivePlan {
     let seen = schema.uses[3]
     let cycle = schema.uses[4]
     let cast = schema.uses[5]
-    let methods: Vec<str> = ["__rich_console__","__rich_measure__","render_segments"]
+    let methods: Vec<str> = ["__rich_console__","__rich_measure__","render_segments","print_item"]
     let outputs: Vec<std.meta.ImplFn> = []
     for i in 0..methods.len() {
-        let convert = schema.uses[i]
+        let convert = schema.uses[if i == 3 { 6u64 } else { i }]
         let body = quote {
             if $seen($options,$name) {
                 $convert($cycle($value,$name),$console,$options,$name)?
@@ -59,6 +59,9 @@ pub fn cast_text<R: ConsoleRenderable>(inner: R, console: Console, options: Cons
         if options.cast_end is .Some(end) { text.end = end.clone() }
     }
     text
+}
+pub fn cast_item<R: ConsoleRenderable>(inner: R, console: Console, options: ConsoleOptions, name: str) -> (rich.text.Text,bool) fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    inner.print_item(console,next_cast(inner,options,name))?
 }
 pub fn cast_measure<R: ConsoleRenderable>(inner: R, console: Console, options: ConsoleOptions, name: str) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if options.cast_end.is_some() && inner.uses_print_end() {
