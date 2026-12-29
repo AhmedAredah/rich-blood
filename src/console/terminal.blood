@@ -77,7 +77,7 @@ impl<T: ConsoleRenderable> ConsoleRenderable for Group<T> {
         let result: Vec<rich.segment.Segment> = []
         for item in value.renderables {
             if options.max_width == 0 { break }
-            for s in item.render_segments(console,options)? { result.push(s.clone()) }
+            for s in console.render(item,.Some(options.clone()))? { result.push(s.clone()) }
         }
         result
     }
@@ -89,6 +89,7 @@ impl<T: ConsoleRenderable> ConsoleRenderable for Group<T> {
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let out = rich.text.Text { end: "" }
         for item in value.renderables {
+            _require_renderable(item)?
             let text = item.__rich_console__(console,options)?
             out.append_text(text)
             out.append(text.end,"")

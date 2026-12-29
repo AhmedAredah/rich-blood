@@ -7,8 +7,8 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 - No function — 4
 - Overload covered by optional default — 5
 - Positional default before stream — 5
-- Same names — 731
-- Same names with labeled options — 62
+- Same names — 729
+- Same names with labeled options — 64
 
 | Callable | Python parameters | Blood parameters | Review |
 |---|---|---|---|
@@ -16,6 +16,7 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.print` | `objects`, `sep`, `end`, `file`, `flush` | `objects`, `sep`, `end`, `file`, `flush` | Same names with labeled options |
 | `rich.print_json` | `json`, `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | `json`, `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | Same names with labeled options |
 | `rich.inspect` | `obj`, `console`, `title`, `help`, `methods`, `docs`, `private`, `dunder`, `sort`, `all`, `value` | `obj`, `attributes`, `doc`, `console`, `title`, `help`, `method_names`, `methods`, `docs`, `private`, `dunder`, `sort`, `all`, `value` | Different count |
+| `rich.align.Align.__init__` | `renderable`, `align`, `style`, `vertical`, `pad`, `width`, `height` | `renderable`, `align`, `style`, `vertical`, `pad`, `width`, `height` | Same names with labeled options |
 | `rich.align.Align.left` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | Same names with labeled options |
 | `rich.align.Align.center` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | Same names with labeled options |
 | `rich.align.Align.right` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | Same names with labeled options |
@@ -54,6 +55,7 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.live_render.LiveRender.last_render_height` | — | — | Field access |
 | `rich.logging.RichHandler.__init__` | `level`, `console`, `show_time`, `omit_repeated_times`, `show_level`, `show_path`, `enable_link_path`, `highlighter`, `markup`, `rich_tracebacks`, `tracebacks_width`, `tracebacks_code_width`, `tracebacks_extra_lines`, `tracebacks_theme`, `tracebacks_word_wrap`, `tracebacks_show_locals`, `tracebacks_suppress`, `tracebacks_max_frames`, `locals_max_length`, `locals_max_string`, `log_time_format`, `keywords` | `level`, `console`, `show_time`, `omit_repeated_times`, `show_level`, `show_path`, `enable_link_path`, `highlighter`, `markup`, `rich_tracebacks`, `tracebacks_width`, `tracebacks_code_width`, `tracebacks_extra_lines`, `tracebacks_theme`, `tracebacks_word_wrap`, `tracebacks_show_locals`, `tracebacks_suppress`, `tracebacks_max_frames`, `locals_max_length`, `locals_max_string`, `log_time_format`, `keywords` | Same names with labeled options |
 | `rich.markdown.Markdown.__init__` | `markup`, `code_theme`, `justify`, `style`, `hyperlinks`, `inline_code_lexer`, `inline_code_theme` | `markup`, `code_theme`, `justify`, `style`, `hyperlinks`, `inline_code_lexer`, `inline_code_theme` | Same names with labeled options |
+| `rich.padding.Padding.__init__` | `renderable`, `pad`, `style`, `expand` | `renderable`, `pad`, `style`, `expand` | Same names with labeled options |
 | `rich.panel.Panel.__init__` | `renderable`, `box`, `title`, `title_align`, `subtitle`, `subtitle_align`, `safe_box`, `expand`, `style`, `border_style`, `width`, `height`, `padding`, `highlight` | `renderable`, `box`, `title`, `styled_title`, `styled_subtitle`, `title_align`, `subtitle`, `subtitle_align`, `safe_box`, `expand`, `style`, `border_style`, `width`, `height`, `padding`, `highlight` | Different count |
 | `rich.panel.Panel.fit` | `renderable`, `box`, `title`, `title_align`, `subtitle`, `subtitle_align`, `safe_box`, `style`, `border_style`, `width`, `height`, `padding`, `highlight` | `renderable`, `box`, `title`, `styled_title`, `styled_subtitle`, `title_align`, `subtitle`, `subtitle_align`, `safe_box`, `style`, `border_style`, `width`, `height`, `padding`, `highlight` | Different count |
 | `rich.pretty.install` | `console`, `overflow`, `crop`, `indent_guides`, `max_length`, `max_string`, `max_depth`, `expand_all` | `console`, `overflow`, `crop`, `indent_guides`, `max_length`, `max_string`, `max_depth`, `expand_all` | Same names with labeled options |

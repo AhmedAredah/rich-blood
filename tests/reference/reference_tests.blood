@@ -2285,7 +2285,7 @@ test "reference renderers resolve required styles" {
         rich.errors.MissingStyle { message } => message.clone()
     }
     assert failure1 == "Failed to get style 'bad'; unable to parse 'bad' as color; 'bad' is not a valid color"
-    let obj2 = rich.padding.Padding.new("x",[1],"bad")?
+    let obj2 = rich.padding.Padding.new("x",[1],style: "bad")?
     let failure2 = try { let _ = c.render(obj2)?; "" } catch {
         rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
         rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },

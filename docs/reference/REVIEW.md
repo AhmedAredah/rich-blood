@@ -34,7 +34,7 @@ Source declarations matched by spelling only. Properties, inheritance, construct
 | rich.markdown | 91 |  |
 | rich.markup | 10 |  |
 | rich.measure | 11 |  |
-| rich.padding | 7 | `PaddingDimensions` |
+| rich.padding | 8 |  |
 | rich.pager | 4 |  |
 | rich.palette | 5 |  |
 | rich.panel | 5 |  |

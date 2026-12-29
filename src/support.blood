@@ -117,15 +117,17 @@ pub fn Stack.pop<T>(mut s: Stack<T>) -> T fails { NotFound } { s.items.pop()? }
 namespace rich.styled
 pub struct Styled<T> { pub renderable: T, pub style: str }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Styled<T> {
+    fn has_controls(value: Self) -> bool { value.renderable.has_controls() }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         if !value.style.is_empty() { let _ = console.get_style(value.style)? }
-        rich.segment.apply_style_in(console,value.renderable.render_segments(console,options)?,value.style)
+        rich.segment.apply_style_in(console,console.render(value.renderable,.Some(options.clone()))?,value.style)
     }
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         rich.measure.Measurement.get(console,options,value.renderable)?
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         if !value.style.is_empty() { let _ = console.get_style(value.style)? }
+        rich.console._require_renderable(value.renderable)?
         let text = value.renderable.__rich_console__(console,options)?
         text.style = "${value.style} ${text.style}".trim()
         text

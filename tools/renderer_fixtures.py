@@ -624,7 +624,7 @@ check(
     5,
     [
         (
-            'rich.padding.Padding.new(rich.text.Text.new("X","red"),[0,1],"on blue")?',
+            'rich.padding.Padding.new(rich.text.Text.new("X","red"),[0,1],style: "on blue")?',
             Padding(Text("X", style="red"), (0, 1), style="on blue"),
         ),
         (
@@ -1102,6 +1102,195 @@ for width in (13, 24, 41):
                 "}",
             ]
         )
+
+from rich.align import VerticalCenter
+from rich.box import SQUARE
+from rich.constrain import Constrain
+
+for mode in (None, "left", "center", "right"):
+    panel = Panel.fit("foo", box=SQUARE, padding=0)
+    expression = 'rich.panel.Panel.fit("foo",box: rich.box.SQUARE(),padding: [0])'
+    align = f",align: {quote(mode)}" if mode else ""
+    check(
+        f"panel columns with alignment {mode}",
+        100,
+        [
+            (
+                f"rich.columns.Columns.from_renderables([{','.join([expression] * 4)}],expand: true{align})",
+                Columns([panel] * 4, expand=True, align=mode),
+            )
+        ],
+    )
+
+check(
+    "vertical alignment at zero width",
+    5,
+    [
+        (
+            'rich.align.Align.new("x","left","",vertical: "middle",width: .Some(0),height: .Some(3))?',
+            Align("x", vertical="middle", width=0, height=3),
+        ),
+        (
+            'rich.align.Align.new("x","left","",vertical: "top",width: .Some(0),height: .Some(2),pad: false)?',
+            Align("x", vertical="top", width=0, height=2, pad=False),
+        ),
+    ],
+)
+check(
+    "alignment and padding without expansion",
+    10,
+    [
+        ('rich.align.Align.center("foo",pad: false)?', Align.center("foo", pad=False)),
+        ('rich.align.Align.left("foo",pad: false)?', Align.left("foo", pad=False)),
+        (
+            'rich.padding.Padding.new("foo",[1],expand: false)?',
+            Padding("foo", 1, expand=False),
+        ),
+    ],
+)
+check(
+    "alignment background applied to padding",
+    10,
+    [
+        (
+            'rich.align.Align.right("foo",style: "on blue")?',
+            Align.right("foo", style="on blue"),
+        ),
+    ],
+    ansi=True,
+    truecolor=True,
+)
+
+bell = Control.bell()
+for label, expression, renderable, height in [
+    (
+        "constrained control",
+        "rich.constrain.Constrain.new(rich.control.Control.bell(),.Some(3))",
+        Constrain(bell, 3),
+        3,
+    ),
+    (
+        "unconstrained control",
+        "rich.constrain.Constrain.new(rich.control.Control.bell(),.None)",
+        Constrain(bell, None),
+        3,
+    ),
+    (
+        "styled control",
+        'rich.styled.Styled.new(rich.control.Control.bell(),"red")',
+        Styled(bell, "red"),
+        3,
+    ),
+    (
+        "padded control",
+        "rich.padding.Padding.new(rich.control.Control.bell(),[0,1])?",
+        Padding(bell, (0, 1)),
+        3,
+    ),
+    (
+        "aligned control",
+        "rich.align.Align.center(rich.control.Control.bell())?",
+        Align.center(bell),
+        3,
+    ),
+    (
+        "vertical control",
+        "rich.align.VerticalCenter.new(rich.control.Control.bell())",
+        VerticalCenter(bell),
+        3,
+    ),
+    (
+        "zero alignment height",
+        'rich.align.Align.new("x","left","",vertical: "middle",height: .Some(0))?',
+        Align("x", vertical="middle", height=0),
+        3,
+    ),
+    (
+        "zero vertical center height",
+        'rich.align.VerticalCenter.new("x")',
+        VerticalCenter("x"),
+        0,
+    ),
+    (
+        "vertical center background",
+        'rich.align.VerticalCenter.new("foo","on blue")',
+        VerticalCenter("foo", style="on blue"),
+        6,
+    ),
+]:
+    c = Console(
+        width=5,
+        height=6,
+        force_terminal=True,
+        color_system="standard",
+        highlight=False,
+        no_color=False,
+        _environ={},
+    )
+    with c.capture() as capture:
+        c.print(renderable, height=height)
+    lines.extend(
+        [
+            "",
+            f'test "reference layout wrapper {label}" {{',
+            "    provide { std.sys.Stdio.Capture } {",
+            '        let c = rich.console.Console.new(width: 5,height: 6,force_terminal: .Some(true),color_system: "standard",highlight: false)',
+            "        c.begin_capture()",
+            f"        c.print({expression},height: .Some({height}))?",
+            f"        assert c.end_capture() == {quote(capture.get())}",
+            "    }",
+            "}",
+        ]
+    )
+
+for justify in ("left", "center", "right"):
+    c = Console(
+        width=5, force_terminal=True, highlight=False, color_system=None, _environ={}
+    )
+    with c.capture() as capture:
+        c.print(Constrain(bell, 3), justify=justify)
+        c.print(Styled(bell, "red"), justify=justify)
+    lines.extend(
+        [
+            "",
+            f'test "reference layout wrapper controls justified {justify}" {{',
+            "    provide { std.sys.Stdio.Capture } {",
+            '        let c = rich.console.Console.new(width: 5,force_terminal: .Some(true),color_system: "",highlight: false)',
+            "        let bell = rich.control.Control.bell()",
+            "        c.begin_capture()",
+            f'        c.print(rich.constrain.Constrain.new(bell,.Some(3)),justify: "{justify}")?',
+            f'        c.print(rich.styled.Styled.new(bell,"red"),justify: "{justify}")?',
+            f"        assert c.end_capture() == {quote(capture.get())}",
+            "    }",
+            "}",
+        ]
+    )
+
+c = Console(
+    width=20,
+    height=1,
+    force_terminal=True,
+    color_system=None,
+    highlight=False,
+    _environ={},
+)
+with c.capture() as capture:
+    c.print(Screen(bell, "[red]x[/] :rocket:"), markup=False, emoji=False)
+lines.extend(
+    [
+        "",
+        'test "reference layout wrapper mixed controls and markup overrides" {',
+        "    provide { std.sys.Stdio.Capture } {",
+        '        let c = rich.console.Console.new(width: 20,height: 1,force_terminal: .Some(true),color_system: "",highlight: false)',
+        '        let screen = rich.screen.Screen.new((rich.control.Control.bell(),"[red]x[/] :rocket:"))',
+        "        c.begin_capture()",
+        "        c.print(screen,markup: .Some(false),emoji: .Some(false))?",
+        f"        assert c.end_capture() == {quote(capture.get())}",
+        "        assert c.markup && c.emoji",
+        "    }",
+        "}",
+    ]
+)
 
 check(
     "constrained alignment",

@@ -181,7 +181,13 @@ The `force_terminal`, `no_color` and `force_interactive` options take `Option<bo
 
 ## Layout, palettes and pagers
 
-Use a vector of one, two or four unsigned dimensions for padding. For example, Python's `Padding("x", 2)` is `rich.padding.Padding.new("x",[2])?`. A single dimension applies to all four sides. A vector of screen children is stacked vertically. A mixed collection can use a common renderable type or an explicit group.
+Use a vector of one, two or four unsigned dimensions for padding. For example, Python's `Padding("x", 2)` is `rich.padding.Padding.new("x",[2])?`. The constructor keeps a concrete vector type because Blood rejects a concrete default value for a generic parameter. A single dimension applies to all four sides.
+
+`Padding.unpack` accepts a scalar such as `3u64`, a pair such as `(1u64,2u64)`, a four-element tuple, a typed array or a vector. Use `[3u64]` for a one-element tuple. The unsigned suffix supplies the type for generic calls.
+
+A vector of screen children is stacked vertically. A mixed collection can use a common renderable type or an explicit group.
+
+Use `Align.new("x","left","",vertical: "middle")?` or `Align.left("x",vertical: "middle")?`. Blood requires the positional alignment and style before the constructor’s labeled options. For padding, pass `style` and `expand` by label after the dimensions.
 
 Handle `InvalidAlignment` from the alignment constructors, `EmptyPalette` from matching an empty palette and `InvalidRatio` from a zero denominator or a nonpositive distribution weight. The layout renderer clips negative region dimensions to zero before allocating display lines. Ratio arithmetic uses signed 64-bit integers.
 

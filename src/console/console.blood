@@ -258,12 +258,16 @@ pub fn Console.render_str(c: Console, text: str, config: RenderStrOptions = Rend
     parsed
 }
 
-pub fn Console.render<T: ConsoleRenderable + ?Discard>(c: Console, renderable: T, options: Option<ConsoleOptions> = .None) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    let opts = options ?? c.options()
-    if opts.max_width == 0 { return [] }
+pub fn _require_renderable<T: ConsoleRenderable + ?Discard>(renderable: T) fails { rich.errors.NotRenderableError } {
     if renderable.render_kind() is .Fallback {
         fail rich.errors.NotRenderableError { message: "Unable to render ${renderable.fallback_repr()}; A str, Segment or object with __rich_console__ method is required" }
     }
+}
+
+pub fn Console.render<T: ConsoleRenderable + ?Discard>(c: Console, renderable: T, options: Option<ConsoleOptions> = .None) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    let opts = options ?? c.options()
+    if opts.max_width == 0 { return [] }
+    _require_renderable(renderable)?
     renderable.render_segments(c,opts)?
 }
 
@@ -503,13 +507,20 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
             if checked is .Ok(style) { outer = style.__add__(outer) }
         }
     }
+    let align = config.justify == "left" || config.justify == "center" || config.justify == "right"
+    options.markup = config.markup
+    options.highlight = config.highlight
     if objects.has_controls() {
-        let segments = objects.render_segments(c,options)?
+        let segments = if align {
+            let width = c.measure(objects,.Some(options.clone()))?.maximum.to_u64()
+            let child = options.update_width(width).reset_height()
+            let parts = c.render(objects,.Some(move child))?
+            rich.align.align_segments(c,parts,options,config.justify,rich.align.AlignOptions {})?
+        } else { objects.render_segments(c,options)? }
         if outer.__bool__() { rich.segment._apply_resolved(c,mut segments,outer,rich.style.Style.null()) }
         print_control_segments(mut c,segments,options,config.crop && !soft_wrap)?
         return
     }
-    let align = config.justify == "left" || config.justify == "center" || config.justify == "right"
     let output_text = if config.emoji.is_some() || config.markup.is_some() || config.highlight.is_some() {
         let emoji = c.emoji
         let markup = c.markup
@@ -522,14 +533,12 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
         c.emoji = config.emoji ?? emoji
         c.markup = config.markup ?? markup
         c.highlight = config.highlight ?? highlight
-        options.markup = config.markup
-        options.highlight = config.highlight
         print_content(objects,c,options,align)?
     } else { print_content(objects,c,options,align)? }
     let rendered = match move output_text { .None => return, .Some(text) => move text }
     if objects.uses_print_end() { rendered.end = config.end.clone() }
     if align {
-        let aligned = rich.align.align_segments(rendered.render(c,rendered.end),options,config.justify,rich.align.AlignOptions {})
+        let aligned = rich.align.align_segments(c,rendered.render(c,rendered.end),options,config.justify,rich.align.AlignOptions {})?
         rendered = rich.text.from_segments(aligned)
         rendered.end = ""
     }

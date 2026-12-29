@@ -1141,7 +1141,7 @@ test "reference padding and styled precedence" {
         let c = rich.console.Console.new(force_terminal: .Some(true), color_system: "standard", highlight: false)
         c.width = 5
         c.begin_capture()
-        c.print(rich.padding.Padding.new(rich.text.Text.new("X","red"),[0,1],"on blue")?)?
+        c.print(rich.padding.Padding.new(rich.text.Text.new("X","red"),[0,1],style: "on blue")?)?
         assert c.end_capture() == "\x1b[44m \x1b[0m\x1b[31;44mX\x1b[0m\x1b[44m  \x1b[0m\x1b[44m \x1b[0m\n"
         c.begin_capture()
         c.print(rich.styled.Styled.new(rich.text.Text.new("X","red"),"bold blue"))?
@@ -1675,6 +1675,210 @@ test "reference table balanced at 41" {
         c.begin_capture()
         c.print(table)?
         assert c.end_capture() == "┏━━━━━━━━━┳━━━━━━━┓\n┃ first   ┃ other ┃\n┡━━━━━━━━━╇━━━━━━━┩\n│ apple   │ berry │\n│ oranges │ plums │\n└─────────┴───────┘\n"
+    }
+}
+
+test "reference panel columns with alignment None" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 100
+        c.begin_capture()
+        c.print(rich.columns.Columns.from_renderables([rich.panel.Panel.fit("foo",box: rich.box.SQUARE(),padding: [0]),rich.panel.Panel.fit("foo",box: rich.box.SQUARE(),padding: [0]),rich.panel.Panel.fit("foo",box: rich.box.SQUARE(),padding: [0]),rich.panel.Panel.fit("foo",box: rich.box.SQUARE(),padding: [0])],expand: true))?
+        assert c.end_capture() == "┌───┐                      ┌───┐                     ┌───┐                     ┌───┐                \n│foo│                      │foo│                     │foo│                     │foo│                \n└───┘                      └───┘                     └───┘                     └───┘                \n"
+    }
+}
+
+test "reference panel columns with alignment left" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 100
+        c.begin_capture()
+        c.print(rich.columns.Columns.from_renderables([rich.panel.Panel.fit("foo",box: rich.box.SQUARE(),padding: [0]),rich.panel.Panel.fit("foo",box: rich.box.SQUARE(),padding: [0]),rich.panel.Panel.fit("foo",box: rich.box.SQUARE(),padding: [0]),rich.panel.Panel.fit("foo",box: rich.box.SQUARE(),padding: [0])],expand: true,align: "left"))?
+        assert c.end_capture() == "┌───┐                      ┌───┐                     ┌───┐                     ┌───┐                \n│foo│                      │foo│                     │foo│                     │foo│                \n└───┘                      └───┘                     └───┘                     └───┘                \n"
+    }
+}
+
+test "reference panel columns with alignment center" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 100
+        c.begin_capture()
+        c.print(rich.columns.Columns.from_renderables([rich.panel.Panel.fit("foo",box: rich.box.SQUARE(),padding: [0]),rich.panel.Panel.fit("foo",box: rich.box.SQUARE(),padding: [0]),rich.panel.Panel.fit("foo",box: rich.box.SQUARE(),padding: [0]),rich.panel.Panel.fit("foo",box: rich.box.SQUARE(),padding: [0])],expand: true,align: "center"))?
+        assert c.end_capture() == "          ┌───┐                      ┌───┐                     ┌───┐                   ┌───┐        \n          │foo│                      │foo│                     │foo│                   │foo│        \n          └───┘                      └───┘                     └───┘                   └───┘        \n"
+    }
+}
+
+test "reference panel columns with alignment right" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 100
+        c.begin_capture()
+        c.print(rich.columns.Columns.from_renderables([rich.panel.Panel.fit("foo",box: rich.box.SQUARE(),padding: [0]),rich.panel.Panel.fit("foo",box: rich.box.SQUARE(),padding: [0]),rich.panel.Panel.fit("foo",box: rich.box.SQUARE(),padding: [0]),rich.panel.Panel.fit("foo",box: rich.box.SQUARE(),padding: [0])],expand: true,align: "right"))?
+        assert c.end_capture() == "                     ┌───┐                     ┌───┐                     ┌───┐                 ┌───┐\n                     │foo│                     │foo│                     │foo│                 │foo│\n                     └───┘                     └───┘                     └───┘                 └───┘\n"
+    }
+}
+
+test "reference vertical alignment at zero width" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 5
+        c.begin_capture()
+        c.print(rich.align.Align.new("x","left","",vertical: "middle",width: .Some(0),height: .Some(3))?)?
+        assert c.end_capture() == "     \n     \n     \n"
+        c.begin_capture()
+        c.print(rich.align.Align.new("x","left","",vertical: "top",width: .Some(0),height: .Some(2),pad: false)?)?
+        assert c.end_capture() == "\n\n"
+    }
+}
+
+test "reference alignment and padding without expansion" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 10
+        c.begin_capture()
+        c.print(rich.align.Align.center("foo",pad: false)?)?
+        assert c.end_capture() == "   foo\n"
+        c.begin_capture()
+        c.print(rich.align.Align.left("foo",pad: false)?)?
+        assert c.end_capture() == "foo\n"
+        c.begin_capture()
+        c.print(rich.padding.Padding.new("foo",[1],expand: false)?)?
+        assert c.end_capture() == "     \n foo \n     \n"
+    }
+}
+
+test "reference alignment background applied to padding" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(force_terminal: .Some(true), color_system: "truecolor", highlight: false)
+        c.width = 10
+        c.begin_capture()
+        c.print(rich.align.Align.right("foo",style: "on blue")?)?
+        assert c.end_capture() == "\x1b[44m       \x1b[0m\x1b[44mfoo\x1b[0m\n"
+    }
+}
+
+test "reference layout wrapper constrained control" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 6,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        c.begin_capture()
+        c.print(rich.constrain.Constrain.new(rich.control.Control.bell(),.Some(3)),height: .Some(3))?
+        assert c.end_capture() == "\x07"
+    }
+}
+
+test "reference layout wrapper unconstrained control" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 6,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        c.begin_capture()
+        c.print(rich.constrain.Constrain.new(rich.control.Control.bell(),.None),height: .Some(3))?
+        assert c.end_capture() == "\x07"
+    }
+}
+
+test "reference layout wrapper styled control" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 6,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        c.begin_capture()
+        c.print(rich.styled.Styled.new(rich.control.Control.bell(),"red"),height: .Some(3))?
+        assert c.end_capture() == "\x07"
+    }
+}
+
+test "reference layout wrapper padded control" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 6,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        c.begin_capture()
+        c.print(rich.padding.Padding.new(rich.control.Control.bell(),[0,1])?,height: .Some(3))?
+        assert c.end_capture() == " \x07    \n     \n     \n"
+    }
+}
+
+test "reference layout wrapper aligned control" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 6,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        c.begin_capture()
+        c.print(rich.align.Align.center(rich.control.Control.bell())?,height: .Some(3))?
+        assert c.end_capture() == "  \x07   \n"
+    }
+}
+
+test "reference layout wrapper vertical control" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 6,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        c.begin_capture()
+        c.print(rich.align.VerticalCenter.new(rich.control.Control.bell()),height: .Some(3))?
+        assert c.end_capture() == "\n\x07\n\n"
+    }
+}
+
+test "reference layout wrapper zero alignment height" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 6,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        c.begin_capture()
+        c.print(rich.align.Align.new("x","left","",vertical: "middle",height: .Some(0))?,height: .Some(3))?
+        assert c.end_capture() == "     \nx    \n     \n"
+    }
+}
+
+test "reference layout wrapper zero vertical center height" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 6,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        c.begin_capture()
+        c.print(rich.align.VerticalCenter.new("x"),height: .Some(0))?
+        assert c.end_capture() == " \n \nx\n \n \n \n"
+    }
+}
+
+test "reference layout wrapper vertical center background" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 6,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        c.begin_capture()
+        c.print(rich.align.VerticalCenter.new("foo","on blue"),height: .Some(6))?
+        assert c.end_capture() == "\x1b[44m   \x1b[0m\n\x1b[44m   \x1b[0m\nfoo\n\x1b[44m   \x1b[0m\n\x1b[44m   \x1b[0m\n\x1b[44m   \x1b[0m\n"
+    }
+}
+
+test "reference layout wrapper controls justified left" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,force_terminal: .Some(true),color_system: "",highlight: false)
+        let bell = rich.control.Control.bell()
+        c.begin_capture()
+        c.print(rich.constrain.Constrain.new(bell,.Some(3)),justify: "left")?
+        c.print(rich.styled.Styled.new(bell,"red"),justify: "left")?
+        assert c.end_capture() == "\x07     \n\x07     \n"
+    }
+}
+
+test "reference layout wrapper controls justified center" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,force_terminal: .Some(true),color_system: "",highlight: false)
+        let bell = rich.control.Control.bell()
+        c.begin_capture()
+        c.print(rich.constrain.Constrain.new(bell,.Some(3)),justify: "center")?
+        c.print(rich.styled.Styled.new(bell,"red"),justify: "center")?
+        assert c.end_capture() == "  \x07   \n  \x07   \n"
+    }
+}
+
+test "reference layout wrapper controls justified right" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,force_terminal: .Some(true),color_system: "",highlight: false)
+        let bell = rich.control.Control.bell()
+        c.begin_capture()
+        c.print(rich.constrain.Constrain.new(bell,.Some(3)),justify: "right")?
+        c.print(rich.styled.Styled.new(bell,"red"),justify: "right")?
+        assert c.end_capture() == "     \x07\n     \x07\n"
+    }
+}
+
+test "reference layout wrapper mixed controls and markup overrides" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 20,height: 1,force_terminal: .Some(true),color_system: "",highlight: false)
+        let screen = rich.screen.Screen.new((rich.control.Control.bell(),"[red]x[/] :rocket:"))
+        c.begin_capture()
+        c.print(screen,markup: .Some(false),emoji: .Some(false))?
+        assert c.end_capture() == "\x07[red]x[/] 🚀        "
+        assert c.markup && c.emoji
     }
 }
 

@@ -302,3 +302,30 @@ test "dataclass constructors expose Rich field order and defaults" {
     let trace = rich.traceback.Trace.new([stack])
     assert trace.stacks[0].frames[0].lineno == 14 && !trace.stacks[0].is_group
 }
+
+namespace rich.reference
+priv fn rejects_child<T: rich.console.ConsoleRenderable>(mut c: rich.console.Console, wrapper: T) -> bool needs { std.sys.Stdio } {
+    let expected = "Unable to render 42; A str, Segment or object with __rich_console__ method is required"
+    let rejected = try { let _ = c.render(wrapper)?; false } catch {
+        rich.errors.NotRenderableError { message } => message == expected,
+        rich.errors.MarkupError { .. } => false,
+        rich.errors.MissingStyle { .. } => false,
+    }
+    if !rejected { return false }
+    try { c.print(wrapper)?; false } catch {
+        rich.errors.NotRenderableError { message } => message == expected,
+        rich.errors.MarkupError { .. } => false,
+        rich.errors.MissingStyle { .. } => false,
+        std.sys.IoError { .. } => false,
+    }
+}
+
+test "layout wrappers reject nonrenderable children in print and segment paths" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new()
+        let numbers: Vec<i64> = [42]
+        assert rejects_child(mut c,rich.constrain.Constrain.new(42i64,.Some(3)))
+        assert rejects_child(mut c,rich.styled.Styled.new(42i64,"red"))
+        assert rejects_child(mut c,rich.console.Group.new(numbers))
+    }
+}

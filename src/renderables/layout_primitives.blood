@@ -36,7 +36,44 @@ pub struct Padding<T> {
 }
 @derive(Copy)
 pub struct InvalidPadding { pub length: u64 }
-pub fn Padding.unpack(pad: Vec<u64>) -> (u64,u64,u64,u64) fails { InvalidPadding } {
+pub trait PaddingDimensions {
+    fn dimensions(value: Self) -> (u64,u64,u64,u64) fails { InvalidPadding }
+}
+
+impl PaddingDimensions for u64 {
+    fn dimensions(value: Self) -> (u64,u64,u64,u64) fails { InvalidPadding } {
+        (value,value,value,value)
+    }
+}
+impl PaddingDimensions for (u64,u64) {
+    fn dimensions(value: Self) -> (u64,u64,u64,u64) fails { InvalidPadding } {
+        (value.0,value.1,value.0,value.1)
+    }
+}
+impl PaddingDimensions for (u64,u64,u64,u64) {
+    fn dimensions(value: Self) -> (u64,u64,u64,u64) fails { InvalidPadding } { value }
+}
+impl PaddingDimensions for Vec<u64> {
+    fn dimensions(value: Self) -> (u64,u64,u64,u64) fails { InvalidPadding } { unpack_sides(value)? }
+}
+impl PaddingDimensions for [u64; 1] {
+    fn dimensions(value: Self) -> (u64,u64,u64,u64) fails { InvalidPadding } { unpack_sides(value)? }
+}
+impl PaddingDimensions for [u64; 2] {
+    fn dimensions(value: Self) -> (u64,u64,u64,u64) fails { InvalidPadding } { unpack_sides(value)? }
+}
+impl PaddingDimensions for [u64; 3] {
+    fn dimensions(value: Self) -> (u64,u64,u64,u64) fails { InvalidPadding } { unpack_sides(value)? }
+}
+impl PaddingDimensions for [u64; 4] {
+    fn dimensions(value: Self) -> (u64,u64,u64,u64) fails { InvalidPadding } { unpack_sides(value)? }
+}
+
+pub fn Padding.unpack<P: PaddingDimensions>(pad: P) -> (u64,u64,u64,u64) fails { InvalidPadding } {
+    pad.dimensions()?
+}
+
+priv fn unpack_sides(pad: [u64]) -> (u64,u64,u64,u64) fails { InvalidPadding } {
     match pad.len() {
         1 => (pad[0],pad[0],pad[0],pad[0])
         2 => (pad[0],pad[1],pad[0],pad[1])
@@ -49,12 +86,17 @@ pub fn Padding.indent<T: std.Clone>(renderable: T, level: u64) -> Padding<T> {
     Padding<T> { renderable: renderable.clone(), left: level, expand: false }
 }
 
-pub fn Padding.new<T: std.Clone>(renderable: T, pad: Vec<u64> = [0, 0, 0, 0], style: str = "none", expand: bool = true) -> Padding<T> fails { InvalidPadding } {
+pub struct PaddingOptions {
+    pub style: str = "none"
+    pub expand: bool = true
+}
+pub fn Padding.new<T: std.Clone>(renderable: T, pad: Vec<u64> = [0, 0, 0, 0], options: PaddingOptions = PaddingOptions {}) -> Padding<T> fails { InvalidPadding } {
     let p = Padding.unpack(pad)?
-    Padding<T> { renderable: renderable.clone(), top: p.0, right: p.1, bottom: p.2, left: p.3, style: style.clone(), expand }
+    Padding<T> { renderable: renderable.clone(), top: p.0, right: p.1, bottom: p.2, left: p.3, style: options.style.clone(), expand: options.expand }
 }
 
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Padding<T> {
+    fn has_controls(value: Self) -> bool { value.renderable.has_controls() }
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let extra = (value.left+value.right).to_i64()
         let width = options.max_width.to_i64()
@@ -72,7 +114,7 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Paddi
         if options.height is .Some(h) { child = child.update_height(h-std.num.min(h,value.top+value.bottom)) }
         let lines = console.render_lines(value.renderable,.Some(child),value.style,true,false)?
         let result: Vec<rich.segment.Segment> = []
-        let spaces = std.text.repeat(" ",width)
+        let spaces = if value.top == 0 && value.bottom == 0 { "" } else { std.text.repeat(" ",width) }
         let blank = rich.segment.Segment { text: "$spaces\n", style: value.style.clone() }
         let left = std.text.repeat(" ",std.num.min(width,value.left))
         let right = std.text.repeat(" ",std.num.min(width-left.len(),value.right))
@@ -112,25 +154,28 @@ pub struct AlignOptions {
     pub height: Option<u64> = .None
 }
 pub fn Align.left<T: std.Clone>(renderable: T, options: AlignOptions = AlignOptions {}) -> Align<T> fails { InvalidAlignment } {
-    Align.new(renderable,"left",options.style,options.vertical,options.pad,options.width,options.height)?
+    Align.new(renderable,"left",options.style,vertical: options.vertical.clone(),pad: options.pad,width: options.width,height: options.height)?
 }
 pub fn Align.center<T: std.Clone>(renderable: T, options: AlignOptions = AlignOptions {}) -> Align<T> fails { InvalidAlignment } {
-    Align.new(renderable,"center",options.style,options.vertical,options.pad,options.width,options.height)?
+    Align.new(renderable,"center",options.style,vertical: options.vertical.clone(),pad: options.pad,width: options.width,height: options.height)?
 }
 pub fn Align.right<T: std.Clone>(renderable: T, options: AlignOptions = AlignOptions {}) -> Align<T> fails { InvalidAlignment } {
-    Align.new(renderable,"right",options.style,options.vertical,options.pad,options.width,options.height)?
+    Align.new(renderable,"right",options.style,vertical: options.vertical.clone(),pad: options.pad,width: options.width,height: options.height)?
 }
 
-pub fn align_segments(segments: Vec<rich.segment.Segment>, options: rich.console.ConsoleOptions, align: str, value: AlignOptions) -> Vec<rich.segment.Segment> {
+pub fn align_segments(console: rich.console.Console, segments: Vec<rich.segment.Segment>, options: rich.console.ConsoleOptions, align: str, value: AlignOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MissingStyle } {
     let raw = rich.segment.Segment.split_lines(segments)
     let shape = rich.segment.Segment.get_shape(raw)
     let lines = rich.segment.Segment.set_shape(raw,shape.0,.Some(shape.1))
     let extra = options.max_width-std.num.min(shape.0,options.max_width)
     let left: u64 = match align { "center" => extra/2, "right" => extra, _ => 0 }
-    let height = value.height ?? (options.height ?? lines.len())
+    let height = value.height ?? 0
+    if height == 0 { height = options.height ?? lines.len() }
     let gap = if value.vertical.is_empty() { 0 } else { height-std.num.min(height,lines.len()) }
     let top: u64 = match value.vertical { "bottom" => gap, "middle" => gap/2, _ => 0 }
-    let blank = if value.pad { std.text.repeat(" ",value.width ?? options.max_width) } else { "" }
+    let width = value.width ?? 0
+    if width == 0 { width = options.max_width }
+    let blank = if value.pad && gap > 0 { std.text.repeat(" ",width) } else { "" }
     let result: Vec<rich.segment.Segment> = []
     for i in 0..top { result.push(rich.segment.Segment { text: "$blank\n" }) }
     for line in lines {
@@ -141,10 +186,13 @@ pub fn align_segments(segments: Vec<rich.segment.Segment>, options: rich.console
     }
     for i in top..gap { result.push(rich.segment.Segment { text: "$blank\n" }) }
     if value.style.is_empty() { return result }
-    rich.segment.Segment.apply_style(result,value.style)
+    let base = console.get_style(value.style)?
+    rich.segment._apply_resolved(console,mut result,base,rich.style.Style.null())
+    result
 }
 
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Align<T> {
+    fn has_controls(value: Self) -> bool { value.renderable.has_controls() }
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         rich.measure.Measurement.get(console,options,value.renderable)?
     }
@@ -153,10 +201,10 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Align
         let child = options.update_width(std.num.min(measured,value.width ?? measured))
         child.height = .None
         let segments: Vec<rich.segment.Segment> = if child.max_width == 0 { [] } else { value.renderable.render_segments(console,child)? }
-        align_segments(segments,options,value.align,AlignOptions {
-            style: if value.style.is_empty() { "" } else { console.get_style(value.style)?.__str__() }, vertical: value.vertical.clone(),
+        align_segments(console,segments,options,value.align,AlignOptions {
+            style: value.style.clone(), vertical: value.vertical.clone(),
             pad: value.pad, width: value.width, height: value.height
-        })
+        })?
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let text = rich.text.from_segments(value.render_segments(console,options)?)
@@ -168,13 +216,20 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Align
 namespace rich.constrain
 pub struct Constrain<T> { pub renderable: T, pub width: Option<u64> = .None }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Constrain<T> {
+    fn has_controls(value: Self) -> bool { value.renderable.has_controls() }
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let child = if value.width is .Some(width) { options.update_width(width) } else { options.clone() }
         rich.measure.Measurement.get(console,child,value.renderable)?
     }
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let width = std.num.min(options.max_width,value.width ?? options.max_width)
+        let child = if value.width.is_none() { options.clone() } else { options.update_width(width) }
+        console.render(value.renderable,.Some(move child))?
+    }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let width = std.num.min(options.max_width, value.width ?? options.max_width)
         if width == 0 { return rich.text.Text { end: "" } }
+        rich.console._require_renderable(value.renderable)?
         if value.width.is_none() { return value.renderable.__rich_console__(console,options)? }
         value.renderable.__rich_console__(console,options.update_width(width))?
     }
@@ -194,10 +249,17 @@ test "padding, alignment and width measurements" {
 
 namespace rich.align
 pub struct InvalidAlignment { pub value: str }
-pub fn Align.new<T: std.Clone>(renderable: T, align: str = "left", style: str = "", vertical: str = "", pad: bool = true, width: Option<u64> = .None, height: Option<u64> = .None) -> Align<T> fails { InvalidAlignment } {
+pub struct LayoutOptions {
+    pub vertical: str = ""
+    pub pad: bool = true
+    pub width: Option<u64> = .None
+    pub height: Option<u64> = .None
+}
+pub fn Align.new<T: std.Clone>(renderable: T, align: str = "left", style: str = "", options: LayoutOptions = LayoutOptions {}) -> Align<T> fails { InvalidAlignment } {
+    let vertical = options.vertical
     if align != "left" && align != "center" && align != "right" { fail InvalidAlignment { value: align.clone() } }
     if !vertical.is_empty() && vertical != "top" && vertical != "middle" && vertical != "bottom" { fail InvalidAlignment { value: vertical.clone() } }
-    Align<T> { renderable: renderable.clone(), align: align.clone(), style: style.clone(), vertical: vertical.clone(), pad, width, height }
+    Align<T> { renderable: renderable.clone(), align: align.clone(), style: style.clone(), vertical: vertical.clone(), pad: options.pad, width: options.width, height: options.height }
 }
 
 pub struct VerticalCenter<T> { pub renderable: T, pub style: str = "" }
@@ -205,24 +267,29 @@ pub fn VerticalCenter.new<T: std.Clone>(renderable: T, style: str = "") -> Verti
     VerticalCenter<T> { renderable: renderable.clone(), style: style.clone() }
 }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for VerticalCenter<T> {
+    fn has_controls(value: Self) -> bool { value.renderable.has_controls() }
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         rich.measure.Measurement.get(console,options,value.renderable)?
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        if !value.style.is_empty() { let _ = console.get_style(value.style)? }
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let style: Option<rich.style.Style> = if value.style.is_empty() { .None } else { .Some(console.get_style(value.style)?) }
         let rows = console.render_lines(value.renderable,.Some(options.reset_height()),"",false,false)?
-        let shape = rich.segment.Segment.get_shape(rows)
-        let height = options.height ?? options.size.height
+        let height = options.height ?? 0
+        if height == 0 { height = options.size.height }
         let gap = height - std.num.min(height,rows.len())
-        let blank = std.text.repeat(" ",shape.0)
-        let out = rich.text.Text { end: "" }
-        for i in 0..(gap/2) { out.append(blank,value.style); out.append("\n","") }
+        let width = rich.segment.Segment.get_shape(rows).0
+        let blank = rich.segment.Segment.new(std.text.repeat(" ",width),style)
+        let out: Vec<rich.segment.Segment> = []
+        for i in 0..(gap/2) { out.push(blank.clone()); out.push(rich.segment.Segment.line()) }
         for row in rows {
-            let _ = out.append_text(rich.text.from_segments(row))
-            out.append("\n","")
+            for segment in row { out.push(segment.clone()) }
+            out.push(rich.segment.Segment.line())
         }
-        for i in (gap/2)..gap { out.append(blank,value.style); out.append("\n","") }
+        for i in (gap/2)..gap { out.push(blank.clone()); out.push(rich.segment.Segment.line()) }
         out
+    }
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        rich.text.from_segments(value.render_segments(console,options)?)
     }
 }
 
@@ -252,4 +319,34 @@ test "alignment and padding repr" {
     assert Align.center("abc")?.__repr__() == "Align('abc', 'center')"
     assert VerticalCenter.new("x").__repr__() == "VerticalCenter('x')"
     assert rich.padding.Padding.new("x",[1,2])?.__repr__() == "Padding('x', (1,2,1,2))"
+}
+
+namespace rich.padding
+test "padding expands unsigned scalar, tuple, array and vector inputs" {
+    let all = Padding.unpack(3u64)?
+    assert all.0 == 3 && all.1 == 3 && all.2 == 3 && all.3 == 3
+    let pair = Padding.unpack((3u64,4u64))?
+    assert pair.0 == 3 && pair.1 == 4 && pair.2 == 3 && pair.3 == 4
+    let four = Padding.unpack((3u64,4u64,5u64,6u64))?
+    assert four.0 == 3 && four.1 == 4 && four.2 == 5 && four.3 == 6
+    assert Padding.unpack([4u64])?.3 == 4
+    assert Padding.unpack([1u64,2])?.2 == 1
+    assert Padding.unpack([1u64,2,3,4])?.3 == 4
+    assert (try Padding.unpack([1u64,2,3])).is_err()
+    let empty: Vec<u64> = []
+    assert (try Padding.unpack(empty)).is_err()
+    assert Padding.new("x")?.left == 0
+}
+
+namespace rich.constrain
+test "constraints keep child segment controls and width zero suppresses the child" {
+    let c = rich.console.Console.new(width: 10)
+    let bell = rich.control.Control.bell()
+    let output = c.render(Constrain.new(bell,.Some(3)))?
+    assert output.len() == 1 && output[0].is_control()
+    assert output[0].control[0].code == rich.segment.ControlType.BELL
+    assert c.render(Constrain.new(bell,.Some(0)))?.is_empty()
+    let text = rich.text.Text.new("foo","red")
+    let m = Constrain.new(text,.None).__rich_measure__(c,c.options())?
+    assert m.minimum == 3 && m.maximum == 3
 }

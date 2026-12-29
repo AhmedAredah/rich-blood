@@ -7,7 +7,6 @@ TYPE_NAMES = {
     "rich.console.RenderableType",
     "rich.console.RenderResult",
     "rich.containers.T",
-    "rich.padding.PaddingDimensions",
     "rich.progress.ProgressType",
     "rich.progress.GetTimeCallable",
     "rich.prompt.PromptType",

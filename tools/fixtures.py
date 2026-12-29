@@ -1382,7 +1382,10 @@ for i, (obj, expr) in enumerate(
     [
         (Align("x", style="bad"), 'rich.align.Align.new("x","left","bad")?'),
         (VerticalCenter("x", style="bad"), 'rich.align.VerticalCenter.new("x","bad")'),
-        (Padding("x", 1, style="bad"), 'rich.padding.Padding.new("x",[1],"bad")?'),
+        (
+            Padding("x", 1, style="bad"),
+            'rich.padding.Padding.new("x",[1],style: "bad")?',
+        ),
         (
             Panel("x", border_style="bad"),
             'rich.panel.Panel.new("x",border_style: "bad")',
