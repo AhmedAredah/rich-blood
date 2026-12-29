@@ -1,6 +1,6 @@
 namespace rich.layout
 pub struct LayoutError { pub message: str }
-pub struct NoSplitter { pub name: str }
+pub struct NoSplitter { pub name: str, pub message: str }
 pub struct LayoutRender { pub r#region: rich.region.Region, pub render: Vec<Vec<rich.segment.Segment>> }
 pub fn LayoutRender.new(r#region: rich.region.Region, render: Vec<Vec<rich.segment.Segment>>) -> LayoutRender {
     LayoutRender { r#region: r#region, render: render.clone() }
@@ -32,10 +32,10 @@ pub struct LayoutOptions {
     pub ratio: i64 = 1
     pub visible: bool = true
 }
-pub fn Layout.new(renderable: str = "\x00", options: LayoutOptions = LayoutOptions {}) -> Layout {
+pub fn Layout.new(renderable: str = "", options: LayoutOptions = LayoutOptions {}) -> Layout {
     Layout {
-        renderable: if renderable == "\x00" { "" } else { renderable.clone() },
-        placeholder: renderable == "\x00",
+        renderable: renderable.clone(),
+        placeholder: renderable.is_empty(),
         name: options.name.clone(),
         size: options.size,
         minimum_size: options.minimum_size,
@@ -45,7 +45,11 @@ pub fn Layout.new(renderable: str = "\x00", options: LayoutOptions = LayoutOptio
 }
 pub fn Layout.from_renderable<T: rich.table.CellContent>(renderable: T, options: LayoutOptions = LayoutOptions {}) -> Layout {
     let layout = Layout.new("",options)
-    layout.update(renderable)
+    let item = renderable.as_cell()
+    if item is .Raw(text) { return Layout.new(text,options) }
+    if item is .Text(text) { if text.plain.is_empty() { return layout } }
+    layout.content = .Some(move item)
+    layout.placeholder = false
     layout
 }
 pub fn Layout.get(l: Layout, name: str) -> Option<Layout> {
@@ -68,38 +72,70 @@ pub fn Layout.update_named<T: rich.table.CellContent>(mut l: Layout, name: str, 
     for i in 0..l.children.len() { if l.children[i].update_named(name,renderable) { return true } }
     false
 }
-pub fn Layout.unsplit(mut l: Layout) { l.children.clear() }
-pub fn Layout.add_split(mut l: Layout, layouts: Vec<Layout>) { for child in layouts { l.children.push(child.clone()) } }
-pub fn Layout.split_row(mut l: Layout, layouts: Vec<Layout>) { l.children = layouts.clone(); l.splitter = "row" }
-pub fn Layout.split_column(mut l: Layout, layouts: Vec<Layout>) { l.children = layouts.clone(); l.splitter = "column" }
-pub fn Layout.split(mut l: Layout, layouts: Vec<Layout>, splitter: str = "column") fails { NoSplitter } {
-    if splitter == "row" { l.split_row(layouts) }
-    else if splitter == "column" { l.split_column(layouts) }
-    else { fail NoSplitter { name: splitter.clone() } }
+pub fn Layout.with_named(mut l: Layout, name: str, body: |mut Layout| -> () fails E) -> bool fails E {
+    if l.name == name { body(mut l)?; return true }
+    for i in 0..l.children.len() {
+        if l.children[i].with_named(name,body)? { return true }
+    }
+    false
 }
 
-priv fn divide(children: Vec<Layout>, area: rich.region.Region, horizontal: bool) -> Vec<(Layout,rich.region.Region)> {
+pub fn Layout.unsplit(mut l: Layout) { l.children.clear() }
+pub fn Layout.add_split<T: rich.table.CellContent>(mut l: Layout, layouts: [T]) {
+    for child in layouts {
+        let item = child.as_cell()
+        match move item {
+            .Layout(nested) => l.children.push(nested.take())
+            .Raw(text) => l.children.push(Layout.new(text))
+            .Text(text) if text.plain.is_empty() => l.children.push(Layout.new())
+            other => l.children.push(Layout { content: .Some(move other), placeholder: false })
+        }
+    }
+}
+pub fn Layout.split_row<T: rich.table.CellContent>(mut l: Layout, layouts: [T]) {
+    l.children.clear()
+    l.splitter = "row"
+    l.add_split(layouts)
+}
+pub fn Layout.split_column<T: rich.table.CellContent>(mut l: Layout, layouts: [T]) {
+    l.children.clear()
+    l.splitter = "column"
+    l.add_split(layouts)
+}
+pub fn Layout.split<T: rich.table.CellContent>(mut l: Layout, layouts: [T], splitter: str = "column") fails { NoSplitter } {
+    if splitter == "row" { l.split_row(layouts) }
+    else if splitter == "column" { l.split_column(layouts) }
+    else { fail NoSplitter { name: splitter.clone(), message: "No splitter called ${rich.pretty.traverse(splitter).value_repr}" } }
+}
+
+priv fn regions(children: Vec<Layout>, area: rich.region.Region, horizontal: bool) -> Vec<(u64,rich.region.Region)> {
     let edges: Vec<rich._ratio.Edge> = []
     for child in children {
         if child.visible { edges.push(rich._ratio.Edge { size: child.size, ratio: child.ratio, minimum_size: child.minimum_size }) }
     }
     let sizes = rich._ratio.ratio_resolve(if horizontal { area.width } else { area.height },edges) ?? Vec.filled(edges.len(),0)
-    let result: Vec<(Layout,rich.region.Region)> = []
+    let result: Vec<(u64,rich.region.Region)> = []
     let offset: i64 = 0
-    for child in children {
-        if !child.visible { continue }
+    for i in 0..children.len() {
+        if !children[i].visible { continue }
         let n = std.num.max(0,sizes[result.len()])
         let part = area
         if horizontal { part.x += offset; part.width = n }
         else { part.y += offset; part.height = n }
-        result.push((child.clone(),part))
+        result.push((i,part))
         offset += n
     }
     result
 }
 
+priv fn divide(children: Vec<Layout>, area: rich.region.Region, horizontal: bool) -> Vec<(Layout,rich.region.Region)> {
+    let result: Vec<(Layout,rich.region.Region)> = []
+    for part in regions(children,area,horizontal) { result.push((children[part.0].clone(),part.1)) }
+    result
+}
+
 priv fn collect(l: Layout, c: rich.console.Console, area: rich.region.Region, mut map: RenderMap, target: Option<str> = .None) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    let parts = divide(l.children,area,l.splitter == "row")
+    let parts = regions(l.children,area,l.splitter == "row")
     if parts.is_empty() {
         if target is .Some(name) { if l.name != name { return } }
         let opts = c.options().update_dimensions(area.width.to_u64(),area.height.to_u64())
@@ -108,20 +144,31 @@ priv fn collect(l: Layout, c: rich.console.Console, area: rich.region.Region, mu
                 let dimensions = "(${area.width} x ${area.height})"
                 let title = if l.name.is_empty() { dimensions.clone() } else { "${rich.pretty.traverse(l.name).value_repr} $dimensions" }
                 let inner = std.num.max(0,area.height-2).to_u64()
-                let label = rich.text.Text.new(rich.repr.auto("Layout",l))
-                let centered = rich.align.Align<rich.text.Text> { renderable: label, align: "center", vertical: "middle", height: .Some(inner) }
-                let panel = rich.panel.Panel.new(centered,title: title,border_style: "blue",height: .Some(area.height.to_u64()))
+                let heading = rich.text.Text.new(title)
+                rich.highlighter.highlight_repr(mut heading)
+                let label = rich.pretty.Pretty.new(rich.pretty.traverse(l))
+                let centered = rich.align.Align<rich.pretty.Pretty<rich.pretty.Node>> { renderable: label, align: "center", vertical: "middle", height: .Some(inner) }
+                let panel = rich.panel.Panel.new(centered,styled_title: .Some(heading),border_style: "blue",height: .Some(area.height.to_u64()))
                 c.render_lines(panel,.Some(opts))?
             } else { c.render_lines(l.renderable,.Some(opts))? }
         map.entries.push((l.name.clone(),LayoutRender { r#region: area, render: lines }))
     } else {
-        for part in parts { collect(part.0,c,part.1,mut map,target)? }
+        for part in parts { collect(l.children[part.0],c,part.1,mut map,target)? }
     }
 }
 pub fn Layout.render(l: Layout, console: rich.console.Console, options: rich.console.ConsoleOptions) -> RenderMap fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let map = RenderMap {}
-    let area = rich.region.Region { x: 0, y: 0, width: options.max_width.to_i64(), height: (options.height ?? options.size.height).to_i64() }
+    let height = options.height ?? 0
+    let area = rich.region.Region { x: 0, y: 0, width: options.max_width.to_i64(), height: if height == 0 { console.height.to_i64() } else { height.to_i64() } }
     collect(l,console,area,mut map)?
+    map.entries.sort_by(|a: (str,LayoutRender), b: (str,LayoutRender)| -> std.Ordering {
+        let left = a.1.r#region
+        let right = b.1.r#region
+        if left.x != right.x { return left.x.cmp(right.x) }
+        if left.y != right.y { return left.y.cmp(right.y) }
+        if left.width != right.width { return left.width.cmp(right.width) }
+        left.height.cmp(right.height)
+    })
     map
 }
 pub fn Layout.refresh_screen(mut l: Layout, mut console: rich.console.Console, layout_name: str) needs { std.sys.Stdio } fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle, rich.errors.NoAltScreen, std.sys.IoError, NotFound } {
@@ -150,17 +197,16 @@ pub fn Layout.refresh_screen(mut l: Layout, mut console: rich.console.Console, l
     fail NotFound {}
 }
 pub fn Layout.tree(l: Layout) -> rich.tree.Tree {
-    let args: Vec<str> = []
-    if !l.name.is_empty() { args.push("name=${rich.pretty.traverse(l.name).value_repr}") }
-    if l.size is .Some(size) { args.push("size=$size") }
-    if l.minimum_size != 1 { args.push("minimum_size=${l.minimum_size}") }
-    if l.ratio != 1 { args.push("ratio=${l.ratio}") }
     let icon = if l.splitter == "row" { "⬌" } else { "⬍" }
-    let label = rich.text.Text.new()
-    label.append(icon,"layout.tree.${l.splitter}")
-    let params = std.text.join(args,", ")
-    label.append(" Layout($params)",if l.visible { "" } else { "dim" })
-    let root = rich.tree.Tree.new(label,guide_style: "layout.tree.${l.splitter}")
+    let label = rich.table.Table.grid([],[0,1,0,0])
+    label.add_column()
+    label.add_column("",style: if l.visible { "" } else { "dim" })
+    let cells: Vec<rich.table.Cell> = [
+        .Text(rich.text.Text.new(icon,"layout.tree.${l.splitter}")),
+        .Pretty(rich.pretty.Pretty.new(rich.pretty.traverse(l))),
+    ]
+    label.add_row(cells)
+    let root = rich.tree.Tree.new(label,guide_style: "layout.tree.${l.splitter}",highlight: true)
     for child in l.children { root.children.push(child.tree()) }
     root
 }
@@ -168,7 +214,8 @@ pub fn Layout.tree(l: Layout) -> rich.tree.Tree {
 impl rich.console.ConsoleRenderable for Layout {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let map = value.render(console,options)?
-        let height = options.height ?? options.size.height
+        let height = options.height ?? 0
+        if height == 0 { height = console.height }
         let rows = Vec.filled(height,rich.text.Text {})
         for item in map.entries {
             let offset = item.1.r#region.y.to_u64()
@@ -202,8 +249,9 @@ pub trait Splitter {
 }
 pub fn Layout.splitters() -> Vec<str> { ["row","column"] }
 pub fn Layout.__getitem__(l: Layout, name: str) -> Layout fails { LayoutError } {
-    if l.get(name) is .Some(found) { return found.clone() }
-    fail LayoutError { message: "No layout with name '$name'" }
+    let result = l.get(name)
+    let .Some(found) = move result else { fail LayoutError { message: "No layout with name ${rich.pretty.traverse(name).value_repr}" } }
+    found
 }
 impl rich.repr.RichReprResult for Layout {
     fn __rich_repr__(value: Self) -> Vec<rich.repr.Argument> {
@@ -240,7 +288,7 @@ test "named updates reach the owned descendant" {
 }
 
 test "tree describes splits and non-default layout properties" {
-    let root = Layout.new("\x00",name: "root")
+    let root = Layout.new("",name: "root")
     let bar = Layout.new("bar",name: "bar")
     bar.split_row([Layout.new(),Layout.new()])
     root.split([Layout.new("foo",size: .Some(2)),bar])?
@@ -274,4 +322,41 @@ test "refresh retains the last displayed rectangle after a console resize" {
         assert root.map.entries[0].1.render[0][0].text.starts_with("foo")
         assert root.map.entries[1].1.r#region.width == 5
     }
+}
+
+test "layout split accepts content and edits the selected subtree" {
+    let root = Layout.new()
+    root.split_row(["first","second"])
+    root.add_split([rich.text.Text.new("third","bold")])
+    root.children[0].name = "body"
+    let found = root.with_named("body",{ mut body: Layout =>
+        body.split(["top","bottom"])?
+    })?
+    assert found && root.children[0].children[1].renderable == "bottom"
+    assert root.children[2].content.is_some()
+    assert root.children[1].renderable == "second"
+    let failed = try root.with_named("body",{ mut body: Layout =>
+        body.split(["ignored"],"missing")?
+    })
+    assert failed.is_err() && root.children[0].children.len() == 2
+}
+
+test "layout errors identify the requested splitter or child" {
+    let root = Layout.new()
+    let invalid = try root.split(["a","b"],"nope")
+    let reason = if invalid is .Err(error) { error.message.clone() } else { "" }
+    assert reason == "No splitter called 'nope'"
+    let absent = try root.__getitem__("can't")
+    let message = if absent is .Err(error) { error.message.clone() } else { "" }
+    assert message == "No layout with name \"can't\""
+}
+
+test "layout render map is ordered by region coordinates" {
+    let left = Layout.new("",name: "section")
+    left.split_row([Layout.new("a",name: "a"),Layout.new("b",name: "b")])
+    let root = Layout.new()
+    root.split_column([left,Layout.new("c",name: "c")])
+    let c = rich.console.Console.new(width: 10,height: 4)
+    let map = root.render(c,c.options())?
+    assert map.entries[0].0 == "a" && map.entries[1].0 == "c" && map.entries[2].0 == "b"
 }

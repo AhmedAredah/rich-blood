@@ -131,9 +131,21 @@ let output = console.capture_with({ mut target: rich.console.Console =>
 
 `console.with_theme(theme, body)` likewise runs the block on the original console. An explicit `begin_capture()` and `end_capture()` pair also uses that console. A call to `rich.get_console()` returns a snapshot. Use the `ConfiguredConsole` provider for persistent module-level operations.
 
-`layout.get(name)` and `layout.__getitem__(name)` return snapshots. Use `layout.update_named(name, value)` to change the corresponding node in the original layout. It returns false when the name is absent. A layout literal such as `rich.layout.Layout { name: "body" }` displays the size placeholder. Pass an empty string to `Layout.new("")` to leave the area blank. Use `Layout.from_renderable(value)` for typed content. `Layout.render` returns a map for the supplied dimensions. Ordinary rendering borrows the layout and cannot assign the map back to its field.
+`layout.get(name)` and `layout.__getitem__(name)` return snapshots. Blood’s returned views are read-only. Use `layout.update_named(name, value)` to replace a node’s content or `layout.with_named` to edit the node itself. Both return false when the name is absent. A callback can propagate failures with `?`.
 
-`Tree.new` and `Tree.add` take strings or values implementing `rich.table.CellContent`. A child index identifies its position in the owned `children` vector. `Columns.new` accepts strings. For typed items use `Columns.from_renderables` or `add_renderable`. The typed constructors let Blood infer a concrete element type even when the ordinary constructor has an empty default.
+```blood
+let layout = rich.layout.Layout.new()
+layout.split_row([rich.layout.Layout.new("side"), rich.layout.Layout.new("", name: "body")])
+let found = layout.with_named("body", { mut body: rich.layout.Layout =>
+    body.split(["top", "bottom"])?
+})?
+```
+
+The split methods accept slices of layouts, strings or other values implementing `rich.table.CellContent`. Use a vector of `rich.table.Cell` for mixed types. A missing or empty constructor label produces a size placeholder. Use `layout.update("")` to clear the area. Use `Layout.from_renderable(value)` for typed content. `Layout.render` returns a map for the supplied dimensions. Ordinary rendering borrows the layout and cannot assign the map back to its field.
+
+`Tree.new` and `Tree.add` take strings or values implementing `rich.table.CellContent`. A child index identifies its position in the owned `children` vector. Use `tree.add("branch", style: .Some("on blue"))` for an explicit child style. Omitting the style inherits the parent field. An explicit empty string keeps the field empty. Pass `highlight: .None` to inherit the parent’s setting. Rich uses the root’s highlighting policy to render the entire tree.
+
+`Columns.new` accepts strings. For typed items use `Columns.from_renderables` or `add_renderable`. The typed constructors let Blood infer a concrete element type even when the ordinary constructor has an empty default.
 
 `Progress.get_renderable()` returns a group of tables. Task updates, start, stop and refresh that perform terminal writes require a standard I/O provider and propagate failures with `?`. Progress refresh is cooperative. The elapsed interval is evaluated on updates, task advances, tracked reads and explicit calls to `Progress.tick()`.
 

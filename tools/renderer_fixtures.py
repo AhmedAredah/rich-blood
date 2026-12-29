@@ -1,6 +1,7 @@
 """Regenerate the block rendering comparison suite from the pinned package."""
 
 import ast
+import io
 import json
 import re
 import sys
@@ -399,6 +400,82 @@ for width in (8, 19):
 
 from rich.tree import Tree
 
+# Exercise each guide policy independently of the build host.
+for hidden in (False, True):
+    for windows in (False, True):
+        tree = Tree("foo", hide_root=hidden)
+        tree.add("bar", style="italic")
+        branch = tree.add("baz", guide_style="bold red", style="on blue")
+        branch.add("1")
+        branch.add("2")
+        tree.add("egg")
+        console = Console(
+            width=20,
+            force_terminal=True,
+            color_system="standard",
+            legacy_windows=windows,
+            no_color=False,
+            _environ={},
+        )
+        with console.capture() as capture:
+            console.print(tree)
+        lines.extend(
+            [
+                "",
+                f'test "reference tree background and guides hidden {hidden} windows {windows}" {{',
+                "    provide { std.sys.Stdio.Capture } {",
+                f'        let c = rich.console.Console.new(width: 20, force_terminal: .Some(true),color_system: "standard",legacy_windows: {str(windows).lower()})',
+                f'        let tree = rich.tree.Tree.new("foo",hide_root: {str(hidden).lower()})',
+                '        let _ = tree.add("bar",style: .Some("italic"))',
+                '        let branch = tree.add("baz",guide_style: .Some("bold red"),style: .Some("on blue"))',
+                '        let _ = tree.children[branch].add("1")',
+                '        let _ = tree.children[branch].add("2")',
+                '        let _ = tree.add("egg")',
+                "        c.begin_capture()",
+                "        c.print(tree)?",
+                f"        assert c.end_capture() == {quote(capture.get())}",
+                "    }",
+                "}",
+            ]
+        )
+
+for width, highlight, guide_style, label in [
+    (4, False, "tree.line", "abc"),
+    (14, True, "tree.line", "42"),
+    (10, False, "underline2 green", "a b c d e f"),
+    (14, False, "bold red on yellow", "text\nsecond"),
+]:
+    tree = Tree("r", highlight=highlight, guide_style=guide_style)
+    tree.add(label, style="on blue")
+    tree.add("q", highlight=None)
+    console = Console(
+        width=width,
+        force_terminal=True,
+        color_system="standard",
+        no_color=False,
+        _environ={},
+    )
+    with console.capture() as capture:
+        console.print(tree)
+    lines.extend(
+        [
+            "",
+            f'test "reference tree width {width} root highlighting {highlight}" {{',
+            "    provide { std.sys.Stdio.Capture } {",
+            f'        let c = rich.console.Console.new(width: {width},force_terminal: .Some(true),color_system: "standard")',
+            f'        let tree = rich.tree.Tree.new("r",highlight: {str(highlight).lower()},guide_style: {quote(guide_style)})',
+            f'        let _ = tree.add({quote(label)},style: .Some("on blue"))',
+            '        let _ = tree.add("q",highlight: .None)',
+            f"        assert tree.children[1].highlight == {str(tree.children[1].highlight).lower()}",
+            "        c.begin_capture()",
+            "        c.print(tree)?",
+            f"        assert c.end_capture() == {quote(capture.get())}",
+            "    }",
+            "}",
+        ]
+    )
+
+
 check(
     "styled tree labels",
     20,
@@ -540,6 +617,146 @@ for application_mode in (False, True):
 
 from rich.layout import Layout
 
+
+class AsciiConsole(Console):
+    @property
+    def encoding(self):
+        return "ascii"
+
+
+tree = Tree("foo")
+tree.add("bar")
+tree.add("mushroom risotto")
+console = AsciiConsole(color_system=None, width=30)
+with console.capture() as capture:
+    console.print(tree)
+measure = console.measure(tree)
+lines.extend(
+    [
+        "",
+        'test "reference tree measurement and ASCII branches" {',
+        "    provide { std.sys.Stdio.Capture } {",
+        "        let c = rich.console.Console.new(width: 30)",
+        '        c.encoding = "ascii"',
+        '        let tree = rich.tree.Tree.new("foo")',
+        '        let _ = tree.add("bar")',
+        '        let _ = tree.add("mushroom risotto")',
+        "        let size = c.measure(tree)?",
+        f"        assert size.minimum == {measure.minimum} && size.maximum == {measure.maximum}",
+        "        c.begin_capture()",
+        "        c.print(tree)?",
+        f"        assert c.end_capture() == {quote(capture.get())}",
+        "    }",
+        "}",
+    ]
+)
+
+layout = Layout()
+layout.split_row(Layout(name="foo"), Layout(name="bar"))
+console = Console(
+    file=io.StringIO(),
+    force_terminal=True,
+    color_system="standard",
+    width=20,
+    height=5,
+    no_color=False,
+    _environ={},
+)
+with console.capture():
+    console.print(layout)
+with console.screen(), console.capture() as capture:
+    layout.refresh_screen(console, "foo")
+refresh = capture.get()
+lines.extend(
+    [
+        "",
+        'test "reference refreshing a narrow placeholder" {',
+        "    provide { std.sys.Stdio.Capture } {",
+        '        let c = rich.console.Console.new(width: 20,height: 5,force_terminal: .Some(true),color_system: "standard")',
+        "        let layout = rich.layout.Layout.new()",
+        '        layout.split_row([rich.layout.Layout.new("",name: "foo"),rich.layout.Layout.new("",name: "bar")])',
+        "        layout.map = layout.render(c,c.options())?",
+        "        assert c.set_alt_screen(true)?",
+        "        c.begin_capture()",
+        '        layout.refresh_screen(mut c,"foo")?',
+        f"        assert c.end_capture() == {quote(refresh)}",
+        "    }",
+        "}",
+    ]
+)
+
+
+for name, width, height, ansi in [
+    ("nested render", 60, 10, False),
+    ("empty constructor", 30, 5, False),
+    ("empty update", 30, 5, False),
+    ("styled placeholder", 30, 5, True),
+    ("narrow placeholder", 10, 5, True),
+    ("tree", 60, 10, True),
+    ("raw split", 24, 3, False),
+]:
+    layout = Layout("", name="foo")
+    setup = ['let layout = rich.layout.Layout.new("",name: "foo")']
+    if name == "nested render":
+        layout = Layout(name="root")
+        layout.split_column(Layout(name="top"), Layout(name="bottom"))
+        layout["top"].update(Panel("foo"))
+        layout["bottom"].split_row(Layout(name="left"), Layout(name="right"))
+        layout["left"].update("foobar")
+        setup = [
+            'let layout = rich.layout.Layout.new("",name: "root")',
+            'layout.split_column([rich.layout.Layout.new("",name: "top"),rich.layout.Layout.new("",name: "bottom")])',
+            'assert layout.update_named("top",rich.panel.Panel.new("foo"))',
+            'layout.children[1].split_row([rich.layout.Layout.new("",name: "left"),rich.layout.Layout.new("",name: "right")])',
+            'assert layout.update_named("left","foobar")',
+        ]
+    elif name == "empty update":
+        layout.update("")
+        setup.append('layout.update("")')
+    elif name == "tree":
+        layout.split(Layout("foo", size=2), Layout("bar", name="bar"))
+        layout["bar"].split_row(Layout(), Layout(visible=False))
+        setup.extend(
+            [
+                'layout.split([rich.layout.Layout.new("foo",size: .Some(2)),rich.layout.Layout.new("bar",name: "bar")])?',
+                'layout.children[1].split_row([rich.layout.Layout.new(),rich.layout.Layout.new("",visible: false)])',
+            ]
+        )
+    elif name == "raw split":
+        layout.split_row("left", "right")
+        layout.add_split("more")
+        setup.extend(
+            ['layout.split_row(["left","right"])', 'layout.add_split(["more"])']
+        )
+    console = Console(
+        width=width,
+        height=height,
+        force_terminal=ansi,
+        color_system="standard" if ansi else None,
+        no_color=False,
+        _environ={},
+    )
+    with console.capture() as capture:
+        console.print(layout.tree if name == "tree" else layout)
+    color = ',force_terminal: .Some(true),color_system: "standard"' if ansi else ""
+    lines.extend(
+        [
+            "",
+            f'test "reference layout {name}" {{',
+            "    provide { std.sys.Stdio.Capture } {",
+            f"        let c = rich.console.Console.new(width: {width},height: {height}{color})",
+            *("        " + line for line in setup),
+            "        c.begin_capture()",
+            "        c.print(layout.tree())?"
+            if name == "tree"
+            else "        c.print(layout)?",
+            f"        assert c.end_capture() == {quote(capture.get())}",
+            "    }",
+            "}",
+        ]
+    )
+
+
 for name, width, height, renderable, setup in [
     (
         "inherited tree styles",
@@ -548,7 +765,7 @@ for name, width, height, renderable, setup in [
         Tree("Root", style="bold", guide_style="bold red"),
         [
             'let item = rich.tree.Tree.new("Root",style: "bold",guide_style: "bold red")',
-            'let _ = item.add("a",style: "blue",guide_style: "green")',
+            'let _ = item.add("a",style: .Some("blue"),guide_style: .Some("green"))',
         ],
     ),
     (

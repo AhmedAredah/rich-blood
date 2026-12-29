@@ -11,6 +11,7 @@ pub enum Cell {
     Syntax(rich.syntax.Syntax),
     Markdown(rich.markdown.Markdown),
     Tree(rich.tree.Tree),
+    Layout(std.Box<rich.layout.Layout>),
     Rule(rich.rule.Rule),
     Bar(rich.progress_bar.ProgressBar),
     Emoji(rich.emoji.Emoji),
@@ -37,6 +38,7 @@ impl<T: rich.pretty.Represent> CellContent for rich.pretty.Pretty<T> {
 }
 impl CellContent for rich.syntax.Syntax { fn as_cell(value: Self) -> Cell { .Syntax(value.clone()) } }
 impl CellContent for rich.markdown.Markdown { fn as_cell(value: Self) -> Cell { .Markdown(value.clone()) } }
+impl CellContent for rich.layout.Layout { fn as_cell(value: Self) -> Cell { .Layout(std.Box.new(value.clone())) } }
 impl CellContent for rich.tree.Tree { fn as_cell(value: Self) -> Cell { .Tree(value.clone()) } }
 impl CellContent for rich.rule.Rule { fn as_cell(value: Self) -> Cell { .Rule(value.clone()) } }
 impl CellContent for rich.progress_bar.ProgressBar { fn as_cell(value: Self) -> Cell { .Bar(value.clone()) } }
@@ -55,6 +57,7 @@ impl rich.console.ConsoleRenderable for Cell {
             .Syntax(item) => item.__rich_measure__(console,options)?
             .Markdown(item) => item.__rich_measure__(console,options)?
             .Tree(item) => item.__rich_measure__(console,options)?
+            .Layout(item) => item.view().__rich_measure__(console,options)?
             .Rule(item) => item.__rich_measure__(console,options)?
             .Bar(item) => item.__rich_measure__(console,options)?
             .Emoji(item) => item.__rich_measure__(console,options)?
@@ -74,6 +77,7 @@ impl rich.console.ConsoleRenderable for Cell {
             .Syntax(item) => item.__rich_console__(console,options)?
             .Markdown(item) => item.__rich_console__(console,options)?
             .Tree(item) => item.__rich_console__(console,options)?
+            .Layout(item) => item.view().__rich_console__(console,options)?
             .Rule(item) => item.__rich_console__(console,options)?
             .Bar(item) => item.__rich_console__(console,options)?
             .Emoji(item) => item.__rich_console__(console,options)?

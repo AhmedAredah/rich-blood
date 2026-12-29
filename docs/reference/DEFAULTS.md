@@ -2,9 +2,9 @@
 
 Each Python default is compared with the Blood parameter or its labeled option. Overloads are counted separately. Matching literals have identical types and values after unwrapping an optional value. Expressions and alternative representations such as an empty style string for None need manual review. A required Blood argument can also indicate an overload or a typed context parameter.
 
-- Different literal — 180
+- Different literal — 178
 - Expression — 88
-- Matching literal — 815
+- Matching literal — 817
 - No named parameter — 3
 - Required in Blood — 3
 
@@ -78,7 +78,7 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.control.strip_control_codes` | `_translate_table` | `_CONTROL_STRIP_TRANSLATE` | `STRIP_CONTROL_CODES()` | `Expression` |
 | `rich.control.escape_control_codes` | `_translate_table` | `CONTROL_ESCAPE` | `CONTROL_ESCAPE()` | `Expression` |
 | `rich.emoji.Emoji.__init__` | `variant` | `None` | `""` | `Different literal` |
-| `rich.layout.Layout.__init__` | `renderable` | `None` | `"\x00"` | `Different literal` |
+| `rich.layout.Layout.__init__` | `renderable` | `None` | `""` | `Different literal` |
 | `rich.layout.Layout.__init__` | `name` | `None` | `""` | `Different literal` |
 | `rich.live.Live.__init__` | `renderable` | `None` | `—` | `Required in Blood` |
 | `rich.live.Live.__init__` | `console` | `None` | `rich.console.default_console()` | `Expression` |
@@ -282,5 +282,3 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.traceback.Traceback.extract` | `locals_max_length` | `LOCALS_MAX_LENGTH` | `10` | `Expression` |
 | `rich.traceback.Traceback.extract` | `locals_max_string` | `LOCALS_MAX_STRING` | `80` | `Expression` |
 | `rich.traceback.Traceback.extract` | `_visited_exceptions` | `None` | `[]` | `Different literal` |
-| `rich.tree.Tree.add` | `style` | `None` | `""` | `Different literal` |
-| `rich.tree.Tree.add` | `guide_style` | `None` | `""` | `Different literal` |

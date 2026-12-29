@@ -99,11 +99,18 @@ priv fn edge(parts: Vec<str>, width: u64, title: rich.text.Text, align: str, sty
         let rule = std.text.repeat(parts[1], width - 2)
         return rich.text.Text.new("${parts[0]}$rule${parts[3]}",style)
     }
-    center.pad(1, " ")
-    center.align(align, width - 4, parts[1])
-    let line = rich.text.Text.new("${parts[0]}${parts[1]}",style)
+    center.expand_tabs()
+    center.pad(1)
+    center.truncate(width-4)
+    let gap = width-4-std.num.min(width-4,center.cell_len())
+    let left = if align == "left" { 0 } else if align == "center" { gap/2 } else { gap }
+    let line = rich.text.Text.new()
+    line.append("${parts[0]}${parts[1]}",style)
+    if left > 0 { line.append(std.text.repeat(parts[1],left),style) }
+    center.stylize_before(style)
     line.append_text(center)
-    line.append("${parts[1]}${parts[3]}","")
+    if gap > left { line.append(std.text.repeat(parts[1],gap-left),style) }
+    line.append("${parts[1]}${parts[3]}",style)
     line
 }
 
