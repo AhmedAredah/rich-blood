@@ -35,7 +35,6 @@ for source in root.glob('*.blood'):
                 owner = None
 result={}
 for module,items in api.items():
-    if module.startswith('rich._'):continue
     missing=[]
     matched=[]
     for item in items:
@@ -43,9 +42,19 @@ for module,items in api.items():
         if name.endswith('.__init__'):name=name[:-8]+'new'
         (matched if name in declared else missing).append(item['name'])
     result[module]={'names_found':matched,'needs_review':missing}
-report=['# Public name review','', 'Source declarations matched by spelling only. Properties, inheritance, constructors, defaults, generated methods and dynamic behavior still need manual review. See api.json for signatures.','', '| Module | Found | Unmatched |','|---|---:|---|']
-for name,row in result.items():
-    report.append(f"| {name} | {len(row['names_found'])} | "+', '.join('`'+s+'`' for s in row['needs_review'])+' |')
-(root/'REVIEW.md').write_text('\n'.join(report)+'\n')
-print('Names found:',sum(len(r['names_found']) for r in result.values()))
-print('Names needing review:',sum(len(r['needs_review']) for r in result.values()))
+for internal,filename,title in [(False,"REVIEW.md","Public name review"),(True,"INTERNAL.md","Internal module review")]:
+    report = ["# "+title, "",
+        "Source declarations matched by spelling only. Properties, inheritance, constructors, defaults, generated methods and dynamic behavior still need manual review. See api.json for signatures.", ""]
+    if internal:
+        report.extend(["Private data modules may be compiled into lookup functions. See tools/data.py for Unicode tables, color palettes, emoji codes and spinner frames.", ""])
+    report.extend(["| Module | Found | Unmatched |","|---|---:|---|"])
+    found = missing = 0
+    for name,row in result.items():
+        if name.startswith("rich._") != internal:
+            continue
+        found += len(row["names_found"])
+        missing += len(row["needs_review"])
+        unmatched = ", ".join("`"+s+"`" for s in row["needs_review"])
+        report.append(f"| {name} | {len(row['names_found'])} | {unmatched} |")
+    (root/filename).write_text("\n".join(report)+"\n")
+    print(title,found,"matched,",missing,"unmatched")

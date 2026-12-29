@@ -80,3 +80,36 @@ with (root/"data.blood").open("w") as f:
     from rich.ansi import re_ansi
     emit('namespace rich.ansi')
     emit('pub fn re_ansi() -> regex.PcreMatcher fails { regex.Refused } { regex.compile_pcre('+lit(re_ansi.pattern.replace("\n",""))+')? }')
+    emit('namespace rich.emoji\npub fn all_codes() -> Map<str,str> {')
+    emit('    let result: Map<str,str> = Map.new()')
+    emit('    let initials: Vec<u8> = ['+', '.join(map(str,groups))+']')
+    emit('''    for initial in initials {
+        for entry in codes(initial).split("|") {
+            let split = entry.find("=") ?? entry.len()
+            if split < entry.len() { result.insert(entry[0..split].clone(),entry[split+1..entry.len()].clone()) }
+        }
+    }
+    result
+}
+namespace rich._emoji_codes
+pub fn EMOJI() -> Map<str,str> { rich.emoji.all_codes() }
+namespace rich.spinner
+pub fn all_animations() -> Map<str,rich._spinners.Animation> {
+    let result: Map<str,rich._spinners.Animation> = Map.new()''')
+    emit('    let names: Vec<str> = ['+', '.join(map(lit,SPINNERS))+']')
+    emit('''    for name in names {
+        let spec = animation(name)
+        result.insert(name.clone(),rich._spinners.Animation { interval: spec.0, frames: spec.1.clone() })
+    }
+    result
+}
+namespace rich._spinners
+pub struct Animation { pub interval: u64, pub frames: Vec<str> }
+pub fn SPINNERS() -> Map<str,Animation> { rich.spinner.all_animations() }
+''')
+    emit('test "complete emoji and animation dictionaries" {')
+    emit('    let codes = rich._emoji_codes.EMOJI()')
+    emit('    assert codes.len() == '+str(len(EMOJI)))
+    emit('    assert (codes.lookup("rocket") ?? "") == "🚀"')
+    emit('    assert SPINNERS().len() == '+str(len(SPINNERS)))
+    emit('}')

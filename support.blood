@@ -22,22 +22,27 @@ pub fn loop_first_last<T: std.Clone>(values: Vec<T>) -> Vec<(bool,bool,T)> {
 }
 
 namespace rich._null_file
+@derive(Copy)
 pub struct NullFile {}
 pub fn NULL_FILE() -> NullFile { NullFile {} }
 pub fn NullFile.close(file: NullFile) {}
 pub fn NullFile.isatty(file: NullFile) -> bool { false }
-pub fn NullFile.read(file: NullFile, n: i64) -> str { "" }
+pub fn NullFile.read(file: NullFile, n: i64 = 1) -> str { "" }
 pub fn NullFile.readable(file: NullFile) -> bool { false }
-pub fn NullFile.readline(file: NullFile, limit: i64) -> str { "" }
-pub fn NullFile.readlines(file: NullFile, hint: i64) -> Vec<str> { [] }
-pub fn NullFile.seek(file: NullFile, offset: i64, whence: i64) -> i64 { 0 }
+pub fn NullFile.readline(file: NullFile, limit: i64 = 1) -> str { "" }
+pub fn NullFile.readlines(file: NullFile, hint: i64 = 1) -> Vec<str> { [] }
+pub fn NullFile.seek(file: NullFile, offset: i64, whence: i64 = 1) -> i64 { 0 }
 pub fn NullFile.seekable(file: NullFile) -> bool { false }
 pub fn NullFile.tell(file: NullFile) -> i64 { 0 }
-pub fn NullFile.truncate(file: NullFile, size: Option<i64>) -> i64 { 0 }
+pub fn NullFile.truncate(file: NullFile, size: Option<i64> = .Some(1)) -> i64 { 0 }
 pub fn NullFile.writable(file: NullFile) -> bool { false }
 pub fn NullFile.writelines(file: NullFile, lines: Vec<str>) {}
 pub fn NullFile.write(file: NullFile, text: str) -> u64 { 0 }
 pub fn NullFile.flush(file: NullFile) {}
+pub fn NullFile.__next__(file: NullFile) -> str { "" }
+pub fn NullFile.__iter__(file: NullFile) -> Vec<str> { [""] }
+pub fn NullFile.__enter__(file: NullFile) -> NullFile { file }
+pub fn NullFile.__exit__(file: NullFile) {}
 pub fn NullFile.fileno(file: NullFile) -> i64 { -1 }
 
 namespace rich.file_proxy

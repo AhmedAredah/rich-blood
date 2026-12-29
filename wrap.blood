@@ -234,3 +234,6 @@ impl rich.console.ConsoleRenderable for Lines {
         items.__rich_console__(console,options)?
     }
 }
+
+namespace rich._wrap
+pub fn re_word() -> regex.PcreMatcher fails { regex.Refused } { regex.compile_pcre("\\s*\\S+\\s*")? }

@@ -124,7 +124,7 @@ This comparison removes receivers and maps Python initializers to Blood companio
 | `rich.table.Table.expand` | `expand` | — | Field access |
 | `rich.table.Table.padding` | — | — | Field access |
 | `rich.table.Table.padding` | `padding` | — | Field access |
-| `rich.table.Table.add_column` | `header`, `footer`, `header_style`, `highlight`, `footer_style`, `style`, `justify`, `vertical`, `overflow`, `width`, `min_width`, `max_width`, `ratio`, `no_wrap` | `header`, `header`, `footer`, `header_style`, `footer_style`, `style`, `justify`, `vertical`, `overflow`, `width`, `min_width`, `max_width`, `ratio`, `no_wrap`, `highlight`, `cells` | Different count |
+| `rich.table.Table.add_column` | `header`, `footer`, `header_style`, `highlight`, `footer_style`, `style`, `justify`, `vertical`, `overflow`, `width`, `min_width`, `max_width`, `ratio`, `no_wrap` | `header`, `header`, `footer`, `header_style`, `footer_style`, `style`, `justify`, `vertical`, `overflow`, `width`, `min_width`, `max_width`, `ratio`, `no_wrap`, `highlight`, `cells`, `renderables` | Different count |
 | `rich.table.Table.add_row` | `renderables`, `style`, `end_section` | `renderables`, `style`, `end_section` | Same names with labeled options |
 | `rich.text.Text.plain` | — | — | Field access |
 | `rich.text.Text.plain` | `new_text` | — | Field access |

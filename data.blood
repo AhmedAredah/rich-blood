@@ -502,3 +502,37 @@ pub fn RICH_SYNTAX_THEMES() -> Map<str,Map<str,str>> {
 }
 namespace rich.ansi
 pub fn re_ansi() -> regex.PcreMatcher fails { regex.Refused } { regex.compile_pcre("(?:\\x1b[0-?])|(?:\\x1b\\](.*?)\\x1b\\\\)|(?:\\x1b([(@-Z\\\\-_]|\\[[0-?]*[ -/]*[@-~]))")? }
+namespace rich.emoji
+pub fn all_codes() -> Map<str,str> {
+    let result: Map<str,str> = Map.new()
+    let initials: Vec<u8> = [43, 45, 49, 50, 51, 56, 95, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 195]
+    for initial in initials {
+        for entry in codes(initial).split("|") {
+            let split = entry.find("=") ?? entry.len()
+            if split < entry.len() { result.insert(entry[0..split].clone(),entry[split+1..entry.len()].clone()) }
+        }
+    }
+    result
+}
+namespace rich._emoji_codes
+pub fn EMOJI() -> Map<str,str> { rich.emoji.all_codes() }
+namespace rich.spinner
+pub fn all_animations() -> Map<str,rich._spinners.Animation> {
+    let result: Map<str,rich._spinners.Animation> = Map.new()
+    let names: Vec<str> = ["dots", "dots2", "dots3", "dots4", "dots5", "dots6", "dots7", "dots8", "dots9", "dots10", "dots11", "dots12", "dots8Bit", "line", "line2", "pipe", "simpleDots", "simpleDotsScrolling", "star", "star2", "flip", "hamburger", "growVertical", "growHorizontal", "balloon", "balloon2", "noise", "bounce", "boxBounce", "boxBounce2", "triangle", "arc", "circle", "squareCorners", "circleQuarters", "circleHalves", "squish", "toggle", "toggle2", "toggle3", "toggle4", "toggle5", "toggle6", "toggle7", "toggle8", "toggle9", "toggle10", "toggle11", "toggle12", "toggle13", "arrow", "arrow2", "arrow3", "bouncingBar", "bouncingBall", "smiley", "monkey", "hearts", "clock", "earth", "material", "moon", "runner", "pong", "shark", "dqpb", "weather", "christmas", "grenade", "point", "layer", "betaWave", "aesthetic"]
+    for name in names {
+        let spec = animation(name)
+        result.insert(name.clone(),rich._spinners.Animation { interval: spec.0, frames: spec.1.clone() })
+    }
+    result
+}
+namespace rich._spinners
+pub struct Animation { pub interval: u64, pub frames: Vec<str> }
+pub fn SPINNERS() -> Map<str,Animation> { rich.spinner.all_animations() }
+
+test "complete emoji and animation dictionaries" {
+    let codes = rich._emoji_codes.EMOJI()
+    assert codes.len() == 3608
+    assert (codes.lookup("rocket") ?? "") == "🚀"
+    assert SPINNERS().len() == 73
+}

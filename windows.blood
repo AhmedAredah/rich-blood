@@ -32,3 +32,202 @@ pub fn get_windows_console_features() -> rich._windows.WindowsConsoleFeatures ne
     rich._windows.get_windows_console_features()
 }
 pub fn detect_legacy_windows() -> bool needs { std.sys.Stdio,std.sys.Env } { std.os.target() is .Windows && !get_windows_console_features().vt }
+
+namespace rich._win32_console
+@derive(Copy, Eq)
+pub struct COORD { pub x: i64, pub y: i64 }
+pub fn WindowsCoordinates.from_param(value: WindowsCoordinates) -> COORD { COORD { x: value.col, y: value.row } }
+@derive(Copy, Eq)
+pub struct CONSOLE_SCREEN_BUFFER_INFO {
+    pub dwSize: COORD
+    pub dwCursorPosition: COORD
+    pub wAttributes: u16
+    pub srWindow: (i64,i64,i64,i64)
+    pub dwMaximumWindowSize: COORD
+}
+@derive(Copy, Eq)
+pub struct CONSOLE_CURSOR_INFO { pub dwSize: u32, pub bVisible: bool }
+
+/// Native calls are supplied by the host so non-Windows clients need no foreign symbols.
+pub service Win32 {
+    fn standard_handle(id: i32) -> u64 fails { LegacyWindowsError }
+    fn mode(handle: u64) -> u32 fails { LegacyWindowsError }
+    fn buffer(handle: u64) -> CONSOLE_SCREEN_BUFFER_INFO fails { LegacyWindowsError }
+    fn fill_character(handle: u64, character: u16, length: u32, start: COORD) -> u32 fails { LegacyWindowsError }
+    fn fill_attribute(handle: u64, attributes: u16, length: u32, start: COORD) -> u32 fails { LegacyWindowsError }
+    fn set_attribute(handle: u64, attributes: u16) fails { LegacyWindowsError }
+    fn set_position(handle: u64, point: COORD) fails { LegacyWindowsError }
+    fn cursor(handle: u64) -> CONSOLE_CURSOR_INFO fails { LegacyWindowsError }
+    fn set_cursor(handle: u64, info: CONSOLE_CURSOR_INFO) fails { LegacyWindowsError }
+    fn title(text: str) fails { LegacyWindowsError }
+}
+pub fn GetStdHandle(handle: i32 = STDOUT) -> u64 needs { Win32 } fails { LegacyWindowsError } { Win32.standard_handle(handle)? }
+pub fn GetConsoleMode(std_handle: u64) -> u32 needs { Win32 } fails { LegacyWindowsError } { Win32.mode(std_handle)? }
+pub fn GetConsoleScreenBufferInfo(std_handle: u64) -> CONSOLE_SCREEN_BUFFER_INFO needs { Win32 } fails { LegacyWindowsError } { Win32.buffer(std_handle)? }
+pub fn FillConsoleOutputCharacter(std_handle: u64, char: str, length: u32, start: WindowsCoordinates) -> u32 needs { Win32 } fails { LegacyWindowsError } {
+    for item in std.text.char_indices(char) {
+        if item.1.to_u64() > 65535 { break }
+        return Win32.fill_character(std_handle,item.1.to_u16(),length,WindowsCoordinates.from_param(start))?
+    }
+    fail LegacyWindowsError { operation: "FillConsoleOutputCharacter" }
+}
+pub fn FillConsoleOutputAttribute(std_handle: u64, attributes: u16, length: u32, start: WindowsCoordinates) -> u32 needs { Win32 } fails { LegacyWindowsError } {
+    Win32.fill_attribute(std_handle,attributes,length,WindowsCoordinates.from_param(start))?
+}
+pub fn SetConsoleTextAttribute(std_handle: u64, attributes: u16) -> bool needs { Win32 } fails { LegacyWindowsError } {
+    Win32.set_attribute(std_handle,attributes)?
+    true
+}
+pub fn SetConsoleCursorPosition(std_handle: u64, coords: WindowsCoordinates) -> bool needs { Win32 } fails { LegacyWindowsError } {
+    Win32.set_position(std_handle,WindowsCoordinates.from_param(coords))?
+    true
+}
+pub fn GetConsoleCursorInfo(std_handle: u64, mut cursor_info: CONSOLE_CURSOR_INFO) -> bool needs { Win32 } fails { LegacyWindowsError } {
+    cursor_info = Win32.cursor(std_handle)?
+    true
+}
+pub fn SetConsoleCursorInfo(std_handle: u64, cursor_info: CONSOLE_CURSOR_INFO) -> bool needs { Win32 } fails { LegacyWindowsError } {
+    Win32.set_cursor(std_handle,cursor_info)?
+    true
+}
+pub fn SetConsoleTitle(title: str) -> bool needs { Win32 } fails { LegacyWindowsError } {
+    Win32.title(title)?
+    true
+}
+
+@derive(Copy)
+pub struct LegacyWindowsTerm {
+    pub file: i32
+    pub handle: u64
+    pub default_text: u16
+}
+pub fn LegacyWindowsTerm.BRIGHT_BIT() -> u16 { 8 }
+pub fn LegacyWindowsTerm.ANSI_TO_WINDOWS() -> Vec<u16> { [0,4,2,6,1,5,3,7,8,12,10,14,9,13,11,15] }
+pub fn LegacyWindowsTerm.new(file: i32 = 1) -> LegacyWindowsTerm needs { Win32 } fails { LegacyWindowsError } {
+    let handle = GetStdHandle()?
+    LegacyWindowsTerm { file, handle, default_text: GetConsoleScreenBufferInfo(handle)?.wAttributes }
+}
+pub fn LegacyWindowsTerm.cursor_position(term: LegacyWindowsTerm) -> WindowsCoordinates needs { Win32 } fails { LegacyWindowsError } {
+    let pos = GetConsoleScreenBufferInfo(term.handle)?.dwCursorPosition
+    WindowsCoordinates { row: pos.y, col: pos.x }
+}
+pub fn LegacyWindowsTerm.screen_size(term: LegacyWindowsTerm) -> WindowsCoordinates needs { Win32 } fails { LegacyWindowsError } {
+    let size = GetConsoleScreenBufferInfo(term.handle)?.dwSize
+    WindowsCoordinates { row: size.y, col: size.x }
+}
+pub fn LegacyWindowsTerm.write_text(term: LegacyWindowsTerm, text: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if term.file == 2 { std.sys.Stdio.write_err_bytes(text)? }
+    else { std.sys.Stdio.write_out(text)? }
+}
+pub fn LegacyWindowsTerm.attributes(term: LegacyWindowsTerm, style: rich.style.Style) -> u16 {
+    let map = LegacyWindowsTerm.ANSI_TO_WINDOWS()
+    let reverse = style.attributes.lookup("reverse") ?? false
+    let color = if reverse { style.bgcolor.clone() } else { style.color.clone() }
+    let bgcolor = if reverse { style.color.clone() } else { style.bgcolor.clone() }
+    let fore = term.default_text % 8
+    let back = (term.default_text / 16) % 8
+    if color is .Some(c) {
+        let n = c.downgrade(.WINDOWS).number ?? 7
+        if style.attributes.lookup("bold") ?? false { n = n | 8 }
+        if style.attributes.lookup("dim") ?? false { n = n % 8 }
+        fore = map[n%16]
+    }
+    if bgcolor is .Some(c) { back = map[(c.downgrade(.WINDOWS).number ?? 0)%16] }
+    fore + back*16
+}
+pub fn LegacyWindowsTerm.write_styled(term: LegacyWindowsTerm, text: str, style: rich.style.Style) needs { Win32,std.sys.Stdio } fails { LegacyWindowsError,std.sys.IoError } {
+    let _ = SetConsoleTextAttribute(term.handle,term.attributes(style))?
+    let result = try term.write_text(text)
+    let _ = SetConsoleTextAttribute(term.handle,term.default_text)?
+    if result is .Err(error) { fail error }
+}
+pub fn LegacyWindowsTerm.move_cursor_to(term: LegacyWindowsTerm, new_position: WindowsCoordinates) needs { Win32 } fails { LegacyWindowsError } {
+    if new_position.row >= 0 && new_position.col >= 0 { let _ = SetConsoleCursorPosition(term.handle,new_position)? }
+}
+
+priv fn erase(term: LegacyWindowsTerm, mode: u64) needs { Win32 } fails { LegacyWindowsError } {
+    let pos = term.cursor_position()?
+    let size = term.screen_size()?
+    let start = WindowsCoordinates { row: pos.row, col: if mode == 0 { pos.col } else { 0 } }
+    let length = if mode == 1 { pos.col } else { size.col-start.col }
+    if length <= 0 { return }
+    let _ = FillConsoleOutputCharacter(term.handle," ",length.to_u32(),start)?
+    let _ = FillConsoleOutputAttribute(term.handle,term.default_text & 119,length.to_u32(),start)?
+}
+pub fn LegacyWindowsTerm.erase_line(term: LegacyWindowsTerm) needs { Win32 } fails { LegacyWindowsError } { erase(term,2)? }
+pub fn LegacyWindowsTerm.erase_end_of_line(term: LegacyWindowsTerm) needs { Win32 } fails { LegacyWindowsError } { erase(term,0)? }
+pub fn LegacyWindowsTerm.erase_start_of_line(term: LegacyWindowsTerm) needs { Win32 } fails { LegacyWindowsError } { erase(term,1)? }
+pub fn LegacyWindowsTerm.move_cursor_up(term: LegacyWindowsTerm) needs { Win32 } fails { LegacyWindowsError } {
+    let pos = term.cursor_position()?
+    term.move_cursor_to(WindowsCoordinates { row: pos.row-1, col: pos.col })?
+}
+pub fn LegacyWindowsTerm.move_cursor_down(term: LegacyWindowsTerm) needs { Win32 } fails { LegacyWindowsError } {
+    let pos = term.cursor_position()?
+    term.move_cursor_to(WindowsCoordinates { row: pos.row+1, col: pos.col })?
+}
+pub fn LegacyWindowsTerm.move_cursor_forward(term: LegacyWindowsTerm) needs { Win32 } fails { LegacyWindowsError } {
+    let pos = term.cursor_position()?
+    let wrap = pos.col+1 == term.screen_size()?.col
+    term.move_cursor_to(WindowsCoordinates { row: if wrap { pos.row+1 } else { pos.row }, col: if wrap { 0 } else { pos.col+1 } })?
+}
+pub fn LegacyWindowsTerm.move_cursor_to_column(term: LegacyWindowsTerm, column: i64) needs { Win32 } fails { LegacyWindowsError } {
+    term.move_cursor_to(WindowsCoordinates { row: term.cursor_position()?.row, col: column })?
+}
+pub fn LegacyWindowsTerm.move_cursor_backward(term: LegacyWindowsTerm) needs { Win32 } fails { LegacyWindowsError } {
+    let pos = term.cursor_position()?
+    let wrap = pos.col == 0
+    term.move_cursor_to(WindowsCoordinates { row: if wrap { pos.row-1 } else { pos.row }, col: if wrap { term.screen_size()?.col-1 } else { pos.col-1 } })?
+}
+priv fn visibility(term: LegacyWindowsTerm, show: bool) needs { Win32 } fails { LegacyWindowsError } {
+    let info = Win32.cursor(term.handle)?
+    info.bVisible = show
+    Win32.set_cursor(term.handle,info)?
+}
+pub fn LegacyWindowsTerm.hide_cursor(term: LegacyWindowsTerm) needs { Win32 } fails { LegacyWindowsError } { visibility(term,false)? }
+pub fn LegacyWindowsTerm.show_cursor(term: LegacyWindowsTerm) needs { Win32 } fails { LegacyWindowsError } { visibility(term,true)? }
+pub fn LegacyWindowsTerm.set_title(term: LegacyWindowsTerm, title: str) needs { Win32 } fails { LegacyWindowsError } {
+    if std.text.char_count(title) >= 255 { fail LegacyWindowsError { operation: "SetConsoleTitle" } }
+    let _ = SetConsoleTitle(title)?
+}
+test "legacy text colors reorder ANSI bits and retain intensity" {
+    let terminal = LegacyWindowsTerm { handle: 1, file: 1, default_text: 7 }
+    assert terminal.attributes(rich.style.Style.parse("bold red on blue")?) == 28
+    assert terminal.attributes(rich.style.Style.parse("reverse red on blue")?) == 65
+}
+
+namespace rich._windows_renderer
+pub fn legacy_windows_render(buffer: Vec<rich.segment.Segment>, term: rich._win32_console.LegacyWindowsTerm) needs { rich._win32_console.Win32,std.sys.Stdio } fails { rich._win32_console.LegacyWindowsError,std.sys.IoError } {
+    let console = rich.console.Console.new()
+    for segment in buffer {
+        if !segment.is_control() {
+            if segment.style.is_empty() { term.write_text(segment.text)? }
+            else { term.write_styled(segment.text,console.get_style(segment.style) ?? rich.style.Style.null())? }
+            continue
+        }
+        for control in segment.control {
+            let arg = control.parameters.get_cloned(0) ?? ""
+            let second = control.parameters.get_cloned(1) ?? ""
+            let x: Option<i64> = try std.num.parse_i64(arg)
+            let y: Option<i64> = try std.num.parse_i64(second)
+            match control.code {
+                .CURSOR_MOVE_TO => term.move_cursor_to(rich._win32_console.WindowsCoordinates { row: (y ?? 0)-1, col: (x ?? 0)-1 })?
+                .CARRIAGE_RETURN => term.write_text("\r")?
+                .HOME => term.move_cursor_to(rich._win32_console.WindowsCoordinates { row: 0, col: 0 })?
+                .CURSOR_UP => term.move_cursor_up()?
+                .CURSOR_DOWN => term.move_cursor_down()?
+                .CURSOR_FORWARD => term.move_cursor_forward()?
+                .CURSOR_BACKWARD => term.move_cursor_backward()?
+                .CURSOR_MOVE_TO_COLUMN => term.move_cursor_to_column((x ?? 0)-1)?
+                .HIDE_CURSOR => term.hide_cursor()?
+                .SHOW_CURSOR => term.show_cursor()?
+                .ERASE_IN_LINE => {
+                    if arg == "0" { term.erase_end_of_line()? }
+                    if arg == "1" { term.erase_start_of_line()? }
+                    if arg == "2" { term.erase_line()? }
+                }
+                .SET_WINDOW_TITLE => term.set_title(arg)?
+                _ => {}
+            }
+        }
+    }
+}
