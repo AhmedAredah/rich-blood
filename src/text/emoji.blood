@@ -4,15 +4,21 @@ pub struct NoEmoji { pub name: str }
 pub struct Emoji { pub name: str, pub style: str = "none", pub variant: str = "", pub char: str }
 
 pub fn Emoji.new(name: str, style: str = "none", variant: str = "") -> Emoji fails { NoEmoji } {
-    if !name.is_empty() {
+    if !name.is_empty() && !name.contains("|") && !name.contains("=") {
+        let bucket = codes(name.byte(0))
         let prefix = "$name="
-        for pair in codes(name.byte(0)).split("|") {
-            if pair.starts_with(prefix) {
-                let char = pair[prefix.len()..pair.len()].clone()
-                if variant == "emoji" { char.push("️") }
-                if variant == "text" { char.push("︎") }
-                return Emoji { name: name.clone(), style: style.clone(), variant: variant.clone(), char }
+        let start: Option<u64> = if bucket.starts_with(prefix) { .Some(prefix.len()) }
+            else {
+                let position: Option<u64> = try bucket.find("|$prefix")
+                if position is .Some(i) { .Some(i+1+prefix.len()) } else { .None }
             }
+        if start is .Some(i) {
+            let rest = bucket[i..bucket.len()]
+            let end = rest.find("|") ?? rest.len()
+            let char = rest[0..end].clone()
+            if variant == "emoji" { char.push("️") }
+            if variant == "text" { char.push("︎") }
+            return Emoji { name: name.clone(), style: style.clone(), variant: variant.clone(), char }
         }
     }
     fail NoEmoji { name: name.clone() }
@@ -20,6 +26,7 @@ pub fn Emoji.new(name: str, style: str = "none", variant: str = "") -> Emoji fai
 
 pub fn Emoji.replace(text: str) -> str { replace_variant(text,"") }
 pub fn replace_variant(text: str, default_variant: str) -> str {
+    if !text.contains(":") { return text.clone() }
     let out = ""
     let start: u64 = 0
     let open = false
@@ -28,11 +35,13 @@ pub fn replace_variant(text: str, default_variant: str) -> str {
         let cp = item.1.to_u64()
         if cp == 58 {
             if open {
-                let name = std.text.ascii_lower_str(text[start + 1..i].clone())
+                let name = text[start + 1..i].clone()
                 let variant = ""
                 if name.ends_with("-emoji") { variant = "emoji" }
                 else if name.ends_with("-text") { variant = "text" }
                 if !variant.is_empty() { name = name[0..name.len() - variant.len() - 1].clone() }
+                // U+0130 expands to two scalars in Python and cannot match a bundled alias.
+                if !name.contains("İ") { name = std.text.lower(name) }
                 let code = if variant.is_empty() { try Emoji.new(name,"none",default_variant) } else { try Emoji.new(name,"none",variant) }
                 match code {
                     .Ok(e) => out.push(e.char)
@@ -44,7 +53,7 @@ pub fn replace_variant(text: str, default_variant: str) -> str {
                 start = i
             }
             open = !open
-        } else if cp <= 32 { open = false }
+        } else if std.text.is_whitespace(item.1) || (cp >= 28 && cp <= 31) { open = false }
     }
     out.push(text[start..text.len()].clone())
     out
@@ -62,3 +71,9 @@ pub fn Emoji.VARIANTS() -> Map<str,str> {
 }
 pub fn Emoji.__str__(e: Emoji) -> str { e.char.clone() }
 pub fn Emoji.__repr__(e: Emoji) -> str { "<emoji '${e.name}'>" }
+
+
+namespace rich._emoji_replace
+pub fn _emoji_replace(text: str, default_variant: str = "") -> str {
+    rich.emoji.replace_variant(text,default_variant)
+}

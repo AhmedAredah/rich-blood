@@ -222,6 +222,13 @@ for version in (
 end()
 group("emoji")
 for s in [
+    ":WARNING-emoji:",
+    ":warning-EMOJI:",
+    ":ÅLAND_ISLANDS:",
+    ":CÔTE_D’IVOIRE:",
+    ":İT:",
+    ":foo\u00a0:rocket:",
+    ":foo\x00:rocket:",
     ":warning:",
     ":warning-text:",
     ":warning-emoji:",

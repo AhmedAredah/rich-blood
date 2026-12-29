@@ -518,6 +518,13 @@ test "reference Unicode versions and width table selection" {
 }
 
 test "reference emoji" {
+    assert rich.emoji.Emoji.replace(":WARNING-emoji:") == "⚠️"
+    assert rich.emoji.Emoji.replace(":warning-EMOJI:") == ":warning-EMOJI:"
+    assert rich.emoji.Emoji.replace(":ÅLAND_ISLANDS:") == "🇦🇽"
+    assert rich.emoji.Emoji.replace(":CÔTE_D’IVOIRE:") == "🇨🇮"
+    assert rich.emoji.Emoji.replace(":İT:") == ":İT:"
+    assert rich.emoji.Emoji.replace(":foo :rocket:") == ":foo 🚀"
+    assert rich.emoji.Emoji.replace(":foo\x00:rocket:") == ":foo\x00:rocket:"
     assert rich.emoji.Emoji.replace(":warning:") == "⚠"
     assert rich.emoji.Emoji.replace(":warning-text:") == "⚠︎"
     assert rich.emoji.Emoji.replace(":warning-emoji:") == "⚠️"

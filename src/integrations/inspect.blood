@@ -123,16 +123,59 @@ pub fn RichRenderable.__subclasshook__<T: rich.console.ConsoleRenderable>(other:
 }
 
 namespace rich.diagnose
-pub fn report() needs { std.sys.Env, std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, rich.errors.MarkupError } {
-    let variables: Vec<str> = ["CLICOLOR","COLORTERM","COLUMNS","JPY_PARENT_PID","JUPYTER_COLUMNS","JUPYTER_LINES","LINES","NO_COLOR","TERM","TERM_PROGRAM","TTY_COMPATIBLE","TTY_INTERACTIVE","VSCODE_VERBOSE_LOGGING"]
-    let table = rich.table.Table.grid([],[0,1])
-    for key in variables {
-        let value = std.sys.Env.var(key) ?? "None"
-        table.add_row([key.clone(),rich.markup.escape(rich.control.escape_control_codes(value))])
+priv fn environment_keys() -> Vec<str> {
+    ["CLICOLOR","COLORTERM","COLUMNS","JPY_PARENT_PID","JUPYTER_COLUMNS","JUPYTER_LINES","LINES","NO_COLOR","TERM_PROGRAM","TERM","TTY_COMPATIBLE","TTY_INTERACTIVE","VSCODE_VERBOSE_LOGGING"]
+}
+
+priv fn platform_name() -> str {
+    match std.os.target() {
+        .Linux => "Linux", .MacOs => "Darwin", .Windows => "Windows", .Wasm => "Wasm"
     }
-    let panel = rich.panel.Panel.fit(table)
-    panel.title = "Environment Variables"
-    rich.print(panel)?
+}
+
+priv fn diagnostics(mut c: rich.console.Console, features: rich._windows.WindowsConsoleFeatures, env: Map<str,Option<str>>) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+    let details = rich._inspect.Inspect.new(c.__repr__(),title: "Console")
+    details.attributes.insert("width",std.text.show(c.width))
+    details.attributes.insert("height",std.text.show(c.height))
+    details.attributes.insert("color_system",rich.pretty.pretty_repr(c.color_system))
+    details.attributes.insert("is_terminal",rich.pretty.pretty_repr(c.is_terminal()))
+    details.attributes.insert("is_interactive",rich.pretty.pretty_repr(c.is_interactive()))
+    details.attributes.insert("is_jupyter",rich.pretty.pretty_repr(c.is_jupyter()))
+    details.attributes.insert("legacy_windows",rich.pretty.pretty_repr(c.legacy_windows))
+    details.attributes.insert("no_color",rich.pretty.pretty_repr(c.no_color))
+    c.print(details)?
+    let windows = rich._inspect.Inspect.new("",title: "WindowsConsoleFeatures",value: false)
+    windows.attributes.insert("vt",rich.pretty.pretty_repr(features.vt))
+    windows.attributes.insert("truecolor",rich.pretty.pretty_repr(features.truecolor))
+    c.print(windows)?
+    let variables = rich.pretty.Pretty.new(env)
+    let panel = rich.panel.Panel.fit(variables,title: "[b]Environment Variables")
+    c.print(panel)?
+    let platform = platform_name()
+    c.print("platform=\"$platform\"")?
+}
+
+pub fn report() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+    let c = rich.console.Console.from_environment()
+    let env: Map<str,Option<str>> = Map.new()
+    for key in environment_keys() { env.insert(key.clone(),std.sys.Env.var(key)) }
+    diagnostics(mut c,rich.console.get_windows_console_features(),env)?
+}
+
+test "diagnosis reports console settings, platform, features and environment" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 88)
+        let env: Map<str,Option<str>> = Map.new()
+        for key in environment_keys() { env.insert(key.clone(),.None) }
+        c.begin_capture()
+        diagnostics(mut c,rich._windows.WindowsConsoleFeatures {},env)?
+        let output = c.end_capture()
+        assert output.contains("Console") && output.contains("WindowsConsoleFeatures")
+        assert output.contains("Environment Variables") && output.contains("None")
+        for key in environment_keys() { assert output.contains(key) }
+        let platform = platform_name()
+        assert output.ends_with("platform=\"$platform\"\n")
+    }
 }
 
 namespace rich.repr
