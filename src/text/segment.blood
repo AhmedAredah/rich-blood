@@ -20,6 +20,8 @@ pub enum ControlType {
     @std.Name(text: "SET_WINDOW_TITLE") SET_WINDOW_TITLE,
 }
 pub struct ControlCode { pub code: ControlType, pub parameters: Vec<str> = [] }
+@derive(rich.pretty.Represent)
+@rich.pretty.Represent(named_tuple: true)
 pub struct Segment { pub styled: bool = false, pub text: str, pub style: str = "", pub control: Vec<ControlCode> = [], pub control_present: bool = false, pub meta: Vec<rich.text.MetaEntry> = [], pub explicit: bool = false }
 pub struct Segments { pub segments: Vec<Segment>, pub new_lines: bool = false }
 pub struct SegmentLines { pub lines: Vec<Vec<Segment>>, pub new_lines: bool = false }
@@ -296,30 +298,29 @@ pub fn SegmentLines.new(lines: Vec<Vec<Segment>>, new_lines: bool = false) -> Se
 
 impl rich.repr.RichReprResult for Segment {
     fn __rich_repr__(value: Self) -> Vec<rich.repr.Argument> {
-        let args: Vec<rich.repr.Argument> = [rich.repr.Argument { value: rich.pretty.traverse(value.text).value_repr.clone() }]
+        let args: Vec<rich.repr.Argument> = [rich.repr.Argument.new(value.text)]
         if value.styled || !value.style.is_empty() || !value.meta.is_empty() {
             let style = rich.style.Style.parse(value.style) ?? rich.style.Style.null()
             for field in value.meta { style.meta.insert(field.key.clone(),field.value.clone()) }
-            args.push(rich.repr.Argument { value: rich.repr.auto("Style",style,false) })
+            args.push(rich.repr.Argument.new(style))
         } else if value.is_control() {
             args.push(rich.repr.Argument { value: "None" })
         }
         if value.is_control() {
-            let codes: Vec<str> = []
+            let codes: Vec<rich.pretty.Node> = []
             for code in value.control {
                 let name = code.code.name()
                 let ordinal = code.code.tag()+1
-                let item = "(<ControlType.$name: $ordinal>,"
-                for index in 0..code.parameters.len() {
-                    item.push(if index == 0 { " " } else { ", " })
-                    if code.code is .SET_WINDOW_TITLE { item.push(rich.pretty.traverse(code.parameters[index]).value_repr) }
-                    else { item.push(code.parameters[index]) }
+                let item = rich.pretty.Node { open_brace: "(", close_brace: ")", is_tuple: true }
+                item.children.push(rich.pretty.Node { value_repr: "<ControlType.$name: $ordinal>" })
+                for param in code.parameters {
+                    if code.code is .SET_WINDOW_TITLE { item.children.push(rich.pretty.traverse(param)) }
+                    else { item.children.push(rich.pretty.Node { value_repr: param.clone() }) }
                 }
-                item.push(")")
+                item.children[item.children.len()-1].last = true
                 codes.push(move item)
             }
-            let values = std.text.join(codes,", ")
-            args.push(rich.repr.Argument { value: "[$values]" })
+            args.push(rich.repr.Argument { node: .Some(rich.pretty.list_node(move codes)) })
         }
         args
     }

@@ -2,6 +2,9 @@ namespace rich.measure
 
 pub fn Measurement.get<T: rich.console.ConsoleRenderable>(console: rich.console.Console, options: rich.console.ConsoleOptions, renderable: T) -> Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if options.max_width == 0 { return Measurement { minimum: 0, maximum: 0 } }
+    if renderable.render_kind() is .Fallback {
+        fail rich.errors.NotRenderableError { message: "Unable to get render width for ${renderable.fallback_repr()}; a str, Segment, or object with __rich_console__ method is required" }
+    }
     let m = renderable.__rich_measure__(console,options)?
     m.normalize().with_maximum(options.max_width.to_i64()).normalize()
 }

@@ -1,0 +1,55 @@
+namespace rich.reference
+@derive(rich.repr.Auto)
+pub struct Egg { pub foo: str, pub egg: i64 = 1 }
+
+test "automatic representation respects field defaults" {
+    let base = Egg { foo: "hello" }
+    assert base.__repr__() == "Egg('hello')"
+    assert rich.pretty.pretty_repr(base) == "Egg('hello')"
+    assert rich.repr.auto("Egg",Egg { foo: "hello", egg: 2 }) == "Egg('hello', egg=2)"
+}
+
+@derive(rich.pretty.Represent)
+@rich.pretty.Represent(angular: true)
+pub struct Basket { pub contents: Vec<Egg>, pub label: str = "green" }
+impl rich.repr.RichReprResult for Basket {
+    fn __rich_repr__(value: Self) -> Vec<rich.repr.Argument> {
+        [rich.repr.Argument.new(value.contents),rich.repr.Argument.new(value.label,"label",.Some("green"))]
+    }
+}
+
+@derive(Copy, rich.repr.Auto)
+@rich.pretty.Represent(angular: true)
+pub struct Child { pub enabled: bool = false }
+@derive(Copy, rich.repr.Auto)
+pub struct Parent { pub child: Child }
+@derive(rich.repr.Auto)
+pub struct Tags { pub tags: Vec<str> = [] }
+
+test "computed field defaults are not evaluated again by the derive" {
+    assert (Tags {}).__repr__() == "Tags(tags=[])"
+}
+
+@derive(Copy)
+priv struct CheckedEntry { visible: bool }
+priv impl rich.pretty.Represent for CheckedEntry {
+    fn to_node(value: Self) -> rich.pretty.Node {
+        assert value.visible
+        rich.pretty.Node { value_repr: "1" }
+    }
+}
+test "container limits skip hidden values before calling their representation" {
+    let visible = CheckedEntry { visible: true }
+    let hidden = CheckedEntry { visible: false }
+    let entries: Vec<CheckedEntry> = [visible,hidden,hidden]
+    assert rich.pretty.is_expandable(entries)
+    assert rich.pretty.pretty_repr(entries,80,4,.Some(1)) == "[1, ... +2]"
+    let nested: Vec<Vec<CheckedEntry>> = [entries]
+    assert rich.pretty.pretty_repr(nested,80,4,.None,.None,.Some(1)) == "[[...]]"
+    let mapping: Map<str,CheckedEntry> = Map.new()
+    mapping.insert("red",visible)
+    mapping.insert("green",hidden)
+    assert rich.pretty.is_expandable(mapping)
+    assert rich.pretty.pretty_repr(mapping,80,4,.Some(1),.Some(2)) == "{'re'+1: 1, ... +1}"
+    assert rich.pretty.pretty_repr(mapping,80,4,.None,.None,.Some(0)) == "{...}"
+}

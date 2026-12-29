@@ -102,7 +102,7 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.panel.Panel.fit` | `padding` | `(0, 1)` | `[0, 1]` | `Different literal` |
 | `rich.pretty.install` | `console` | `None` | `rich.console.default_console()` | `Expression` |
 | `rich.pretty.Pretty.__init__` | `justify` | `None` | `""` | `Different literal` |
-| `rich.pretty.Pretty.__init__` | `overflow` | `None` | `"crop"` | `Different literal` |
+| `rich.pretty.Pretty.__init__` | `overflow` | `None` | `""` | `Different literal` |
 | `rich.progress.track` | `refresh_per_second` | `10` | `10.0` | `Different literal` |
 | `rich.progress.track` | `console` | `None` | `rich.console.default_console()` | `Expression` |
 | `rich.progress.track` | `completed` | `0` | `0.0` | `Different literal` |

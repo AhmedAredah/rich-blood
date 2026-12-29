@@ -204,7 +204,7 @@ pub fn Layout.__getitem__(l: Layout, name: str) -> Layout fails { LayoutError } 
 impl rich.repr.RichReprResult for Layout {
     fn __rich_repr__(value: Self) -> Vec<rich.repr.Argument> {
         let args: Vec<rich.repr.Argument> = []
-        if !value.name.is_empty() { args.push(rich.repr.Argument { name: "name", value: rich.pretty.traverse(value.name).value_repr.clone() }) }
+        if !value.name.is_empty() { args.push(rich.repr.Argument.new(value.name,"name")) }
         if value.size is .Some(n) { args.push(rich.repr.Argument { name: "size", value: "$n" }) }
         if value.minimum_size != 1 { args.push(rich.repr.Argument { name: "minimum_size", value: "${value.minimum_size}" }) }
         if value.ratio != 1 { args.push(rich.repr.Argument { name: "ratio", value: "${value.ratio}" }) }

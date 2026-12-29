@@ -165,6 +165,202 @@ test "reference printed JSON with ANSI, data input and unbroken long lines" {
     }
 }
 
+test "reference pretty protocol literal default" {
+    let obj = Egg { foo: "hello" }
+    assert rich.pretty.pretty_repr(obj,120,4,.None,.None,.None,false) == "Egg('hello')"
+    assert rich.pretty.pretty_repr(obj,12,4,.None,.None,.None,false) == "Egg('hello')"
+    assert rich.pretty.pretty_repr(obj,80,4,.Some(1),.Some(2),.None,false) == "Egg('he'+3)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(0),false) == "Egg(...)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(1),false) == "Egg('hello')"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.None,true) == "Egg(\n    'hello'\n)"
+}
+
+test "reference pretty protocol changed default" {
+    let obj = Egg { foo: "hello", egg: 2 }
+    assert rich.pretty.pretty_repr(obj,120,4,.None,.None,.None,false) == "Egg('hello', egg=2)"
+    assert rich.pretty.pretty_repr(obj,12,4,.None,.None,.None,false) == "Egg(\n    'hello',\n    egg=2\n)"
+    assert rich.pretty.pretty_repr(obj,80,4,.Some(1),.Some(2),.None,false) == "Egg('he'+3, egg=2)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(0),false) == "Egg(...)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(1),false) == "Egg('hello', egg=2)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.None,true) == "Egg(\n    'hello',\n    egg=2\n)"
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 24,color_system: "",highlight: false)
+        c.begin_capture()
+        c.print(obj,end: "!")?
+        let entries: Map<str,Egg> = Map.new()
+        entries.insert("a",obj.clone())
+        c.print(entries)?
+        assert c.end_capture() == "Egg('hello', egg=2)\n{\n    'a': Egg(\n        'hello',\n        egg=2\n    )\n}\n"
+    }
+}
+
+test "reference pretty protocol angular" {
+    let obj = Basket { contents: [Egg { foo: "hello" },Egg { foo: "world", egg: 3 }], label: "test" }
+    assert rich.pretty.pretty_repr(obj,120,4,.None,.None,.None,false) == "<Basket [Egg('hello'), Egg('world', egg=3)] label='test'>"
+    assert rich.pretty.pretty_repr(obj,12,4,.None,.None,.None,false) == "<Basket \n    [\n        Egg(\n            'hello'\n        ),\n        Egg(\n            'world',\n            egg=3\n        )\n    ]\n    label='test'\n>"
+    assert rich.pretty.pretty_repr(obj,80,4,.Some(1),.Some(2),.None,false) == "<Basket [Egg('he'+3), ... +1] label='te'+2>"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(0),false) == "<Basket...>"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(1),false) == "<Basket [...] label='test'>"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.None,true) == "<Basket \n    [\n        Egg(\n            'hello'\n        ),\n        Egg(\n            'world',\n            egg=3\n        )\n    ]\n    label='test'\n>"
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 24,color_system: "",highlight: false)
+        c.begin_capture()
+        c.print(obj,end: "!")?
+        let entries: Map<str,Basket> = Map.new()
+        entries.insert("a",obj.clone())
+        c.print(entries)?
+        assert c.end_capture() == "<Basket \n    [\n        Egg('hello'),\n        Egg(\n            'world',\n            egg=3\n        )\n    ]\n    label='test'\n>\n{\n    'a': <Basket \n        [\n            Egg(\n                'hello'\n            ),\n            Egg(\n                'world',\n                egg=3\n            )\n        ]\n        label='test'\n    >\n}\n"
+    }
+}
+
+test "reference pretty protocol segment" {
+    let obj = rich.segment.Segment { text: "hello", style: "bold red" }
+    assert rich.pretty.pretty_repr(obj,120,4,.None,.None,.None,false) == "Segment('hello', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True))"
+    assert rich.pretty.pretty_repr(obj,12,4,.None,.None,.None,false) == "Segment(\n    'hello',\n    Style(\n        color=Color(\n            'red',\n            ColorType.STANDARD,\n            number=1\n        ),\n        bold=True\n    )\n)"
+    assert rich.pretty.pretty_repr(obj,80,4,.Some(1),.Some(2),.None,false) == "Segment(\n    'he'+3,\n    Style(color=Color('re'+1, ColorType.STANDARD, number=1), bold=True)\n)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(0),false) == "Segment(...)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(1),false) == "Segment('hello', Style(...))"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.None,true) == "Segment(\n    'hello',\n    Style(\n        color=Color(\n            'red',\n            ColorType.STANDARD,\n            number=1\n        ),\n        bold=True\n    )\n)"
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 24,color_system: "",highlight: false)
+        c.begin_capture()
+        c.print(obj,end: "!")?
+        let entries: Map<str,rich.segment.Segment> = Map.new()
+        entries.insert("a",obj.clone())
+        c.print(entries)?
+        assert c.end_capture() == "Segment(\n    'hello',\n    Style(\n        color=Color(\n            'red',\n            ColorType.ST\nANDARD,\n            number=1\n        ),\n        bold=True\n    )\n)\n{\n    'a': Segment(\n        'hello',\n        Style(\n            color=Color(\n                'red',\n                ColorTyp\ne.STANDARD,\n                number=1\n            ),\n            bold=True\n        )\n    )\n}\n"
+    }
+}
+
+test "reference pretty protocol control" {
+    let obj = rich.control.Control.home().segment()
+    assert rich.pretty.pretty_repr(obj,120,4,.None,.None,.None,false) == "Segment('\\x1b[H', None, [(<ControlType.HOME: 3>,)])"
+    assert rich.pretty.pretty_repr(obj,12,4,.None,.None,.None,false) == "Segment(\n    '\\x1b[H',\n    None,\n    [\n        (\n            <ControlType.HOME: 3>,\n        )\n    ]\n)"
+    assert rich.pretty.pretty_repr(obj,80,4,.Some(1),.Some(2),.None,false) == "Segment('\\x1b['+1, None, [(<ControlType.HOME: 3>,)])"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(0),false) == "Segment(...)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(1),false) == "Segment('\\x1b[H', None, [...])"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.None,true) == "Segment(\n    '\\x1b[H',\n    None,\n    [\n        (\n            <ControlType.HOME: 3>,\n        )\n    ]\n)"
+}
+
+test "reference pretty protocol layout" {
+    let obj = rich.layout.Layout.new("body",name: "left",ratio: 3)
+    assert rich.pretty.pretty_repr(obj,120,4,.None,.None,.None,false) == "Layout(name='left', ratio=3)"
+    assert rich.pretty.pretty_repr(obj,12,4,.None,.None,.None,false) == "Layout(\n    name='left',\n    ratio=3\n)"
+    assert rich.pretty.pretty_repr(obj,80,4,.Some(1),.Some(2),.None,false) == "Layout(name='le'+2, ratio=3)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(0),false) == "Layout(...)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(1),false) == "Layout(name='left', ratio=3)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.None,true) == "Layout(\n    name='left',\n    ratio=3\n)"
+}
+
+test "reference pretty protocol style" {
+    let obj = rich.style.Style.parse("bold red")?
+    assert rich.pretty.pretty_repr(obj,120,4,.None,.None,.None,false) == "Style(color=Color('red', ColorType.STANDARD, number=1), bold=True)"
+    assert rich.pretty.pretty_repr(obj,12,4,.None,.None,.None,false) == "Style(\n    color=Color(\n        'red',\n        ColorType.STANDARD,\n        number=1\n    ),\n    bold=True\n)"
+    assert rich.pretty.pretty_repr(obj,80,4,.Some(1),.Some(2),.None,false) == "Style(color=Color('re'+1, ColorType.STANDARD, number=1), bold=True)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(0),false) == "Style(...)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(1),false) == "Style(color=Color(...), bold=True)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.None,true) == "Style(\n    color=Color(\n        'red',\n        ColorType.STANDARD,\n        number=1\n    ),\n    bold=True\n)"
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 24,color_system: "",highlight: false)
+        c.begin_capture()
+        c.print(obj,end: "!")?
+        let entries: Map<str,rich.style.Style> = Map.new()
+        entries.insert("a",obj.clone())
+        c.print(entries)?
+        assert c.end_capture() == "Style(\n    color=Color(\n        'red',\n        ColorType.STANDA\nRD,\n        number=1\n    ),\n    bold=True\n)\n{\n    'a': Style(\n        color=Color(\n            'red',\n            ColorType.ST\nANDARD,\n            number=1\n        ),\n        bold=True\n    )\n}\n"
+    }
+}
+
+test "reference pretty protocol empty style" {
+    let obj = rich.style.Style.null()
+    assert rich.pretty.pretty_repr(obj,120,4,.None,.None,.None,false) == "Style()"
+    assert rich.pretty.pretty_repr(obj,12,4,.None,.None,.None,false) == "Style()"
+    assert rich.pretty.pretty_repr(obj,80,4,.Some(1),.Some(2),.None,false) == "Style()"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(0),false) == "Style()"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(1),false) == "Style()"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.None,true) == "Style()"
+}
+
+test "reference pretty protocol color" {
+    let obj = rich.color.Color.parse("#123456")?
+    assert rich.pretty.pretty_repr(obj,120,4,.None,.None,.None,false) == "Color('#123456', ColorType.TRUECOLOR, triplet=ColorTriplet(red=18, green=52, blue=86))"
+    assert rich.pretty.pretty_repr(obj,12,4,.None,.None,.None,false) == "Color(\n    '#123456',\n    ColorType.TRUECOLOR,\n    triplet=ColorTriplet(\n        red=18,\n        green=52,\n        blue=86\n    )\n)"
+    assert rich.pretty.pretty_repr(obj,80,4,.Some(1),.Some(2),.None,false) == "Color(\n    '#1'+5,\n    ColorType.TRUECOLOR,\n    triplet=ColorTriplet(red=18, green=52, blue=86)\n)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(0),false) == "Color(...)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(1),false) == "Color('#123456', ColorType.TRUECOLOR, triplet=ColorTriplet(...))"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.None,true) == "Color(\n    '#123456',\n    ColorType.TRUECOLOR,\n    triplet=ColorTriplet(\n        red=18,\n        green=52,\n        blue=86\n    )\n)"
+}
+
+test "reference pretty protocol rgb" {
+    let obj = rich.color_triplet.ColorTriplet { red: 1, green: 2, blue: 3 }
+    assert rich.pretty.pretty_repr(obj,120,4,.None,.None,.None,false) == "ColorTriplet(red=1, green=2, blue=3)"
+    assert rich.pretty.pretty_repr(obj,12,4,.None,.None,.None,false) == "ColorTriplet(\n    red=1,\n    green=2,\n    blue=3\n)"
+    assert rich.pretty.pretty_repr(obj,80,4,.Some(1),.Some(2),.None,false) == "ColorTriplet(red=1, green=2, blue=3)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(0),false) == "ColorTriplet(...)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(1),false) == "ColorTriplet(red=1, green=2, blue=3)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.None,true) == "ColorTriplet(\n    red=1,\n    green=2,\n    blue=3\n)"
+}
+
+test "reference pretty protocol console dimensions" {
+    let obj = rich.console.ConsoleDimensions { width: 20, height: 4 }
+    assert rich.pretty.pretty_repr(obj,120,4,.None,.None,.None,false) == "ConsoleDimensions(width=20, height=4)"
+    assert rich.pretty.pretty_repr(obj,12,4,.None,.None,.None,false) == "ConsoleDimensions(\n    width=20,\n    height=4\n)"
+    assert rich.pretty.pretty_repr(obj,80,4,.Some(1),.Some(2),.None,false) == "ConsoleDimensions(width=20, height=4)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(0),false) == "ConsoleDimensions(...)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(1),false) == "ConsoleDimensions(width=20, height=4)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.None,true) == "ConsoleDimensions(\n    width=20,\n    height=4\n)"
+}
+
+test "reference pretty protocol measurement" {
+    let obj = rich.measure.Measurement { minimum: 2, maximum: 10 }
+    assert rich.pretty.pretty_repr(obj,120,4,.None,.None,.None,false) == "Measurement(minimum=2, maximum=10)"
+    assert rich.pretty.pretty_repr(obj,12,4,.None,.None,.None,false) == "Measurement(\n    minimum=2,\n    maximum=10\n)"
+    assert rich.pretty.pretty_repr(obj,80,4,.Some(1),.Some(2),.None,false) == "Measurement(minimum=2, maximum=10)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(0),false) == "Measurement(...)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(1),false) == "Measurement(minimum=2, maximum=10)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.None,true) == "Measurement(\n    minimum=2,\n    maximum=10\n)"
+}
+
+test "reference pretty protocol region" {
+    let obj = rich.region.Region { x: 1, y: 2, width: 3, height: 4 }
+    assert rich.pretty.pretty_repr(obj,120,4,.None,.None,.None,false) == "Region(x=1, y=2, width=3, height=4)"
+    assert rich.pretty.pretty_repr(obj,12,4,.None,.None,.None,false) == "Region(\n    x=1,\n    y=2,\n    width=3,\n    height=4\n)"
+    assert rich.pretty.pretty_repr(obj,80,4,.Some(1),.Some(2),.None,false) == "Region(x=1, y=2, width=3, height=4)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(0),false) == "Region(...)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(1),false) == "Region(x=1, y=2, width=3, height=4)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.None,true) == "Region(\n    x=1,\n    y=2,\n    width=3,\n    height=4\n)"
+}
+
+test "reference pretty protocol tag" {
+    let obj = rich.markup.Tag { name: "bold" }
+    assert rich.pretty.pretty_repr(obj,120,4,.None,.None,.None,false) == "Tag(name='bold', parameters=None)"
+    assert rich.pretty.pretty_repr(obj,12,4,.None,.None,.None,false) == "Tag(\n    name='bold',\n    parameters=None\n)"
+    assert rich.pretty.pretty_repr(obj,80,4,.Some(1),.Some(2),.None,false) == "Tag(name='bo'+2, parameters=None)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(0),false) == "Tag(...)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(1),false) == "Tag(name='bold', parameters=None)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.None,true) == "Tag(\n    name='bold',\n    parameters=None\n)"
+}
+
+test "reference pretty protocol text" {
+    let obj = rich.text.Text.new("sample","bold")
+    assert rich.pretty.pretty_repr(obj,120,4,.None,.None,.None,false) == "<text 'sample' [] 'bold'>"
+    assert rich.pretty.pretty_repr(obj,12,4,.None,.None,.None,false) == "<text 'sample' [] 'bold'>"
+    assert rich.pretty.pretty_repr(obj,80,4,.Some(1),.Some(2),.None,false) == "<text 'sample' [] 'bold'>"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(0),false) == "<text 'sample' [] 'bold'>"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(1),false) == "<text 'sample' [] 'bold'>"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.None,true) == "<text 'sample' [] 'bold'>"
+}
+
+test "reference pretty protocol span" {
+    let obj = rich.text.Span { start: 0, end: 3, style: "bold" }
+    assert rich.pretty.pretty_repr(obj,120,4,.None,.None,.None,false) == "Span(0, 3, 'bold')"
+    assert rich.pretty.pretty_repr(obj,12,4,.None,.None,.None,false) == "Span(0, 3, 'bold')"
+    assert rich.pretty.pretty_repr(obj,80,4,.Some(1),.Some(2),.None,false) == "Span(0, 3, 'bold')"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(0),false) == "(...)"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.Some(1),false) == "Span(0, 3, 'bold')"
+    assert rich.pretty.pretty_repr(obj,80,4,.None,.None,.None,true) == "Span(0, 3, 'bold')"
+}
+
 test "reference segment styles in rich repr" {
     assert rich.repr.auto("Segment",rich.segment.Segment { text: "sample", styled: true, style: "" },false) == "Segment('sample', Style())"
     assert rich.repr.auto("Segment",rich.segment.Segment { text: "sample", styled: true, style: "bold red" },false) == "Segment('sample', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True))"
@@ -1678,6 +1874,67 @@ test "reference inspect no value" {
     }
 }
 
+test "reference nested angular repr and direct render failures" {
+    let parent = Parent { child: Child {} }
+    assert parent.__repr__() == "Parent(<Child >)"
+    assert rich.pretty.pretty_repr(parent) == "Parent(<Child>)"
+    let output = rich.console.Console.new(width: 100,color_system: "")
+    let render_error = try { let _ = output.render(parent)?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => message.clone()
+    }
+    assert render_error == "Unable to render Parent(<Child >); A str, Segment or object with __rich_console__ method is required"
+    let render_lines_error = try { let _ = output.render_lines(parent)?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => message.clone()
+    }
+    assert render_lines_error == "Unable to render Parent(<Child >); A str, Segment or object with __rich_console__ method is required"
+    let measure_error = try { let _ = output.measure(parent)?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => message.clone()
+    }
+    assert measure_error == "Unable to get render width for Parent(<Child >); a str, Segment, or object with __rich_console__ method is required"
+    provide { std.sys.Host } {
+        output.begin_capture()
+        output.print(parent)?
+        output.print(rich.pretty.Pretty.new(rich.pretty.Node {}))?
+        assert output.end_capture() == "Parent(<Child>)\n<class 'rich.pretty.Node'>.__repr__ returned empty string\n"
+    }
+}
+
+test "reference nested Node dataclass fields" {
+    let values: Vec<rich.pretty.Node> = [rich.pretty.Node { value_repr: "x" }]
+    assert rich.pretty.pretty_repr(values,80,4,.None,.None,.None) == "[\n    Node(\n        key_repr='',\n        value_repr='x',\n        open_brace='',\n        close_brace='',\n        empty='',\n        last=False,\n        is_tuple=False,\n        is_namedtuple=False,\n        children=None,\n        key_separator=': ',\n        separator=', '\n    )\n]"
+    assert rich.pretty.pretty_repr(values,80,4,.None,.None,.Some(1)) == "[Node(...)]"
+    assert rich.pretty.pretty_repr(values,80,4,.None,.None,.Some(2)) == "[\n    Node(\n        key_repr='',\n        value_repr='x',\n        open_brace='',\n        close_brace='',\n        empty='',\n        last=False,\n        is_tuple=False,\n        is_namedtuple=False,\n        children=None,\n        key_separator=': ',\n        separator=', '\n    )\n]"
+}
+
+test "reference explicit traversal describes prepared nodes" {
+    let numbers: Vec<i64> = [1]
+    let empty: Vec<i64> = []
+    let prepared0 = rich.pretty.Node { value_repr: "x" }
+    assert rich.pretty.is_expandable(prepared0) == true
+    assert rich.pretty.pretty_repr(prepared0) == "x"
+    assert rich.pretty.traverse(prepared0,.None,.None,.None).__str__() == "Node(key_repr='', value_repr='x', open_brace='', close_brace='', empty='', last=False, is_tuple=False, is_namedtuple=False, children=None, key_separator=': ', separator=', ')"
+    assert rich.pretty.traverse(prepared0,.None,.None,.Some(0)).__str__() == "Node(...)"
+    assert rich.pretty.traverse(prepared0,.None,.None,.Some(1)).__str__() == "Node(key_repr='', value_repr='x', open_brace='', close_brace='', empty='', last=False, is_tuple=False, is_namedtuple=False, children=None, key_separator=': ', separator=', ')"
+    assert rich.pretty.traverse(prepared0,.None,.None,.Some(2)).__str__() == "Node(key_repr='', value_repr='x', open_brace='', close_brace='', empty='', last=False, is_tuple=False, is_namedtuple=False, children=None, key_separator=': ', separator=', ')"
+    let prepared1 = rich.pretty.traverse(numbers)
+    assert rich.pretty.is_expandable(prepared1) == true
+    assert rich.pretty.pretty_repr(prepared1) == "[1]"
+    assert rich.pretty.traverse(prepared1,.None,.None,.None).__str__() == "Node(key_repr='', value_repr='', open_brace='[', close_brace=']', empty='', last=True, is_tuple=False, is_namedtuple=False, children=[Node(key_repr='', value_repr='1', open_brace='', close_brace='', empty='', last=True, is_tuple=False, is_namedtuple=False, children=None, key_separator=': ', separator=', ')], key_separator=': ', separator=', ')"
+    assert rich.pretty.traverse(prepared1,.None,.None,.Some(0)).__str__() == "Node(...)"
+    assert rich.pretty.traverse(prepared1,.None,.None,.Some(1)).__str__() == "Node(key_repr='', value_repr='', open_brace='[', close_brace=']', empty='', last=True, is_tuple=False, is_namedtuple=False, children=[...], key_separator=': ', separator=', ')"
+    assert rich.pretty.traverse(prepared1,.None,.None,.Some(2)).__str__() == "Node(key_repr='', value_repr='', open_brace='[', close_brace=']', empty='', last=True, is_tuple=False, is_namedtuple=False, children=[Node(...)], key_separator=': ', separator=', ')"
+    let prepared2 = rich.pretty.traverse(empty)
+    assert rich.pretty.is_expandable(prepared2) == true
+    assert rich.pretty.pretty_repr(prepared2) == "[]"
+    assert rich.pretty.traverse(prepared2,.None,.None,.None).__str__() == "Node(key_repr='', value_repr='', open_brace='', close_brace='', empty='[]', last=True, is_tuple=False, is_namedtuple=False, children=[], key_separator=': ', separator=', ')"
+    assert rich.pretty.traverse(prepared2,.None,.None,.Some(0)).__str__() == "Node(...)"
+    assert rich.pretty.traverse(prepared2,.None,.None,.Some(1)).__str__() == "Node(key_repr='', value_repr='', open_brace='', close_brace='', empty='[]', last=True, is_tuple=False, is_namedtuple=False, children=[...], key_separator=': ', separator=', ')"
+    assert rich.pretty.traverse(prepared2,.None,.None,.Some(2)).__str__() == "Node(key_repr='', value_repr='', open_brace='', close_brace='', empty='[]', last=True, is_tuple=False, is_namedtuple=False, children=[], key_separator=': ', separator=', ')"
+}
+
 test "reference prepared nodes keep the original truncation count" {
     let values: Vec<i64> = [1,2,3,4,5]
     let node = rich.pretty.traverse(values,.Some(2))
@@ -1696,12 +1953,12 @@ test "reference syntax error extraction with notes" {
     let extracted = rich.traceback.Traceback.extract("SyntaxError",error,[])
     assert extracted.stacks[0].syntax_error.is_some()
     if extracted.stacks[0].syntax_error is .Some(syntax) {
-    assert     syntax.filename == "?"
-    assert     syntax.lineno == 1
-    assert     syntax.offset == 2
-    assert     syntax.line == "abc"
-    assert     syntax.msg == "bad"
-    assert     syntax.notes[0] == "check syntax"
+        assert syntax.filename == "?"
+        assert syntax.lineno == 1
+        assert syntax.offset == 2
+        assert syntax.line == "abc"
+        assert syntax.msg == "bad"
+        assert syntax.notes[0] == "check syntax"
     }
 }
 

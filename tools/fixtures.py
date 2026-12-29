@@ -54,7 +54,8 @@ def group(name):
 
 def eq(expr, expected):
     value = q(expected) if isinstance(expected, (str, bool)) else str(expected)
-    lines.append("    assert " + expr + " == " + value)
+    indent = len(expr) - len(expr.lstrip())
+    lines.append(" " * (4 + indent) + "assert " + expr.lstrip() + " == " + value)
 
 
 def end():
@@ -188,7 +189,133 @@ for source, indent in [
 lines.append("    }")
 end()
 
+from rich.color_triplet import ColorTriplet
+from rich.console import ConsoleDimensions
+from rich.layout import Layout
+from rich.markup import Tag
+from rich.measure import Measurement
+from rich.region import Region
+from rich.repr import auto
 from rich.style import Style
+from rich.text import Span, Text
+
+
+@auto
+class Egg:
+    def __init__(self, foo, egg=1):
+        self.foo = foo
+        self.egg = egg
+
+
+@auto(angular=True)
+class Basket:
+    def __init__(self, contents, label="green"):
+        self.contents = contents
+        self.label = label
+
+    def __rich_repr__(self):
+        yield self.contents
+        yield "label", self.label, "green"
+
+
+for title, obj, native in [
+    ("literal default", Egg("hello"), 'Egg { foo: "hello" }'),
+    ("changed default", Egg("hello", 2), 'Egg { foo: "hello", egg: 2 }'),
+    (
+        "angular",
+        Basket([Egg("hello"), Egg("world", 3)], "test"),
+        'Basket { contents: [Egg { foo: "hello" },Egg { foo: "world", egg: 3 }], label: "test" }',
+    ),
+    (
+        "segment",
+        Segment("hello", Style.parse("bold red")),
+        'rich.segment.Segment { text: "hello", style: "bold red" }',
+    ),
+    ("control", Control.home().segment, "rich.control.Control.home().segment()"),
+    (
+        "layout",
+        Layout("body", name="left", ratio=3),
+        'rich.layout.Layout.new("body",name: "left",ratio: 3)',
+    ),
+    ("style", Style.parse("bold red"), 'rich.style.Style.parse("bold red")?'),
+    ("empty style", Style(), "rich.style.Style.null()"),
+    ("color", Color.parse("#123456"), 'rich.color.Color.parse("#123456")?'),
+    (
+        "rgb",
+        ColorTriplet(1, 2, 3),
+        "rich.color_triplet.ColorTriplet { red: 1, green: 2, blue: 3 }",
+    ),
+    (
+        "console dimensions",
+        ConsoleDimensions(20, 4),
+        "rich.console.ConsoleDimensions { width: 20, height: 4 }",
+    ),
+    (
+        "measurement",
+        Measurement(2, 10),
+        "rich.measure.Measurement { minimum: 2, maximum: 10 }",
+    ),
+    (
+        "region",
+        Region(1, 2, 3, 4),
+        "rich.region.Region { x: 1, y: 2, width: 3, height: 4 }",
+    ),
+    ("tag", Tag("bold", None), 'rich.markup.Tag { name: "bold" }'),
+    ("text", Text("sample", "bold"), 'rich.text.Text.new("sample","bold")'),
+    ("span", Span(0, 3, "bold"), 'rich.text.Span { start: 0, end: 3, style: "bold" }'),
+]:
+    group("pretty protocol " + title)
+    lines.append(f"    let obj = {native}")
+    for width, length, string, depth, expand in [
+        (120, None, None, None, False),
+        (12, None, None, None, False),
+        (80, 1, 2, None, False),
+        (80, None, None, 0, False),
+        (80, None, None, 1, False),
+        (80, None, None, None, True),
+    ]:
+        args = ",".join(
+            ".None" if n is None else f".Some({n})" for n in [length, string, depth]
+        )
+        eq(
+            f"rich.pretty.pretty_repr(obj,{width},4,{args},{str(expand).lower()})",
+            pretty_repr(
+                obj,
+                max_width=width,
+                max_length=length,
+                max_string=string,
+                max_depth=depth,
+                expand_all=expand,
+            ),
+        )
+    if title in ("changed default", "angular", "segment", "style"):
+        lines.append("    provide { std.sys.Host } {")
+        lines.append(
+            '        let c = rich.console.Console.new(width: 24,color_system: "",highlight: false)'
+        )
+        c = Console(width=24, color_system=None, highlight=False)
+        with c.capture() as captured:
+            c.print(obj, end="!")
+            c.print({"a": obj})
+        lines.extend(
+            [
+                "        c.begin_capture()",
+                '        c.print(obj,end: "!")?',
+                "        let entries: Map<str,"
+                + {
+                    "changed default": "Egg",
+                    "angular": "Basket",
+                    "segment": "rich.segment.Segment",
+                    "style": "rich.style.Style",
+                }[title]
+                + "> = Map.new()",
+                '        entries.insert("a",obj.clone())',
+                "        c.print(entries)?",
+                f"        assert c.end_capture() == {q(captured.get())}",
+                "    }",
+            ]
+        )
+    end()
 
 group("segment styles in rich repr")
 for spec in ("", "bold red", "not italic on blue", "overline", "not overline"):
@@ -742,6 +869,94 @@ for case, obj, expression, width, kwargs in [
         ]
     )
     end()
+
+from rich.errors import NotRenderableError
+from rich.pretty import Node, Pretty, is_expandable
+
+
+@auto(angular=True)
+class Child:
+    def __init__(self, enabled=False):
+        self.enabled = enabled
+
+
+@auto
+class Parent:
+    def __init__(self, child):
+        self.child = child
+
+
+group("nested angular repr and direct render failures")
+parent = Parent(Child())
+lines.append("    let parent = Parent { child: Child {} }")
+eq("parent.__repr__()", repr(parent))
+eq("rich.pretty.pretty_repr(parent)", pretty_repr(parent))
+lines.append('    let output = rich.console.Console.new(width: 100,color_system: "")')
+console = Console(width=100, color_system=None)
+for method in ("render", "render_lines", "measure"):
+    try:
+        list(getattr(console, method)(parent))
+    except NotRenderableError as error:
+        lines.extend(
+            [
+                f'    let {method}_error = try {{ let _ = output.{method}(parent)?; "" }} catch {{',
+                "        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },",
+                "        rich.errors.NotRenderableError { message } => message.clone()",
+                "    }",
+            ]
+        )
+        eq(f"{method}_error", str(error))
+    else:
+        raise AssertionError(f"Rich accepted a repr-only object in {method}")
+lines.extend(
+    [
+        "    provide { std.sys.Host } {",
+        "        output.begin_capture()",
+        "        output.print(parent)?",
+        "        output.print(rich.pretty.Pretty.new(rich.pretty.Node {}))?",
+    ]
+)
+with console.capture() as captured:
+    console.print(parent)
+    console.print(Pretty(Node()))
+eq("    output.end_capture()", captured.get())
+lines.append("    }")
+end()
+
+group("nested Node dataclass fields")
+lines.append(
+    '    let values: Vec<rich.pretty.Node> = [rich.pretty.Node { value_repr: "x" }]'
+)
+for depth in (None, 1, 2):
+    limit = ".None" if depth is None else f".Some({depth})"
+    eq(
+        f"rich.pretty.pretty_repr(values,80,4,.None,.None,{limit})",
+        pretty_repr([Node(value_repr="x")], max_depth=depth),
+    )
+end()
+
+group("explicit traversal describes prepared nodes")
+for i, (reference, expr) in enumerate(
+    [
+        (Node(value_repr="x"), 'rich.pretty.Node { value_repr: "x" }'),
+        (traverse([1]), "rich.pretty.traverse(numbers)"),
+        (traverse([]), "rich.pretty.traverse(empty)"),
+    ]
+):
+    if i == 0:
+        lines.append("    let numbers: Vec<i64> = [1]")
+        lines.append("    let empty: Vec<i64> = []")
+    lines.append(f"    let prepared{i} = {expr}")
+    eq(f"rich.pretty.is_expandable(prepared{i})", is_expandable(reference))
+    eq(f"rich.pretty.pretty_repr(prepared{i})", pretty_repr(reference))
+    for depth in (None, 0, 1, 2):
+        limit = ".None" if depth is None else f".Some({depth})"
+        expected = traverse(reference, max_depth=depth)
+        eq(
+            f"rich.pretty.traverse(prepared{i},.None,.None,{limit}).__str__()",
+            str(expected),
+        )
+end()
 
 group("prepared nodes keep the original truncation count")
 limited = traverse([1, 2, 3, 4, 5], max_length=2)

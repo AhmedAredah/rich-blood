@@ -1,4 +1,5 @@
 namespace rich.style
+@derive(rich.pretty.Represent)
 pub struct Style { priv link_identity: str = "", pub color: Option<rich.color.Color> = .None, pub bgcolor: Option<rich.color.Color> = .None, pub link: str = "", pub attributes: Map<str,bool> = Map.new(), pub meta: Map<str,str> = Map.new() }
 
 pub fn Style.STYLE_ATTRIBUTES() -> Map<str,str> {
@@ -276,8 +277,8 @@ pub fn Style.link_id(s: Style) -> str {
 impl rich.repr.RichReprResult for Style {
     fn __rich_repr__(value: Self) -> Vec<rich.repr.Argument> {
         let args: Vec<rich.repr.Argument> = []
-        if value.color is .Some(fg) { args.push(rich.repr.Argument { name: "color", value: rich.repr.auto("Color",fg,false) }) }
-        if value.bgcolor is .Some(bg) { args.push(rich.repr.Argument { name: "bgcolor", value: rich.repr.auto("Color",bg,false) }) }
+        if value.color is .Some(fg) { args.push(rich.repr.Argument.new(fg,"color")) }
+        if value.bgcolor is .Some(bg) { args.push(rich.repr.Argument.new(bg,"bgcolor")) }
         for attr in keys() {
             // Rich omits overline from repr even when it is explicitly set.
             if attr == "overline" { continue }
@@ -285,8 +286,8 @@ impl rich.repr.RichReprResult for Style {
                 args.push(rich.repr.Argument { name: attr.clone(), value: if flag { "True" } else { "False" } })
             }
         }
-        if !value.link.is_empty() { args.push(rich.repr.Argument { name: "link", value: rich.pretty.traverse(value.link).value_repr.clone() }) }
-        if !value.meta.is_empty() { args.push(rich.repr.Argument { name: "meta", value: rich.pretty.pretty_repr(value.meta,80,4) }) }
+        if !value.link.is_empty() { args.push(rich.repr.Argument.new(value.link,"link")) }
+        if !value.meta.is_empty() { args.push(rich.repr.Argument.new(value.meta,"meta")) }
         args
     }
 }

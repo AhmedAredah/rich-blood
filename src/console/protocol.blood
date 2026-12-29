@@ -6,10 +6,12 @@ pub enum RenderKind { Protocol, String, Fallback }
 /// The native equivalent of Rich's renderable protocol.
 @deriver(rich.console.derive_renderable, uses: [rich.console.cast_text, rich.console.cast_measure, rich.console.cast_segments, rich.console.repeated, rich.console.fallback, rich.protocol.rich_cast, rich.console.cast_item])
 pub trait ConsoleRenderable {
+    fn fallback_repr(value: Self) -> str from {} { "<object>" }
     fn conversion_type(value: Self) -> str from {} { "" }
     fn render_kind(value: Self) -> RenderKind { .Protocol }
     fn is_sequence(value: Self) -> bool { false }
     fn has_controls(value: Self) -> bool { false }
+    fn group_has_controls(value: Self) -> bool { value.has_controls() }
     fn uses_print_end(value: Self) -> bool { !(value.render_kind() is .Protocol) }
     fn background_frames(value: Self, console: Console) -> rich.live.Frames from {} fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         rich.live.Frames { items: [value.__rich_console__(console,console.options())?] }
@@ -24,6 +26,10 @@ pub trait ConsoleRenderable {
             child.overflow = "ignore"
         }
         (value.__rich_console__(console,child)?,inline)
+    }
+    // Variadic renderable groups keep each child's own line ending.
+    fn group_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> from {} fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+        console.render(value,.Some(options.clone()))?
     }
     fn render_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> from {} fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let text = value.__rich_console__(console,options)?
@@ -75,13 +81,18 @@ impl ConsoleRenderable for rich.emoji.Emoji {
 }
 
 impl<T: rich.pretty.Represent + std.Clone> ConsoleRenderable for Map<str,T> {
+    fn fallback_repr(value: Self) -> str { value.to_node().literal() }
     fn render_kind(value: Self) -> RenderKind { .Fallback }
     fn uses_print_end(value: Self) -> bool { false }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
-        let highlighter = console.settings.highlighter
-        if !(options.highlight ?? console.highlight) { highlighter = .Some(no_highlight) }
-        rich.pretty.Pretty.new(value.to_node(),highlighter: highlighter).__rich_console__(console,options)?
+        pretty_text(value,console,options)?
     }
+}
+pub fn fallback_kind() -> RenderKind { .Fallback }
+pub fn pretty_text<T: rich.pretty.Represent>(value: T, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    let highlighter = console.settings.highlighter
+    if !(options.highlight ?? console.highlight) { highlighter = .Some(no_highlight) }
+    rich.pretty.Pretty<rich.pretty.Node> { object: value.to_node(), highlighter }.__rich_console__(console,options)?
 }
 
 priv fn no_highlight(mut text: rich.text.Text) {}
@@ -113,6 +124,13 @@ priv fn collect_object<T: ConsoleRenderable>(mut group: PrintGroup, item: T, con
 }
 
 impl<A: ConsoleRenderable, B: ConsoleRenderable> ConsoleRenderable for (A,B) {
+    fn group_has_controls(value: Self) -> bool { value.0.has_controls() || value.1.has_controls() }
+    fn group_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+        let items: Vec<rich.segment.Segment> = []
+        items.append_cloned(console.render(value.0,.Some(options.clone()))?)
+        items.append_cloned(console.render(value.1,.Some(options.clone()))?)
+        items
+    }
     fn is_sequence(value: Self) -> bool { true }
     fn render_kind(value: Self) -> RenderKind { .Fallback }
     fn uses_print_end(value: Self) -> bool { false }
@@ -125,6 +143,14 @@ impl<A: ConsoleRenderable, B: ConsoleRenderable> ConsoleRenderable for (A,B) {
     }
 }
 impl<A: ConsoleRenderable, B: ConsoleRenderable, C: ConsoleRenderable> ConsoleRenderable for (A,B,C) {
+    fn group_has_controls(value: Self) -> bool { value.0.has_controls() || value.1.has_controls() || value.2.has_controls() }
+    fn group_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+        let items: Vec<rich.segment.Segment> = []
+        items.append_cloned(console.render(value.0,.Some(options.clone()))?)
+        items.append_cloned(console.render(value.1,.Some(options.clone()))?)
+        items.append_cloned(console.render(value.2,.Some(options.clone()))?)
+        items
+    }
     fn is_sequence(value: Self) -> bool { true }
     fn render_kind(value: Self) -> RenderKind { .Fallback }
     fn uses_print_end(value: Self) -> bool { false }
@@ -138,6 +164,15 @@ impl<A: ConsoleRenderable, B: ConsoleRenderable, C: ConsoleRenderable> ConsoleRe
     }
 }
 impl<A: ConsoleRenderable, B: ConsoleRenderable, C: ConsoleRenderable, D: ConsoleRenderable> ConsoleRenderable for (A,B,C,D) {
+    fn group_has_controls(value: Self) -> bool { value.0.has_controls() || value.1.has_controls() || value.2.has_controls() || value.3.has_controls() }
+    fn group_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+        let items: Vec<rich.segment.Segment> = []
+        items.append_cloned(console.render(value.0,.Some(options.clone()))?)
+        items.append_cloned(console.render(value.1,.Some(options.clone()))?)
+        items.append_cloned(console.render(value.2,.Some(options.clone()))?)
+        items.append_cloned(console.render(value.3,.Some(options.clone()))?)
+        items
+    }
     fn is_sequence(value: Self) -> bool { true }
     fn render_kind(value: Self) -> RenderKind { .Fallback }
     fn uses_print_end(value: Self) -> bool { false }
@@ -153,6 +188,12 @@ impl<A: ConsoleRenderable, B: ConsoleRenderable, C: ConsoleRenderable, D: Consol
 }
 
 impl<T: ConsoleRenderable> ConsoleRenderable for Vec<T> {
+    fn group_has_controls(value: Self) -> bool { for child in value { if child.has_controls() { return true } }; false }
+    fn group_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+        let items: Vec<rich.segment.Segment> = []
+        for item in value { items.append_cloned(console.render(item,.Some(options.clone()))?) }
+        items
+    }
     fn is_sequence(value: Self) -> bool { true }
     fn uses_print_end(value: Self) -> bool { value.is_empty() }
     fn render_kind(value: Self) -> RenderKind { .Fallback }
@@ -198,6 +239,7 @@ test "rich_cast resolves native representations using the declared return type" 
 }
 
 impl ConsoleRenderable for i64 {
+    fn fallback_repr(value: Self) -> str { value.to_node().literal() }
     fn render_kind(value: Self) -> RenderKind { .Fallback }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let literal = rich.pretty.traverse(value).value_repr
@@ -206,6 +248,7 @@ impl ConsoleRenderable for i64 {
 }
 
 impl ConsoleRenderable for u64 {
+    fn fallback_repr(value: Self) -> str { value.to_node().literal() }
     fn render_kind(value: Self) -> RenderKind { .Fallback }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let literal = rich.pretty.traverse(value).value_repr
@@ -214,6 +257,7 @@ impl ConsoleRenderable for u64 {
 }
 
 impl ConsoleRenderable for bool {
+    fn fallback_repr(value: Self) -> str { value.to_node().literal() }
     fn render_kind(value: Self) -> RenderKind { .Fallback }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let literal = rich.pretty.traverse(value).value_repr
@@ -222,6 +266,7 @@ impl ConsoleRenderable for bool {
 }
 
 impl ConsoleRenderable for f64 {
+    fn fallback_repr(value: Self) -> str { value.to_node().literal() }
     fn render_kind(value: Self) -> RenderKind { .Fallback }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let literal = rich.pretty.traverse(value).value_repr

@@ -824,6 +824,76 @@ test "reference padding and styled precedence" {
     }
 }
 
+test "reference screen children vector" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 5,height: 2,color_system: "",highlight: false)
+        let children: Vec<str> = ["a","b","hidden"]
+        c.begin_capture()
+        c.print(rich.screen.Screen.new(children))?
+        assert c.end_capture() == "a    \nb    "
+    }
+}
+
+test "reference screen children mixed" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 5,height: 2,color_system: "",highlight: false)
+        let children = (rich.text.Text.new("A","","","",.None,""),"bc")
+        c.begin_capture()
+        c.print(rich.screen.Screen.new(children))?
+        assert c.end_capture() == "Abc  \n     "
+    }
+}
+
+test "reference screen children empty" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 5,height: 2,color_system: "",highlight: false)
+        let children: Vec<str> = []
+        c.begin_capture()
+        c.print(rich.screen.Screen.new(children))?
+        assert c.end_capture() == "     \n     "
+    }
+}
+
+test "reference screen controls tuple True" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 4,height: 2,color_system: "",highlight: false,force_terminal: .Some(true))
+        let children = (rich.control.Control.bell(),"x")
+        c.begin_capture()
+        c.print(rich.screen.Screen.new(children))?
+        assert c.end_capture() == "\x07x   \n    "
+    }
+}
+
+test "reference screen controls vector True" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 4,height: 2,color_system: "",highlight: false,force_terminal: .Some(true))
+        let children: Vec<rich.control.Control> = [rich.control.Control.home(),rich.control.Control.bell()]
+        c.begin_capture()
+        c.print(rich.screen.Screen.new(children))?
+        assert c.end_capture() == "\x1b[H\x07    \n    "
+    }
+}
+
+test "reference screen controls tuple False" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 4,height: 2,color_system: "",highlight: false,force_terminal: .Some(false))
+        let children = (rich.control.Control.bell(),"x")
+        c.begin_capture()
+        c.print(rich.screen.Screen.new(children))?
+        assert c.end_capture() == "x   \n    "
+    }
+}
+
+test "reference screen controls vector False" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 4,height: 2,color_system: "",highlight: false,force_terminal: .Some(false))
+        let children: Vec<rich.control.Control> = [rich.control.Control.home(),rich.control.Control.bell()]
+        c.begin_capture()
+        c.print(rich.screen.Screen.new(children))?
+        assert c.end_capture() == "    \n    "
+    }
+}
+
 test "reference screen application mode False" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "standard",highlight: false)

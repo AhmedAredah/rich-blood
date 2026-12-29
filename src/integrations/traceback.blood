@@ -167,7 +167,7 @@ priv fn extract_frames(traceback: Vec<Frame>, options: ExtractOptions) -> Vec<Fr
                 if options.locals_hide_dunder && key.starts_with("__") { continue }
                 if options.locals_hide_sunder && key.starts_with("_") { continue }
                 if source.locals.lookup(key) is .Some(node) {
-                    frame.locals.insert(key.clone(),rich.pretty.traverse(node,.Some(options.locals_max_length),.Some(options.locals_max_string),options.locals_max_depth))
+                    frame.locals.insert(key.clone(),rich.pretty.limit_prepared(node.clone(),.Some(options.locals_max_length),.Some(options.locals_max_string),options.locals_max_depth))
                 }
             }
         }

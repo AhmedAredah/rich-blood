@@ -1,23 +1,3 @@
-namespace rich.repr
-pub struct ReprError { pub message: str }
-pub struct Argument { pub name: str = "", pub value: str, pub r#default: Option<str> = .None }
-pub trait RichReprResult { fn __rich_repr__(value: Self) -> Vec<Argument> from {} }
-pub fn rich_repr(name: str, args: Vec<Argument>, angular: bool = false) -> str {
-    let parts: Vec<str> = []
-    for item in args {
-        if item.name.is_empty() { parts.push(item.value.clone()); continue }
-        if item.r#default is .Some(d) { if d == item.value { continue } }
-        parts.push("${item.name}=${item.value}")
-    }
-    if angular {
-        let values = std.text.join(parts," ")
-        return "<$name $values>"
-    }
-    let values = std.text.join(parts,", ")
-    "$name($values)"
-}
-pub fn auto<T: RichReprResult>(name: str, object: T, angular: bool = false) -> str { rich_repr(name,object.__rich_repr__(),angular) }
-
 namespace rich._inspect
 pub struct Inspect<T> {
     pub obj: T

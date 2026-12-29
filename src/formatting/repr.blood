@@ -1,0 +1,131 @@
+namespace rich.repr
+pub struct ReprError { pub message: str }
+pub struct Argument { pub name: str = "", pub value: str = "", pub node: Option<rich.pretty.Node> = .None, pub r#default: Option<str> = .None }
+@deriver(rich.repr.derive_arguments, uses: [rich.repr.Argument.new, rich.repr.default_argument])
+pub trait RichReprResult { fn __rich_repr__(value: Self) -> Vec<Argument> from {} }
+pub fn rich_repr(name: str, args: Vec<Argument>, angular: bool = false) -> str {
+    let parts: Vec<str> = []
+    for item in args {
+        let printed = if item.node is .Some(node) { node.literal() } else { item.value.clone() }
+        if item.name.is_empty() { parts.push(move printed); continue }
+        if item.r#default is .Some(d) { if d == printed { continue } }
+        parts.push("${item.name}=$printed")
+    }
+    if angular {
+        let values = std.text.join(parts," ")
+        return "<$name $values>"
+    }
+    let values = std.text.join(parts,", ")
+    "$name($values)"
+}
+pub fn auto<T: RichReprResult>(name: str, object: T, angular: bool = false) -> str { rich_repr(name,object.__rich_repr__(),angular) }
+
+pub fn Argument.new<T: rich.pretty.Represent>(value: T, name: str = "", r#default: Option<T> = .None) -> Argument {
+    let fallback: Option<str> = .None
+    if r#default is .Some(item) { fallback = .Some(item.nested_node().literal()) }
+    Argument { name: name.clone(), node: .Some(value.nested_node()), r#default: fallback }
+}
+
+pub fn default_argument<T: rich.pretty.Represent>(value: T, name: str, fallback: T) -> Argument {
+    Argument { name: name.clone(), node: .Some(value.nested_node()), r#default: .Some(fallback.nested_node().literal()) }
+}
+
+pub fn object_node<T: RichReprResult>(obj: T, name: str, options: ObjectOptions = ObjectOptions {}) -> rich.pretty.Node {
+    let angular = options.angular
+    let args = obj.__rich_repr__()
+    let result = rich.pretty.Node {
+        is_object: true, is_namedtuple: options.named_tuple,
+        open_brace: if angular { "<$name " } else { "$name(" },
+        close_brace: if angular { ">" } else { ")" },
+        separator: if angular { " " } else { ", " }
+    }
+    for i in 0..args.len() {
+        let child = std.mem.take(mut args[i].node) ?? rich.pretty.Node { value_repr: args[i].value.clone() }
+        let item = args[i]
+        if item.r#default is .Some(fallback) { if child.literal() == fallback { continue } }
+        if !item.name.is_empty() {
+            child.key_repr = item.name.clone()
+            child.key_separator = "="
+        }
+        child.last = false
+        result.children.push(move child)
+    }
+    if result.children.is_empty() {
+        return rich.pretty.Node { is_object: true, repr_override: if angular { "<$name >" } else { "" }, value_repr: if angular { "<$name>" } else { "$name()" } }
+    }
+    result.children[result.children.len()-1].last = true
+    result
+}
+
+@deriver(expand_derives: [rich.repr.RichReprResult, rich.pretty.Represent])
+pub trait Auto {}
+pub trait Repr {
+    fn __repr__(value: Self) -> str from {}
+}
+@derive(Copy)
+pub struct ObjectOptions { pub angular: bool = false, pub named_tuple: bool = false }
+
+@budget(max_steps: 500000)
+pub fn derive_arguments(s: std.meta.Schema) -> std.meta.DerivePlan {
+    let b = std.meta.builder(s)
+    let info = std.meta.def_info(s,s.target)
+    let .Struct { linear: false, fields } = info.shape else {
+        return .Refuse { field: "", reason: "automatic Rich arguments require a non-linear struct" }
+    }
+    let make = s.uses[0]
+    let optional = s.uses[1]
+    let obj = std.meta.param(mut b,0u32)
+    let args: Vec<std.meta.Expr> = []
+    for field in fields {
+        let value = std.meta.field_expr(mut b,obj,field.name)
+        let label = std.meta.str_lit(mut b,field.name)
+        let arg: std.meta.Expr = match field.r#default {
+            .Required => quote { $make($value) }
+            .Computed => quote { $make($value,$label) }
+            .Literal { value: lit } => {
+                let fallback = std.meta.push_expr(mut b,std.meta.ExprNode.Lit { lit: lit.clone() })
+                quote { $optional($value,$label,$fallback) }
+            }
+        }
+        args.push(arg)
+    }
+    let body: std.meta.Expr = quote { [..$args] }
+    std.meta.emit_one(b,"__rich_repr__",.Default,body)
+}
+
+@budget(max_steps: 500000)
+pub fn derive_object(s: std.meta.Schema) -> std.meta.DerivePlan {
+    let b = std.meta.builder(s)
+    let info = std.meta.def_info(s,s.target)
+    let target = std.meta.push_ty(mut b,std.meta.TyNode.Named { def: s.target, args: info.type_args.clone() })
+    let value = std.meta.param(mut b,0u32)
+    let console = std.meta.param(mut b,1u32)
+    let options = std.meta.param(mut b,2u32)
+    let name = std.meta.str_lit(mut b,info.name)
+    let angular = std.meta.bool_lit(mut b,std.meta.attr_bool(std.meta.def_attrs(s,s.target),"angular") ?? false)
+    let named = std.meta.bool_lit(mut b,std.meta.attr_bool(std.meta.def_attrs(s,s.target),"named_tuple") ?? false)
+    let node = s.uses[0]
+    let render = s.uses[2]
+    let kind = s.uses[3]
+    let attrs = s.uses[6]
+    let convert: std.meta.Expr = quote { $node($value,$name,$attrs { angular: $angular, named_tuple: $named }) }
+    let display: std.meta.Expr = quote { $render($value,$console,$options)? }
+    let fallback: std.meta.Expr = quote { $kind() }
+    let no_end = std.meta.bool_lit(mut b,false)
+    let describe = s.uses[5]
+    let repr: std.meta.Expr = quote { $describe($name,$value,$angular) }
+    std.meta.items(b,[
+        std.meta.Item.Impl { trait_def: s.trait_def, self_type: target, fns: [
+            std.meta.ImplFn { name: "to_node", overflow: .Default, body: convert }
+        ] },
+        std.meta.Item.Impl { trait_def: s.uses[4], self_type: target, fns: [
+            std.meta.ImplFn { name: "__repr__", overflow: .Default, body: repr }
+        ] },
+        std.meta.Item.Impl { trait_def: s.uses[1], self_type: target, fns: [
+            std.meta.ImplFn { name: "__rich_console__", overflow: .Default, body: display },
+            std.meta.ImplFn { name: "fallback_repr", overflow: .Default, body: repr },
+            std.meta.ImplFn { name: "render_kind", overflow: .Default, body: fallback },
+            std.meta.ImplFn { name: "uses_print_end", overflow: .Default, body: no_end }
+        ] }
+    ])
+}

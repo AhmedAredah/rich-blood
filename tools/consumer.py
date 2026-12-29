@@ -15,6 +15,8 @@ reference = pinned_reference()
 sys.path.insert(0, str(reference))
 from rich.console import Console
 from rich.panel import Panel
+from rich.pretty import Pretty
+from rich.repr import auto
 from rich.syntax import Syntax
 from rich.table import Table
 from rich.text import Text
@@ -46,6 +48,32 @@ class Envelope:
 
 
 console.print(Panel.fit(Envelope(), padding=0))
+
+
+@auto
+class Bird:
+    def __init__(self, name, eats, fly=True):
+        self.name = name
+        self.eats = eats
+        self.fly = fly
+
+
+@auto(angular=True)
+class Aviary:
+    def __init__(self, bird):
+        self.bird = bird
+
+    def __rich_repr__(self):
+        yield self.bird
+        yield "label", "green", "green"
+
+
+penguin = Bird("penguin", ["fish"], False)
+gull = Bird("gull", ["fish"])
+console.print(gull)
+console.print(Aviary(penguin))
+console.print(Pretty([gull, penguin], max_length=1, max_string=4))
+
 from rich.prompt import (
     Confirm,
     FloatPrompt,
@@ -190,6 +218,16 @@ pub struct Envelope {}
 impl rich.console.RichCast<Message> for Envelope {
     fn __rich__(value: Self) -> Message { Message {} }
 }
+@derive(rich.repr.Auto)
+pub struct Bird { pub name: str, pub eats: Vec<str>, pub fly: bool = true }
+@derive(rich.pretty.Represent)
+@rich.pretty.Represent(angular: true)
+pub struct Aviary { pub bird: Bird }
+impl rich.repr.RichReprResult for Aviary {
+    fn __rich_repr__(value: Self) -> Vec<rich.repr.Argument> {
+        [rich.repr.Argument.new(value.bird),rich.repr.Argument.new("green","label",.Some("green"))]
+    }
+}
 pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, rich.errors.UnknownEncoding, rich.errors.StyleSyntaxError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let console = rich.console.Console.new(width: 28, highlight: false)
     console.print("[bold]Welcome[/] :rocket:")?
@@ -206,6 +244,12 @@ pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, rich.
     console.print((rich.text.Text.new("left","bold"),"right"),sep: " + ")?
     console.print("",end: "!")?
     console.print(rich.panel.Panel.fit(Envelope {},padding: [0]))?
+    let penguin = Bird { name: "penguin", eats: ["fish"], fly: false }
+    let gull = Bird { name: "gull", eats: ["fish"] }
+    console.print(gull)?
+    console.print(Aviary { bird: penguin.clone() })?
+    let birds: Vec<Bird> = [gull,penguin]
+    console.print(rich.pretty.Pretty.new(birds,max_length: .Some(1),max_string: .Some(4)))?
     provide { std.sys.Tty.Live, rich.console.BufferedInput } {
 """
         + "\n".join(source_checks + prompt_checks)

@@ -21,6 +21,7 @@ def quote(value):
     return (
         json.dumps(value, ensure_ascii=False)
         .replace("$", "$$")
+        .replace("\\u0007", "\\x07")
         .replace("\\u001b", "\\x1b")
     )
 
@@ -439,6 +440,72 @@ check(
     ],
     ansi=True,
 )
+
+for case, children, setup in [
+    ("vector", ["a", "b", "hidden"], 'let children: Vec<str> = ["a","b","hidden"]'),
+    (
+        "mixed",
+        [Text("A", end=""), "bc"],
+        'let children = (rich.text.Text.new("A","","","",.None,""),"bc")',
+    ),
+    ("empty", [], "let children: Vec<str> = []"),
+]:
+    console = Console(width=5, height=2, color_system=None, highlight=False)
+    with console.capture() as capture:
+        console.print(Screen(*children))
+    lines.extend(
+        [
+            "",
+            f'test "reference screen children {case}" {{',
+            "    provide { std.sys.Host } {",
+            '        let c = rich.console.Console.new(width: 5,height: 2,color_system: "",highlight: false)',
+            f"        {setup}",
+            "        c.begin_capture()",
+            "        c.print(rich.screen.Screen.new(children))?",
+            f"        assert c.end_capture() == {quote(capture.get())}",
+            "    }",
+            "}",
+        ]
+    )
+
+from rich.control import Control
+
+for terminal in (True, False):
+    for case, children, setup in [
+        (
+            "tuple",
+            (Control.bell(), "x"),
+            'let children = (rich.control.Control.bell(),"x")',
+        ),
+        (
+            "vector",
+            (Control.home(), Control.bell()),
+            "let children: Vec<rich.control.Control> = [rich.control.Control.home(),rich.control.Control.bell()]",
+        ),
+    ]:
+        c = Console(
+            width=4,
+            height=2,
+            color_system=None,
+            highlight=False,
+            force_terminal=terminal,
+        )
+        with c.capture() as captured:
+            c.print(Screen(*children))
+        lines.extend(
+            [
+                "",
+                f'test "reference screen controls {case} {terminal}" {{',
+                "    provide { std.sys.Host } {",
+                f'        let c = rich.console.Console.new(width: 4,height: 2,color_system: "",highlight: false,force_terminal: .Some({str(terminal).lower()}))',
+                f"        {setup}",
+                "        c.begin_capture()",
+                "        c.print(rich.screen.Screen.new(children))?",
+                f"        assert c.end_capture() == {quote(captured.get())}",
+                "    }",
+                "}",
+            ]
+        )
 
 for application_mode in (False, True):
     console = Console(

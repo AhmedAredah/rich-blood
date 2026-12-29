@@ -1,7 +1,13 @@
 namespace rich.console
 
-@derive(Copy)
+@derive(Copy, rich.pretty.Represent)
+@rich.pretty.Represent(named_tuple: true)
 pub struct ConsoleDimensions { pub width: u64, pub height: u64 }
+impl rich.repr.RichReprResult for ConsoleDimensions {
+    fn __rich_repr__(value: Self) -> Vec<rich.repr.Argument> {
+        [rich.repr.Argument.new(value.width,"width"), rich.repr.Argument.new(value.height,"height")]
+    }
+}
 pub struct ConsoleOptions {
     pub cast_path: Vec<str> = []
     pub cast_end: Option<str> = .None
@@ -237,9 +243,12 @@ pub fn Console.render_str(c: Console, text: str, config: RenderStrOptions = Rend
     parsed
 }
 
-pub fn Console.render<T: ConsoleRenderable>(c: Console, renderable: T, options: Option<ConsoleOptions> = .None) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Console.render<T: ConsoleRenderable + ?Discard>(c: Console, renderable: T, options: Option<ConsoleOptions> = .None) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let opts = options ?? c.options()
     if opts.max_width == 0 { return [] }
+    if renderable.render_kind() is .Fallback {
+        fail rich.errors.NotRenderableError { message: "Unable to render ${renderable.fallback_repr()}; A str, Segment or object with __rich_console__ method is required" }
+    }
     renderable.render_segments(c,opts)?
 }
 
@@ -419,7 +428,7 @@ priv fn print_content<T: ConsoleRenderable>(objects: T, c: Console, options: Con
         if objects.is_sequence() || !objects.conversion_type().is_empty() { let _ = objects.__rich_console__(c,options.update_width(1))? }
         return .None
     }
-    if align {
+    if align && !(objects.render_kind() is .Fallback) {
         let width = c.measure(objects,.Some(options.clone()))?.maximum.to_u64()
         if width == 0 { return .None }
         return .Some(objects.__rich_console__(c,options.update_width(width).reset_height())?)

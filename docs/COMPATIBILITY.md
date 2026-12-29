@@ -51,7 +51,7 @@ For homogeneous rows, pass panels containing strings, styled text or tables dire
 
 ## Input, tracking and exception data
 
-Construct prompts with `Prompt.new("Name")?` or call `Prompt.ask("Name")?` directly. Use `new_text` and `ask_text` for styled Text arguments. Invalid markup fails when the prompt is created. Blood 0.0.26 cannot raise or catch generic errors. `InvalidResponse.new(message)` returns the catchable `InvalidResponse` for strings and a `StyledResponse` for Text. Both preserve the message through `__rich__` and `on_validate_error`. The retry loop catches only `InvalidResponse`. To supply a stream without a default, use `Prompt.ask(stream: .Some(input))` or `p.__call__(.None, .Some(input))`. A typed default must match the result type. An empty choice vector means unrestricted input for text and numeric prompts. The `pre_prompt` trait supplies the default hook. Blood does not dynamically dispatch Python subclass overrides.
+Construct prompts with `Prompt.new("Name")?` or call `Prompt.ask("Name")?` directly. Use `new_text` and `ask_text` for styled Text arguments. Invalid markup fails when the prompt is created. Blood 0.0.26 cannot raise or catch generic errors. `InvalidResponse.new(message)` returns the catchable `InvalidResponse` for strings and a `StyledResponse` for Text. Both preserve the message through `__rich__` and `on_validate_error`. The retry loop catches only `InvalidResponse`. To supply a stream without a default, use `Prompt.ask("",stream: .Some(input))` or `p.__call__(.None, .Some(input))`. A typed default must match the result type. An empty choice vector means unrestricted input for text and numeric prompts. The `pre_prompt` trait supplies the default hook. Blood does not dynamically dispatch Python subclass overrides.
 
 A supplied string stream retains line endings. End of input selects a supplied default. When the supplied stream is exhausted after invalid input and no usable response is possible, validation can return `EndOfInput`. Password entry uses the TTY.
 
@@ -181,11 +181,38 @@ The [default comparison](reference/DEFAULTS.md) counts overloads separately. Rev
 
 Use `Rule.from_text` with a styled title. For a panel, pass `styled_title: .Some(title)` or `styled_subtitle: .Some(subtitle)` to retain a Text value's spans. Ordinary string titles are parsed as markup. A Blood field has one concrete type, so the string title options remain available.
 
-Inspection renders the default public attributes, documentation and nested values for strings, booleans, integers and floats. The built-in documentation and hidden string member count follow CPython 3.14. For custom values and method or dunder listings, inspection accepts `attributes`, `method_names` and `doc` as explicit metadata. Explicit attribute maps and method or dunder listings use the supplied title, documentation, and member data with a plain value. Blood cannot enumerate Python members or infer whether they are callable. Implement `rich.repr.RichReprResult` for objects passed to `rich.repr.auto`. The compiler cannot derive constructor parameters from a Python signature.
+Inspection renders the default public attributes, documentation and nested values for strings, booleans, integers and floats. The built-in documentation and hidden string member count follow CPython 3.14. For custom values and method or dunder listings, inspection accepts `attributes`, `method_names` and `doc` as explicit metadata. Explicit attribute maps and method or dunder listings use the supplied title, documentation, and member data with a plain value. Blood cannot enumerate Python members or infer whether they are callable.
 
 `Syntax.guess_lexer` uses the aliases and filename patterns from Pygments 2.21.0. With no source it looks up the file extension as an alias. With source it first considers filename patterns, including names such as `Makefile` and `Dockerfile`. For ambiguous patterns, native source checks cover common templates, CMake, Coq, MATLAB, Objective-C, Perl and SQL. Other content-based decisions can differ from Python lexer plugins or their analysis methods. You can set the lexer explicitly with `Syntax.new` or `Syntax.from_path`.
 
 Syntax colors are generated from the 50 styles in Pygments 2.21.0. The Blood syntax library assigns its own token categories. Its lexer coverage and token boundaries can differ from Pygments. Markdown uses Blood's GFM parser with Rich's display conventions. Extension parsing and nested inline constructs can differ from markdown-it-py.
+
+## Custom representations
+
+Use `@derive(rich.repr.Auto)` on a non-linear struct whose fields implement `rich.pretty.Represent` to generate `__rich_repr__`, `__repr__`, pretty printing and console output from its fields. Required fields become positional arguments. Fields with literal defaults become named arguments and disappear when they equal the default. Blood exposes computed defaults to derive code without the original expression. The derive keeps those fields visible to avoid evaluating an initializer again. For a computed default, use a custom representation to state the value that should be omitted.
+
+```blood
+@derive(rich.repr.Auto)
+pub struct Bird { pub name: str, pub eats: Vec<str>, pub fly: bool = true }
+
+@derive(rich.pretty.Represent)
+@rich.pretty.Represent(angular: true)
+pub struct Aviary { pub bird: Bird }
+
+impl rich.repr.RichReprResult for Aviary {
+    fn __rich_repr__(value: Self) -> Vec<rich.repr.Argument> {
+        [rich.repr.Argument.new(value.bird)]
+    }
+}
+```
+
+Use `Argument.new(value)` for a positional value or `Argument.new(value, "label", .Some(default_value))` for a named value with a default. Each value must implement `rich.pretty.Represent`. The typed constructor retains the nested representation so width, string and depth limits can be applied later. The field `Argument.value` accepts an already formatted literal for types that supply their own representation.
+
+`Console.print` pretty-prints these objects. Direct `render`, `render_lines` and `measure` calls require a renderable. Pass `rich.pretty.Pretty.new(value)` to those methods. A type with a separate console renderer can implement `rich.pretty.Represent.to_node` manually and call `rich.repr.object_node(value, "Name")` to reuse its custom arguments.
+
+`pretty_repr(node)` renders a prepared `Node`. An explicit `traverse(node)` or a node inside a list describes the node's fields. Blood represents children with a vector. When it is empty, the representation infers the distinction between Python's `None` and `[]` from the container metadata.
+
+The derives adapt Rich's class decorators to Blood's compile-time traits. Blood has no Python class object to decorate at runtime. The functions `rich.repr.auto(name, object, angular)` and `rich.repr.rich_repr(name, arguments, angular)` format a value or a list of arguments explicitly. Default comparisons use the representation of each value. Objects whose equality differs from their representation can implement their own omission rule in `__rich_repr__`.
 
 ## Conversion and type inspection
 

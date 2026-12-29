@@ -130,12 +130,12 @@ impl rich.console.ConsoleRenderable for Color {
 impl rich.repr.RichReprResult for Color {
     fn __rich_repr__(value: Self) -> Vec<rich.repr.Argument> {
         let args: Vec<rich.repr.Argument> = [
-            rich.repr.Argument { value: rich.pretty.traverse(value.name).value_repr.clone() },
+            rich.repr.Argument.new(value.name),
             rich.repr.Argument { value: value.r#type.__repr__() }
         ]
         if value.number is .Some(n) { args.push(rich.repr.Argument { name: "number", value: "$n" }) }
         if value.triplet is .Some(rgb) {
-            args.push(rich.repr.Argument { name: "triplet", value: "ColorTriplet(red=${rgb.red}, green=${rgb.green}, blue=${rgb.blue})" })
+            args.push(rich.repr.Argument.new(rgb,"triplet"))
         }
         args
     }
