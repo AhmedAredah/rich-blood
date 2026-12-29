@@ -8,6 +8,24 @@ import re
 root = Path(__file__).resolve().parents[1]
 contract = json.loads((root / "api.json").read_text())
 native = {}
+structs = {}
+options = {}
+fields = set()
+for source in sorted(root.glob("*.blood")):
+    struct = None
+    for line in source.read_text().splitlines():
+        if line.startswith("namespace "):
+            namespace = line.split()[1]
+        if declaration := re.match(r"pub struct (\w+)",line):
+            struct = namespace + "." + declaration[1]
+            structs[struct] = []
+        if struct:
+            for field in re.findall(r"\bpub (?:r#)?(\w+):",line):
+                structs[struct].append(field)
+                fields.add(struct+"."+field)
+            if line.startswith("}") or (line.startswith("pub struct ") and line.endswith("}")):
+                struct = None
+
 for path in sorted(root.glob("*.blood")):
     namespace = owner = None
     for line in path.read_text().splitlines():
@@ -27,13 +45,20 @@ for path in sorted(root.glob("*.blood")):
         if not prefix:
             continue
         args = []
+        types = []
+        quoted = False
         start = match.end()
         depth = 0
         for index in range(start,len(line)):
             char = line[index]
+            if char == '"' and line[index-1] != "\\":
+                quoted = not quoted
+            if quoted:
+                continue
             if depth == 0 and char in ",)":
                 field = line[start:index].partition(":")[0].strip()
                 if field:
+                    types.append(line[start:index].partition(":")[2].partition("=")[0].strip())
                     args.append(field.split()[-1].replace("r#",""))
                 start = index + 1
                 if char == ")":
@@ -42,7 +67,14 @@ for path in sorted(root.glob("*.blood")):
                 depth += 1
             elif char in ")]>" and line[index-1] != "-":
                 depth -= 1
-        native[prefix+"."+match[2].replace("r#","")] = args
+        key = prefix+"."+match[2].replace("r#","")
+        native[key] = args
+        if types and args[-1] in {"config", "options", "settings", "changes"}:
+            typename = types[-1]
+            if "." not in typename:
+                typename = namespace+"."+typename
+            if typename in structs and not typename.endswith(".ConsoleOptions"):
+                options[key] = structs[typename]
 
 counts = Counter()
 rows = []
@@ -61,12 +93,23 @@ for mod,entries in contract.items():
         if params.kwarg: names.append(params.kwarg.arg)
         receiver = names and names[0] == "self" and not name.endswith(".__init__")
         if names and names[0] in ("self","cls"): names.pop(0)
-        if key not in native:
+        if key in fields and any(d == "property" or d.endswith(".setter") for d in entry["decorators"]):
+            status = "Field access"
+            args = []
+        elif key not in native:
             status = "No function"
             args = []
         else:
             args = native[key][int(bool(receiver)):]
-            if args == names:
+            if key in options and args and args != names:
+                args = args[:-1] + options[key]
+                if args == names:
+                    status = "Same names with labeled options"
+                elif len(args) == len(names):
+                    status = "Different names or order"
+                else:
+                    status = "Different count"
+            elif args == names:
                 status = "Same names"
             elif len(args) == len(names):
                 status = "Different names or order"
@@ -79,7 +122,7 @@ for mod,entries in contract.items():
             rows.append(f"| `{name}` | {show(names)} | {show(args)} | {status} |")
 
 header = ["# Parameter review","",
-    "This comparison removes receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.",
+    "This comparison removes receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.",
     "", *[f"- {name} — {count}" for name,count in sorted(counts.items())], "",
     "| Callable | Python parameters | Blood parameters | Review |",
     "|---|---|---|---|"]

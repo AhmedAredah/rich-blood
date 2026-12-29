@@ -433,3 +433,72 @@ pub const CONSOLE_HTML_FORMAT: str = "<!DOCTYPE html>\n<html>\n<head>\n<meta cha
 pub const CONSOLE_SVG_FORMAT: str = "<svg class=\"rich-terminal\" viewBox=\"0 0 {width} {height}\" xmlns=\"http://www.w3.org/2000/svg\">\n    <!-- Generated with Rich https://www.textualize.io -->\n    <style>\n\n    @font-face {{\n        font-family: \"Fira Code\";\n        src: local(\"FiraCode-Regular\"),\n                url(\"https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff2/FiraCode-Regular.woff2\") format(\"woff2\"),\n                url(\"https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff/FiraCode-Regular.woff\") format(\"woff\");\n        font-style: normal;\n        font-weight: 400;\n    }}\n    @font-face {{\n        font-family: \"Fira Code\";\n        src: local(\"FiraCode-Bold\"),\n                url(\"https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff2/FiraCode-Bold.woff2\") format(\"woff2\"),\n                url(\"https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff/FiraCode-Bold.woff\") format(\"woff\");\n        font-style: bold;\n        font-weight: 700;\n    }}\n\n    .{unique_id}-matrix {{\n        font-family: Fira Code, monospace;\n        font-size: {char_height}px;\n        line-height: {line_height}px;\n        font-variant-east-asian: full-width;\n    }}\n\n    .{unique_id}-title {{\n        font-size: 18px;\n        font-weight: bold;\n        font-family: arial;\n    }}\n\n    {styles}\n    </style>\n\n    <defs>\n    <clipPath id=\"{unique_id}-clip-terminal\">\n      <rect x=\"0\" y=\"0\" width=\"{terminal_width}\" height=\"{terminal_height}\" />\n    </clipPath>\n    {lines}\n    </defs>\n\n    {chrome}\n    <g transform=\"translate({terminal_x}, {terminal_y})\" clip-path=\"url(#{unique_id}-clip-terminal)\">\n    {backgrounds}\n    <g class=\"{unique_id}-matrix\">\n    {matrix}\n    </g>\n    </g>\n</svg>\n"
 namespace rich.jupyter
 pub const JUPYTER_HTML_FORMAT: str = "<pre style=\"white-space:pre;overflow-x:auto;line-height:normal;font-family:Menlo,'DejaVu Sans Mono',consolas,'Courier New',monospace\">{code}</pre>\n"
+namespace rich.syntax
+pub fn ANSI_LIGHT() -> Map<str,str> {
+    let result: Map<str,str> = Map.new()
+    result.insert("Token", "")
+    result.insert("Token.Text.Whitespace", "white")
+    result.insert("Token.Comment", "dim")
+    result.insert("Token.Comment.Preproc", "cyan")
+    result.insert("Token.Keyword", "blue")
+    result.insert("Token.Keyword.Type", "cyan")
+    result.insert("Token.Operator.Word", "magenta")
+    result.insert("Token.Name.Builtin", "cyan")
+    result.insert("Token.Name.Function", "green")
+    result.insert("Token.Name.Namespace", "underline cyan")
+    result.insert("Token.Name.Class", "underline green")
+    result.insert("Token.Name.Exception", "cyan")
+    result.insert("Token.Name.Decorator", "bold magenta")
+    result.insert("Token.Name.Variable", "red")
+    result.insert("Token.Name.Constant", "red")
+    result.insert("Token.Name.Attribute", "cyan")
+    result.insert("Token.Name.Tag", "bright_blue")
+    result.insert("Token.Literal.String", "yellow")
+    result.insert("Token.Literal.Number", "blue")
+    result.insert("Token.Generic.Deleted", "bright_red")
+    result.insert("Token.Generic.Inserted", "green")
+    result.insert("Token.Generic.Heading", "bold")
+    result.insert("Token.Generic.Subheading", "bold magenta")
+    result.insert("Token.Generic.Prompt", "bold")
+    result.insert("Token.Generic.Error", "bright_red")
+    result.insert("Token.Error", "underline red")
+    result
+}
+pub fn ANSI_DARK() -> Map<str,str> {
+    let result: Map<str,str> = Map.new()
+    result.insert("Token", "")
+    result.insert("Token.Text.Whitespace", "bright_black")
+    result.insert("Token.Comment", "dim")
+    result.insert("Token.Comment.Preproc", "bright_cyan")
+    result.insert("Token.Keyword", "bright_blue")
+    result.insert("Token.Keyword.Type", "bright_cyan")
+    result.insert("Token.Operator.Word", "bright_magenta")
+    result.insert("Token.Name.Builtin", "bright_cyan")
+    result.insert("Token.Name.Function", "bright_green")
+    result.insert("Token.Name.Namespace", "underline bright_cyan")
+    result.insert("Token.Name.Class", "underline bright_green")
+    result.insert("Token.Name.Exception", "bright_cyan")
+    result.insert("Token.Name.Decorator", "bold bright_magenta")
+    result.insert("Token.Name.Variable", "bright_red")
+    result.insert("Token.Name.Constant", "bright_red")
+    result.insert("Token.Name.Attribute", "bright_cyan")
+    result.insert("Token.Name.Tag", "bright_blue")
+    result.insert("Token.Literal.String", "yellow")
+    result.insert("Token.Literal.Number", "bright_blue")
+    result.insert("Token.Generic.Deleted", "bright_red")
+    result.insert("Token.Generic.Inserted", "bright_green")
+    result.insert("Token.Generic.Heading", "bold")
+    result.insert("Token.Generic.Subheading", "bold bright_magenta")
+    result.insert("Token.Generic.Prompt", "bold")
+    result.insert("Token.Generic.Error", "bright_red")
+    result.insert("Token.Error", "underline red")
+    result
+}
+pub fn RICH_SYNTAX_THEMES() -> Map<str,Map<str,str>> {
+    let result: Map<str,Map<str,str>> = Map.new()
+    result.insert("ansi_light", ANSI_LIGHT())
+    result.insert("ansi_dark", ANSI_DARK())
+    result
+}
+namespace rich.ansi
+pub fn re_ansi() -> regex.PcreMatcher fails { regex.Refused } { regex.compile_pcre("(?:\\x1b[0-?])|(?:\\x1b\\](.*?)\\x1b\\\\)|(?:\\x1b([(@-Z\\\\-_]|\\[[0-?]*[ -/]*[@-~]))")? }

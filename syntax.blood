@@ -2,7 +2,7 @@ namespace rich.syntax
 
 pub const DEFAULT_THEME: str = "monokai"
 pub const NUMBERS_COLUMN_DEFAULT_PADDING: u64 = 2
-pub struct SyntaxTheme { pub name: str = "monokai" }
+pub struct SyntaxTheme { pub name: str = "monokai", pub styles: Map<str,str> = Map.new() }
 pub struct ANSISyntaxTheme { pub style_map: Map<str,str> = Map.new() }
 pub struct PygmentsSyntaxTheme { pub theme: str = "monokai" }
 pub struct Syntax {
@@ -54,7 +54,7 @@ pub fn Syntax.new(code: str, lexer: str, options: SyntaxOptions = SyntaxOptions 
         padding: options.padding.clone(),
     }
 }
-pub fn Syntax.get_theme(name: str) -> SyntaxTheme { SyntaxTheme { name: name.clone() } }
+pub fn Syntax.get_theme(name: str) -> SyntaxTheme { SyntaxTheme { name: name.clone(), styles: if name == "ansi_light" { ANSI_LIGHT() } else if name == "ansi_dark" { ANSI_DARK() } else { Map.new() } } }
 pub fn Syntax.guess_lexer(path: str, code: str = "") -> str {
     let parts = path.split(".")
     let ext = std.text.ascii_lower_str(parts[parts.len()-1])
@@ -83,20 +83,45 @@ pub fn Syntax.stylize_range(mut s: Syntax, style: str, start: (u64,u64), end: (u
 }
 
 pub fn SyntaxTheme.get_style_for_token(s: SyntaxTheme, token_type: syntax.Tone) -> str {
-    let ansi = s.name.starts_with("ansi")
+    if !s.styles.is_empty() {
+        let token = match token_type {
+            .Keyword => "Token.Keyword"
+            .Type => "Token.Keyword.Type"
+            .StringLit => "Token.Literal.String"
+            .Comment => "Token.Comment"
+            .Number => "Token.Literal.Number"
+            .Constant => "Token.Name.Constant"
+            .Function => "Token.Name.Function"
+            .Property => "Token.Name.Attribute"
+            .Variable | .Parameter => "Token.Name.Variable"
+            .Addition => "Token.Generic.Inserted"
+            .Deletion => "Token.Generic.Deleted"
+            .Space => "Token.Text.Whitespace"
+            _ => "Token"
+        }
+        return s.styles.lookup(token) ?? ""
+    }
     match token_type {
-        .Keyword | .Type => if ansi { "bold cyan" } else { "#66d9ef" }
-        .StringLit => if ansi { "yellow" } else { "#e6db74" }
-        .Comment => if ansi { "dim" } else { "#959077" }
-        .Number | .Constant => if ansi { "blue" } else { "#ae81ff" }
-        .Function | .Addition => if ansi { "green" } else { "#a6e22e" }
-        .Operator | .Deletion => if ansi { "red" } else { "#f92672" }
-        .Parameter => if ansi { "magenta" } else { "#fd971f" }
-        _ => if ansi { "" } else { "#f8f8f2" }
+        .Keyword | .Type => "#66d9ef"
+        .StringLit => "#e6db74"
+        .Comment => "#959077"
+        .Number | .Constant => "#ae81ff"
+        .Function | .Addition => "#a6e22e"
+        .Operator | .Deletion => "#f92672"
+        .Parameter => "#fd971f"
+        _ => "#f8f8f2"
     }
 }
 pub fn SyntaxTheme.get_background_style(s: SyntaxTheme) -> str { if s.name.starts_with("ansi") { "" } else { "on #272822" } }
-pub fn ANSISyntaxTheme.get_style_for_token(s: ANSISyntaxTheme, token_type: str) -> str { s.style_map.lookup(token_type) ?? "" }
+pub fn ANSISyntaxTheme.get_style_for_token(s: ANSISyntaxTheme, token_type: str) -> str {
+    let parts = token_type.split(".")
+    while !parts.is_empty() {
+        let key = std.text.join(parts,".")
+        if s.style_map.lookup(key) is .Some(style) { return style.clone() }
+        let _ = parts.pop() ?? ""
+    }
+    ""
+}
 pub fn ANSISyntaxTheme.get_background_style(s: ANSISyntaxTheme) -> str { s.style_map.lookup("background") ?? "" }
 pub fn PygmentsSyntaxTheme.get_style_for_token(s: PygmentsSyntaxTheme, token_type: syntax.Tone) -> str { Syntax.get_theme(s.theme).get_style_for_token(token_type) }
 pub fn PygmentsSyntaxTheme.get_background_style(s: PygmentsSyntaxTheme) -> str { Syntax.get_theme(s.theme).get_background_style() }
@@ -208,4 +233,21 @@ test "syntax lexer and token offsets" {
     assert text.plain == s.code
     assert !text.spans.is_empty()
     assert Syntax.guess_lexer("app.py","") == "python"
+}
+
+test "ANSI theme lookup uses the nearest parent token" {
+    let dark = ANSISyntaxTheme.new(ANSI_DARK())
+    assert dark.get_style_for_token("Token.Comment.Single") == "dim"
+    assert dark.get_style_for_token("Token.Comment.Preproc") == "bright_cyan"
+    assert Syntax.get_theme("ansi_dark").get_style_for_token(.Keyword) == "bright_blue"
+    assert Syntax.get_theme("ansi_light").get_style_for_token(.Keyword) == "blue"
+}
+
+pub struct PaddingProperty {}
+pub fn PaddingProperty.__get__(property: PaddingProperty, obj: Syntax) -> (u64,u64,u64,u64) fails { rich.padding.InvalidPadding } {
+    rich.padding.Padding.unpack(obj.padding)?
+}
+pub fn PaddingProperty.__set__(property: PaddingProperty, mut obj: Syntax, padding: Vec<u64>) fails { rich.padding.InvalidPadding } {
+    let p = rich.padding.Padding.unpack(padding)?
+    obj.padding = [p.0,p.1,p.2,p.3]
 }

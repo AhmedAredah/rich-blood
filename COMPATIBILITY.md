@@ -13,3 +13,11 @@ Blood reserves the method name `copy`. Use the built-in `.clone()` for Python `T
 Use a vector for multiple positional print objects of the same type. Blood generic constraints require a common element type. The scoped `rich.ConfiguredConsole` provider preserves settings and captured output across calls to the module-level functions. Function callbacks stay local to a console because Blood shared state requires portable data. A tree owns its children. `Tree.add` returns the child index for use with `tree.children[index]`.
 
 [Name coverage](REVIEW.md) and [parameter coverage](SIGNATURES.md) flag remaining differences. These reports cannot establish runtime equivalence.
+
+## Runtime integrations under review
+
+- Blood runs without the Python interpreter. For interactive hosts, provide `rich._extension.Interactive`, call `rich.pretty.install()` and `rich.traceback.install()`, and obtain a shell through `rich._extension.InstalledHooks.current()`. The host passes results to `displayhook` and structured traces to `excepthook`. These handlers do not change CPython's global hooks.
+- A traceback takes explicit frame data. Python frame inspection and exception-chain discovery have no direct equivalent in this runtime.
+- Prompt streams currently take input text. The default input source is the provided standard input service. Hidden prompts require a TTY.
+- The JSON encoder accepts Blood values implementing `std.Json`. Use `.None` for compact output and `.Some(n)` for an indentation width. The current implementation accepts strict JSON and cannot encode non-finite numbers or arbitrary Python objects.
+- Windows terminal detection uses environment hints and a TTY check. Direct legacy console calls and Windows testing remain open. SVG and HTML tests cover plain text, styled Unicode text and multiple lines. Other titles, fonts, themes and dimensions need further comparison.

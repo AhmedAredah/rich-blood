@@ -12,3 +12,14 @@ Pinned source revision in UPSTREAM. The full module list is in MODULES.md and so
 - [ ] Review 1. Compare public symbols, signatures, defaults, properties and protocols to the pinned release.
 - [ ] Review 2. Compare output, errors, state and side effects against upstream fixtures and tests.
 - [ ] Review 3. Test installation and consumer examples in a clean environment. Resolve all unaccounted differences.
+
+## Verification milestones
+
+- [x] Generate a declaration inventory and separate spelling and parameter comparisons.
+- [x] Test all 21 bundled Unicode width tables and version selection.
+- [x] Compare reference renders for Markdown and syntax layout.
+- [x] Compare HTML and SVG output for plain, styled Unicode and multiline text.
+- [x] Build a separate application and compare console, emoji, panel and table output with Python Rich.
+- [ ] Close remaining parameter, protocol and default-value gaps.
+- [ ] Verify notebook and Windows integrations with their native hosts.
+- [ ] Rebuild and repeat behavior and installation reviews after the remaining ports.

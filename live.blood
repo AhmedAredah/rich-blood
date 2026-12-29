@@ -77,12 +77,20 @@ pub struct Status {
     pub renderable: rich.spinner.Spinner
     pub live: rich.live.Live<rich.text.Text>
 }
-pub fn Status.new(status: str, spinner: str = "dots", spinner_style: str = "status.spinner", speed: f64 = 1.0) -> Status fails { NotFound, rich.errors.MarkupError } {
-    let animation = rich.spinner.Spinner.new(spinner,status,spinner_style,speed)?
+pub struct StatusOptions {
+    pub console: rich.console.Console = rich.console.default_console()
+    pub spinner: str = "dots"
+    pub spinner_style: str = "status.spinner"
+    pub speed: f64 = 1.0
+    pub refresh_per_second: f64 = 12.5
+}
+pub fn Status.new(status: str, options: StatusOptions = StatusOptions {}) -> Status fails { NotFound, rich.errors.MarkupError } {
+    let animation = rich.spinner.Spinner.new(options.spinner,status,options.spinner_style,options.speed)?
     let live = rich.live.Live.new(rich.text.Text {})
     live.transient = true
-    live.refresh_per_second = 12.5
-    Status { status: status.clone(), spinner_style: spinner_style.clone(), speed, renderable: animation, live }
+    live.refresh_per_second = options.refresh_per_second
+    live.console = options.console.clone()
+    Status { status: status.clone(), spinner_style: options.spinner_style.clone(), speed: options.speed, renderable: animation, live }
 }
 pub fn Status.start(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
     s.live.renderable = s.renderable.render(std.perf.now_ns().to_f64()/1000000000.0)
@@ -100,8 +108,8 @@ pub fn Status.update(mut s: Status, status: Option<str> = .None, spinner: Option
 }
 
 namespace rich.console
-pub fn Console.status(c: Console, status: str) -> rich.status.Status fails { NotFound, rich.errors.MarkupError } {
-    let result = rich.status.Status.new(status,"dots","status.spinner",1.0)?
+pub fn Console.status(c: Console, status: str, options: rich.status.StatusOptions = rich.status.StatusOptions {}) -> rich.status.Status fails { NotFound, rich.errors.MarkupError } {
+    let result = rich.status.Status.new(status,options)?
     result.live.console = c.clone()
     result
 }

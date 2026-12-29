@@ -30,7 +30,7 @@ pub fn Console.render_lines<T: ConsoleRenderable>(c: Console, renderable: T, opt
     let wrapped = text.wrap(c,options.max_width,options.justify,options.overflow,text.tab_size,options.no_wrap)
     let height = options.height ?? wrapped.len()
     for i in 0..height {
-        let segments: Vec<rich.segment.Segment> = if i < wrapped.len() { c.render(wrapped.lines[i]) } else { [] }
+        let segments: Vec<rich.segment.Segment> = if i < wrapped.len() { c.render_spans(wrapped.lines[i]) } else { [] }
         let line = rich.segment.Segment.adjust_line_length(segments,options.max_width,style,pad)
         if new_lines { line.push(rich.segment.Segment.line()) }
         lines.push(move line)
@@ -144,7 +144,7 @@ pub fn ScreenUpdate.new(lines: Vec<Vec<rich.segment.Segment>>, x: u64, y: u64) -
 }
 pub fn Capture.new(console: Console) -> Capture { console.capture() }
 pub fn ThemeContext.new(console: Console, theme: rich.theme.Theme, inherit: bool = true) -> ThemeContext { console.use_theme(theme,inherit) }
-pub fn ScreenContext.new(console: Console, hide_cursor: bool) -> ScreenContext { console.screen(hide_cursor) }
+pub fn ScreenContext.new(console: Console, hide_cursor: bool = true, style: str = "") -> ScreenContext { console.screen(hide_cursor,style) }
 pub fn PagerContext.new(console: Console, pager: rich.pager.SystemPager, styles: bool = false, links: bool = false) -> PagerContext {
     console.pager(pager,styles,links)
 }

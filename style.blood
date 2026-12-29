@@ -217,9 +217,28 @@ test "canonical style attributes, links and metadata composition" {
     assert styled.dim().is_none()
 }
 
-pub fn Style.new(color: Option<rich.color.Color>, bgcolor: Option<rich.color.Color>, bold: Option<bool>, dim: Option<bool>, italic: Option<bool>, underline: Option<bool>, blink: Option<bool>, blink2: Option<bool>, reverse: Option<bool>, conceal: Option<bool>, strike: Option<bool>, underline2: Option<bool>, frame: Option<bool>, encircle: Option<bool>, overline: Option<bool>, link: str, meta: Map<str,str>) -> Style {
-    let s = Style { color: color.clone(), bgcolor: bgcolor.clone(), link: link.clone(), meta: meta.clone() }
-    let values: Vec<Option<bool>> = [bold,dim,italic,underline,blink,blink2,reverse,conceal,strike,underline2,frame,encircle,overline]
+pub struct StyleOptions {
+    pub color: Option<rich.color.Color> = .None
+    pub bgcolor: Option<rich.color.Color> = .None
+    pub bold: Option<bool> = .None
+    pub dim: Option<bool> = .None
+    pub italic: Option<bool> = .None
+    pub underline: Option<bool> = .None
+    pub blink: Option<bool> = .None
+    pub blink2: Option<bool> = .None
+    pub reverse: Option<bool> = .None
+    pub conceal: Option<bool> = .None
+    pub strike: Option<bool> = .None
+    pub underline2: Option<bool> = .None
+    pub frame: Option<bool> = .None
+    pub encircle: Option<bool> = .None
+    pub overline: Option<bool> = .None
+    pub link: str = ""
+    pub meta: Map<str,str> = Map.new()
+}
+pub fn Style.new(options: StyleOptions = StyleOptions {}) -> Style {
+    let s = Style { color: options.color.clone(), bgcolor: options.bgcolor.clone(), link: options.link.clone(), meta: options.meta.clone() }
+    let values: Vec<Option<bool>> = [options.bold,options.dim,options.italic,options.underline,options.blink,options.blink2,options.reverse,options.conceal,options.strike,options.underline2,options.frame,options.encircle,options.overline]
     let names = keys()
     for i in 0..names.len() { if values[i] is .Some(enabled) { s.attributes.insert(names[i].clone(),enabled) } }
     s
@@ -258,7 +277,7 @@ impl rich.repr.RichReprResult for Style {
             }
         }
         if !value.link.is_empty() { args.push(rich.repr.Argument { name: "link", value: rich.pretty.traverse(value.link).value_repr.clone() }) }
-        if !value.meta.is_empty() { args.push(rich.repr.Argument { name: "meta", value: rich.pretty.pretty_repr(value.meta,80,4,false) }) }
+        if !value.meta.is_empty() { args.push(rich.repr.Argument { name: "meta", value: rich.pretty.pretty_repr(value.meta,80,4) }) }
         args
     }
 }
@@ -283,4 +302,12 @@ pub fn Style.r#test(s: Style, text: Option<str> = .None) needs { std.sys.Stdio }
     let sample = if value.is_empty() { s.__str__() } else { value.clone() }
     let rendered = s.render(sample,"truecolor",false)
     std.sys.Stdio.write_out("$rendered\n")?
+}
+
+test "style options distinguish explicit off from an inherited attribute" {
+    let style = Style.new(bold: .Some(false),italic: .Some(true))
+    assert style.attributes.contains("bold")
+    assert !(style.attributes.lookup("bold") ?? true)
+    assert style.attributes.lookup("italic") ?? false
+    assert !Style.new().attributes.contains("bold")
 }

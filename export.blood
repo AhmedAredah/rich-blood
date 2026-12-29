@@ -29,48 +29,136 @@ priv fn html_fragment(c: Console, segments: Vec<rich.segment.Segment>, theme: ri
     (code,std.text.join(rules,"\n"))
 }
 
-pub fn Console.export_html(mut c: Console, theme: rich.terminal_theme.TerminalTheme, clear: bool = true, code_format: str = "", inline_styles: bool = false) -> str {
+pub fn Console.export_html(mut c: Console, theme: rich.terminal_theme.TerminalTheme = rich.terminal_theme.DEFAULT_TERMINAL_THEME(), clear: bool = true, code_format: str = "", inline_styles: bool = false) -> str {
     let template = if code_format.is_empty() { rich._export_format.CONSOLE_HTML_FORMAT } else { code_format.clone() }
     let parts = html_fragment(c,c.recorded_segments,theme,inline_styles)
     if clear { let _ = c.export_text(true,false) }
     template.replace("{{","{").replace("}}","}").replace("{foreground}",theme.foreground_color.hex()).replace("{background}",theme.background_color.hex()).replace("{stylesheet}",parts.1).replace("{code}",parts.0)
 }
 
-pub fn Console.save_html(mut c: Console, path: str, theme: rich.terminal_theme.TerminalTheme, clear: bool, code_format: str, inline_styles: bool = false) needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn Console.save_html(mut c: Console, path: str, theme: rich.terminal_theme.TerminalTheme = rich.terminal_theme.DEFAULT_TERMINAL_THEME(), clear: bool = true, code_format: str = "", inline_styles: bool = false) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.write_text(path,c.export_html(theme,clear,code_format,inline_styles))?
 }
 
-pub fn Console.export_svg(mut c: Console, title: str, theme: rich.terminal_theme.TerminalTheme, clear: bool = true, unique_id: str = "") -> str {
-    let lines = rich.segment.Segment.split_lines(c.recorded_segments)
-    let width = c.width*12+24
-    let height = lines.len()*24+60
-    let name = html.escape_text(title)
-    let id = html.escape_attr(unique_id)
-    let bg = theme.background_color.hex()
-    let fg = theme.foreground_color.hex()
-    let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"rich-terminal\" id=\"$id\" viewBox=\"0 0 $width $height\">\n<title>$name</title>\n"
-    svg.push("<rect width=\"$width\" height=\"$height\" rx=\"8\" fill=\"$bg\"/>\n")
-    svg.push("<g font-family=\"monospace\" font-size=\"20\" fill=\"$fg\" xml:space=\"preserve\">\n")
-    svg.push("<text x=\"12\" y=\"24\">$name</text>\n")
-    for i in 0..lines.len() {
-        let x: u64 = 12
-        let y = 48+i*24
-        for s in lines[i] {
-            if s.is_control() { continue }
-            let style = c.get_style(s.style) ?? rich.style.Style.null()
-            let css = style.get_html_style(theme).replace("color: ","fill: ")
-            let value = html.escape_text(s.text)
-            svg.push("<text x=\"$x\" y=\"$y\" style=\"$css\">$value</text>\n")
-            x += s.cell_length()*12
-        }
+priv fn svg_dimension(value: f64) -> str {
+    let output = ""
+    std.text.push_f64_shortest(mut output,value)
+    output
+}
+priv fn svg_number(value: f64) -> str {
+    let s = std.text.fmt_f64_fixed_ties_even(value,5)
+    while s.ends_with("0") { s = s[0..s.len()-1].clone() }
+    if s.ends_with(".") { s = s[0..s.len()-1].clone() }
+    s
+}
+priv fn svg_escape(text: str) -> str {
+    html.escape_text(text).replace("\"","&quot;").replace("'","&#x27;").replace(" ","&#160;")
+}
+priv fn svg_style(style: rich.style.Style, theme: rich.terminal_theme.TerminalTheme) -> (str,str) {
+    let fg = theme.foreground_color
+    let bg = theme.background_color
+    let background = ""
+    if style.color is .Some(color) { if !color.is_default() { fg = color.get_truecolor(theme) } }
+    if style.bgcolor is .Some(color) {
+        if !color.is_default() { bg = color.get_truecolor(theme); background = bg.hex() }
     }
-    svg.push("</g>\n</svg>\n")
-    if clear { let _ = c.export_text(true,false) }
-    svg
+    if style.attributes.lookup("reverse") ?? false {
+        background = fg.hex()
+        let swap = fg
+        fg = bg
+        bg = swap
+    }
+    if style.attributes.lookup("dim") ?? false { fg = rich.color.blend_rgb(fg,bg,0.4) }
+    let rules = "fill: ${fg.hex()}"
+    if style.attributes.lookup("bold") ?? false { rules.push(";font-weight: bold") }
+    if style.attributes.lookup("italic") ?? false { rules.push(";font-style: italic;") }
+    if style.attributes.lookup("underline") ?? false { rules.push(";text-decoration: underline;") }
+    if style.attributes.lookup("strike") ?? false { rules.push(";text-decoration: line-through;") }
+    (rules,background)
 }
 
-pub fn Console.save_svg(mut c: Console, path: str, title: str, theme: rich.terminal_theme.TerminalTheme, clear: bool = true, unique_id: str = "") needs { std.sys.Fs } fails { std.sys.IoError } {
-    std.sys.write_text(path,c.export_svg(title,theme,clear,unique_id))?
+priv fn svg_id(c: Console, segments: Vec<rich.segment.Segment>, title: str) -> str {
+    let input = ""
+    for segment in segments {
+        let text = rich.pretty.pretty_repr(segment.text)
+        if segment.style.is_empty() && !segment.styled { input.push("Segment($text)") }
+        else {
+            let style = c.get_style(segment.style) ?? rich.style.Style.null()
+            let repr = rich.repr.auto("Style",style,false)
+            input.push("Segment($text, $repr)")
+        }
+    }
+    input.push(title)
+    let a: u64 = 1
+    let b: u64 = 0
+    let bytes: [u8] = input
+    for byte in bytes {
+        a = (a + byte.to_u64()) % 65521
+        b = (b+a) % 65521
+    }
+    "terminal-${b*65536+a}"
+}
+
+pub fn Console.export_svg(mut c: Console, title: str = "Rich", theme: rich.terminal_theme.TerminalTheme = rich.terminal_theme.SVG_EXPORT_THEME(), clear: bool = true, code_format: str = rich._export_format.CONSOLE_SVG_FORMAT, font_aspect_ratio: f64 = 0.61, unique_id: str = "") -> str {
+    let segments = rich.segment.Segment.filter_control(c.recorded_segments)
+    let id = if unique_id.is_empty() { svg_id(c,segments,title) } else { html.escape_attr(unique_id) }
+    let rows = rich.segment.Segment.split_and_crop_lines(segments,c.width)
+    let cw = 20.0*font_aspect_ratio
+    let width = c.width.to_f64()*cw
+    let count = std.num.max(1,rows.len())
+    let height = count.to_f64()*24.4
+    let tw = std.f64.ceil(width+16.0).to_u64()
+    let th = svg_number(height+48.0)
+    let rules: Vec<str> = []
+    let classes: Map<str,u64> = Map.new()
+    let backgrounds = ""
+    let matrix = ""
+    let clips: Vec<str> = []
+    for y in 0..rows.len() {
+        let top = y.to_f64()*24.4
+        let offset = svg_number(top+1.5)
+        if y+1 < count {
+            clips.push("<clipPath id=\"$id-line-$y\">\n    <rect x=\"0\" y=\"$offset\" width=\"${svg_number(width)}\" height=\"24.65\"/>\n            </clipPath>")
+        }
+        let x: u64 = 0
+        for segment in rows[y] {
+            let style = c.get_style(segment.style) ?? rich.style.Style.null()
+            let pair = svg_style(style,theme)
+            let n = classes.lookup(pair.0) ?? (classes.len()+1)
+            if !classes.contains(pair.0) {
+                classes.insert(pair.0.clone(),n)
+                rules.push(".$id-r$n { ${pair.0} }")
+            }
+            let left = svg_number(x.to_f64()*cw)
+            let length = segment.cell_length()
+            if !pair.1.is_empty() {
+                let w = svg_number(length.to_f64()*cw)
+                backgrounds.push("<rect fill=\"${pair.1}\" x=\"$left\" y=\"$offset\" width=\"$w\" height=\"24.65\" shape-rendering=\"crispEdges\"/>")
+            }
+            let chars = std.text.char_count(segment.text)
+            if segment.text != std.text.repeat(" ",chars) {
+                let text = svg_escape(segment.text)
+                let baseline = svg_number(top+20.0)
+                let size = svg_number(chars.to_f64()*cw)
+                matrix.push("<text class=\"$id-r$n\" x=\"$left\" y=\"$baseline\" textLength=\"$size\" clip-path=\"url(#$id-line-$y)\">$text</text>")
+            }
+            x += length
+        }
+    }
+    let chrome = "<rect fill=\"${theme.background_color.hex()}\" stroke=\"rgba(255,255,255,0.35)\" stroke-width=\"1\" x=\"1\" y=\"1\" width=\"$tw\" height=\"$th\" rx=\"8\"/>"
+    if !title.is_empty() {
+        chrome.push("<text class=\"$id-title\" fill=\"${theme.foreground_color.hex()}\" text-anchor=\"middle\" x=\"${tw/2}\" y=\"27\">${svg_escape(title)}</text>")
+    }
+    chrome.push("\n            <g transform=\"translate(26,22)\">\n            <circle cx=\"0\" cy=\"0\" r=\"7\" fill=\"#ff5f57\"/>\n            <circle cx=\"22\" cy=\"0\" r=\"7\" fill=\"#febc2e\"/>\n            <circle cx=\"44\" cy=\"0\" r=\"7\" fill=\"#28c840\"/>\n            </g>\n        ")
+    if clear { let _ = c.export_text() }
+    let svg = code_format.replace("{{","{").replace("}}","}").replace("{unique_id}",id)
+    svg = svg.replace("{char_width}",svg_dimension(cw)).replace("{char_height}","20").replace("{line_height}","24.4")
+    svg = svg.replace("{terminal_width}",svg_dimension(width-1.0)).replace("{terminal_height}",svg_dimension(height-1.0))
+    svg = svg.replace("{width}","${tw+2}").replace("{height}",svg_dimension(height+50.0)).replace("{terminal_x}","9").replace("{terminal_y}","41")
+    svg.replace("{styles}",std.text.join(rules,"\n")).replace("{lines}",std.text.join(clips,"\n")).replace("{backgrounds}",backgrounds).replace("{chrome}",chrome).replace("{matrix}",matrix)
+}
+pub fn Console.save_svg(mut c: Console, path: str, title: str = "Rich", theme: rich.terminal_theme.TerminalTheme = rich.terminal_theme.SVG_EXPORT_THEME(), clear: bool = true, code_format: str = rich._export_format.CONSOLE_SVG_FORMAT, font_aspect_ratio: f64 = 0.61, unique_id: str = "") needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.write_text(path,c.export_svg(title,theme,clear,code_format,font_aspect_ratio,unique_id))?
 }
 
 test "recorded text exports escape markup and honor clear" {
@@ -78,13 +166,13 @@ test "recorded text exports escape markup and honor clear" {
     c.recorded_segments.push(rich.segment.Segment { text: "<&>", style: "bold" })
     let theme = rich.terminal_theme.DEFAULT_TERMINAL_THEME()
     assert c.export_html(theme,false,"{code}",true) == "<span style=\"font-weight: bold\">&lt;&amp;&gt;</span>"
-    assert c.export_svg("A&B",theme,true,"term").contains("A&amp;B")
+    assert c.export_svg("A&B",theme).contains("A&amp;B")
     assert c.recorded_segments.len() == 0
 }
 
 namespace rich.jupyter
 pub struct JupyterRenderable { pub html: str, pub text: str }
-pub fn JupyterRenderable._repr_mimebundle_(j: JupyterRenderable, include: Vec<str>, exclude: Vec<str>) -> Map<str,str> {
+pub fn JupyterRenderable._repr_mimebundle_(j: JupyterRenderable, include: Vec<str> = [], exclude: Vec<str> = []) -> Map<str,str> {
     let data: Map<str,str> = Map.new()
     if (include.is_empty() || include.contains("text/plain")) && !exclude.contains("text/plain") { data.insert("text/plain",j.text.clone()) }
     if (include.is_empty() || include.contains("text/html")) && !exclude.contains("text/html") { data.insert("text/html",j.html.clone()) }
@@ -109,7 +197,7 @@ pub fn display(segments: Vec<rich.segment.Segment>, text: str) -> JupyterRendera
 
 pub fn JupyterRenderable.new(html: str, text: str) -> JupyterRenderable { JupyterRenderable { html: html.clone(), text: text.clone() } }
 pub struct JupyterMixin<T> { pub renderable: T }
-pub fn JupyterMixin._repr_mimebundle_<T: rich.console.ConsoleRenderable>(value: JupyterMixin<T>, include: Vec<str>, exclude: Vec<str>) -> Map<str,str> fails { rich.errors.MarkupError } {
+pub fn JupyterMixin._repr_mimebundle_<T: rich.console.ConsoleRenderable>(value: JupyterMixin<T>, include: Vec<str> = [], exclude: Vec<str> = []) -> Map<str,str> fails { rich.errors.MarkupError } {
     let c = rich.console.Console.new()
     c.width = rich.console.JUPYTER_DEFAULT_COLUMNS
     c.height = rich.console.JUPYTER_DEFAULT_LINES

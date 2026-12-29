@@ -10,9 +10,18 @@ pub struct Frame {
     pub locals: Map<str,rich.pretty.Node> = Map.new()
     pub last_instruction: Option<((u64,u64),(u64,u64))> = .None
 }
+pub struct _SyntaxError {
+    pub offset: u64
+    pub filename: str
+    pub line: str
+    pub lineno: u64
+    pub msg: str
+    pub notes: Vec<str> = []
+}
 pub struct Stack {
     pub exc_type: str
     pub exc_value: str
+    pub syntax_error: Option<_SyntaxError> = .None
     pub is_cause: bool = false
     pub frames: Vec<Frame> = []
     pub notes: Vec<str> = []
@@ -30,14 +39,63 @@ pub struct Traceback {
     pub show_locals: bool = false
     pub locals_max_length: u64 = 10
     pub locals_max_string: u64 = 80
+    pub locals_max_depth: Option<u64> = .None
+    pub locals_overlow: str = ""
     pub locals_hide_dunder: bool = true
     pub locals_hide_sunder: bool = false
     pub indent_guides: bool = true
     pub suppress: Vec<str> = []
     pub max_frames: u64 = 100
 }
-pub struct PathHighlighter {}
+pub struct TracebackOptions {
+    pub width: Option<u64> = .Some(100)
+    pub code_width: Option<u64> = .Some(88)
+    pub extra_lines: u64 = 3
+    pub theme: str = "ansi_dark"
+    pub word_wrap: bool = false
+    pub show_locals: bool = false
+    pub locals_max_length: u64 = 10
+    pub locals_max_string: u64 = 80
+    pub locals_max_depth: Option<u64> = .None
+    pub locals_overlow: str = ""
+    pub locals_hide_dunder: bool = true
+    pub locals_hide_sunder: bool = false
+    pub indent_guides: bool = true
+    pub suppress: Vec<str> = []
+    pub max_frames: u64 = 100
+}
+pub fn Traceback.new(trace: Trace, options: TracebackOptions = TracebackOptions {}) -> Traceback {
+    Traceback {
+        trace: trace.clone(),
+        width: options.width.clone(),
+        code_width: options.code_width.clone(),
+        extra_lines: options.extra_lines.clone(),
+        theme: options.theme.clone(),
+        word_wrap: options.word_wrap.clone(),
+        show_locals: options.show_locals.clone(),
+        locals_max_length: options.locals_max_length.clone(),
+        locals_max_string: options.locals_max_string.clone(),
+        locals_max_depth: options.locals_max_depth.clone(),
+        locals_overlow: options.locals_overlow.clone(),
+        locals_hide_dunder: options.locals_hide_dunder.clone(),
+        locals_hide_sunder: options.locals_hide_sunder.clone(),
+        indent_guides: options.indent_guides.clone(),
+        suppress: options.suppress.clone(),
+        max_frames: options.max_frames.clone(),
+    }
+}
+pub struct PathHighlighter { pub highlights: Vec<str> = ["(?P<dim>.*/)(?P<bold>.+)"] }
+pub fn Traceback.LEXERS() -> Map<str,str> {
+    let names: Map<str,str> = Map.new()
+    names.insert("","text")
+    names.insert(".py","python")
+    names.insert(".pxd","cython")
+    names.insert(".pyx","cython")
+    names.insert(".pxi","pyrex")
+    names
+}
 pub fn PathHighlighter.highlight(h: PathHighlighter, mut text: rich.text.Text) {
+    if !text.plain.contains("/") || text.plain.ends_with("/") { return }
     let parts = text.plain.split("/")
     let name = parts[parts.len()-1].clone()
     let start = text.len()-std.text.char_count(name).to_i64()
@@ -48,8 +106,8 @@ pub fn PathHighlighter.highlight(h: PathHighlighter, mut text: rich.text.Text) {
 pub fn Traceback.extract(exc_type: str, exc_value: str, traceback: Vec<Frame>) -> Trace {
     Trace { stacks: [Stack { exc_type: exc_type.clone(), exc_value: exc_value.clone(), frames: traceback.clone() }] }
 }
-pub fn Traceback.from_exception(exc_type: str, exc_value: str, traceback: Vec<Frame>) -> Traceback {
-    Traceback { trace: Traceback.extract(exc_type,exc_value,traceback) }
+pub fn Traceback.from_exception(exc_type: str, exc_value: str, traceback: Vec<Frame>, options: TracebackOptions = TracebackOptions {}) -> Traceback {
+    Traceback.new(Traceback.extract(exc_type,exc_value,traceback),options)
 }
 
 priv fn stack_text(t: Traceback, stack: Stack, width: u64) -> rich.text.Text {
@@ -82,7 +140,7 @@ priv fn stack_text(t: Traceback, stack: Stack, width: u64) -> rich.text.Text {
                 if t.locals_hide_sunder && key.starts_with("_") { continue }
                 if frame.locals.lookup(key) is .Some(value) {
                     result.append("  $key = ","cyan")
-                    result.append(value.render(width,4,false),"")
+                    result.append(rich.pretty.pretty_repr(value,width,4,.Some(t.locals_max_length),.Some(t.locals_max_string),t.locals_max_depth),"")
                     result.append("\n","")
                 }
             }
@@ -106,9 +164,24 @@ impl rich.console.ConsoleRenderable for Traceback {
                 result.append_text(panel.__rich_console__(console,options.update_width(width))?)
                 result.append("\n","")
             }
+            if stack.syntax_error is .Some(error) {
+                let line = std.text.trim_end(error.line)
+                let code = rich.text.Text.new(line)
+                rich.highlighter.highlight_repr(mut code)
+                let offset = std.num.min(std.text.char_count(line),std.num.max(error.offset,1)-1)
+                let spaces = std.text.repeat(" ",offset)
+                code.append("\n$spaces","")
+                code.append("▲","traceback.offset")
+                let panel = rich.panel.Panel.new(code,border_style: "red")
+                result.append_text(panel.__rich_console__(console,options.update_width(width))?)
+                result.append("\n","")
+            }
             result.append(stack.exc_type,"bold red")
-            if !stack.exc_value.is_empty() { result.append(": ${stack.exc_value}","") }
-            for note in stack.notes { result.append("\n$note","") }
+            if stack.syntax_error is .Some(error) {
+                result.append(": ${error.msg}","")
+                for note in error.notes { result.append("\n[NOTE] $note","traceback.note") }
+            } else if !stack.exc_value.is_empty() { result.append(": ${stack.exc_value}","") }
+            for note in stack.notes { result.append("\n[NOTE] $note","traceback.note") }
             if index+1 < value.trace.stacks.len() {
                 let message = if stack.is_cause { "The above exception was the direct cause of the following exception:" } else { "During handling of the above exception, another exception occurred:" }
                 result.append("\n\n$message\n\n","italic")
@@ -133,4 +206,15 @@ test "traceback includes source line, path and exception" {
         assert out.contains("example.blood:7 in parse")
         assert out.ends_with("Malformed: bad input\n")
     }
+}
+
+namespace rich.traceback
+test "syntax errors point at the failing code point" {
+    let error = _SyntaxError { offset: 3, line: "x = ", lineno: 1, filename: "<stdin>", msg: "invalid syntax" }
+    let stack = Stack { exc_type: "SyntaxError", exc_value: "", syntax_error: .Some(error) }
+    let report = Traceback.new(Trace { stacks: [stack] },width: .Some(34))
+    let console = rich.console.Console.new()
+    let rendered = report.__rich_console__(console,console.options())?
+    assert rendered.plain.contains("  ▲")
+    assert rendered.plain.ends_with("SyntaxError: invalid syntax")
 }

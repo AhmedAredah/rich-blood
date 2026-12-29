@@ -1,20 +1,72 @@
 namespace rich.json
 pub struct JSON { pub text: rich.text.Text }
+pub struct JSONOptions {
+    pub indent: Option<u64> = .Some(2)
+    pub highlight: bool = true
+    pub ensure_ascii: bool = false
+    pub sort_keys: bool = false
+}
 
-pub fn JSON.new(json: str, indent: u64 = 2, highlight: bool = true, ensure_ascii: bool = false) -> JSON fails { std.json.Bad } {
-    let formatted = std.json.format_pretty_with(json, std.json.PrettyOptions { indent, escape_non_ascii: ensure_ascii })?
+priv fn scalar(encoded: str, options: JSONOptions) -> str fails { std.json.Bad } {
+    if !options.ensure_ascii { return encoded.clone() }
+    std.json.format_pretty_with(encoded,std.json.PrettyOptions { escape_non_ascii: true })?
+}
+
+priv fn collection(start: str, finish: str, parts: Vec<str>, depth: u64, options: JSONOptions) -> str {
+    if parts.is_empty() { return "$start$finish" }
+    if options.indent is .Some(width) {
+        let margin = std.text.repeat(" ",depth*width)
+        let inner = std.text.repeat(" ",(depth+1)*width)
+        let contents = std.text.join(parts,",\n$inner")
+        return "$start\n$inner$contents\n$margin$finish"
+    }
+    let contents = std.text.join(parts,", ")
+    "$start$contents$finish"
+}
+
+priv fn format_value(value: std.json.Value, depth: u64, options: JSONOptions) -> str fails { std.json.Bad } {
+    let parts: Vec<str> = []
+    match value {
+        .List { items } => {
+            for i in 0..items.len() { parts.push(format_value(items.get(i),depth+1,options)?) }
+            collection("[","]",parts,depth,options)
+        }
+        .Object { keys, values } => {
+            let order: Vec<str> = []
+            let positions: Map<str,u64> = Map.new()
+            for i in 0..keys.len() {
+                let name = keys.get(i)
+                if !positions.contains(name) { order.push(name.clone()) }
+                positions.insert(name.clone(),i)
+            }
+            if options.sort_keys { order.sort() }
+            for name in order {
+                let i = positions.lookup(name) ?? 0
+                let key = scalar(std.json.encode(name),options)?
+                let item = format_value(values.get(i),depth+1,options)?
+                parts.push("$key: $item")
+            }
+            collection("{","}",parts,depth,options)
+        }
+        _ => scalar(value.encode(),options)?
+    }
+}
+
+pub fn JSON.new(json: str, options: JSONOptions = JSONOptions {}) -> JSON fails { std.json.Bad } {
+    let data = std.json.Value.parse(json)?
+    let formatted = format_value(data,0,options)?
     let text = rich.text.Text { plain: formatted, no_wrap: true }
-    if highlight {
+    if options.highlight {
         let highlighter = rich.highlighter.JSONHighlighter {}
         let _ = try highlighter.highlight(mut text)
     }
     JSON { text }
 }
 
-pub fn JSON.from_data<T: std.Json>(data: T, indent: u64 = 2, highlight: bool = true, ensure_ascii: bool = false) -> JSON fails { std.json.Bad } {
-    JSON.new(std.json.encode(data), indent, highlight, ensure_ascii)?
+pub fn JSON.from_data<T: std.Json>(data: T, options: JSONOptions = JSONOptions {}) -> JSON fails { std.json.Bad } {
+    JSON.new(std.json.encode(data),options)?
 }
-
+pub fn JSON.__rich__(json: JSON) -> rich.text.Text { json.text.clone() }
 impl rich.console.ConsoleRenderable for JSON {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         value.text.clone()
@@ -22,23 +74,34 @@ impl rich.console.ConsoleRenderable for JSON {
 }
 
 test "pretty JSON and invalid input" {
-    let value = JSON.new("{\"x\":1}", 2, false, false)?
+    let value = JSON.new("{\"x\":1}",highlight: false)?
     assert value.text.plain == "{\n  \"x\": 1\n}"
-    assert (try JSON.new("{", 2, false, false)).is_err()
+    assert (try JSON.new("{")).is_err()
+}
+test "JSON sorting, duplicate keys, compact layout and ASCII escaping" {
+    let raw = "{\"z\":0,\"a\":[{\"c\":1,\"b\":2}],\"z\":\"你\"}"
+    let value = JSON.new(raw,indent: .None,sort_keys: true,ensure_ascii: true)?
+    assert value.text.plain == "{\"a\": [{\"b\": 2, \"c\": 1}], \"z\": \"\\u4f60\"}"
 }
 
 namespace rich.console
-pub fn Console.print_json(mut c: Console, json: str = "") needs { std.sys.Stdio } fails { std.sys.IoError, std.json.Bad } {
-    let value = rich.json.JSON.new(json, 2, true, false)?
+pub struct PrintJSONOptions {
+    pub data: std.json.Value = .Null
+    pub indent: Option<u64> = .Some(2)
+    pub highlight: bool = true
+    pub ensure_ascii: bool = false
+    pub sort_keys: bool = false
+}
+pub fn Console.print_json(mut c: Console, json: str = "", options: PrintJSONOptions = PrintJSONOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, std.json.Bad } {
+    let config = rich.json.JSONOptions { indent: options.indent, highlight: options.highlight, ensure_ascii: options.ensure_ascii, sort_keys: options.sort_keys }
+    let raw = if json.is_empty() { options.data.encode() } else { json.clone() }
+    let value = rich.json.JSON.new(raw,config)?
     c.print_text(value.text)?
 }
 
 namespace rich
-pub fn print_json(json: str = "") needs { std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, std.json.Bad } {
+pub fn print_json(json: str = "", options: rich.console.PrintJSONOptions = rich.console.PrintJSONOptions {}) needs { std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, std.json.Bad } {
     let c = get_console()
-    c.print_json(json)?
+    c.print_json(json,options)?
     ConsoleState.save(c)
 }
-
-namespace rich.json
-pub fn JSON.__rich__(json: JSON) -> rich.text.Text { json.text.clone() }

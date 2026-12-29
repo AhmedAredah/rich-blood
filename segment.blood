@@ -7,7 +7,7 @@ pub enum ControlType {
     ERASE_IN_LINE, SET_WINDOW_TITLE
 }
 pub struct ControlCode { pub code: ControlType, pub parameters: Vec<str> = [] }
-pub struct Segment { pub text: str, pub style: str = "", pub control: Vec<ControlCode> = [] }
+pub struct Segment { pub styled: bool = false, pub text: str, pub style: str = "", pub control: Vec<ControlCode> = [] }
 pub struct Segments { pub segments: Vec<Segment>, pub new_lines: bool = false }
 pub struct SegmentLines { pub lines: Vec<Vec<Segment>>, pub new_lines: bool = false }
 

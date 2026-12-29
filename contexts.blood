@@ -48,8 +48,8 @@ pub fn Console.use_theme(c: Console, theme: rich.theme.Theme, inherit: bool = tr
 pub fn ThemeContext.__enter__(mut ctx: ThemeContext) { ctx.console.push_theme(ctx.theme,ctx.inherit) }
 pub fn ThemeContext.__exit__(mut ctx: ThemeContext) fails { rich.theme.ThemeStackError } { ctx.console.pop_theme()? }
 
-pub struct ScreenContext { pub console: Console, pub hide_cursor: bool = true }
-pub fn Console.screen(c: Console, hide_cursor: bool = true) -> ScreenContext { ScreenContext { console: c.clone(), hide_cursor } }
+pub struct ScreenContext { pub console: Console, pub hide_cursor: bool = true, pub style: str = "" }
+pub fn Console.screen(c: Console, hide_cursor: bool = true, style: str = "") -> ScreenContext { ScreenContext { console: c.clone(), hide_cursor, style: style.clone() } }
 pub fn ScreenContext.__enter__(mut ctx: ScreenContext) needs { std.sys.Stdio } fails { std.sys.IoError } {
     let _ = ctx.console.set_alt_screen(true)?
     if ctx.hide_cursor { let _ = ctx.console.show_cursor(false)? }
@@ -58,9 +58,12 @@ pub fn ScreenContext.__exit__(mut ctx: ScreenContext) needs { std.sys.Stdio } fa
     let _ = ctx.console.set_alt_screen(false)?
     if ctx.hide_cursor { let _ = ctx.console.show_cursor(true)? }
 }
-pub fn ScreenContext.update<T: ConsoleRenderable>(mut ctx: ScreenContext, renderable: T) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.NoAltScreen, rich.errors.MarkupError } {
+pub fn ScreenContext.update<T: ConsoleRenderable>(mut ctx: ScreenContext, renderables: T, style: str = "") needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.NoAltScreen, rich.errors.MarkupError } {
     let area = rich.region.Region { x: 0, y: 0, width: ctx.console.width.to_i64(), height: ctx.console.height.to_i64() }
-    ctx.console.update_screen(renderable,area)?
+    let active = if style.is_empty() { ctx.style.clone() } else { style.clone() }
+    let options = ctx.console.options().update_dimensions(area.width.to_u64(),area.height.to_u64())
+    let lines = ctx.console.render_lines(renderables,options,active)?
+    ctx.console.update_screen_lines(lines)?
 }
 
 pub struct PagerContext { pub console: Console, pub pager: rich.pager.SystemPager, pub styles: bool = false, pub links: bool = false }

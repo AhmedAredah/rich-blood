@@ -19,7 +19,7 @@ pub fn Text.highlight_regex(mut text: Text, re_highlight: str, style: str = "", 
         if !style.is_empty() { highlight_span(mut text,whole,style) }
         for i in 1..std.num.min(groups.len(),names.len()+1) {
             if !names[i-1].is_empty() {
-                if groups[i] is .Some(span) { highlight_span(mut text,span,"$style_prefix${names[i-1]}") }
+                if groups[i] is .Some(span) { if span.hi > span.lo { highlight_span(mut text,span,"$style_prefix${names[i-1]}") } }
             }
         }
         count += 1

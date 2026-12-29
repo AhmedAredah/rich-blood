@@ -1,0 +1,34 @@
+namespace rich._win32_console
+pub const STDOUT: i32 = -11
+pub const ENABLE_VIRTUAL_TERMINAL_PROCESSING: u32 = 4
+pub struct LegacyWindowsError { pub operation: str }
+@derive(Copy, Eq)
+pub struct WindowsCoordinates { pub row: i64, pub col: i64 }
+
+namespace rich._windows
+@derive(Copy, Eq)
+pub struct WindowsConsoleFeatures { pub vt: bool = false, pub truecolor: bool = false }
+pub fn features(mode: u32, major: u32, build: u32) -> WindowsConsoleFeatures {
+    let vt = (mode & rich._win32_console.ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0
+    WindowsConsoleFeatures { vt, truecolor: vt && (major > 10 || (major == 10 && build >= 15063)) }
+}
+pub fn get_windows_console_features() -> WindowsConsoleFeatures needs { std.sys.Stdio,std.sys.Env } {
+    if !(std.os.target() is .Windows) || !std.sys.Stdio.is_tty(1) { return WindowsConsoleFeatures {} }
+    let hint = std.text.ascii_lower_str(std.sys.Env.var("COLORTERM") ?? "")
+    let truecolor = hint == "truecolor" || hint == "24bit" || std.sys.Env.var("WT_SESSION").is_some()
+    let vt = truecolor || (std.sys.Env.var("TERM") ?? "").contains("xterm") || (std.sys.Env.var("ConEmuANSI") ?? "") == "ON"
+    WindowsConsoleFeatures { vt, truecolor }
+}
+test "VT requires the output mode flag and truecolor needs Creators Update" {
+    assert !features(0,11,1).vt
+    assert features(4,10,15062).vt
+    assert !features(4,10,15062).truecolor
+    assert features(5,10,15063).truecolor
+    provide { std.sys.Host } { if !(std.os.target() is .Windows) { assert !get_windows_console_features().vt } }
+}
+
+namespace rich.console
+pub fn get_windows_console_features() -> rich._windows.WindowsConsoleFeatures needs { std.sys.Stdio,std.sys.Env } {
+    rich._windows.get_windows_console_features()
+}
+pub fn detect_legacy_windows() -> bool needs { std.sys.Stdio,std.sys.Env } { std.os.target() is .Windows && !get_windows_console_features().vt }

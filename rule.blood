@@ -3,7 +3,7 @@ namespace rich.rule
 pub struct Rule {
     pub title: str = ""
     pub characters: str = "─"
-    pub style: str = "bright_green"
+    pub style: str = "rule.line"
     pub end: str = "\n"
     pub align: str = "center"
 }
@@ -39,8 +39,14 @@ impl rich.console.ConsoleRenderable for Rule {
 }
 
 namespace rich.console
-pub fn Console.rule(mut c: Console, title: str = "") needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
-    c.print(rich.rule.Rule { title: title.clone() })?
+pub struct RuleOptions {
+    pub characters: str = "─"
+    pub style: str = "rule.line"
+    pub align: str = "center"
+}
+pub fn Console.rule(mut c: Console, title: str = "", options: RuleOptions = RuleOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.rule.InvalidRule } {
+    let rule = rich.rule.Rule.new(title,options.characters,options.style,"\n",options.align)?
+    c.print(rule)?
 }
 
 test "rule with centered title" {

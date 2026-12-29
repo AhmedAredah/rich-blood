@@ -5,6 +5,7 @@ pub struct LogRecord {
     pub pathname: str = ""
     pub lineno: u64 = 0
     pub time: str = ""
+    pub highlighter: Option<fn(mut rich.text.Text) -> ()> = .None
     pub markup: Option<bool> = .None
     pub traceback: Option<rich.traceback.Traceback> = .None
 }
@@ -17,12 +18,27 @@ pub struct RichHandler {
     pub show_level: bool = true
     pub show_path: bool = true
     pub enable_link_path: bool = true
+    pub highlighter: Option<fn(mut rich.text.Text) -> ()> = .None
     pub markup: bool = false
     pub rich_tracebacks: bool = false
+    pub tracebacks_width: Option<u64> = .None
+    pub tracebacks_code_width: Option<u64> = .Some(88)
+    pub tracebacks_extra_lines: u64 = 3
+    pub tracebacks_theme: str = "ansi_dark"
+    pub tracebacks_word_wrap: bool = true
+    pub tracebacks_show_locals: bool = false
+    pub tracebacks_suppress: Vec<str> = []
+    pub tracebacks_max_frames: u64 = 100
+    pub locals_max_length: u64 = 10
+    pub locals_max_string: u64 = 80
     pub keywords: Vec<str> = ["GET","POST","HEAD","PUT","DELETE","OPTIONS","TRACE","PATCH"]
     pub log_time_format: str = "[%x %X]"
     pub last_time: str = ""
 }
+
+pub fn RichHandler.KEYWORDS() -> Vec<str> { ["GET","POST","HEAD","PUT","DELETE","OPTIONS","TRACE","PATCH"] }
+pub fn RichHandler.HIGHLIGHTER_CLASS() -> rich.highlighter.ReprHighlighter { rich.highlighter.ReprHighlighter {} }
+pub fn RichHandler.new(options: RichHandler = RichHandler {}) -> RichHandler { options.clone() }
 
 pub fn RichHandler.get_level_text(h: RichHandler, record: LogRecord) -> rich.text.Text {
     let name = std.text.ascii_lower_str(record.levelname)
@@ -32,6 +48,9 @@ pub fn RichHandler.get_level_text(h: RichHandler, record: LogRecord) -> rich.tex
 }
 pub fn RichHandler.render_message(h: RichHandler, record: LogRecord, message: str) -> rich.text.Text fails { rich.errors.MarkupError } {
     let result = if record.markup ?? h.markup { rich.text.Text.from_markup(message)? } else { rich.text.Text.new(message) }
+    if record.highlighter is .Some(custom) { custom(mut result) }
+    else if h.highlighter is .Some(custom) { custom(mut result) }
+    else { rich.highlighter.highlight_repr(mut result) }
     let _ = result.highlight_words(h.keywords,"logging.keyword",true)
     result
 }
@@ -64,7 +83,17 @@ pub fn RichHandler.emit(mut h: RichHandler, record: LogRecord) needs { std.sys.S
     let message = h.render_message(item,item.message)?
     let output = h.render(item,message)
     h.console.print_text(output)?
-    if h.rich_tracebacks { if item.traceback is .Some(trace) { h.console.print_exception(trace)? } }
+    if h.rich_tracebacks {
+        if item.traceback is .Some(trace) {
+            let report = rich.traceback.Traceback.new(trace.trace,
+                width: h.tracebacks_width, code_width: h.tracebacks_code_width,
+                extra_lines: h.tracebacks_extra_lines, theme: h.tracebacks_theme.clone(),
+                word_wrap: h.tracebacks_word_wrap, show_locals: h.tracebacks_show_locals,
+                suppress: h.tracebacks_suppress.clone(), max_frames: h.tracebacks_max_frames,
+                locals_max_length: h.locals_max_length, locals_max_string: h.locals_max_string)
+            h.console.print_exception(report)?
+        }
+    }
 }
 
 namespace rich.console
@@ -78,10 +107,11 @@ pub fn Console.log(mut c: Console, message: str) needs { std.sys.Stdio, std.sys.
 }
 
 test "level formatting and repeated log times" {
-    let h = rich.logging.RichHandler { show_path: false }
+    let h = rich.logging.RichHandler.new(show_path: false)
     let record = rich.logging.LogRecord { time: "[10:00]", message: "GET /" }
     let msg = h.render_message(record,record.message)?
     assert h.render(record,msg).plain == "[10:00] INFO     GET /"
     assert h.render(record,msg).plain == "        INFO     GET /"
-    assert msg.spans[0].style == "logging.keyword"
+    assert msg.spans[0].style == "repr.path"
+    assert msg.spans[1].style == "logging.keyword"
 }

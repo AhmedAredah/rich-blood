@@ -206,7 +206,7 @@ pub fn Text.extend_style(mut t: Text, spaces: u64) {
 }
 
 pub fn Text.render(t: Text, console: rich.console.Console, end: str = "") -> Vec<rich.segment.Segment> {
-    let segments = console.render(t)
+    let segments = console.render_spans(t)
     if !end.is_empty() { segments.push(rich.segment.Segment { text: end.clone() }) }
     segments
 }

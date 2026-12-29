@@ -1,0 +1,13 @@
+namespace rich.align
+pub type AlignMethod = str where self == "left" || self == "center" || self == "right"
+pub type VerticalAlignMethod = str where self == "top" || self == "middle" || self == "bottom"
+
+namespace rich.console
+pub type JustifyMethod = str where self == "default" || self == "left" || self == "center" || self == "right" || self == "full"
+pub type OverflowMethod = str where self == "fold" || self == "crop" || self == "ellipsis" || self == "ignore"
+
+namespace rich.live_render
+pub type VerticalOverflowMethod = str where self == "crop" || self == "ellipsis" || self == "visible"
+
+namespace rich.emoji
+pub type EmojiVariant = str where self == "emoji" || self == "text"

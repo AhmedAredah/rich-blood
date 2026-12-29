@@ -1,6 +1,7 @@
 namespace rich.pretty
 
 pub struct Node {
+    pub string_value: Option<str> = .None
     pub key_repr: str = ""
     pub value_repr: str = ""
     pub open_brace: str = ""
@@ -67,9 +68,9 @@ impl Represent for Node { fn to_node(value: Self) -> Node { value.clone() } }
 impl Represent for str {
     fn to_node(value: Self) -> Node {
         let escaped = value.replace("\\","\\\\").replace("\n","\\n").replace("\t","\\t").replace("\r","\\r")
-        if escaped.contains("'") && !escaped.contains("\"") { return Node { value_repr: "\"$escaped\"" } }
+        if escaped.contains("'") && !escaped.contains("\"") { return Node { string_value: .Some(value.clone()), value_repr: "\"$escaped\"" } }
         let quoted = escaped.replace("'","\\'")
-        Node { value_repr: "'$quoted'" }
+        Node { string_value: .Some(value.clone()), value_repr: "'$quoted'" }
     }
 }
 impl Represent for bool { fn to_node(value: Self) -> Node { Node { value_repr: if value { "True" } else { "False" } } } }
@@ -108,10 +109,48 @@ impl<T: Represent + std.Clone> Represent for Map<str,T> {
     }
 }
 
-pub fn traverse<T: Represent>(object: T) -> Node { object.to_node() }
+priv fn limit_node(mut node: Node, depth: u64, max_length: Option<u64>, max_string: Option<u64>, max_depth: Option<u64>) {
+    if max_string is .Some(limit) {
+        if node.string_value is .Some(raw) {
+            let size = std.text.char_count(raw)
+            if size > limit {
+                let index: u64 = 0
+                for pair in std.text.char_indices(raw) {
+                    if index == limit {
+                        let short = raw[0..pair.0].clone()
+                        let shown = short.to_node()
+                        node.value_repr = "${shown.value_repr}+${size-limit}"
+                        break
+                    }
+                    index += 1
+                }
+            }
+        }
+    }
+    if node.children.is_empty() { return }
+    if max_depth is .Some(limit) {
+        if depth >= limit {
+            node.value_repr = "${node.open_brace}...${node.close_brace}"
+            node.children = []
+            return
+        }
+    }
+    let count = node.children.len()
+    let keep = std.num.min(count,max_length ?? count)
+    if keep < count {
+        while node.children.len() > keep { let _ = node.children.pop() ?? Node {} }
+        node.children.push(Node { value_repr: "... +${count-keep}", last: true })
+    }
+    for i in 0..keep { limit_node(mut node.children[i],depth+1,max_length,max_string,max_depth) }
+}
+pub fn traverse<T: Represent>(_object: T, max_length: Option<u64> = .None, max_string: Option<u64> = .None, max_depth: Option<u64> = .None) -> Node {
+    let root = _object.to_node()
+    if max_length.is_some() || max_string.is_some() || max_depth.is_some() { limit_node(mut root,0,max_length,max_string,max_depth) }
+    root
+}
 pub fn is_expandable<T: Represent>(obj: T) -> bool { !obj.to_node().open_brace.is_empty() }
-pub fn pretty_repr<T: Represent>(object: T, max_width: u64 = 80, indent_size: u64 = 4, expand_all: bool = false) -> str {
-    traverse(object).render(max_width,indent_size,expand_all)
+pub fn pretty_repr<T: Represent>(_object: T, max_width: u64 = 80, indent_size: u64 = 4, max_length: Option<u64> = .None, max_string: Option<u64> = .None, max_depth: Option<u64> = .None, expand_all: bool = false) -> str {
+    traverse(_object,max_length,max_string,max_depth).render(max_width,indent_size,expand_all)
 }
 pub struct Pretty<T> {
     pub object: T
@@ -154,10 +193,18 @@ pub fn Pretty.new<T: std.Clone>(object: T, options: PrettyOptions = PrettyOption
     }
 }
 impl<T: Represent> rich.console.ConsoleRenderable for Pretty<T> {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+        let plain = pretty_repr(value.object,options.max_width,value.indent_size,value.max_length,value.max_string,value.max_depth,value.expand_all)
+        let width: i64 = 0
+        for line in plain.split("\n") { width = std.num.max(width,rich.cells.cell_len(line).to_i64()) }
+        rich.measure.Measurement { minimum: width, maximum: width }
+    }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let width = options.max_width - std.num.min(options.max_width,value.margin)
-        let plain = pretty_repr(value.object,width,value.indent_size,value.expand_all)
-        rich.text.Text { plain, justify: value.justify.clone(), overflow: value.overflow.clone(), no_wrap: value.no_wrap }
+        let plain = pretty_repr(value.object,width,value.indent_size,value.max_length,value.max_string,value.max_depth,value.expand_all)
+        let result = rich.text.Text { plain, justify: value.justify.clone(), overflow: value.overflow.clone(), no_wrap: value.no_wrap }
+        if value.indent_guides { return result.with_indent_guides(.Some(value.indent_size)) }
+        result
     }
 }
 pub fn pprint<T: Represent + std.Clone>(object: T) needs { std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, rich.errors.MarkupError } {
@@ -166,11 +213,19 @@ pub fn pprint<T: Represent + std.Clone>(object: T) needs { std.sys.Stdio, rich.C
 
 test "pretty lists, tuples and mapping keys" {
     let words: Vec<str> = ["one","two"]
-    assert pretty_repr(words,80,4,false) == "['one', 'two']"
-    assert pretty_repr(words,8,2,false) == "[\n  'one',\n  'two'\n]"
+    assert pretty_repr(words,80,4) == "['one', 'two']"
+    assert pretty_repr(words,8,2) == "[\n  'one',\n  'two'\n]"
     let map: Map<str,bool> = Map.new()
     map.insert("enabled",true)
-    assert pretty_repr(map,80,4,false) == "{'enabled': True}"
+    assert pretty_repr(map,80,4) == "{'enabled': True}"
+}
+
+test "pretty limits count Unicode characters and nested containers" {
+    let words: Vec<str> = ["中😀abc","other","last"]
+    assert pretty_repr(words,80,4,.Some(1),.Some(2)) == "['中😀'+3, ... +2]"
+    assert pretty_repr(words,80,4,.Some(0)) == "[... +3]"
+    let nested: Vec<Vec<str>> = [words.clone(),words.clone()]
+    assert pretty_repr(nested,80,4,.None,.None,.Some(1)) == "[[...], [...]]"
 }
 
 namespace rich.scope
@@ -182,7 +237,7 @@ pub fn render_scope<T: rich.pretty.Represent + std.Clone>(scope: Map<str,T>, tit
     table.columns[0].justify = "right"
     for key in keys {
         if scope.lookup(key) is .Some(value) {
-            table.add_row(["$key =",rich.markup.escape(rich.pretty.pretty_repr(value,80,4,false))])
+            table.add_row(["$key =",rich.markup.escape(rich.pretty.pretty_repr(value,80,4))])
         }
     }
     let panel = rich.panel.Panel.fit(table)

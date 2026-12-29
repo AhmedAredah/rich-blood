@@ -1,0 +1,230 @@
+namespace rich.pretty
+pub struct InstallOptions {
+    pub console: rich.console.Console = rich.console.default_console()
+    pub overflow: str = "ignore"
+    pub crop: bool = false
+    pub indent_guides: bool = false
+    pub max_length: Option<u64> = .None
+    pub max_string: Option<u64> = .None
+    pub max_depth: Option<u64> = .None
+    pub expand_all: bool = false
+}
+pub fn install(options: InstallOptions = InstallOptions {}) needs { rich._extension.Hooks } {
+    rich._extension.Hooks.set_display(options)
+}
+
+namespace rich.traceback
+pub struct InstallOptions {
+    pub console: rich.console.Console = rich.console.default_console()
+    pub width: Option<u64> = .Some(100)
+    pub code_width: Option<u64> = .Some(88)
+    pub extra_lines: u64 = 3
+    pub theme: str = "ansi_dark"
+    pub word_wrap: bool = false
+    pub show_locals: bool = false
+    pub locals_max_length: u64 = 10
+    pub locals_max_string: u64 = 80
+    pub locals_max_depth: Option<u64> = .None
+    pub locals_hide_dunder: bool = true
+    pub locals_hide_sunder: bool = false
+    pub locals_overflow: str = ""
+    pub indent_guides: bool = true
+    pub suppress: Vec<str> = []
+    pub max_frames: u64 = 100
+}
+pub fn install(options: InstallOptions = InstallOptions {}) -> Option<InstallOptions> needs { rich._extension.Hooks } {
+    rich._extension.Hooks.set_exception(options)
+}
+
+namespace rich._extension
+/// A host installs both handlers in its scoped shell and calls them on results and failures.
+pub service Hooks {
+    fn set_display(options: rich.pretty.InstallOptions)
+    fn set_exception(options: rich.traceback.InstallOptions) -> Option<rich.traceback.InstallOptions>
+}
+pub struct Shell {
+    pub display: Option<rich.pretty.InstallOptions> = .None
+    pub exception: Option<rich.traceback.InstallOptions> = .None
+}
+pub fn load_ipython_extension(mut ip: Shell) {
+    ip.display = .Some(rich.pretty.InstallOptions {})
+    ip.exception = .Some(rich.traceback.InstallOptions {})
+}
+pub fn Shell.displayhook<T: rich.pretty.Represent + std.Clone>(mut ip: Shell, value: T) -> bool needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
+    let .Some(settings) = ip.display else { return false }
+    let config = settings.clone()
+    let item = rich.pretty.Pretty.new(value,overflow: config.overflow.clone(),indent_guides: config.indent_guides,max_length: config.max_length,max_string: config.max_string,max_depth: config.max_depth,expand_all: config.expand_all)
+    config.console.print(item,crop: config.crop)?
+    ip.display = .Some(config)
+    true
+}
+pub fn Shell.excepthook(mut ip: Shell, trace: rich.traceback.Trace) -> bool needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
+    let .Some(settings) = ip.exception else { return false }
+    let config = settings.clone()
+    let item = rich.traceback.Traceback.new(trace,width: config.width,code_width: config.code_width,
+        extra_lines: config.extra_lines,theme: config.theme.clone(),word_wrap: config.word_wrap,
+        show_locals: config.show_locals,locals_max_length: config.locals_max_length,
+        locals_max_string: config.locals_max_string,locals_max_depth: config.locals_max_depth,
+        locals_hide_dunder: config.locals_hide_dunder,locals_hide_sunder: config.locals_hide_sunder,
+        locals_overlow: config.locals_overflow.clone(),indent_guides: config.indent_guides,
+        suppress: config.suppress.clone(),max_frames: config.max_frames)
+    config.console.print_exception(item)?
+    ip.exception = .Some(config)
+    true
+}
+
+namespace rich
+pub fn load_ipython_extension(mut ip: rich._extension.Shell) { rich._extension.load_ipython_extension(mut ip) }
+
+test "shell routes values and failures to the installed hooks" {
+    provide { std.sys.Stdio.Capture } {
+        let ip = rich._extension.Shell {}
+        assert !ip.displayhook("hello")?
+        load_ipython_extension(mut ip)
+        assert ip.displayhook("hello")?
+        assert ip.excepthook(rich.traceback.Traceback.extract("ValueError","empty",[]))?
+        assert std.sys.Stdio.Capture.stdout_text()? == "'hello'\nValueError: empty\n"
+    }
+}
+
+
+namespace rich._extension
+priv struct DisplaySettings {
+    pub console: rich.console.ConsoleSnapshot
+    pub overflow: str
+    pub crop: bool
+    pub indent_guides: bool
+    pub max_length: Option<u64>
+    pub max_string: Option<u64>
+    pub max_depth: Option<u64>
+    pub expand_all: bool
+}
+priv fn save_pretty(options: rich.pretty.InstallOptions) -> DisplaySettings {
+    DisplaySettings {
+        console: options.console.snapshot(),
+        overflow: options.overflow.clone(),
+        crop: options.crop.clone(),
+        indent_guides: options.indent_guides.clone(),
+        max_length: options.max_length.clone(),
+        max_string: options.max_string.clone(),
+        max_depth: options.max_depth.clone(),
+        expand_all: options.expand_all.clone(),
+    }
+}
+priv fn restore_pretty(options: DisplaySettings) -> rich.pretty.InstallOptions {
+    rich.pretty.InstallOptions {
+        console: options.console.restore(),
+        overflow: options.overflow.clone(),
+        crop: options.crop.clone(),
+        indent_guides: options.indent_guides.clone(),
+        max_length: options.max_length.clone(),
+        max_string: options.max_string.clone(),
+        max_depth: options.max_depth.clone(),
+        expand_all: options.expand_all.clone(),
+    }
+}
+priv struct ExceptionSettings {
+    pub console: rich.console.ConsoleSnapshot
+    pub width: Option<u64>
+    pub code_width: Option<u64>
+    pub extra_lines: u64
+    pub theme: str
+    pub word_wrap: bool
+    pub show_locals: bool
+    pub locals_max_length: u64
+    pub locals_max_string: u64
+    pub locals_max_depth: Option<u64>
+    pub locals_hide_dunder: bool
+    pub locals_hide_sunder: bool
+    pub locals_overflow: str
+    pub indent_guides: bool
+    pub suppress: Vec<str>
+    pub max_frames: u64
+}
+priv fn save_traceback(options: rich.traceback.InstallOptions) -> ExceptionSettings {
+    ExceptionSettings {
+        console: options.console.snapshot(),
+        width: options.width.clone(),
+        code_width: options.code_width.clone(),
+        extra_lines: options.extra_lines.clone(),
+        theme: options.theme.clone(),
+        word_wrap: options.word_wrap.clone(),
+        show_locals: options.show_locals.clone(),
+        locals_max_length: options.locals_max_length.clone(),
+        locals_max_string: options.locals_max_string.clone(),
+        locals_max_depth: options.locals_max_depth.clone(),
+        locals_hide_dunder: options.locals_hide_dunder.clone(),
+        locals_hide_sunder: options.locals_hide_sunder.clone(),
+        locals_overflow: options.locals_overflow.clone(),
+        indent_guides: options.indent_guides.clone(),
+        suppress: options.suppress.clone(),
+        max_frames: options.max_frames.clone(),
+    }
+}
+priv fn restore_traceback(options: ExceptionSettings) -> rich.traceback.InstallOptions {
+    rich.traceback.InstallOptions {
+        console: options.console.restore(),
+        width: options.width.clone(),
+        code_width: options.code_width.clone(),
+        extra_lines: options.extra_lines.clone(),
+        theme: options.theme.clone(),
+        word_wrap: options.word_wrap.clone(),
+        show_locals: options.show_locals.clone(),
+        locals_max_length: options.locals_max_length.clone(),
+        locals_max_string: options.locals_max_string.clone(),
+        locals_max_depth: options.locals_max_depth.clone(),
+        locals_hide_dunder: options.locals_hide_dunder.clone(),
+        locals_hide_sunder: options.locals_hide_sunder.clone(),
+        locals_overflow: options.locals_overflow.clone(),
+        indent_guides: options.indent_guides.clone(),
+        suppress: options.suppress.clone(),
+        max_frames: options.max_frames.clone(),
+    }
+}
+
+priv struct Registry {
+    priv display: Option<DisplaySettings> = .None
+    priv exception: Option<ExceptionSettings> = .None
+}
+priv fn new_registry() -> std.sync.Shared<std.sync.Mutex<Registry>> {
+    std.sync.Shared.new_mutex<Registry>(Registry {})
+}
+pub service InstalledHooks { fn current() -> Shell }
+pub layer Interactive: Hooks, InstalledHooks {
+    let state: std.sync.Shared<std.sync.Mutex<Registry>> = new_registry()
+    fn set_display(options: rich.pretty.InstallOptions) {
+        let settings = save_pretty(options)
+        std.sync.Shared.with_mutex<Registry,()>(state, |mut registry: Registry| {
+            registry.display = .Some(settings.clone())
+        })
+    }
+    fn set_exception(options: rich.traceback.InstallOptions) -> Option<rich.traceback.InstallOptions> {
+        let settings = save_traceback(options)
+        let previous: Option<ExceptionSettings> = .None
+        std.sync.Shared.with_mutex<Registry,()>(state, |mut registry: Registry| {
+            previous = registry.exception.clone()
+            registry.exception = .Some(settings.clone())
+        })
+        if previous is .Some(value) { return .Some(restore_traceback(value)) }
+        .None
+    }
+    fn current() -> Shell {
+        let result = Shell {}
+        std.sync.Shared.with_mutex<Registry,()>(state, |mut registry: Registry| {
+            if registry.display is .Some(value) { result.display = .Some(restore_pretty(value)) }
+            if registry.exception is .Some(value) { result.exception = .Some(restore_traceback(value)) }
+        })
+        result
+    }
+}
+test "install applies limits and returns the previous traceback settings" {
+    provide { std.sys.Stdio.Capture, Interactive } {
+        rich.pretty.install(max_string: .Some(2))
+        assert !rich.traceback.install(width: .Some(42)).is_some()
+        let previous = rich.traceback.install()
+        assert previous.is_some()
+        let ip = InstalledHooks.current()
+        assert ip.displayhook("hello")?
+        assert std.sys.Stdio.Capture.stdout_text()? == "'he'+3\n"
+    }
+}

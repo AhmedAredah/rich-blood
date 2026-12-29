@@ -66,3 +66,17 @@ with (root/"data.blood").open("w") as f:
     emit('pub const CONSOLE_HTML_FORMAT: str = '+lit(CONSOLE_HTML_FORMAT))
     emit('pub const CONSOLE_SVG_FORMAT: str = '+lit(CONSOLE_SVG_FORMAT))
     emit('namespace rich.jupyter\npub const JUPYTER_HTML_FORMAT: str = '+lit(JUPYTER_HTML_FORMAT))
+    from rich.syntax import RICH_SYNTAX_THEMES
+    emit('namespace rich.syntax')
+    for name,styles in RICH_SYNTAX_THEMES.items():
+        emit('pub fn '+name.upper()+'() -> Map<str,str> {\n    let result: Map<str,str> = Map.new()')
+        for token,style in styles.items():
+            emit('    result.insert('+lit(str(token))+', '+lit(str(style) if style else '')+')')
+        emit('    result\n}')
+    emit('pub fn RICH_SYNTAX_THEMES() -> Map<str,Map<str,str>> {\n    let result: Map<str,Map<str,str>> = Map.new()')
+    for name in RICH_SYNTAX_THEMES:
+        emit('    result.insert('+lit(name)+', '+name.upper()+'())')
+    emit('    result\n}')
+    from rich.ansi import re_ansi
+    emit('namespace rich.ansi')
+    emit('pub fn re_ansi() -> regex.PcreMatcher fails { regex.Refused } { regex.compile_pcre('+lit(re_ansi.pattern.replace("\n",""))+')? }')
