@@ -253,16 +253,43 @@ pub struct PrintOptions {
     pub new_line_start: bool = false
 }
 
+priv fn crop_output(mut text: rich.text.Text, width: u64) {
+    let lines = text.plain.split("\n")
+    let changed = false
+    for line in lines {
+        if rich.cells.cell_len(line,"auto") > width { changed = true; break }
+    }
+    if changed {
+        let parts = text.split("\n",false,true)
+        for i in 0..parts.lines.len() { parts.lines[i].truncate(width,"crop") }
+        let cropped = rich.text.Text.new("\n").join(parts.lines)
+        cropped.end = text.end.clone()
+        text = move cropped
+    }
+    if !text.end.is_empty() && text.end != "\n" {
+        let last = rich.cells.cell_len(lines[lines.len()-1],"auto")
+        let endings = text.end.split("\n")
+        let result: Vec<str> = []
+        for i in 0..endings.len() {
+            let limit = if i == 0 { width-std.num.min(last,width) } else { width }
+            let count = std.num.min(limit,rich.cells.cell_len(endings[i],"auto"))
+            result.push(rich.cells.set_cell_size(endings[i],count,"auto"))
+        }
+        text.end = std.text.join(result,"\n")
+    }
+}
+
 pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: PrintOptions = PrintOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
     let options = c.options()
-    if config.width > 0 { options = options.update_width(config.width) }
+    if config.width > 0 { options = options.update_width(std.num.min(c.width,config.width)) }
     if config.height is .Some(h) { options = options.update_height(h) }
     options.sep = config.sep.clone()
     options.justify = config.justify.clone()
     options.overflow = config.overflow.clone()
     options.no_wrap = config.no_wrap ?? false
-    if config.soft_wrap ?? c.settings.soft_wrap {
-        options.no_wrap = true
+    let soft_wrap = config.soft_wrap ?? c.settings.soft_wrap
+    if soft_wrap {
+        options.no_wrap = config.no_wrap ?? true
         if options.overflow.is_empty() { options.overflow = "ignore" }
     }
     let rendered = if config.emoji.is_some() || config.markup.is_some() || config.highlight.is_some() {
@@ -277,7 +304,12 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
     if config.end != "\n" { rendered.end = config.end.clone() }
     if !config.style.is_empty() { rendered.stylize_before(config.style,0,.None) }
     if !c.settings.style.is_empty() { rendered.stylize_before(c.settings.style,0,.None) }
-    if config.new_line_start && rendered.plain.contains("\n") { c.line(1)? }
+    if config.new_line_start {
+        let output = "${rendered.plain}${rendered.end}"
+        let body = output.strip_suffix("\n") ?? output.clone()
+        if body.contains("\n") { c.line(1)? }
+    }
+    if config.crop && !soft_wrap { crop_output(mut rendered,c.width) }
     if c.hooks.is_empty() { c.print_text(rendered)?; return }
     let items: Vec<rich.text.Text> = [move rendered]
     for hook in c.hooks { items = hook.process_renderables(items) }

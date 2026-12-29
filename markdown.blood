@@ -45,8 +45,8 @@ pub fn MarkdownContext.on_text(mut context: MarkdownContext, text: str, node_typ
         let code = syntax.highlight(text)
         code.rstrip()
         code.stylize_before(style)
-        context.text.append_text(code)
-    } else { context.text.append(text,style) }
+        let _ = context.text.append_text(code)
+    } else { let _ = context.text.append(text,style) }
 }
 
 pub struct Paragraph { pub style_name: str = "markdown.paragraph", pub text: rich.text.Text, pub justify: str = "left" }

@@ -56,8 +56,8 @@ pub fn escape(markup: str, _escape: Option<fn(fn(str,str) -> str,str) -> str> = 
 
 priv fn literal(mut text: rich.text.Text, value: str, emoji: bool, emoji_variant: str) {
     let plain = value.replace("\\[", "[")
-    if emoji { text.append(rich.emoji.replace_variant(plain,emoji_variant), "") }
-    else { text.append(plain, "") }
+    if emoji { let _ = text.append(rich.emoji.replace_variant(plain,emoji_variant), "") }
+    else { let _ = text.append(plain, "") }
 }
 
 pub fn render(markup: str, style: str = "", emoji: bool = true, emoji_variant: str = "") -> rich.text.Text fails { rich.errors.MarkupError } {

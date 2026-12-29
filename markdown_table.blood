@@ -12,7 +12,7 @@ pub fn TableDataElement.create(markdown: Markdown, token: Token) -> TableDataEle
     TableDataElement.new(justify)
 }
 pub fn TableDataElement.on_text(mut cell: TableDataElement, context: MarkdownContext, text: str) {
-    cell.content.append(text,context.current_style().__str__())
+    let _ = cell.content.append(text,context.current_style().__str__())
 }
 pub struct TableRowElement { pub cells: Vec<TableDataElement> = [] }
 pub struct TableHeaderElement { pub row: Option<TableRowElement> = .None }

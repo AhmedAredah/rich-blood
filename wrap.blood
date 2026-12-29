@@ -146,15 +146,25 @@ pub fn Text.fit(t: Text, width: u64) -> rich.containers.Lines {
 pub fn Text.expand_tabs(mut t: Text, tab_size: u64 = 0) {
     let size = if tab_size == 0 { t.tab_size } else { tab_size }
     if !t.plain.contains("\t") { return }
-    let pieces = t.split("\t",false,true)
     let result = t.blank_copy("")
-    for i in 0..pieces.len() {
-        if i > 0 && size > 0 {
-            let rows = result.plain.split("\n")
-            let col = rich.cells.cell_len(rows[rows.len()-1],"auto")
-            result.pad_right(size - col % size," ")
+    let rows = t.split("\n",true)
+    for row in rows.lines {
+        let position: u64 = 0
+        let parts = row.split("\t",true)
+        for piece in parts.lines {
+            let part = piece.clone()
+            if part.plain.ends_with("\t") {
+                part.plain = part.plain[0..part.plain.len()-1].clone()
+                part.plain.push(" ")
+                position += part.cell_len()
+                if size > 0 && position%size != 0 {
+                    let padding = size-position%size
+                    part.extend_style(padding)
+                    position += padding
+                }
+            } else { position += part.cell_len() }
+            result.append_text(part)
         }
-        result.append_text(pieces.lines[i])
     }
     t.plain = result.plain.clone()
     t.spans = result.spans.clone()

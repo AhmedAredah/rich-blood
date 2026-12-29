@@ -58,16 +58,18 @@ pub fn Text.stylize_before(mut t: Text, style: str, start: i64 = 0, end: Option<
     for span in old { t.spans.push(span.clone()) }
 }
 
-pub fn Text.append(mut t: Text, text: str, style: str = "") {
+pub fn Text.append(mut t: Text, text: str, style: str = "") -> view Text from { t } {
     let start = t.len()
     t.plain.push(rich.control.strip_control_codes(text))
     t.stylize(style, start, .None)
+    t
 }
 
-pub fn Text.append_text(mut t: Text, text: Text) {
+pub fn Text.append_text(mut t: Text, text: Text) -> view Text from { t } {
     let start = t.len()
     t.append(text.plain, text.style)
     for span in text.spans { t.spans.push(span.r#move(start)) }
+    t
 }
 
 pub fn Text.join(t: Text, lines: Vec<Text>) -> Text {
@@ -79,7 +81,15 @@ pub fn Text.join(t: Text, lines: Vec<Text>) -> Text {
     result
 }
 
-pub fn Text.copy_styles(mut t: Text, text: Text) { t.spans = text.spans.clone() }
+pub fn Text.copy_styles(mut t: Text, text: Text) {
+    for span in text.spans { t.spans.push(span.clone()) }
+}
+pub fn Text.set_plain(mut t: Text, new_text: str) {
+    if new_text == t.plain { return }
+    let previous = t.len()
+    t.plain = rich.control.strip_control_codes(new_text)
+    if t.len() < previous { trim_spans(mut t) }
+}
 
 priv fn trim_spans(mut t: Text) {
     let n = t.len()
@@ -180,8 +190,9 @@ pub fn Text.assemble(parts: Vec<Text>, style: str = "", justify: str = "", overf
     if !meta.is_empty() { result.apply_meta(meta,0,.None) }
     result
 }
-pub fn Text.append_tokens(mut t: Text, tokens: Vec<(str,str)>) {
+pub fn Text.append_tokens(mut t: Text, tokens: Vec<(str,str)>) -> view Text from { t } {
     for item in tokens { t.append(item.0,item.1) }
+    t
 }
 
 pub fn Text.get_style_at_offset(t: Text, console: rich.console.Console, offset: i64) -> rich.style.Style {
@@ -359,4 +370,21 @@ test "metadata survives Unicode slicing and joining" {
     handlers.insert("click","open")
     let _ = text.on(Map.new(),handlers)
     assert (text.get_style_at_offset(c,-1).meta.lookup("@click") ?? "") == "open"
+}
+
+test "append returns the receiver and copy_styles keeps prior spans" {
+    let text = Text.new()
+    assert text.append("Hello","bold").plain == "Hello"
+    let extra = Text.new("12345")
+    extra.stylize("red",1,.Some(4))
+    text.copy_styles(extra)
+    assert text.spans.len() == 2
+    assert text.spans[0].style == "bold" && text.spans[1].style == "red"
+    assert text.append_text(Text.new("!")).len() == 6
+    let tokens: Vec<(str,str)> = [(" 世界","blue")]
+    assert text.append_tokens(tokens).plain == "Hello! 世界"
+    text.set_plain("Hi\x07")
+    assert text.plain == "Hi"
+    assert text.spans.len() == 2
+    assert text.spans[0].end == 2 && text.spans[1].end == 2
 }

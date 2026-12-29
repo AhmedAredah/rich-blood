@@ -39,7 +39,7 @@ priv fn sgr(mut decoder: AnsiDecoder, params: str) {
 priv fn append_plain(decoder: AnsiDecoder, mut text: rich.text.Text, plain: str) {
     let style = decoder.style.clone()
     if !decoder.link.is_empty() { style.push(" link ${decoder.link}") }
-    text.append(plain,style.trim())
+    let _ = text.append(plain,style.trim())
 }
 
 pub fn AnsiDecoder.decode_line(mut decoder: AnsiDecoder, line: str) -> rich.text.Text {

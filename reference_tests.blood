@@ -539,3 +539,275 @@ test "reference console wrapping and capture" {
     assert c.end_capture() == "\n"
     }
 }
+
+test "reference tab stops preserve styling across wide characters and lines" {
+    let t0 = rich.text.Text.from_markup("[bold]a\tb[/]")?
+    t0.expand_tabs(4)
+    assert t0.plain == "a   b"
+    assert t0.spans.len() == 2
+    assert t0.spans[0].start == 0
+    assert t0.spans[0].end == 4
+    assert t0.spans[0].style == "bold"
+    assert t0.spans[1].start == 4
+    assert t0.spans[1].end == 5
+    assert t0.spans[1].style == "bold"
+    let t1 = rich.text.Text.from_markup("[red]界\t[/]x")?
+    t1.expand_tabs(4)
+    assert t1.plain == "界  x"
+    assert t1.spans.len() == 1
+    assert t1.spans[0].start == 0
+    assert t1.spans[0].end == 3
+    assert t1.spans[0].style == "red"
+    let t2 = rich.text.Text.from_markup("foo[green]\t[/]")?
+    t2.expand_tabs(4)
+    assert t2.plain == "foo "
+    assert t2.spans.len() == 1
+    assert t2.spans[0].start == 3
+    assert t2.spans[0].end == 4
+    assert t2.spans[0].style == "green"
+    let t3 = rich.text.Text.from_markup("[blue]a\tb\n\tc[/]")?
+    t3.expand_tabs(4)
+    assert t3.plain == "a   b\n    c"
+    assert t3.spans.len() == 4
+    assert t3.spans[0].start == 0
+    assert t3.spans[0].end == 4
+    assert t3.spans[0].style == "blue"
+    assert t3.spans[1].start == 4
+    assert t3.spans[1].end == 6
+    assert t3.spans[1].style == "blue"
+    assert t3.spans[2].start == 6
+    assert t3.spans[2].end == 10
+    assert t3.spans[2].style == "blue"
+    assert t3.spans[3].start == 10
+    assert t3.spans[3].end == 11
+    assert t3.spans[3].style == "blue"
+    let t4 = rich.text.Text.from_markup("a\t[italic]b\t[/]c")?
+    t4.expand_tabs(4)
+    assert t4.plain == "a   b   c"
+    assert t4.spans.len() == 1
+    assert t4.spans[0].start == 4
+    assert t4.spans[0].end == 8
+    assert t4.spans[0].style == "italic"
+    let t5 = rich.text.Text.from_markup("\t\t")?
+    t5.expand_tabs(4)
+    assert t5.plain == "        "
+    assert t5.spans.len() == 0
+}
+
+test "reference styled line breaking 0" {
+    let c = rich.console.Console.new()
+    let text = rich.text.Text.from_markup("[bold]abc def[/] gh")?
+    let rows0 = text.wrap(c,4,"","fold")
+    assert rows0.len() == 3
+    assert rows0.lines[0].plain == "abc "
+    assert rows0.lines[0].spans.len() == 1
+    assert rows0.lines[0].spans[0].start == 0
+    assert rows0.lines[0].spans[0].end == 4
+    assert rows0.lines[0].spans[0].style == "bold"
+    assert rows0.lines[1].plain == "def "
+    assert rows0.lines[1].spans.len() == 1
+    assert rows0.lines[1].spans[0].start == 0
+    assert rows0.lines[1].spans[0].end == 3
+    assert rows0.lines[1].spans[0].style == "bold"
+    assert rows0.lines[2].plain == "gh"
+    assert rows0.lines[2].spans.len() == 0
+    let rows1 = text.wrap(c,5,"","ellipsis")
+    assert rows1.len() == 3
+    assert rows1.lines[0].plain == "abc "
+    assert rows1.lines[0].spans.len() == 1
+    assert rows1.lines[0].spans[0].start == 0
+    assert rows1.lines[0].spans[0].end == 4
+    assert rows1.lines[0].spans[0].style == "bold"
+    assert rows1.lines[1].plain == "def "
+    assert rows1.lines[1].spans.len() == 1
+    assert rows1.lines[1].spans[0].start == 0
+    assert rows1.lines[1].spans[0].end == 3
+    assert rows1.lines[1].spans[0].style == "bold"
+    assert rows1.lines[2].plain == "gh"
+    assert rows1.lines[2].spans.len() == 0
+    let rows2 = text.wrap(c,6,"","crop")
+    assert rows2.len() == 2
+    assert rows2.lines[0].plain == "abc "
+    assert rows2.lines[0].spans.len() == 1
+    assert rows2.lines[0].spans[0].start == 0
+    assert rows2.lines[0].spans[0].end == 4
+    assert rows2.lines[0].spans[0].style == "bold"
+    assert rows2.lines[1].plain == "def gh"
+    assert rows2.lines[1].spans.len() == 1
+    assert rows2.lines[1].spans[0].start == 0
+    assert rows2.lines[1].spans[0].end == 3
+    assert rows2.lines[1].spans[0].style == "bold"
+}
+
+test "reference styled line breaking 1" {
+    let c = rich.console.Console.new()
+    let text = rich.text.Text.from_markup("a[green]中🙂[/] x")?
+    let rows0 = text.wrap(c,4,"","fold")
+    assert rows0.len() == 2
+    assert rows0.lines[0].plain == "a中"
+    assert rows0.lines[0].spans.len() == 1
+    assert rows0.lines[0].spans[0].start == 1
+    assert rows0.lines[0].spans[0].end == 2
+    assert rows0.lines[0].spans[0].style == "green"
+    assert rows0.lines[1].plain == "🙂 x"
+    assert rows0.lines[1].spans.len() == 1
+    assert rows0.lines[1].spans[0].start == 0
+    assert rows0.lines[1].spans[0].end == 1
+    assert rows0.lines[1].spans[0].style == "green"
+    let rows1 = text.wrap(c,5,"","ellipsis")
+    assert rows1.len() == 2
+    assert rows1.lines[0].plain == "a中 …"
+    assert rows1.lines[0].spans.len() == 1
+    assert rows1.lines[0].spans[0].start == 1
+    assert rows1.lines[0].spans[0].end == 3
+    assert rows1.lines[0].spans[0].style == "green"
+    assert rows1.lines[1].plain == "x"
+    assert rows1.lines[1].spans.len() == 0
+    let rows2 = text.wrap(c,6,"","crop")
+    assert rows2.len() == 2
+    assert rows2.lines[0].plain == "a中🙂 "
+    assert rows2.lines[0].spans.len() == 1
+    assert rows2.lines[0].spans[0].start == 1
+    assert rows2.lines[0].spans[0].end == 3
+    assert rows2.lines[0].spans[0].style == "green"
+    assert rows2.lines[1].plain == "x"
+    assert rows2.lines[1].spans.len() == 0
+}
+
+test "reference styled line breaking 2" {
+    let c = rich.console.Console.new()
+    let text = rich.text.Text.from_markup("[red]longword[/] and [blue]more[/]")?
+    let rows0 = text.wrap(c,4,"","fold")
+    assert rows0.len() == 4
+    assert rows0.lines[0].plain == "long"
+    assert rows0.lines[0].spans.len() == 1
+    assert rows0.lines[0].spans[0].start == 0
+    assert rows0.lines[0].spans[0].end == 4
+    assert rows0.lines[0].spans[0].style == "red"
+    assert rows0.lines[1].plain == "word"
+    assert rows0.lines[1].spans.len() == 1
+    assert rows0.lines[1].spans[0].start == 0
+    assert rows0.lines[1].spans[0].end == 4
+    assert rows0.lines[1].spans[0].style == "red"
+    assert rows0.lines[2].plain == " and"
+    assert rows0.lines[2].spans.len() == 0
+    assert rows0.lines[3].plain == "more"
+    assert rows0.lines[3].spans.len() == 1
+    assert rows0.lines[3].spans[0].start == 0
+    assert rows0.lines[3].spans[0].end == 4
+    assert rows0.lines[3].spans[0].style == "blue"
+    let rows1 = text.wrap(c,5,"","ellipsis")
+    assert rows1.len() == 3
+    assert rows1.lines[0].plain == "long…"
+    assert rows1.lines[0].spans.len() == 1
+    assert rows1.lines[0].spans[0].start == 0
+    assert rows1.lines[0].spans[0].end == 5
+    assert rows1.lines[0].spans[0].style == "red"
+    assert rows1.lines[1].plain == "and "
+    assert rows1.lines[1].spans.len() == 0
+    assert rows1.lines[2].plain == "more"
+    assert rows1.lines[2].spans.len() == 1
+    assert rows1.lines[2].spans[0].start == 0
+    assert rows1.lines[2].spans[0].end == 4
+    assert rows1.lines[2].spans[0].style == "blue"
+    let rows2 = text.wrap(c,6,"","crop")
+    assert rows2.len() == 3
+    assert rows2.lines[0].plain == "longwo"
+    assert rows2.lines[0].spans.len() == 1
+    assert rows2.lines[0].spans[0].start == 0
+    assert rows2.lines[0].spans[0].end == 6
+    assert rows2.lines[0].spans[0].style == "red"
+    assert rows2.lines[1].plain == "and "
+    assert rows2.lines[1].spans.len() == 0
+    assert rows2.lines[2].plain == "more"
+    assert rows2.lines[2].spans.len() == 1
+    assert rows2.lines[2].spans[0].start == 0
+    assert rows2.lines[2].spans[0].end == 4
+    assert rows2.lines[2].spans[0].style == "blue"
+}
+
+test "reference styled line breaking 3" {
+    let c = rich.console.Console.new()
+    let text = rich.text.Text.from_markup("ab\n\n[magenta]cd[/]\n")?
+    let rows0 = text.wrap(c,4,"","fold")
+    assert rows0.len() == 4
+    assert rows0.lines[0].plain == "ab"
+    assert rows0.lines[0].spans.len() == 0
+    assert rows0.lines[1].plain == ""
+    assert rows0.lines[1].spans.len() == 0
+    assert rows0.lines[2].plain == "cd"
+    assert rows0.lines[2].spans.len() == 1
+    assert rows0.lines[2].spans[0].start == 0
+    assert rows0.lines[2].spans[0].end == 2
+    assert rows0.lines[2].spans[0].style == "magenta"
+    assert rows0.lines[3].plain == ""
+    assert rows0.lines[3].spans.len() == 0
+    let rows1 = text.wrap(c,5,"","ellipsis")
+    assert rows1.len() == 4
+    assert rows1.lines[0].plain == "ab"
+    assert rows1.lines[0].spans.len() == 0
+    assert rows1.lines[1].plain == ""
+    assert rows1.lines[1].spans.len() == 0
+    assert rows1.lines[2].plain == "cd"
+    assert rows1.lines[2].spans.len() == 1
+    assert rows1.lines[2].spans[0].start == 0
+    assert rows1.lines[2].spans[0].end == 2
+    assert rows1.lines[2].spans[0].style == "magenta"
+    assert rows1.lines[3].plain == ""
+    assert rows1.lines[3].spans.len() == 0
+    let rows2 = text.wrap(c,6,"","crop")
+    assert rows2.len() == 4
+    assert rows2.lines[0].plain == "ab"
+    assert rows2.lines[0].spans.len() == 0
+    assert rows2.lines[1].plain == ""
+    assert rows2.lines[1].spans.len() == 0
+    assert rows2.lines[2].plain == "cd"
+    assert rows2.lines[2].spans.len() == 1
+    assert rows2.lines[2].spans[0].start == 0
+    assert rows2.lines[2].spans[0].end == 2
+    assert rows2.lines[2].spans[0].style == "magenta"
+    assert rows2.lines[3].plain == ""
+    assert rows2.lines[3].spans.len() == 0
+}
+
+test "reference terminal clipping, custom endings and soft wrapping" {
+    provide { std.sys.Host } {
+    let c = rich.console.Console.new(width: 5,highlight: false)
+        c.begin_capture()
+        c.print("abcdefgh",overflow: "ignore")?
+        assert c.end_capture() == "abcde\n"
+        c.begin_capture()
+        c.print("abcdefgh",overflow: "ignore",crop: false)?
+        assert c.end_capture() == "abcdefgh\n"
+        c.begin_capture()
+        c.print("abcdefgh",soft_wrap: .Some(true))?
+        assert c.end_capture() == "abcdefgh\n"
+        c.begin_capture()
+        c.print("abcdefgh",width: 10)?
+        assert c.end_capture() == "abcde\nfgh\n"
+        c.begin_capture()
+        c.print("abcdefgh",width: 10,crop: false)?
+        assert c.end_capture() == "abcde\nfgh\n"
+        c.begin_capture()
+        c.print("abcdefgh",no_wrap: .Some(true))?
+        assert c.end_capture() == "abcde\n"
+        c.begin_capture()
+        c.print("abcdefgh",no_wrap: .Some(true),overflow: "ellipsis")?
+        assert c.end_capture() == "abcd…\n"
+        c.begin_capture()
+        c.print("abcdefgh",new_line_start: true)?
+        assert c.end_capture() == "\nabcde\nfgh\n"
+        c.begin_capture()
+        c.print("abcd界",overflow: "ignore")?
+        assert c.end_capture() == "abcd \n"
+        c.begin_capture()
+        c.print("[bold]abcde[/]",end: "!")?
+        assert c.end_capture() == "abcde"
+        c.begin_capture()
+        c.print("abcd",end: "!")?
+        assert c.end_capture() == "abcd!"
+        c.begin_capture()
+        c.print("abcde\n12345",end: "!",new_line_start: true)?
+        assert c.end_capture() == "\nabcde\n12345"
+    }
+}

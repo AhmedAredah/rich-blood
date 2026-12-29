@@ -1,5 +1,7 @@
 namespace rich._pick
-pub fn pick_bool(values: Vec<Option<bool>>) -> bool {
+pub struct EmptySelection {}
+pub fn pick_bool(values: Vec<Option<bool>>) -> bool fails { EmptySelection } {
+    if values.is_empty() { fail EmptySelection {} }
     for value in values { if value is .Some(v) { return v } }
     false
 }
@@ -42,7 +44,7 @@ pub fn NullFile.flush(file: NullFile) {}
 pub fn NullFile.__next__(file: NullFile) -> str { "" }
 pub fn NullFile.__iter__(file: NullFile) -> Vec<str> { [""] }
 pub fn NullFile.__enter__(file: NullFile) -> NullFile { file }
-pub fn NullFile.__exit__(file: NullFile) {}
+pub fn NullFile.__exit__(file: NullFile, __t: Option<str> = .None, __value: Option<str> = .None, __traceback: Option<rich.traceback.Trace> = .None) {}
 pub fn NullFile.fileno(file: NullFile) -> i64 { -1 }
 
 namespace rich.file_proxy
@@ -94,7 +96,7 @@ test "boundary flags, null stream and tri-state selection" {
     assert loop_first_last(values)[2].1
     assert loop_first(values)[0].0
     assert !loop_last(values)[0].0
-    assert !rich._pick.pick_bool([.None,.Some(false),.Some(true)])
+    assert !rich._pick.pick_bool([.None,.Some(false),.Some(true)])?
     assert rich._null_file.NULL_FILE().fileno() == -1
 }
 
@@ -125,9 +127,9 @@ pub fn is_renderable<T: rich.console.ConsoleRenderable>(check_object: T) -> bool
 pub fn rich_cast<R, T: rich.console.RichCast<R>>(renderable: T) -> R { renderable.__rich__() }
 
 namespace rich._fileno
-pub trait FileLike { fn fileno(file: Self) -> i64 fails { NotFound } }
+pub trait FileLike { fn try_fileno(file: Self) -> i64 fails { NotFound } }
 pub fn get_fileno<T: FileLike>(file_like: T) -> Option<i64> {
-    let result: Option<i64> = try file_like.fileno()
+    let result: Option<i64> = try file_like.try_fileno()
     result
 }
 
@@ -162,4 +164,92 @@ pub fn read_source(path: str, encoding: str = "utf-8") -> str needs { std.sys.Fs
         if kind == "utf8sig" { text = text.strip_prefix("﻿") ?? text.clone() }
     } else { fail rich.errors.UnknownEncoding { encoding: encoding.clone() } }
     text.replace("\r\n","\n").replace("\r","\n")
+}
+
+namespace rich._fileno
+impl FileLike for rich._null_file.NullFile {
+    fn try_fileno(file: Self) -> i64 fails { NotFound } { file.fileno() }
+}
+impl FileLike for rich.file_proxy.FileProxy {
+    fn try_fileno(file: Self) -> i64 fails { NotFound } { file.fileno() }
+}
+priv struct Unavailable {}
+impl FileLike for Unavailable {
+    fn try_fileno(file: Self) -> i64 fails { NotFound } { fail NotFound {} }
+}
+test "file descriptors preserve sentinel values and handle unavailable streams" {
+    let output = rich.file_proxy.FileProxy.new(rich.console.Console.new(),2)
+    assert (get_fileno(output) ?? 0) == 2
+    assert (get_fileno(rich._null_file.NULL_FILE()) ?? 0) == -1
+    assert get_fileno(Unavailable {}).is_none()
+}
+
+namespace rich._null_file
+test "null stream discards writes and supports empty iteration and positioning" {
+    let file = NULL_FILE().__enter__()
+    assert !file.isatty() && !file.readable() && !file.writable() && !file.seekable()
+    assert file.read() == "" && file.readline(12) == ""
+    assert file.readlines().is_empty()
+    assert file.write("discard me") == 0
+    file.writelines(["a","b"])
+    file.flush()
+    assert file.seek(7,2) == 0 && file.tell() == 0 && file.truncate(.None) == 0
+    assert file.__next__() == "" && file.__iter__()[0] == ""
+    assert file.fileno() == -1
+    file.__exit__(.None,.None,.None)
+    file.close()
+}
+
+namespace rich._loop
+test "empty and singleton boundaries and both ends of a sequence" {
+    let empty: Vec<str> = []
+    assert loop_first(empty).is_empty()
+    assert loop_last(empty).is_empty()
+    assert loop_first_last(empty).is_empty()
+    let one: Vec<str> = ["x"]
+    let singleton = loop_first_last(one)
+    assert singleton[0].0 && singleton[0].1 && singleton[0].2 == "x"
+    let words: Vec<str> = ["a","b","c"]
+    let flags = loop_first_last(words)
+    for i in 0..words.len() {
+        assert flags[i].0 == (i == 0)
+        assert flags[i].1 == (i == 2)
+        assert flags[i].2 == words[i]
+        assert loop_first(words)[i].0 == flags[i].0
+        assert loop_last(words)[i].0 == flags[i].1
+    }
+}
+
+namespace rich._pick
+test "pick the first explicit Boolean and fail on empty input" {
+    assert pick_bool([.None,.Some(true),.Some(false)])?
+    assert !pick_bool([.None,.None])?
+    assert !pick_bool([.Some(false),.Some(true)])?
+    assert (try pick_bool([])).is_err()
+}
+
+namespace rich._stack
+test "top reflects successive pushes and pops" {
+    let stack = Stack<str> {}
+    assert (try stack.top()).is_err()
+    stack.push("first")
+    stack.push("second")
+    assert stack.top()? == "second"
+    assert stack.pop()? == "second"
+    assert stack.top()? == "first"
+    assert stack.pop()? == "first"
+    assert (try stack.pop()).is_err()
+}
+
+namespace rich._timer
+test "timer writes the subject and elapsed milliseconds with a newline" {
+    provide { std.sys.Stdio.Capture } {
+        let measurement = timer("parse")
+        measurement.__enter__()
+        measurement.__exit__()?
+        let result = std.sys.Stdio.Capture.stdout_text()?
+        assert result.starts_with("parse elapsed ") && result.ends_with("ms\n")
+        let seconds = result.split(".")
+        assert seconds.len() == 2 && seconds[1].len() == 4
+    }
 }

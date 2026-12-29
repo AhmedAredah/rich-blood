@@ -52,3 +52,9 @@ Context exit methods accept optional exception type and value strings and an opt
 A `rich.json.DataGraph` holds an indexed collection of nodes. Use `.Value` for standard JSON, `.Array` for child indices, `.Object` for pairs of key and value indices, and `.Custom` for a named object with a JSON payload. The graph defaults to node zero. The `r#default` callback converts custom objects to `std.json.Value`. An unsupported key fails unless `skip_keys` is set. A cycle fails at the back edge with `check_circular` enabled. Disabling that check retains the runtime nesting limit. Shared subtrees are allowed.
 
 The standard `JSON.new`, `JSON.from_data` and print paths accept the same options. As with a decoded Python dictionary of ordinary string keys and JSON values, these inputs never require a custom fallback or cycle detection. Blood cannot specialize a generic implementation for an arbitrary type implementing `std.Json` alongside a separate graph implementation, so the graph method is explicit.
+
+## Text mutation and internal utilities
+
+`Text.append`, `append_text` and `append_tokens` return a borrowed view of the updated text. Use `set_plain` for Rich's property setter behavior, including control stripping and span trimming. A direct assignment to the public field cannot invoke a setter in Blood.
+
+The loop helpers accept vectors and return vectors of flagged values. `pick_bool` raises a typed `EmptySelection` failure for an empty vector. File adapters implement `FileLike.try_fileno`, which lets `get_fileno` map a failing operation to an absent value. The native timer uses monotonic elapsed time.

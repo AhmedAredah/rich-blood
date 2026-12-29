@@ -78,5 +78,55 @@ for width in (4,8,18):
         eq('c.end_capture()',cap.get())
 lines.append('    }')
 end()
+from rich.text import Text
+
+def check_text(value, actual):
+    eq(f'{actual}.plain',value.plain)
+    eq(f'{actual}.spans.len()',len(value.spans))
+    for i,span in enumerate(value.spans):
+        for field in ("start", "end", "style"):
+            eq(f'{actual}.spans[{i}].{field}',getattr(span,field))
+
+group("tab stops preserve styling across wide characters and lines")
+for i, markup in enumerate(("[bold]a\tb[/]", "[red]界\t[/]x", "foo[green]\t[/]", "[blue]a\tb\n\tc[/]", "a\t[italic]b\t[/]c", "\t\t")):
+    value=Text.from_markup(markup)
+    value.expand_tabs(4)
+    lines.extend([f'    let t{i} = rich.text.Text.from_markup({q(markup)})?',f'    t{i}.expand_tabs(4)'])
+    check_text(value, f't{i}')
+end()
+for index,markup in enumerate(("[bold]abc def[/] gh", "a[green]中🙂[/] x", "[red]longword[/] and [blue]more[/]", "ab\n\n[magenta]cd[/]\n")):
+    group(f"styled line breaking {index}")
+    lines.extend(['    let c = rich.console.Console.new()',f'    let text = rich.text.Text.from_markup({q(markup)})?'])
+    for number,(width,overflow) in enumerate(((4,"fold"),(5,"ellipsis"),(6,"crop"))):
+        rows=Text.from_markup(markup).wrap(Console(),width,overflow=overflow)
+        lines.append(f'    let rows{number} = text.wrap(c,{width},"","{overflow}")')
+        eq(f'rows{number}.len()',len(rows))
+        for row, text in enumerate(rows):
+            check_text(text, f'rows{number}.lines[{row}]')
+    end()
+
+group("terminal clipping, custom endings and soft wrapping")
+lines.extend(["    provide { std.sys.Host } {", "    let c = rich.console.Console.new(width: 5,highlight: false)"])
+console=Console(width=5,highlight=False,color_system=None)
+for message,keywords,native in [
+    ("abcdefgh",dict(overflow="ignore"),'overflow: "ignore"'),
+    ("abcdefgh",dict(overflow="ignore",crop=False),'overflow: "ignore",crop: false'),
+    ("abcdefgh",dict(soft_wrap=True),'soft_wrap: .Some(true)'),
+    ("abcdefgh",dict(width=10),'width: 10'),
+    ("abcdefgh",dict(width=10,crop=False),'width: 10,crop: false'),
+    ("abcdefgh",dict(no_wrap=True),'no_wrap: .Some(true)'),
+    ("abcdefgh",dict(no_wrap=True,overflow="ellipsis"),'no_wrap: .Some(true),overflow: "ellipsis"'),
+    ("abcdefgh",dict(new_line_start=True),'new_line_start: true'),
+    ("abcd界",dict(overflow="ignore"),'overflow: "ignore"'),
+    ("[bold]abcde[/]",dict(end="!"),'end: "!"'),
+    ("abcd",dict(end="!"),'end: "!"'),
+    ("abcde\n12345",dict(end="!",new_line_start=True),'end: "!",new_line_start: true'),
+]:
+    with console.capture() as cap:
+        console.print(message,**keywords)
+    lines.extend(['        c.begin_capture()',f'        c.print({q(message)},{native})?',f'        assert c.end_capture() == {q(cap.get())}'])
+lines.append("    }")
+end()
+
 (root/'reference_tests.blood').write_text('\n'.join(lines)+'\n')
 print(sum('assert ' in l for l in lines),'assertions')

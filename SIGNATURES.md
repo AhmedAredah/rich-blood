@@ -3,9 +3,9 @@
 This comparison maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.
 
 - Different count — 14
-- Field access — 32
+- Field access — 31
 - No function — 5
-- Same names — 552
+- Same names — 553
 - Same names with labeled options — 53
 
 | Callable | Python parameters | Blood parameters | Review |
@@ -104,7 +104,6 @@ This comparison maps setters to set_ methods, retains all service parameters, re
 | `rich.table.Table.add_column` | `header`, `footer`, `header_style`, `highlight`, `footer_style`, `style`, `justify`, `vertical`, `overflow`, `width`, `min_width`, `max_width`, `ratio`, `no_wrap` | `header`, `footer`, `header_style`, `highlight`, `footer_style`, `style`, `justify`, `vertical`, `overflow`, `width`, `min_width`, `max_width`, `ratio`, `no_wrap` | Same names with labeled options |
 | `rich.table.Table.add_row` | `renderables`, `style`, `end_section` | `renderables`, `style`, `end_section` | Same names with labeled options |
 | `rich.text.Text.plain` | — | — | Field access |
-| `rich.text.Text.plain` | `new_text` | — | Field access |
 | `rich.text.Text.spans` | — | — | Field access |
 | `rich.text.Text.spans` | `spans` | — | Field access |
 | `rich.text.Text.copy` | — | — | No function |

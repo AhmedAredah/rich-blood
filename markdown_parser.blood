@@ -29,7 +29,7 @@ priv fn parse_inline(mut s: InlineState, event: md.Inline) {
                 code.rstrip()
                 code.stylize_before("markdown.code")
                 for style in s.stack { code.stylize_before(style) }
-                s.text.append_text(code)
+                let _ = s.text.append_text(code)
             }
         }
         .Break { kind } => { token_text(mut s,if kind is .Hard { "\n" } else { " " },"") }

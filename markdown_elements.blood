@@ -46,7 +46,7 @@ pub fn TextElement.on_enter(mut element: TextElement, mut context: MarkdownConte
     element.text = rich.text.Text { justify: "left" }
 }
 pub fn TextElement.on_text(mut element: TextElement, context: MarkdownContext, text: str) {
-    element.text.append(text,context.current_style().__str__())
+    let _ = element.text.append(text,context.current_style().__str__())
 }
 pub fn TextElement.on_leave(mut element: TextElement, mut context: MarkdownContext) { let _ = context.leave_style() }
 
