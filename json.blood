@@ -1,0 +1,35 @@
+namespace rich.json
+pub struct JSON { pub text: rich.text.Text }
+
+pub fn JSON.new(json: str, indent: u64, highlight: bool, ensure_ascii: bool) -> JSON fails { std.json.Bad } {
+    let formatted = std.json.format_pretty_with(json, std.json.PrettyOptions { indent, escape_non_ascii: ensure_ascii })?
+    JSON { text: rich.text.Text { plain: formatted, no_wrap: true } }
+}
+
+pub fn JSON.from_data<T: std.Json>(data: T, indent: u64, highlight: bool, ensure_ascii: bool) -> JSON fails { std.json.Bad } {
+    JSON.new(std.json.encode(data), indent, highlight, ensure_ascii)?
+}
+
+impl rich.console.ConsoleRenderable for JSON {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        value.text.clone()
+    }
+}
+
+test "pretty JSON and invalid input" {
+    let value = JSON.new("{\"x\":1}", 2, false, false)?
+    assert value.text.plain == "{\n  \"x\": 1\n}"
+    assert (try JSON.new("{", 2, false, false)).is_err()
+}
+
+namespace rich.console
+pub fn Console.print_json(mut c: Console, json: str) needs { std.sys.Stdio } fails { std.sys.IoError, std.json.Bad } {
+    let value = rich.json.JSON.new(json, 2, true, false)?
+    c.print_text(value.text)?
+}
+
+namespace rich
+pub fn print_json(json: str) needs { std.sys.Stdio } fails { std.sys.IoError, std.json.Bad } {
+    let c = get_console()
+    c.print_json(json)?
+}

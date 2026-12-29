@@ -1,0 +1,120 @@
+namespace rich.errors
+pub struct StyleError { pub message: str }
+pub struct StyleStackError { pub message: str }
+pub struct MarkupError { pub message: str }
+pub struct StyleSyntaxError { pub message: str }
+pub struct MissingStyle { pub message: str }
+pub struct NotRenderableError { pub message: str }
+pub struct ConsoleError { pub message: str }
+pub struct LiveError { pub message: str }
+pub struct NoAltScreen { pub message: str }
+
+namespace rich.markup
+
+pub struct Tag { pub name: str, pub parameters: Option<str> = .None }
+pub fn Tag.markup(t: Tag) -> str {
+    if t.parameters is .Some(p) { return "[${t.name}=$p]" }
+    "[${t.name}]"
+}
+
+priv fn closing(text: str, i: u64) -> u64 {
+    if i + 2 >= text.len() || text.byte(i) != 91 { return 0 }
+    let c = text.byte(i + 1)
+    if !(c >= 97 && c <= 122) && c != 35 && c != 47 && c != 64 { return 0 }
+    for j in (i + 2)..text.len() {
+        if text.byte(j) == 91 { return 0 }
+        if text.byte(j) == 93 { return j }
+    }
+    0
+}
+
+pub fn escape(markup: str) -> str {
+    let result = ""
+    let start: u64 = 0
+    let slashes: u64 = 0
+    for i in 0..markup.len() {
+        if markup.byte(i) == 92 { slashes += 1; continue }
+        if closing(markup, i) > 0 {
+            result.push(markup[start..i])
+            result.push(std.text.repeat("\\", slashes + 1))
+            start = i
+        }
+        slashes = 0
+    }
+    result.push(markup[start..markup.len()])
+    if slashes == 1 { result.push("\\") }
+    result
+}
+
+priv fn literal(mut text: rich.text.Text, value: str, emoji: bool) {
+    let plain = value.replace("\\[", "[")
+    if emoji { text.append(rich.emoji.Emoji.replace(plain), "") }
+    else { text.append(plain, "") }
+}
+
+pub fn render(markup: str, style: str, emoji: bool, emoji_variant: str) -> rich.text.Text fails { rich.errors.MarkupError } {
+    let text = rich.text.Text { style: style.clone() }
+    let stack: Vec<(str, u64)> = []
+    let start: u64 = 0
+    let slashes: u64 = 0
+    let i: u64 = 0
+    while i < markup.len() {
+        if markup.byte(i) == 92 { slashes += 1; i += 1; continue }
+        let j = closing(markup, i)
+        if j == 0 { slashes = 0; i += 1; continue }
+        literal(mut text, markup[start..i - slashes], emoji)
+        text.plain.push(std.text.repeat("\\", slashes / 2))
+        let escaped = slashes % 2 == 1
+        slashes = 0
+        start = j + 1
+        if escaped { text.plain.push(markup[i..start]); i = start; continue }
+        let raw = markup[i + 1..j].clone()
+        if raw.starts_with("/") {
+            let name = rich.style.Style.normalize(raw[1..raw.len()].clone().trim())
+            let k = stack.len()
+            let found = false
+            while k > 0 {
+                k -= 1
+                if name.is_empty() || stack[k].0 == name { found = true; break }
+            }
+            if !found {
+                let position = std.text.char_count(markup[0..i])
+                let reason = if name.is_empty() { "has nothing to close" } else { "doesn't match any open tag" }
+                fail rich.errors.MarkupError { message: "closing tag '[$raw]' at position $position $reason" }
+            }
+            let index = stack[k].1
+            let end = text.len()
+            text.spans[index].end = end
+            let _ = stack.remove(k) ?? ("", 0)
+        } else {
+            let eq = raw.find("=") ?? raw.len()
+            let name = rich.style.Style.normalize(raw[0..eq].clone())
+            let definition = name.clone()
+            if eq < raw.len() { definition.push(" "); definition.push(raw[eq + 1..raw.len()]) }
+            let offset = text.len()
+            stack.push((name.clone(), text.spans.len()))
+            text.spans.push(rich.text.Span { start: offset, end: -1, style: definition })
+        }
+        i = start
+    }
+    literal(mut text, markup[start..markup.len()], emoji)
+    let end = text.len()
+    for pair in stack { text.spans[pair.1].end = end }
+    text
+}
+
+namespace rich.text
+pub fn Text.from_markup(text: str) -> Text fails { rich.errors.MarkupError } {
+    rich.markup.render(text, "", true, "")?
+}
+
+test "overlapping markup, shorthand tags and escape sequences" {
+    let value = Text.from_markup("[green]X[b]Y[/green]Z[/bold]")?
+    assert value.plain == "XYZ"
+    assert value.spans[0].end == 2
+    assert value.spans[1].start == 1
+    assert value.spans[1].style == "bold"
+    assert rich.markup.escape("[nil, [nil]]") == "[nil, \\[nil]]"
+    assert Text.from_markup("\\[red]")?.plain == "[red]"
+    assert (try Text.from_markup("[/red]")).is_err()
+}

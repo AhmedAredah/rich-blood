@@ -1,0 +1,50 @@
+namespace rich.rule
+
+pub struct Rule {
+    pub title: str = ""
+    pub characters: str = "─"
+    pub style: str = "bright_green"
+    pub end: str = "\n"
+    pub align: str = "center"
+}
+
+priv fn fill(characters: str, width: u64) -> str {
+    let n = rich.cells.cell_len(characters, "auto")
+    if n == 0 { return std.text.repeat(" ", width) }
+    rich.cells.set_cell_size(std.text.repeat(characters, width / n + 1), width, "auto")
+}
+
+impl rich.console.ConsoleRenderable for Rule {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let width = options.max_width
+        let chars = if options.ascii_only() { "-" } else { value.characters.clone() }
+        let required: u64 = if value.align == "center" { 4 } else { 2 }
+        let result = rich.text.Text { end: value.end.clone() }
+        if value.title.is_empty() || width <= required {
+            result.append(fill(chars, width), value.style)
+            return result
+        }
+        let title = console.render_str(value.title.replace("\n", " "))?
+        title.truncate(width - required, "ellipsis", false)
+        let extra = width - title.cell_len()
+        let left: u64 = match value.align { "left" => 0, "right" => extra, _ => extra / 2 }
+        if left > 0 { result.append(fill(chars, left - 1), value.style); result.append(" ", "") }
+        result.append_text(title)
+        if extra > left { result.append(" ", ""); result.append(fill(chars, extra - left - 1), value.style) }
+        result
+    }
+}
+
+namespace rich.console
+pub fn Console.rule(mut c: Console, title: str) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+    c.print(rich.rule.Rule { title: title.clone() })?
+}
+
+test "rule with centered title" {
+    provide { std.sys.Host } {
+        let c = Console { width: 11 }
+        c.begin_capture()
+        c.rule("abc")?
+        assert c.end_capture() == "─── abc ───\n"
+    }
+}

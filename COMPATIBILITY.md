@@ -7,3 +7,5 @@ Blood 0.0.26 uses dotted namespaces, companion functions and explicit borrowing.
 ## Outstanding differences
 
 The checklist tracks unfinished behavior. The inventory is a source reference, not a compatibility claim. The package currently targets native Blood callers. No Python import bridge has been implemented. Numeric values are bounded by Blood field types. Automatic Unicode version selection currently uses the latest table. Unknown versions also select that table. Cell length caching, complete exception parity and platform-specific behavior require review.
+
+Blood reserves the method name `copy`. Use the built-in `.clone()` for Python `Text.copy()`.

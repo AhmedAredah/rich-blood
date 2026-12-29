@@ -1,0 +1,39 @@
+namespace rich.control
+
+pub fn strip_control_codes(text: str) -> str {
+    text.replace("\x07", "").replace("\x08", "").replace("\x0b", "").replace("\x0c", "").replace("\r", "")
+}
+
+pub fn escape_control_codes(text: str) -> str {
+    text.replace("\x07", "\\a").replace("\x08", "\\b").replace("\x0b", "\\v").replace("\x0c", "\\f").replace("\r", "\\r")
+}
+
+pub struct Control { pub text: str }
+pub fn Control.bell() -> Control { Control { text: "\x07" } }
+pub fn Control.home() -> Control { Control { text: "\x1b[H" } }
+pub fn Control.clear() -> Control { Control { text: "\x1b[2J" } }
+pub fn Control.show_cursor(show: bool) -> Control { Control { text: if show { "\x1b[?25h" } else { "\x1b[?25l" } } }
+pub fn Control.alt_screen(enable: bool) -> Control { Control { text: if enable { "\x1b[?1049h\x1b[H" } else { "\x1b[?1049l" } } }
+pub fn Control.title(title: str) -> Control { Control { text: "\x1b]0;$title\x07" } }
+pub fn Control.move_to(x: i64, y: i64) -> Control { Control { text: "\x1b[${y + 1};${x + 1}H" } }
+
+pub fn Control.r#move(x: i64, y: i64) -> Control {
+    let text = ""
+    if x > 0 { text.push("\x1b[${x}C") }
+    if x < 0 { text.push("\x1b[${-x}D") }
+    if y > 0 { text.push("\x1b[${y}B") }
+    if y < 0 { text.push("\x1b[${-y}A") }
+    Control { text }
+}
+
+pub fn Control.move_to_column(x: i64, y: i64) -> Control {
+    let vertical = Control.r#move(0, y)
+    Control { text: "\x1b[${x + 1}G${vertical.text}" }
+}
+
+test "terminal control sequences and non-printing characters" {
+    assert Control.move_to(2, 4).text == "\x1b[5;3H"
+    assert Control.r#move(-2, 1).text == "\x1b[2D\x1b[1B"
+    assert strip_control_codes("a\r\x07b\n") == "ab\n"
+    assert escape_control_codes("a\r\x07b") == "a\\r\\ab"
+}

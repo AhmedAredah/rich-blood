@@ -1,0 +1,100 @@
+namespace rich.style
+pub struct Style { pub color: Option<rich.color.Color> = .None, pub bgcolor: Option<rich.color.Color> = .None, pub link: str = "", pub attributes: Map<str,bool> = Map.new() }
+
+pub fn Style.normalize(style: str) -> str {
+    let words: Vec<str> = []
+    for word in style.trim().split(" ") {
+        if word.is_empty() { continue }
+        let name = match word {
+            "b" => "bold", "d" => "dim", "i" => "italic", "u" => "underline",
+            "r" => "reverse", "c" => "conceal", "s" => "strike", _ => word.clone()
+        }
+        words.push(move name)
+    }
+    std.text.join(words, " ")
+}
+
+priv fn keys() -> Vec<str> {
+    ["bold","dim","italic","underline","blink","blink2","reverse","conceal","strike","underline2","frame","encircle","overline"]
+}
+
+pub fn Style.null() -> Style { Style {} }
+
+pub fn Style.parse(style_definition: str) -> Style fails { rich.errors.StyleSyntaxError } {
+    let result = Style {}
+    let normalized = Style.normalize(style_definition)
+    if normalized == "none" || normalized.is_empty() { return result }
+    let pending = ""
+    for word in normalized.split(" ") {
+        let key = std.text.ascii_lower_str(word.clone())
+        if pending == "link" { result.link = word.clone() }
+        else if pending == "not" || (pending.is_empty() && keys().contains(key)) {
+            if !keys().contains(key) { fail rich.errors.StyleSyntaxError { message: "expected style attribute after 'not', found '$word'" } }
+            result.attributes.insert(key.clone(), pending != "not")
+        } else if pending.is_empty() && (key == "not" || key == "link" || key == "on") {
+            pending = key.clone()
+            continue
+        } else {
+            let parsed = try rich.color.Color.parse(key)
+            match parsed {
+                .Ok(color) => {
+                    if pending == "on" { result.bgcolor = .Some(color.clone()) }
+                    else { result.color = .Some(color.clone()) }
+                }
+                .Err(_) => { fail rich.errors.StyleSyntaxError { message: "unable to parse '$word' as color" } }
+            }
+        }
+        pending = ""
+    }
+    if !pending.is_empty() { fail rich.errors.StyleSyntaxError { message: "expected value after '$pending'" } }
+    result
+}
+
+pub fn Style.without_color(s: Style) -> Style {
+    Style { attributes: s.attributes.clone(), link: s.link.clone() }
+}
+
+pub fn Style.update_link(s: Style, link: str) -> Style {
+    let result = s.clone()
+    result.link = link.clone()
+    result
+}
+
+pub fn Style.combine(styles: Vec<Style>) -> Style {
+    let result = Style {}
+    for s in styles {
+        if s.color.is_some() { result.color = s.color.clone() }
+        if s.bgcolor.is_some() { result.bgcolor = s.bgcolor.clone() }
+        if !s.link.is_empty() { result.link = s.link.clone() }
+        for key in s.attributes.keys() {
+            result.attributes.insert(key.clone(), s.attributes.lookup(key) ?? false)
+        }
+    }
+    result
+}
+
+pub fn Style.render(s: Style, text: str, color_system: str, legacy_windows: bool) -> str {
+    if text.is_empty() || color_system.is_empty() { return text.clone() }
+    let codes: Vec<str> = []
+    let attrs = keys()
+    let values: Vec<str> = ["1","2","3","4","5","6","7","8","9","21","51","52","53"]
+    for i in 0..attrs.len() {
+        if s.attributes.lookup(attrs[i]) ?? false { codes.push(values[i].clone()) }
+    }
+    if s.color is .Some(fg) { for v in fg.get_ansi_codes(true) { codes.push(v.clone()) } }
+    if s.bgcolor is .Some(bg) { for v in bg.get_ansi_codes(false) { codes.push(v.clone()) } }
+    let out = text.clone()
+    if !codes.is_empty() {
+        let seq = std.text.join(codes, ";")
+        out = "\x1b[${seq}m$text\x1b[0m"
+    }
+    if !legacy_windows && !s.link.is_empty() { out = "\x1b]8;;${s.link}\x1b\\$out\x1b]8;;\x1b\\" }
+    out
+}
+
+test "style composition overrides colors and clears attributes" {
+    let first = Style.parse("bold red on blue")?
+    let second = Style.parse("not bold green")?
+    assert first.render("x", "truecolor", false) == "\x1b[1;31;44mx\x1b[0m"
+    assert Style.combine([first.clone(), second.clone()]).render("x", "standard", false) == "\x1b[32;44mx\x1b[0m"
+}

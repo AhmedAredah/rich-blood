@@ -1,0 +1,161 @@
+namespace rich.console
+
+pub struct ConsoleDimensions { pub width: u64, pub height: u64 }
+pub struct ConsoleOptions {
+    pub size: ConsoleDimensions = ConsoleDimensions { width: 80, height: 25 }
+    pub legacy_windows: bool = false
+    pub min_width: u64 = 1
+    pub max_width: u64 = 80
+    pub is_terminal: bool = false
+    pub encoding: str = "utf-8"
+    pub max_height: u64 = 25
+    pub justify: str = ""
+    pub overflow: str = ""
+    pub no_wrap: bool = false
+    pub highlight: bool = true
+    pub markup: bool = true
+    pub height: Option<u64> = .None
+}
+
+pub fn ConsoleOptions.ascii_only(o: ConsoleOptions) -> bool { !std.text.ascii_lower_str(o.encoding.clone()).starts_with("utf") }
+pub fn ConsoleOptions.update_width(o: ConsoleOptions, width: u64) -> ConsoleOptions {
+    let result = o.clone()
+    result.min_width = width
+    result.max_width = width
+    result
+}
+pub fn ConsoleOptions.update_height(o: ConsoleOptions, height: u64) -> ConsoleOptions {
+    let result = o.clone()
+    result.max_height = height
+    result.height = .Some(height)
+    result
+}
+pub fn ConsoleOptions.update_dimensions(o: ConsoleOptions, width: u64, height: u64) -> ConsoleOptions {
+    o.update_width(width).update_height(height)
+}
+pub fn ConsoleOptions.reset_height(o: ConsoleOptions) -> ConsoleOptions {
+    let result = o.clone()
+    result.height = .None
+    result
+}
+
+pub struct Console {
+    pub width: u64 = 80
+    pub height: u64 = 25
+    pub color_system: str = ""
+    pub force_terminal: bool = false
+    pub legacy_windows: bool = false
+    pub markup: bool = true
+    pub emoji: bool = true
+    pub highlight: bool = true
+    pub record: bool = false
+    pub quiet: bool = false
+    pub no_color: bool = false
+    priv captures: Vec<str> = []
+    priv recorded: str = ""
+    priv styled: str = ""
+    priv alt_screen: bool = false
+}
+
+pub fn Console.new() -> Console { Console {} }
+pub fn Console.size(c: Console) -> ConsoleDimensions { ConsoleDimensions { width: c.width, height: c.height } }
+pub fn Console.options(c: Console) -> ConsoleOptions {
+    ConsoleOptions { size: c.size(), max_width: c.width, max_height: c.height, legacy_windows: c.legacy_windows, is_terminal: c.force_terminal, markup: c.markup, highlight: c.highlight }
+}
+
+pub fn Console.begin_capture(mut c: Console) { c.captures.push("") }
+pub fn Console.end_capture(mut c: Console) -> str { c.captures.pop() ?? "" }
+pub fn Console.is_terminal(c: Console) -> bool { c.force_terminal }
+pub fn Console.is_alt_screen(c: Console) -> bool { c.alt_screen }
+pub fn Console.render_str(c: Console, text: str) -> rich.text.Text fails { rich.errors.MarkupError } {
+    if c.markup { return rich.markup.render(text, "", c.emoji, "")? }
+    if c.emoji { return rich.text.Text.new(rich.emoji.Emoji.replace(text)) }
+    rich.text.Text.new(text)
+}
+
+pub fn Console.render(c: Console, text: rich.text.Text) -> Vec<rich.segment.Segment> {
+    let result: Vec<rich.segment.Segment> = []
+    let previous = ""
+    let start: u64 = 0
+    let index: i64 = 0
+    for item in std.text.char_indices(text.plain) {
+        let active = text.style.clone()
+        for span in text.spans {
+            if span.start <= index && index < span.end { active.push(" "); active.push(span.style) }
+        }
+        if active != previous {
+            if item.0 > start { result.push(rich.segment.Segment { text: text.plain[start..item.0].clone(), style: previous.trim() }) }
+            previous = move active
+            start = item.0
+        }
+        index += 1
+    }
+    if start < text.plain.len() {
+        result.push(rich.segment.Segment { text: text.plain[start..text.plain.len()].clone(), style: previous.trim() })
+    }
+    result
+}
+
+pub fn Console.format(c: Console, text: rich.text.Text) -> str {
+    if c.color_system.is_empty() { return text.plain.clone() }
+    let output = ""
+    for s in c.render(text) {
+        let style = rich.style.Style.parse(s.style) ?? rich.style.Style.null()
+        if c.no_color { style = style.without_color() }
+        output.push(style.render(s.text, c.color_system, c.legacy_windows))
+    }
+    output
+}
+
+priv fn emit(mut c: Console, plain: str, styled: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if c.quiet { return }
+    let n = c.captures.len()
+    if n > 0 { c.captures[n-1].push(styled); return }
+    if c.record { c.recorded.push(plain); c.styled.push(styled) }
+    std.sys.Stdio.write_out(styled)?
+}
+
+pub fn Console.print_text(mut c: Console, text: rich.text.Text) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let styled = c.format(text)
+    emit(mut c, "${text.plain}${text.end}", "$styled${text.end}")?
+}
+
+pub fn Console.print<T: ConsoleRenderable>(mut c: Console, text: T) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+    let rendered = text.__rich_console__(c, c.options())?
+    c.print_text(rendered)?
+}
+
+pub fn Console.out(mut c: Console, text: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    emit(mut c, "$text\n", "$text\n")?
+}
+
+pub fn Console.line(mut c: Console, count: u64) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let value = std.text.repeat("\n", count)
+    emit(mut c, value, value)?
+}
+
+pub fn Console.export_text(mut c: Console, clear: bool, styles: bool) -> str {
+    let output = if styles { c.styled.clone() } else { c.recorded.clone() }
+    if clear { c.styled = ""; c.recorded = "" }
+    output
+}
+
+pub fn Console.save_text(mut c: Console, path: str, clear: bool, styles: bool) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.write_text(path, c.export_text(clear, styles))?
+}
+
+test "capture styled text and nested tags" {
+    provide { std.sys.Host } {
+        let console = Console { color_system: "truecolor" }
+        console.begin_capture()
+        console.print("[red]a[bold]b[/]c[/]")?
+        assert console.end_capture() == "\x1b[31ma\x1b[0m\x1b[1;31mb\x1b[0m\x1b[31mc\x1b[0m\n"
+    }
+}
+
+namespace rich
+pub fn get_console() -> rich.console.Console { rich.console.Console.new() }
+pub fn print<T: rich.console.ConsoleRenderable>(text: T) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+    let console = get_console()
+    console.print(text)?
+}

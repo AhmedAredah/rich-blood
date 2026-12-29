@@ -1,0 +1,24 @@
+namespace rich.console
+
+/// The native equivalent of Rich's renderable protocol.
+pub trait ConsoleRenderable {
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text from {} fails { rich.errors.MarkupError }
+}
+
+impl ConsoleRenderable for str {
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        console.render_str(value)?
+    }
+}
+
+impl ConsoleRenderable for rich.text.Text {
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        value.clone()
+    }
+}
+
+impl ConsoleRenderable for rich.emoji.Emoji {
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        rich.text.Text { plain: value.char.clone(), style: value.style.clone() }
+    }
+}
