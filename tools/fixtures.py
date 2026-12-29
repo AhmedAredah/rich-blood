@@ -978,6 +978,115 @@ eq(
 )
 end()
 
+group("typed swatches keep colors that do not round trip through style names")
+typed_console = Console(force_terminal=True, color_system="truecolor", no_color=False)
+lines.append(
+    '    let c = rich.console.Console.new(force_terminal: .Some(true),color_system: "truecolor")'
+)
+for i, (color, source) in enumerate(
+    [
+        (Color.parse("rgb(1, 2, 3)"), 'rich.color.Color.parse("rgb(1, 2, 3)")?'),
+        (
+            Color("custom", ColorType.STANDARD, 5),
+            'rich.color.Color.new("custom",.STANDARD,.Some(5))',
+        ),
+        (
+            Color("red", ColorType.WINDOWS, 9),
+            'rich.color.Color.new("red",.WINDOWS,.Some(9))',
+        ),
+    ]
+):
+    label = color.__rich__()
+    lines.extend(
+        [
+            f"    let color{i} = {source}",
+            f"    let label{i} = color{i}.__rich__()",
+            f"    let pieces{i} = label{i}.render(c)",
+        ]
+    )
+    eq(f"label{i}.spans[0].__repr__()", repr(label.spans[0]))
+    eq(f"c.format(label{i})", typed_console._render_buffer(label.render(typed_console)))
+    eq(
+        f'rich.repr.auto("Style",pieces{i}[1].resolve_style(c))',
+        repr(Style(color=color)),
+    )
+    eq(
+        f"c.format(rich.text.from_segments(pieces{i}))",
+        typed_console._render_buffer(label.render(typed_console)),
+    )
+    lines.append(
+        f'    let direct{i} = rich.segment.Segment.new("x",.Some(rich.style.Style.from_color(.Some(color{i}))))'
+    )
+    eq(f'rich.repr.auto("Segment",direct{i})', repr(Segment("x", Style(color=color))))
+end()
+
+group("typed styles survive justification and segment transformations")
+from rich.containers import Lines
+
+typed_ink = Style(color=Color.parse("rgb(1, 2, 3)"), meta={"x": "7"})
+words = Text("a b")
+words.stylize(typed_ink)
+justified = Lines([words, Text("c")])
+justified.justify(typed_console, 5, "full")
+lines.extend(
+    [
+        "    let c = rich.console.Console.new()",
+        '    let ink = rich.style.Style.from_color(.Some(rich.color.Color.parse("rgb(1, 2, 3)")?))',
+        '    ink.meta.insert("x","7")',
+        '    let words = rich.text.Text.new("a b")',
+        "    words.stylize(ink)",
+        '    let justified = rich.containers.Lines.new([words.clone(),rich.text.Text.new("c")])',
+        '    justified.justify(c,5,"full")',
+        '    let original = rich.segment.Segment.new("ab",.Some(ink.clone()))',
+        "    let parts = original.split_cells(1)",
+        '    let empty = rich.segment.Segment.new("a",.Some(rich.style.Style.null()))',
+        "    let bell = rich.control.Control.bell().segment()",
+        '    let linked = rich.segment.Segment.new(bell.text,.Some(ink.update_link("url")),.Some(bell.control))',
+    ]
+)
+eq(
+    "rich.text.Span.new(0,1,rich.style.Style.null()).__repr__()",
+    repr(Span(0, 1, Style.null())),
+)
+eq("justified.lines[0].plain", justified[0].plain)
+for offset in range(1, 4):
+    eq(
+        f'rich.repr.auto("Style",justified.lines[0].get_style_at_offset(c,{offset}))',
+        repr(justified[0].get_style_at_offset(typed_console, offset)),
+    )
+for index, part in enumerate(Segment("ab", typed_ink).split_cells(1)):
+    eq(f'rich.repr.auto("Segment",parts.{index})', repr(part))
+bell = Control.bell().segment
+linked = Segment(bell.text, typed_ink.update_link("url"), bell.control)
+for method in ("strip_links", "remove_color"):
+    for name, value in [
+        ("empty", Segment("a", Style.null())),
+        ("original", Segment("ab", typed_ink)),
+        ("linked", linked),
+    ]:
+        eq(
+            f'rich.repr.auto("Segment",rich.segment.Segment.{method}([{name}.clone()])[0])',
+            repr(next(iter(getattr(Segment, method)([value])))),
+        )
+eq(
+    'rich.repr.auto("Segment",rich.segment.Segment.apply_style([linked],"red")[0])',
+    repr(next(iter(Segment.apply_style([linked], Style.parse("red"))))),
+)
+end()
+
+group("removing links preserves style truth")
+for i, definition in enumerate(
+    ["", "link https://example.org", "bold link https://example.org"]
+):
+    style = Style.parse(definition)
+    lines.append(f"    let value{i} = rich.style.Style.parse({q(definition)})?")
+    eq(f"value{i}.update_link().__bool__()", bool(style.update_link()))
+    eq(
+        f"value{i}.clear_meta_and_links().__bool__()",
+        bool(style.clear_meta_and_links()),
+    )
+end()
+
 group("declared color type controls conversion and ANSI output")
 lines.append("    let rgb = rich.color_triplet.ColorTriplet.new(12,34,56)")
 for i, kind in enumerate(ColorType):
@@ -1107,6 +1216,53 @@ lines.extend(
         "        assert (color.downgrade(.EIGHT_BIT)?.number ?? 999) == indices[i]",
         "    }",
     ]
+)
+end()
+
+group("empty style sequences and stack underflow")
+from rich.style import StyleStack
+
+for call, source in [
+    (lambda: Style.combine([]), "rich.style.Style.combine([])"),
+    (Style.chain, "rich.style.Style.chain()"),
+]:
+    try:
+        call()
+    except StopIteration:
+        eq(f"(try {source}).is_err()", True)
+    else:
+        raise AssertionError("empty style sequence succeeded")
+eq('rich.style.Style.normalize(" ÄBC ")', Style.normalize(" ÄBC "))
+stack = StyleStack(Style.null())
+lines.append("    let stack = rich.style.StyleStack.new(rich.style.Style.null())")
+for i, (action, source) in enumerate(
+    [
+        (stack.pop, "stack.pop()"),
+        (lambda: stack.current, "stack.current()"),
+        (lambda: stack.push(Style.null()), "stack.push(rich.style.Style.null())"),
+        (stack.pop, "stack.pop()"),
+    ]
+):
+    try:
+        action()
+    except IndexError as error:
+        lines.append(f"    let result{i} = try {source}")
+        lines.append(
+            f'    let message{i} = if result{i} is .Err(error) {{ error.message.clone() }} else {{ "" }}'
+        )
+        eq(f"message{i}", str(error))
+    else:
+        raise AssertionError("empty stack operation succeeded")
+eq("stack.__repr__()", repr(stack))
+lines.append('    let link = rich.style.Style.parse("link url")?')
+link = Style.parse("link url")
+eq(
+    "(rich.style.Style.combine([link.clone()])?.link_id() == link.link_id())",
+    Style.combine([link]).link_id == link.link_id,
+)
+eq(
+    "(rich.style.Style.chain([link.clone(),rich.style.Style.null()])?.link_id() == link.link_id())",
+    Style.chain(link, Style.null()).link_id == link.link_id,
 )
 end()
 

@@ -1974,6 +1974,78 @@ test "reference explicit color swatch and constructor representation" {
     assert rich.color.Color.from_rgb(16u8,32u8,48u8).__repr__() == "Color('#102030', ColorType.TRUECOLOR, triplet=ColorTriplet(red=16, green=32, blue=48))"
 }
 
+test "reference typed swatches keep colors that do not round trip through style names" {
+    let c = rich.console.Console.new(force_terminal: .Some(true),color_system: "truecolor")
+    let color0 = rich.color.Color.parse("rgb(1, 2, 3)")?
+    let label0 = color0.__rich__()
+    let pieces0 = label0.render(c)
+    assert label0.spans[0].__repr__() == "Span(33, 34, Style(color=Color('rgb(1, 2, 3)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=1, green=2, blue=3))))"
+    assert c.format(label0) == "<color 'rgb(1, 2, 3)' (truecolor)\x1b[38;2;1;2;3m⬤\x1b[0m >"
+    assert rich.repr.auto("Style",pieces0[1].resolve_style(c)) == "Style(color=Color('rgb(1, 2, 3)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=1, green=2, blue=3)))"
+    assert c.format(rich.text.from_segments(pieces0)) == "<color 'rgb(1, 2, 3)' (truecolor)\x1b[38;2;1;2;3m⬤\x1b[0m >"
+    let direct0 = rich.segment.Segment.new("x",.Some(rich.style.Style.from_color(.Some(color0))))
+    assert rich.repr.auto("Segment",direct0) == "Segment('x', Style(color=Color('rgb(1, 2, 3)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=1, green=2, blue=3))))"
+    let color1 = rich.color.Color.new("custom",.STANDARD,.Some(5))
+    let label1 = color1.__rich__()
+    let pieces1 = label1.render(c)
+    assert label1.spans[0].__repr__() == "Span(26, 27, Style(color=Color('custom', ColorType.STANDARD, number=5)))"
+    assert c.format(label1) == "<color 'custom' (standard)\x1b[35m⬤\x1b[0m >"
+    assert rich.repr.auto("Style",pieces1[1].resolve_style(c)) == "Style(color=Color('custom', ColorType.STANDARD, number=5))"
+    assert c.format(rich.text.from_segments(pieces1)) == "<color 'custom' (standard)\x1b[35m⬤\x1b[0m >"
+    let direct1 = rich.segment.Segment.new("x",.Some(rich.style.Style.from_color(.Some(color1))))
+    assert rich.repr.auto("Segment",direct1) == "Segment('x', Style(color=Color('custom', ColorType.STANDARD, number=5)))"
+    let color2 = rich.color.Color.new("red",.WINDOWS,.Some(9))
+    let label2 = color2.__rich__()
+    let pieces2 = label2.render(c)
+    assert label2.spans[0].__repr__() == "Span(22, 23, Style(color=Color('red', ColorType.WINDOWS, number=9)))"
+    assert c.format(label2) == "<color 'red' (windows)\x1b[91m⬤\x1b[0m >"
+    assert rich.repr.auto("Style",pieces2[1].resolve_style(c)) == "Style(color=Color('red', ColorType.WINDOWS, number=9))"
+    assert c.format(rich.text.from_segments(pieces2)) == "<color 'red' (windows)\x1b[91m⬤\x1b[0m >"
+    let direct2 = rich.segment.Segment.new("x",.Some(rich.style.Style.from_color(.Some(color2))))
+    assert rich.repr.auto("Segment",direct2) == "Segment('x', Style(color=Color('red', ColorType.WINDOWS, number=9)))"
+}
+
+test "reference typed styles survive justification and segment transformations" {
+    let c = rich.console.Console.new()
+    let ink = rich.style.Style.from_color(.Some(rich.color.Color.parse("rgb(1, 2, 3)")?))
+    ink.meta.insert("x","7")
+    let words = rich.text.Text.new("a b")
+    words.stylize(ink)
+    let justified = rich.containers.Lines.new([words.clone(),rich.text.Text.new("c")])
+    justified.justify(c,5,"full")
+    let original = rich.segment.Segment.new("ab",.Some(ink.clone()))
+    let parts = original.split_cells(1)
+    let empty = rich.segment.Segment.new("a",.Some(rich.style.Style.null()))
+    let bell = rich.control.Control.bell().segment()
+    let linked = rich.segment.Segment.new(bell.text,.Some(ink.update_link("url")),.Some(bell.control))
+    assert rich.text.Span.new(0,1,rich.style.Style.null()).__repr__() == "Span(0, 1, Style())"
+    assert justified.lines[0].plain == "a   b"
+    assert rich.repr.auto("Style",justified.lines[0].get_style_at_offset(c,1)) == "Style(color=Color('rgb(1, 2, 3)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=1, green=2, blue=3)), meta={'x': '7'})"
+    assert rich.repr.auto("Style",justified.lines[0].get_style_at_offset(c,2)) == "Style(color=Color('rgb(1, 2, 3)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=1, green=2, blue=3)), meta={'x': '7'})"
+    assert rich.repr.auto("Style",justified.lines[0].get_style_at_offset(c,3)) == "Style(color=Color('rgb(1, 2, 3)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=1, green=2, blue=3)), meta={'x': '7'})"
+    assert rich.repr.auto("Segment",parts.0) == "Segment('a', Style(color=Color('rgb(1, 2, 3)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=1, green=2, blue=3)), meta={'x': '7'}))"
+    assert rich.repr.auto("Segment",parts.1) == "Segment('b', Style(color=Color('rgb(1, 2, 3)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=1, green=2, blue=3)), meta={'x': '7'}))"
+    assert rich.repr.auto("Segment",rich.segment.Segment.strip_links([empty.clone()])[0]) == "Segment('a')"
+    assert rich.repr.auto("Segment",rich.segment.Segment.strip_links([original.clone()])[0]) == "Segment('ab', Style(color=Color('rgb(1, 2, 3)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=1, green=2, blue=3)), meta={'x': '7'}))"
+    assert rich.repr.auto("Segment",rich.segment.Segment.strip_links([linked.clone()])[0]) == "Segment('\\x07', Style(color=Color('rgb(1, 2, 3)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=1, green=2, blue=3)), link='url', meta={'x': '7'}), [(<ControlType.BELL: 1>,)])"
+    assert rich.repr.auto("Segment",rich.segment.Segment.remove_color([empty.clone()])[0]) == "Segment('a')"
+    assert rich.repr.auto("Segment",rich.segment.Segment.remove_color([original.clone()])[0]) == "Segment('ab', Style())"
+    assert rich.repr.auto("Segment",rich.segment.Segment.remove_color([linked.clone()])[0]) == "Segment('\\x07', Style(link='url'), [(<ControlType.BELL: 1>,)])"
+    assert rich.repr.auto("Segment",rich.segment.Segment.apply_style([linked],"red")[0]) == "Segment('\\x07', None, [(<ControlType.BELL: 1>,)])"
+}
+
+test "reference removing links preserves style truth" {
+    let value0 = rich.style.Style.parse("")?
+    assert value0.update_link().__bool__() == true
+    assert value0.clear_meta_and_links().__bool__() == false
+    let value1 = rich.style.Style.parse("link https://example.org")?
+    assert value1.update_link().__bool__() == true
+    assert value1.clear_meta_and_links().__bool__() == true
+    let value2 = rich.style.Style.parse("bold link https://example.org")?
+    assert value2.update_link().__bool__() == true
+    assert value2.clear_meta_and_links().__bool__() == true
+}
+
 test "reference declared color type controls conversion and ANSI output" {
     let rgb = rich.color_triplet.ColorTriplet.new(12,34,56)
     let color0 = rich.color.Color.new("custom",.DEFAULT,.None,.Some(rgb))
@@ -2055,6 +2127,29 @@ test "reference color system boundaries and Windows palette mapping" {
         let color = rich.color.Color.parse(samples[i])?
         assert (color.downgrade(.EIGHT_BIT)?.number ?? 999) == indices[i]
     }
+}
+
+test "reference empty style sequences and stack underflow" {
+    assert (try rich.style.Style.combine([])).is_err() == true
+    assert (try rich.style.Style.chain()).is_err() == true
+    assert rich.style.Style.normalize(" ÄBC ") == "äbc"
+    let stack = rich.style.StyleStack.new(rich.style.Style.null())
+    let result0 = try stack.pop()
+    let message0 = if result0 is .Err(error) { error.message.clone() } else { "" }
+    assert message0 == "list index out of range"
+    let result1 = try stack.current()
+    let message1 = if result1 is .Err(error) { error.message.clone() } else { "" }
+    assert message1 == "list index out of range"
+    let result2 = try stack.push(rich.style.Style.null())
+    let message2 = if result2 is .Err(error) { error.message.clone() } else { "" }
+    assert message2 == "list index out of range"
+    let result3 = try stack.pop()
+    let message3 = if result3 is .Err(error) { error.message.clone() } else { "" }
+    assert message3 == "pop from empty list"
+    assert stack.__repr__() == "<stylestack []>"
+    let link = rich.style.Style.parse("link url")?
+    assert (rich.style.Style.combine([link.clone()])?.link_id() == link.link_id()) == true
+    assert (rich.style.Style.chain([link.clone(),rich.style.Style.null()])?.link_id() == link.link_id()) == false
 }
 
 test "reference style copies strip metadata and renew hyperlinks" {

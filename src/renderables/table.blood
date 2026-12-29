@@ -219,7 +219,7 @@ pub fn Table.new(headers: Vec<str> = [], settings: TableOptions = TableOptions {
 pub fn Table.from_columns(headers: Vec<Column>, settings: TableOptions = TableOptions {}) -> Table {
     let table = Table.new([],settings)
     for header in headers {
-        let column = header.duplicate()
+        let column = header.clone()
         column._index = table.columns.len()
         table.columns.push(move column)
     }

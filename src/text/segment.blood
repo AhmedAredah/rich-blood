@@ -22,12 +22,13 @@ pub enum ControlType {
 pub struct ControlCode { pub code: ControlType, pub parameters: Vec<str> = [] }
 @derive(rich.pretty.Represent)
 @rich.pretty.Represent(named_tuple: true)
-pub struct Segment { pub styled: bool = false, pub text: str, pub style: str = "", pub control: Vec<ControlCode> = [], pub control_present: bool = false, pub meta: Vec<rich.text.MetaEntry> = [], pub explicit: bool = false }
+pub struct Segment { pub styled: bool = false, pub text: str, pub style: str = "", pub control: Vec<ControlCode> = [], pub control_present: bool = false, pub meta: Vec<rich.text.MetaEntry> = [], pub explicit: bool = false, pub resolved: Option<std.Box<rich.style.Style>> = .None }
 pub fn Segment.new(text: str, style: Option<rich.style.Style> = .None, control: Option<Vec<ControlCode>> = .None) -> Segment {
     let result = Segment { text: text.clone(), control: control.clone() ?? [], control_present: control.is_some() }
     if style is .Some(layer) {
         result.styled = true
         result.explicit = true
+        result.resolved = .Some(std.Box.new(layer.clone()))
         result.style = layer.__str__()
         result.meta = rich.text.meta_entries(layer.meta)
     }
@@ -41,13 +42,14 @@ pub fn Segment.is_control(s: Segment) -> bool { s.control_present || !s.control.
 pub fn Segment.cell_length(s: Segment) -> u64 { if !s.control.is_empty() { 0 } else { rich.cells.cell_len(s.text, "auto") } }
 pub fn Segment.line() -> Segment { Segment { text: "\n" } }
 pub fn Segment.resolve_style(s: Segment, console: rich.console.Console) -> rich.style.Style {
-    let layer = if s.explicit { rich.style.Style.parse(s.style) ?? rich.style.Style.null() }
+    let layer = if s.resolved is .Some(saved) { saved.get() }
+        else if s.explicit { rich.style.Style.parse(s.style) ?? rich.style.Style.null() }
         else { rich.console._resolve_layers(console,s.style) }
     for field in s.meta { layer.meta.insert(field.key.clone(),field.value.clone()) }
     layer
 }
 priv fn with_text(s: Segment, move text: str) -> Segment {
-    Segment { text: move text, style: s.style.clone(), styled: s.styled, control: s.control.clone(), control_present: s.control_present, meta: s.meta.clone(), explicit: s.explicit }
+    Segment { text: move text, style: s.style.clone(), styled: s.styled, control: s.control.clone(), control_present: s.control_present, meta: s.meta.clone(), resolved: s.resolved.clone(), explicit: s.explicit }
 }
 pub fn Segment.split_cells(s: Segment, cut: i64) -> (Segment, Segment) {
     let parts = rich.cells.split_text(s.text, cut, "auto")
@@ -78,11 +80,25 @@ pub fn Segment.strip_styles(segments: Vec<Segment>) -> Vec<Segment> {
     out
 }
 
+priv fn same_style(a: Segment, b: Segment) -> bool {
+    if a.meta != b.meta { return false }
+    if a.resolved.is_none() && b.resolved.is_none() {
+        return a.style == b.style && a.explicit == b.explicit && a.styled == b.styled
+    }
+    if !a.explicit || !b.explicit { return false }
+    if a.resolved is .Some(left) {
+        if b.resolved is .Some(right) { return left.view().__eq__(right.view()) }
+        return left.view().__eq__(rich.style.Style.parse(b.style) ?? rich.style.Style.null())
+    }
+    same_style(b,a)
+}
+
 pub fn Segment.simplify(segments: Vec<Segment>) -> Vec<Segment> {
     let out: Vec<Segment> = []
     for s in segments {
         let n = out.len()
-        if n > 0 && s.control.is_empty() && out[n-1].control.is_empty() && out[n-1].style == s.style && out[n-1].explicit == s.explicit && out[n-1].meta == s.meta {
+        if n > 0 && s.control.is_empty() && same_style(out[n-1],s) {
+            out[n-1].control.clear()
             out[n-1].control_present = false
             out[n-1].text.push(s.text)
         } else { out.push(s.clone()) }
@@ -171,13 +187,17 @@ pub fn apply_style_in(console: rich.console.Console, segments: Vec<Segment>, sty
 
 pub fn _apply_resolved(console: rich.console.Console, mut result: Vec<Segment>, base: rich.style.Style, top: rich.style.Style) {
     for i in 0..result.len() {
-        if !result[i].control.is_empty() { continue }
+        if !result[i].control.is_empty() {
+            if base.__bool__() || top.__bool__() { clear_style(mut result[i]) }
+            continue
+        }
         let resolved = base.clone()
         rich.style._overlay(mut resolved,result[i].resolve_style(console))
         rich.style._overlay(mut resolved,top)
         result[i].style = if resolved.__bool__() { resolved.__str__() } else { "" }
         result[i].meta = rich.text.meta_entries(resolved.meta)
         result[i].explicit = true
+        if result[i].resolved.is_some() { result[i].resolved = .Some(std.Box.new(move resolved)) }
     }
 }
 
@@ -192,14 +212,39 @@ priv fn filtered_style(definition: str, strip_link: bool) -> str {
     }
     std.text.join(parts," ")
 }
+priv fn clear_style(mut s: Segment) {
+    s.style = ""
+    s.meta.clear()
+    s.resolved = .None
+    s.styled = false
+    s.explicit = false
+}
+
 pub fn Segment.strip_links(segments: Vec<Segment>) -> Vec<Segment> {
     let out = segments.clone()
-    for i in 0..out.len() { out[i].style = filtered_style(segments[i].style,true) }
+    for i in 0..out.len() {
+        if !segments[i].control.is_empty() { continue }
+        if !segments[i].style.is_empty() || segments[i].styled { out[i].control_present = false }
+        if segments[i].resolved is .Some(saved) {
+            if !saved.view().__bool__() { clear_style(mut out[i]); continue }
+            let clean = saved.view().update_link()
+            out[i].style = clean.__str__()
+            out[i].resolved = .Some(std.Box.new(move clean))
+        } else { out[i].style = filtered_style(segments[i].style,true) }
+    }
     out
 }
 pub fn Segment.remove_color(segments: Vec<Segment>) -> Vec<Segment> {
     let out = segments.clone()
-    for i in 0..out.len() { out[i].style = filtered_style(segments[i].style,false) }
+    for i in 0..out.len() {
+        out[i].meta.clear()
+        if segments[i].resolved is .Some(saved) {
+            if !saved.view().__bool__() { clear_style(mut out[i]); continue }
+            let clean = saved.view().without_color()
+            out[i].style = clean.__str__()
+            out[i].resolved = .Some(std.Box.new(move clean))
+        } else { out[i].style = filtered_style(segments[i].style,false) }
+    }
     out
 }
 
@@ -313,7 +358,8 @@ impl rich.repr.RichReprResult for Segment {
     fn __rich_repr__(value: Self) -> Vec<rich.repr.Argument> {
         let args: Vec<rich.repr.Argument> = [rich.repr.Argument.new(value.text)]
         if value.styled || !value.style.is_empty() || !value.meta.is_empty() {
-            let style = rich.style.Style.parse(value.style) ?? rich.style.Style.null()
+            let style = if value.resolved is .Some(saved) { saved.get() }
+                else { rich.style.Style.parse(value.style) ?? rich.style.Style.null() }
             for field in value.meta { style.meta.insert(field.key.clone(),field.value.clone()) }
             args.push(rich.repr.Argument.new(style))
         } else if value.is_control() {

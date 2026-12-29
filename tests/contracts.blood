@@ -291,6 +291,8 @@ test "dataclass constructors expose Rich field order and defaults" {
     assert task.get_time() == 42.5 && task.percentage() == 25.0 && task.visible && !task.finished()
     let column = rich.table.Column.new("name",_index: 3,_cells: ["Ada"])
     assert column.cells[0] == "Ada" && column._index == 3 && !column.highlight
+    let with_cells = rich.table.Table.from_columns([column.clone()])
+    assert with_cells.columns[0]._index == 0 && with_cells.columns[0].cells[0] == "Ada"
     let copy = column.duplicate()
     assert copy.cells.is_empty() && copy._index == 3
     let row = rich.table.Row.new()

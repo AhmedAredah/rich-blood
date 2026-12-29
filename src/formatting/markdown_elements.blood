@@ -13,7 +13,7 @@ pub fn MarkdownContext.new(console: rich.console.Console, options: rich.console.
 pub fn MarkdownContext.current_style(c: MarkdownContext) -> rich.style.Style {
     let layers: Vec<rich.style.Style> = []
     for name in c.style_stack { layers.push(c.console.get_style(name) ?? rich.style.Style.null()) }
-    rich.style.Style.combine(layers)
+    rich.style.Style.combine(layers) ?? rich.style.Style.null()
 }
 pub fn Markdown.elements() -> Map<str,str> {
     let result: Map<str,str> = Map.new()

@@ -13,7 +13,7 @@ pub fn Style.STYLE_ATTRIBUTES() -> Map<str,str> {
 pub fn Style.normalize(style: str) -> str {
     match try Style.parse(style) {
         .Ok(s) => s.__str__(),
-        .Err(_) => std.text.ascii_lower_str(style.trim())
+        .Err(_) => std.text.lower(style.trim())
     }
 }
 
@@ -128,6 +128,7 @@ pub fn Style.without_color(s: Style) -> Style {
 
 pub fn Style.update_link(s: Style, link: str = "") -> Style {
     let result = s.clone()
+    result.non_null = true
     result.link = link.clone()
     result.link_identity = if link.is_empty() { "" } else { "${std.perf.now_ns()}" }
     result
@@ -144,9 +145,11 @@ pub fn _overlay(mut result: Style, s: Style) {
     }
 }
 
-pub fn Style.combine(styles: Vec<Style>) -> Style {
-    let result = Style {}
-    for s in styles { _overlay(mut result,s) }
+pub fn Style.combine(styles: Vec<Style>) -> Style fails { NotFound } {
+    if styles.is_empty() { fail NotFound {} }
+    let result = styles[0].clone()
+    for i in 1..styles.len() { _overlay(mut result,styles[i]) }
+    if styles.len() > 1 && !result.link.is_empty() { result.link_identity = "${std.perf.now_ns()}" }
     result
 }
 
@@ -174,7 +177,7 @@ test "style composition overrides colors and clears attributes" {
     let first = Style.parse("bold red on blue")?
     let second = Style.parse("not bold green")?
     assert first.render("x", "truecolor", false) == "\x1b[1;31;44mx\x1b[0m"
-    assert Style.combine([first.clone(), second.clone()]).render("x", "standard", false) == "\x1b[32;44mx\x1b[0m"
+    assert Style.combine([first.clone(), second.clone()])?.render("x", "standard", false) == "\x1b[32;44mx\x1b[0m"
 }
 
 pub fn Style.from_color(color: Option<rich.color.Color> = .None, bgcolor: Option<rich.color.Color> = .None) -> Style {
@@ -185,8 +188,13 @@ pub fn Style.transparent_background(s: Style) -> bool {
     if s.bgcolor is .Some(bg) { return bg.is_default() }
     true
 }
-pub fn Style.chain(styles: Vec<Style>) -> Style { Style.combine(styles) }
-pub fn Style.clear_meta_and_links(s: Style) -> Style { let clean = s.update_link(""); clean.meta = Map.new(); clean }
+pub fn Style.chain(styles: Vec<Style> = []) -> Style fails { NotFound } { Style.combine(styles)? }
+pub fn Style.clear_meta_and_links(s: Style) -> Style {
+    if !s.__bool__() { return Style.null() }
+    let clean = s.update_link("")
+    clean.meta = Map.new()
+    clean
+}
 pub fn Style.pick_first(values: Vec<Option<Style>> = []) -> Style fails { NotFound } {
     for value in values { if value is .Some(s) { return s.clone() } }
     fail NotFound {}
@@ -217,21 +225,24 @@ pub fn Style.get_html_style(s: Style, theme: rich.terminal_theme.TerminalTheme =
 
 pub struct StyleStack { priv stack: Vec<Style> }
 pub fn StyleStack.new(default_style: Style) -> StyleStack { StyleStack { stack: [default_style.clone()] } }
-pub fn StyleStack.current(s: StyleStack) -> Style { s.stack[s.stack.len()-1].clone() }
-pub fn StyleStack.push(mut s: StyleStack, style: Style) {
-    let current = s.current()
+pub fn StyleStack.current(s: StyleStack) -> Style fails { rich.errors.StyleStackError } {
+    if s.stack.is_empty() { fail rich.errors.StyleStackError { message: "list index out of range" } }
+    s.stack[s.stack.len()-1].clone()
+}
+pub fn StyleStack.push(mut s: StyleStack, style: Style) fails { rich.errors.StyleStackError } {
+    let current = s.current()?
     s.stack.push(current.__add__(style))
 }
 pub fn StyleStack.pop(mut s: StyleStack) -> Style fails { rich.errors.StyleStackError } {
-    if s.stack.len() < 2 { fail rich.errors.StyleStackError { message: "Unable to pop base style" } }
+    if s.stack.is_empty() { fail rich.errors.StyleStackError { message: "pop from empty list" } }
     let _ = s.stack.pop() ?? Style {}
-    s.current()
+    s.current()?
 }
 
 test "style HTML and stack" {
     let stack = StyleStack.new(Style.parse("bold")?)
-    stack.push(Style.parse("#ff0000")?)
-    assert stack.current().get_html_style(rich.terminal_theme.DEFAULT_TERMINAL_THEME()) == "color: #ff0000; text-decoration-color: #ff0000; font-weight: bold"
+    stack.push(Style.parse("#ff0000")?)?
+    assert stack.current()?.get_html_style(rich.terminal_theme.DEFAULT_TERMINAL_THEME()) == "color: #ff0000; text-decoration-color: #ff0000; font-weight: bold"
     assert stack.pop()?.get_html_style(rich.terminal_theme.DEFAULT_TERMINAL_THEME()) == "font-weight: bold"
 }
 
@@ -281,6 +292,9 @@ pub fn Style.__eq__(s: Style, other: Style) -> bool {
     for key in s.attributes.keys() { if s.attributes.lookup(key) != other.attributes.lookup(key) { return false } }
     for key in s.meta.keys() { if s.meta.lookup(key) != other.meta.lookup(key) { return false } }
     true
+}
+impl std.Eq for Style {
+    fn eq(a: Style, b: Style) -> bool { a.__eq__(b) }
 }
 pub fn Style.__ne__(s: Style, other: Style) -> bool { !s.__eq__(other) }
 pub fn Style.__hash__(s: Style) -> u64 {

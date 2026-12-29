@@ -76,6 +76,7 @@ pub fn Text.highlight_matcher(mut text: Text, matcher: regex.PcreMatcher, style:
                         highlight_span(mut text,whole,layer.__str__(),mut offset)
                         let index = text.spans.len()-1
                         text.spans[index].meta = meta_entries(layer.meta)
+                        text.spans[index].resolved = .Some(std.Box.new(layer.clone()))
                         text.spans[index].explicit = true
                     }
                 }
@@ -85,6 +86,7 @@ pub fn Text.highlight_matcher(mut text: Text, matcher: regex.PcreMatcher, style:
                 highlight_span(mut text,whole,layer.style,mut offset)
                 let index = text.spans.len()-1
                 text.spans[index].meta = layer.meta.clone()
+                text.spans[index].resolved = layer.resolved.clone()
                 text.spans[index].explicit = true
             }
         } else if !style.is_empty() && whole.hi > whole.lo { highlight_span(mut text,whole,style,mut offset) }
@@ -115,7 +117,7 @@ priv fn fold_word(value: str) -> str {
 }
 
 pub fn Text.highlight_words<S: SpanStyle>(mut text: Text, words: Vec<str>, style: S, case_sensitive: bool = true) -> u64 {
-    let template = style.styled_span(0,0) ?? Span { start: 0, end: 0, style: "" }
+    let template = style.make_span(0,0)
     let plain = if case_sensitive { text.plain.clone() } else { fold_word(text.plain) }
     let needles: Vec<str> = []
     for word in words { needles.push(if case_sensitive { word.clone() } else { fold_word(word) }) }
