@@ -4,6 +4,7 @@ import ast
 import json
 import struct
 import sys
+import warnings
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -19,6 +20,7 @@ from rich.color import Color, ColorSystem
 from rich.console import Console
 from rich.control import Control, escape_control_codes, strip_control_codes
 from rich.emoji import Emoji
+from rich.errors import MarkupError
 from rich.json import JSON
 from rich.markup import escape, render
 from rich.pretty import pretty_repr
@@ -447,6 +449,102 @@ for s in [
                 f"rich.text.Text.from_markup({q(s)})?.spans[{i}].{key}",
                 getattr(span, key),
             )
+end()
+group("event metadata literals")
+for event in [
+    "close",
+    "close()",
+    "close('dialog')",
+    "close('dialog', 3)",
+    "'view.toggle', 'left'",
+    "(1,2,3)",
+    "view.open((42, 'page'))",
+    "action((1,),)",
+    "action(1, (2,3), {'x': True})",
+    "action({'k':2, 'k':3, 'n': None})",
+    "{'x':('y','z')}",
+    "action(set())",
+    "action({3})",
+    "action('a' 'b')",
+    'action("a,b", ",")',
+    r"action('one\ntwo\tthree')",
+    r"action('\x41\u03a9\U0001f680\101')",
+    r"action('it\'s', 'café界')",
+    r"action('x\\y')",
+    "action(0xf,-4.00,+9,1_234,1e2)",
+    "a(0b11, 0o17, -0, 0x_A)",
+    "a((),((),),{},...)",
+    "a(None,True,False)",
+    "(False)",
+    "123",
+    "a(-0.5, 0.25, 1e-6)",
+    "a((1))",
+    "a(1,)",
+    "a(((1, 2), (3, 4)))",
+    "(1,2), (3,4)",
+    "(), ()",
+    "a({1:'a', True:'b', 1.0:'c'})",
+    "a({False: 1, -0.0: 2})",
+    "a(0x10000000000000000)",
+    r"a('\N{LF}', '\N{BOM}', '\N{ZWJ}', '\N{VS16}')",
+    "a(1), (2)",
+    "a({(1,):'a', (True,):'b'})",
+    "a({0j:1, 0:2, False:3})",
+    "a(set( ), -(3), 1+(2j))",
+    "(1,\n2)",
+    "a(2+3j, -3j, .5J)",
+    "a(2e-2 + 3e+4j, 0xFe-2j, +2j)",
+    "a(0-3j, -0j, -1-0j, 2+0j, 001j)",
+    r"a('\N{SNOWMAN}', '\N{rocket}')",
+    r"a('\N{HANGUL SYLLABLE GA}', '\N{CJK UNIFIED IDEOGRAPH-4E00}')",
+    r"a(r'\N{SNOWMAN}', b'\N{SNOWMAN}')",
+    r"a(b'abc' b'def', r'\n' '\t')",
+    "a('''a'b''')",
+    r"a(r'\n')",
+    r"a(b'ABC\xff')",
+    r"a(br'abc\n')",
+]:
+    tag = f"[@click={event}]x[/]"
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore", category=SyntaxWarning, message=r".*invalid escape sequence.*"
+        )
+        expected = render(tag).spans[0].style.meta["@click"]
+    eq(f"rich.markup.render({q(tag)})?.spans[0].meta[0].value", repr(expected))
+for event in [
+    "bad(name)",
+    "a(42,\n3)",
+    "1,\n2",
+    r"a('\N{NOT REAL}')",
+    r"a('\N{CJK UNIFIED IDEOGRAPH-FFFF}')",
+    "a(1j+2j)",
+    "a(1+2)",
+    "a(1+-3j)",
+    "a(0xffj)",
+    "a('a' b'b')",
+    "a(b'a' 'b')",
+    "a(b'é')",
+    "a(f())",
+    "a(01)",
+    "a(1__2)",
+    "a((1,2)",
+    "a(1,,2)",
+    "a('abc)",
+    "a('x' y 'z')",
+    "a(3+5)",
+    "a({1:})",
+    "a({{}:2})",
+    r"a('\xQ0')",
+    "a(1 2)",
+    "a(3,4))",
+]:
+    tag = f"[@click={event}]x[/]"
+    try:
+        render(tag)
+    except MarkupError:
+        lines.append(f"    assert (try rich.markup.render({q(tag)})).is_err()")
+    else:
+        raise ValueError(f"Unexpectedly accepted handler {event}")
 end()
 group("ANSI escapes, truecolor, private codes and blank lines")
 for idx, sample in enumerate(

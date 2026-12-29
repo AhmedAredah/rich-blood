@@ -1382,6 +1382,85 @@ test "reference markup" {
     assert rich.text.Text.from_markup("\\[red]")?.plain == "[red]"
 }
 
+test "reference event metadata literals" {
+    assert rich.markup.render("[@click=close]x[/]")?.spans[0].meta[0].value == "('close', ())"
+    assert rich.markup.render("[@click=close()]x[/]")?.spans[0].meta[0].value == "('close', ())"
+    assert rich.markup.render("[@click=close('dialog')]x[/]")?.spans[0].meta[0].value == "('close', ('dialog',))"
+    assert rich.markup.render("[@click=close('dialog', 3)]x[/]")?.spans[0].meta[0].value == "('close', ('dialog', 3))"
+    assert rich.markup.render("[@click='view.toggle', 'left']x[/]")?.spans[0].meta[0].value == "('view.toggle', 'left')"
+    assert rich.markup.render("[@click=(1,2,3)]x[/]")?.spans[0].meta[0].value == "(1, 2, 3)"
+    assert rich.markup.render("[@click=view.open((42, 'page'))]x[/]")?.spans[0].meta[0].value == "('view.open', (42, 'page'))"
+    assert rich.markup.render("[@click=action((1,),)]x[/]")?.spans[0].meta[0].value == "('action', ((1,),))"
+    assert rich.markup.render("[@click=action(1, (2,3), {'x': True})]x[/]")?.spans[0].meta[0].value == "('action', (1, (2, 3), {'x': True}))"
+    assert rich.markup.render("[@click=action({'k':2, 'k':3, 'n': None})]x[/]")?.spans[0].meta[0].value == "('action', ({'k': 3, 'n': None},))"
+    assert rich.markup.render("[@click={'x':('y','z')}]x[/]")?.spans[0].meta[0].value == "{'x': ('y', 'z')}"
+    assert rich.markup.render("[@click=action(set())]x[/]")?.spans[0].meta[0].value == "('action', (set(),))"
+    assert rich.markup.render("[@click=action({3})]x[/]")?.spans[0].meta[0].value == "('action', ({3},))"
+    assert rich.markup.render("[@click=action('a' 'b')]x[/]")?.spans[0].meta[0].value == "('action', ('ab',))"
+    assert rich.markup.render("[@click=action(\"a,b\", \",\")]x[/]")?.spans[0].meta[0].value == "('action', ('a,b', ','))"
+    assert rich.markup.render("[@click=action('one\\ntwo\\tthree')]x[/]")?.spans[0].meta[0].value == "('action', ('one\\ntwo\\tthree',))"
+    assert rich.markup.render("[@click=action('\\x41\\u03a9\\U0001f680\\101')]x[/]")?.spans[0].meta[0].value == "('action', ('AΩ🚀A',))"
+    assert rich.markup.render("[@click=action('it\\'s', 'café界')]x[/]")?.spans[0].meta[0].value == "('action', (\"it's\", 'café界'))"
+    assert rich.markup.render("[@click=action('x\\\\y')]x[/]")?.spans[0].meta[0].value == "('action', ('x\\\\y',))"
+    assert rich.markup.render("[@click=action(0xf,-4.00,+9,1_234,1e2)]x[/]")?.spans[0].meta[0].value == "('action', (15, -4.0, 9, 1234, 100.0))"
+    assert rich.markup.render("[@click=a(0b11, 0o17, -0, 0x_A)]x[/]")?.spans[0].meta[0].value == "('a', (3, 15, 0, 10))"
+    assert rich.markup.render("[@click=a((),((),),{},...)]x[/]")?.spans[0].meta[0].value == "('a', ((), ((),), {}, Ellipsis))"
+    assert rich.markup.render("[@click=a(None,True,False)]x[/]")?.spans[0].meta[0].value == "('a', (None, True, False))"
+    assert rich.markup.render("[@click=(False)]x[/]")?.spans[0].meta[0].value == "False"
+    assert rich.markup.render("[@click=123]x[/]")?.spans[0].meta[0].value == "('123', ())"
+    assert rich.markup.render("[@click=a(-0.5, 0.25, 1e-6)]x[/]")?.spans[0].meta[0].value == "('a', (-0.5, 0.25, 1e-06))"
+    assert rich.markup.render("[@click=a((1))]x[/]")?.spans[0].meta[0].value == "('a', (1,))"
+    assert rich.markup.render("[@click=a(1,)]x[/]")?.spans[0].meta[0].value == "('a', (1,))"
+    assert rich.markup.render("[@click=a(((1, 2), (3, 4)))]x[/]")?.spans[0].meta[0].value == "('a', ((1, 2), (3, 4)))"
+    assert rich.markup.render("[@click=(1,2), (3,4)]x[/]")?.spans[0].meta[0].value == "((1, 2), (3, 4))"
+    assert rich.markup.render("[@click=(), ()]x[/]")?.spans[0].meta[0].value == "((), ())"
+    assert rich.markup.render("[@click=a({1:'a', True:'b', 1.0:'c'})]x[/]")?.spans[0].meta[0].value == "('a', ({1: 'c'},))"
+    assert rich.markup.render("[@click=a({False: 1, -0.0: 2})]x[/]")?.spans[0].meta[0].value == "('a', ({False: 2},))"
+    assert rich.markup.render("[@click=a(0x10000000000000000)]x[/]")?.spans[0].meta[0].value == "('a', (18446744073709551616,))"
+    assert rich.markup.render("[@click=a('\\N{LF}', '\\N{BOM}', '\\N{ZWJ}', '\\N{VS16}')]x[/]")?.spans[0].meta[0].value == "('a', ('\\n', '\\ufeff', '\\u200d', '️'))"
+    assert rich.markup.render("[@click=a(1), (2)]x[/]")?.spans[0].meta[0].value == "('a', (1, 2))"
+    assert rich.markup.render("[@click=a({(1,):'a', (True,):'b'})]x[/]")?.spans[0].meta[0].value == "('a', ({(1,): 'b'},))"
+    assert rich.markup.render("[@click=a({0j:1, 0:2, False:3})]x[/]")?.spans[0].meta[0].value == "('a', ({0j: 3},))"
+    assert rich.markup.render("[@click=a(set( ), -(3), 1+(2j))]x[/]")?.spans[0].meta[0].value == "('a', (set(), -3, (1+2j)))"
+    assert rich.markup.render("[@click=(1,\n2)]x[/]")?.spans[0].meta[0].value == "(1, 2)"
+    assert rich.markup.render("[@click=a(2+3j, -3j, .5J)]x[/]")?.spans[0].meta[0].value == "('a', ((2+3j), (-0-3j), 0.5j))"
+    assert rich.markup.render("[@click=a(2e-2 + 3e+4j, 0xFe-2j, +2j)]x[/]")?.spans[0].meta[0].value == "('a', ((0.02+30000j), (254-2j), 2j))"
+    assert rich.markup.render("[@click=a(0-3j, -0j, -1-0j, 2+0j, 001j)]x[/]")?.spans[0].meta[0].value == "('a', (-3j, (-0-0j), (-1-0j), (2+0j), 1j))"
+    assert rich.markup.render("[@click=a('\\N{SNOWMAN}', '\\N{rocket}')]x[/]")?.spans[0].meta[0].value == "('a', ('☃', '🚀'))"
+    assert rich.markup.render("[@click=a('\\N{HANGUL SYLLABLE GA}', '\\N{CJK UNIFIED IDEOGRAPH-4E00}')]x[/]")?.spans[0].meta[0].value == "('a', ('가', '一'))"
+    assert rich.markup.render("[@click=a(r'\\N{SNOWMAN}', b'\\N{SNOWMAN}')]x[/]")?.spans[0].meta[0].value == "('a', ('\\\\N{SNOWMAN}', b'\\\\N{SNOWMAN}'))"
+    assert rich.markup.render("[@click=a(b'abc' b'def', r'\\n' '\\t')]x[/]")?.spans[0].meta[0].value == "('a', (b'abcdef', '\\\\n\\t'))"
+    assert rich.markup.render("[@click=a('''a'b''')]x[/]")?.spans[0].meta[0].value == "('a', (\"a'b\",))"
+    assert rich.markup.render("[@click=a(r'\\n')]x[/]")?.spans[0].meta[0].value == "('a', ('\\\\n',))"
+    assert rich.markup.render("[@click=a(b'ABC\\xff')]x[/]")?.spans[0].meta[0].value == "('a', (b'ABC\\xff',))"
+    assert rich.markup.render("[@click=a(br'abc\\n')]x[/]")?.spans[0].meta[0].value == "('a', (b'abc\\\\n',))"
+    assert (try rich.markup.render("[@click=bad(name)]x[/]")).is_err()
+    assert (try rich.markup.render("[@click=a(42,\n3)]x[/]")).is_err()
+    assert (try rich.markup.render("[@click=1,\n2]x[/]")).is_err()
+    assert (try rich.markup.render("[@click=a('\\N{NOT REAL}')]x[/]")).is_err()
+    assert (try rich.markup.render("[@click=a('\\N{CJK UNIFIED IDEOGRAPH-FFFF}')]x[/]")).is_err()
+    assert (try rich.markup.render("[@click=a(1j+2j)]x[/]")).is_err()
+    assert (try rich.markup.render("[@click=a(1+2)]x[/]")).is_err()
+    assert (try rich.markup.render("[@click=a(1+-3j)]x[/]")).is_err()
+    assert (try rich.markup.render("[@click=a(0xffj)]x[/]")).is_err()
+    assert (try rich.markup.render("[@click=a('a' b'b')]x[/]")).is_err()
+    assert (try rich.markup.render("[@click=a(b'a' 'b')]x[/]")).is_err()
+    assert (try rich.markup.render("[@click=a(b'é')]x[/]")).is_err()
+    assert (try rich.markup.render("[@click=a(f())]x[/]")).is_err()
+    assert (try rich.markup.render("[@click=a(01)]x[/]")).is_err()
+    assert (try rich.markup.render("[@click=a(1__2)]x[/]")).is_err()
+    assert (try rich.markup.render("[@click=a((1,2)]x[/]")).is_err()
+    assert (try rich.markup.render("[@click=a(1,,2)]x[/]")).is_err()
+    assert (try rich.markup.render("[@click=a('abc)]x[/]")).is_err()
+    assert (try rich.markup.render("[@click=a('x' y 'z')]x[/]")).is_err()
+    assert (try rich.markup.render("[@click=a(3+5)]x[/]")).is_err()
+    assert (try rich.markup.render("[@click=a({1:})]x[/]")).is_err()
+    assert (try rich.markup.render("[@click=a({{}:2})]x[/]")).is_err()
+    assert (try rich.markup.render("[@click=a('\\xQ0')]x[/]")).is_err()
+    assert (try rich.markup.render("[@click=a(1 2)]x[/]")).is_err()
+    assert (try rich.markup.render("[@click=a(3,4))]x[/]")).is_err()
+}
+
 test "reference ANSI escapes, truecolor, private codes and blank lines" {
     let decoded0 = rich.text.Text.from_ansi("")
     assert decoded0.plain == ""

@@ -1,6 +1,9 @@
 """Regenerate reference artifacts in isolation, then verify the native package."""
 
+import base64
+import gzip
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -19,6 +22,21 @@ def run(directory, *args):
 
 def artifacts(base, directory):
     return {p.relative_to(base) for p in (base / directory).rglob("*") if p.is_file()}
+
+
+def artifact_bytes(path):
+    content = path.read_bytes()
+    if path.name != "unicode_names.blood":
+        return content
+
+    # Valid compressors can choose different encodings for identical tables.
+    def unpack(match):
+        data = gzip.decompress(base64.b64decode(match[1], validate=True))
+        if len(data) > 16384:
+            raise ValueError("Unicode name block exceeds the decoder limit")
+        return data
+
+    return re.sub(rb'(?m)^ +"(H4sI[A-Za-z0-9+/=]+)"$', unpack, content)
 
 
 def check_references():
@@ -52,7 +70,7 @@ def check_references():
                 if (
                     not (copy / path).exists()
                     or not (root / path).exists()
-                    or (copy / path).read_bytes() != (root / path).read_bytes()
+                    or artifact_bytes(copy / path) != artifact_bytes(root / path)
                 ):
                     changed.append(str(path))
         if changed:

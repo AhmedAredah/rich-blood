@@ -1,0 +1,393 @@
+namespace rich.markup
+
+// Interpret literal data in event tags without resolving names or calling handlers.
+priv struct EventParser { source: str, at: u64 = 0 }
+priv struct EventLiteral { repr: str, tuple: bool = false, hashable: bool = true, identity: str = "" }
+
+priv fn EventParser.error(p: EventParser) -> rich.errors.MarkupError {
+    let source = p.source.clone()
+    rich.errors.MarkupError { message: "error parsing '$source'" }
+}
+priv fn EventParser.peek(p: EventParser) -> u8 {
+    if p.at < p.source.len() { p.source.byte(p.at) } else { 0 }
+}
+priv fn EventParser.space(mut p: EventParser) {
+    while p.at < p.source.len() {
+        let c = p.peek()
+        if c != 32 && c != 9 && c != 10 && c != 13 { break }
+        p.at += 1
+    }
+}
+priv fn EventParser.take(mut p: EventParser, c: u8) -> bool {
+    if p.peek() != c { return false }
+    p.at += 1
+    p.space()
+    true
+}
+
+priv fn digit(c: u8) -> u64 {
+    if c >= 48 && c <= 57 { return c.to_u64()-48 }
+    if c >= 65 && c <= 70 { return c.to_u64()-55 }
+    if c >= 97 && c <= 102 { return c.to_u64()-87 }
+    16
+}
+
+priv fn EventParser.escape_scalar(mut p: EventParser, radix: u64, count: u64) -> u32 fails { rich.errors.MarkupError } {
+    let n: u64 = 0
+    for i in 0..count {
+        let d = digit(p.peek())
+        if d >= radix {
+            if radix == 8 && i > 0 { break }
+            fail p.error()
+        }
+        p.at += 1
+        n = n*radix+d
+    }
+    if n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff) { fail p.error() }
+    n.to_u32()
+}
+
+priv fn EventParser.named_scalar(mut p: EventParser) -> u32 fails { rich.errors.MarkupError } {
+    if p.peek() != 123 { fail p.error() }
+    p.at += 1
+    let start = p.at
+    while p.peek() != 125 {
+        if p.peek() < 32 || p.peek() > 126 || p.peek() == 124 || p.at-start >= 128 { fail p.error() }
+        p.at += 1
+    }
+    if p.at == start { fail p.error() }
+    let name = std.text.ascii_lower_str(p.source[start..p.at].clone())
+    p.at += 1
+    if name.starts_with("cjk unified ideograph-") {
+        let hex = name[22..name.len()]
+        if hex.len() < 4 || hex.len() > 5 || hex.byte(0) == 48 { fail p.error() }
+        let cp: u64 = 0
+        for i in 0..hex.len() {
+            let d = digit(hex.byte(i))
+            if d >= 16 { fail p.error() }
+            cp = cp*16+d
+        }
+        if !unified_ideograph(cp) { fail p.error() }
+        return cp.to_u32()
+    }
+    let packed = character_names(name)
+    let bytes: Option<Vec<u8>> = try std.enc.base64_decode_vec(packed,.Standard)
+    let .Some(encoded) = bytes else { fail p.error() }
+    let data: Option<Vec<u8>> = try std.compress.gzip.decompress(encoded.view_of(),16384)
+    let .Some(decoded) = data else { fail p.error() }
+    let table = decoded.into_str() ?? ""
+    let prefix = "\n$name|"
+    let found: Option<u64> = try table.find(prefix)
+    let .Some(pos) = found else { fail p.error() }
+    let rest = table[pos+prefix.len()..table.len()]
+    let end = rest.find("\n") ?? rest.len()
+    (std.num.parse_u64(rest[0..end].clone()) ?? 0).to_u32()
+}
+
+priv fn EventParser.prefix(mut p: EventParser) -> str fails { rich.errors.MarkupError } {
+    let start = p.at
+    while p.peek() == 114 || p.peek() == 82 || p.peek() == 98 || p.peek() == 66 || p.peek() == 117 || p.peek() == 85 { p.at += 1 }
+    let flags = std.text.ascii_lower_str(p.source[start..p.at].clone())
+    if !flags.is_empty() && flags != "r" && flags != "u" && flags != "b" && flags != "rb" && flags != "br" { fail p.error() }
+    if !flags.is_empty() && p.peek() != 39 && p.peek() != 34 { fail p.error() }
+    flags
+}
+
+priv fn EventParser.string_literal(mut p: EventParser, flags: str) -> EventLiteral fails { rich.errors.MarkupError } {
+    let value = ""
+    let raw = flags.contains("r")
+    let binary = flags.contains("b")
+    while p.peek() == 34 || p.peek() == 39 {
+        let quote = p.peek()
+        p.at += 1
+        let triple = p.at+1 < p.source.len() && p.peek() == quote && p.source.byte(p.at+1) == quote
+        if triple { p.at += 2 }
+        loop {
+            if p.peek() == quote && (!triple || (p.at+2 < p.source.len() && p.source.byte(p.at+1) == quote && p.source.byte(p.at+2) == quote)) { break }
+            let c = p.peek()
+            if c == 0 || c == 10 || c == 13 { fail p.error() }
+            if binary && c >= 128 { fail p.error() }
+            if c != 92 {
+                let begin = p.at
+                p.at += std.text.scalar_len(c)
+                value.push(p.source[begin..p.at])
+                continue
+            }
+            p.at += 1
+            let escaped = p.peek()
+            if escaped == 0 { fail p.error() }
+            if raw || (binary && (escaped == 117 || escaped == 85 || escaped == 78)) {
+                value.push("\\")
+                let end = p.at+std.text.scalar_len(escaped)
+                value.push(p.source[p.at..end])
+                p.at = end
+                continue
+            }
+            if escaped >= 48 && escaped <= 55 {
+                let scalar = p.escape_scalar(8,3)?
+                std.text.push_scalar(mut value,if binary { scalar%256 } else { scalar })
+                continue
+            }
+            if escaped >= 128 { value.push("\\"); continue }
+            p.at += 1
+            match escaped {
+                10 => {}
+                78 => std.text.push_scalar(mut value,p.named_scalar()?)
+                97 => std.text.push_scalar(mut value,7)
+                98 => std.text.push_scalar(mut value,8)
+                102 => std.text.push_scalar(mut value,12)
+                110 => value.push("\n")
+                114 => value.push("\r")
+                116 => value.push("\t")
+                118 => std.text.push_scalar(mut value,11)
+                120 | 117 | 85 => {
+                    let size: u64 = if escaped == 120 { 2 } else if escaped == 117 { 4 } else { 8 }
+                    let scalar = p.escape_scalar(16,size)?
+                    std.text.push_scalar(mut value,scalar)
+                }
+                _ => {
+                    if escaped != 34 && escaped != 39 && escaped != 92 { value.push("\\") }
+                    std.text.push_scalar(mut value,escaped.to_u32())
+                }
+            }
+        }
+        if triple { p.at += 2 }
+        p.at += 1
+        p.space()
+        let next = p.prefix()?
+        if p.peek() != 39 && p.peek() != 34 { break }
+        if next.contains("b") != binary { fail p.error() }
+        raw = next.contains("r")
+    }
+    if binary {
+        let bytes: Vec<u8> = []
+        for c in value.chars() {
+            if c.to_u64() > 255 { fail p.error() }
+            bytes.push(c.to_u8())
+        }
+        return EventLiteral { repr: rich.pretty.pretty_repr(std.bytes.Bytes.from_vec(move bytes)) }
+    }
+    EventLiteral { repr: rich.pretty.pretty_repr(value) }
+}
+
+priv fn EventParser.number_literal(mut p: EventParser) -> EventLiteral fails { rich.errors.MarkupError } {
+    let negative = p.take(45)
+    if !negative { let _ = p.take(43) }
+    let first = p.numeric_part(negative)?
+    let value = first.repr.clone()
+    if value.ends_with("j") {
+        if negative { return EventLiteral { repr: "(-0$value)" } }
+        return first
+    }
+    p.space()
+    let subtract = p.take(45)
+    if !subtract && !p.take(43) { return first }
+    let second = p.numeric_part(false)?
+    let imag = second.repr.clone()
+    if !imag.ends_with("j") { fail p.error() }
+    let parsed: Option<f64> = try std.num.parse_f64(value)
+    let .Some(real) = parsed else { fail p.error() }
+    let shown = rich.pretty.float_repr(real)
+    let whole = shown.strip_suffix(".0") ?? shown.clone()
+    let op = if subtract { "-" } else { "+" }
+    if whole == "0" || (whole == "-0" && !subtract) {
+        return EventLiteral { repr: if subtract && imag != "0j" { "-$imag" } else { imag.clone() } }
+    }
+    EventLiteral { repr: "($whole$op$imag)" }
+}
+
+priv fn EventParser.numeric_part(mut p: EventParser, negative: bool) -> EventLiteral fails { rich.errors.MarkupError } {
+    let groups: u64 = 0
+    while p.take(40) {
+        groups += 1
+        if groups > 200 { fail p.error() }
+    }
+    let start = p.at
+    let hex = p.source[start..p.source.len()].starts_with("0x") || p.source[start..p.source.len()].starts_with("0X")
+    while p.at < p.source.len() {
+        let c = p.peek()
+        if c == 44 || c == 41 || c == 125 || c == 58 || c <= 32 { break }
+        if c == 43 || c == 45 {
+            if p.at == start || hex || (p.source.byte(p.at-1) != 69 && p.source.byte(p.at-1) != 101) { break }
+        }
+        p.at += 1
+    }
+    let imaginary = p.at > start && (p.source.byte(p.at-1) == 106 || p.source.byte(p.at-1) == 74)
+    let end = if imaginary { p.at-1 } else { p.at }
+    if start == end { fail p.error() }
+    let token = p.source[start..end].clone()
+    if groups != 0 {
+        p.space()
+        for _ in 0..groups { if !p.take(41) { fail p.error() } }
+    }
+    let radix: u64 = if token.starts_with("0x") || token.starts_with("0X") { 16 }
+        else if token.starts_with("0b") || token.starts_with("0B") { 2 }
+        else if token.starts_with("0o") || token.starts_with("0O") { 8 }
+        else { 10 }
+    let begin: u64 = if radix == 10 { 0 } else { 2 }
+    if token.len() == begin { fail p.error() }
+    if imaginary && radix != 10 { fail p.error() }
+    let floating = imaginary
+    for i in begin..token.len() {
+        let c = token.byte(i)
+        if c == 95 {
+            if i+1 == token.len() || digit(token.byte(i+1)) >= radix { fail p.error() }
+            if i == 0 || (i != begin && digit(token.byte(i-1)) >= radix) { fail p.error() }
+            continue
+        }
+        if radix == 10 && (c == 46 || c == 101 || c == 69 || c == 43 || c == 45) {
+            if (c == 43 || c == 45) && (i == 0 || (token.byte(i-1) != 101 && token.byte(i-1) != 69)) { fail p.error() }
+            floating = true
+            continue
+        }
+        let d = digit(c)
+        if d >= radix { fail p.error() }
+    }
+    let clean = token.replace("_","")
+    let sign = if negative { "-" } else { "" }
+    if floating {
+        let parsed: Option<f64> = try std.num.parse_f64("$sign$clean")
+        let .Some(value) = parsed else { fail p.error() }
+        let shown = rich.pretty.float_repr(value)
+        if imaginary {
+            let part = shown.strip_suffix(".0") ?? shown.clone()
+            return EventLiteral { repr: "${part}j" }
+        }
+        return EventLiteral { repr: shown }
+    }
+    let digits = clean.clone()
+    if radix != 10 {
+        let parsed: Option<std.bigint.BigInt> = try std.bigint.BigInt.parse_radix(clean[2..clean.len()],radix.to_u32())
+        let .Some(value) = parsed else { fail p.error() }
+        digits = value.to_str()
+    }
+    if digits.starts_with("0") {
+        for c in digits.chars() { if c != 48 { fail p.error() } }
+        return EventLiteral { repr: "0" }
+    }
+    EventLiteral { repr: "$sign$digits" }
+}
+
+priv fn EventParser.item(mut p: EventParser, depth: u64) -> EventLiteral fails { rich.errors.MarkupError } {
+    if depth > 200 { fail p.error() }
+    if p.take(40) { return p.sequence(depth+1,true)? }
+    if p.take(123) { return p.mapping(depth+1)? }
+    let flags = p.prefix()?
+    if p.peek() == 39 || p.peek() == 34 { return p.string_literal(flags)? }
+    let rest = p.source[p.at..p.source.len()]
+    if rest.starts_with("True") { p.at += 4; return EventLiteral { repr: "True" } }
+    if rest.starts_with("False") { p.at += 5; return EventLiteral { repr: "False" } }
+    if rest.starts_with("None") { p.at += 4; return EventLiteral { repr: "None" } }
+    if rest.starts_with("...") { p.at += 3; return EventLiteral { repr: "Ellipsis" } }
+    if rest.starts_with("set") {
+        p.at += 3
+        p.space()
+        if !p.take(40) || !p.take(41) { fail p.error() }
+        return EventLiteral { repr: "set()", hashable: false }
+    }
+    p.number_literal()?
+}
+
+// Python dictionaries compare numeric keys by value, including inside tuples.
+priv fn EventLiteral.key(value: EventLiteral) -> str {
+    if !value.identity.is_empty() { return value.identity.clone() }
+    let name = value.repr.clone()
+    match name {
+        "True" => "1"
+        "False" | "-0.0" | "0j" | "(-0-0j)" => "0"
+        _ => {
+            if name.starts_with("(") && (name.ends_with("+0j)") || name.ends_with("-0j)")) {
+                return name[1..name.len()-4].clone()
+            }
+            name.strip_suffix(".0") ?? name.clone()
+        }
+    }
+}
+
+priv fn EventParser.sequence(mut p: EventParser, depth: u64, nested: bool) -> EventLiteral fails { rich.errors.MarkupError } {
+    let args: Vec<str> = []
+    let keys: Vec<str> = []
+    let hashable = true
+    loop {
+        if nested {
+            if p.take(41) { break }
+        } else if p.at == p.source.len() { break }
+        let item = p.item(depth)?
+        if nested { keys.push(item.key()) }
+        p.space()
+        if !p.take(44) {
+            if nested {
+                if !p.take(41) { fail p.error() }
+            } else if p.at != p.source.len() { fail p.error() }
+            if args.is_empty() { return item }
+            hashable = hashable && item.hashable
+            args.push(item.repr.clone())
+            break
+        }
+        hashable = hashable && item.hashable
+        args.push(item.repr.clone())
+    }
+    let joined = std.text.join(args,", ")
+    let key = std.text.join(keys,", ")
+    EventLiteral { repr: if args.len() == 1 { "($joined,)" } else { "($joined)" }, tuple: true, hashable, identity: "($key,)" }
+}
+
+priv fn EventParser.mapping(mut p: EventParser, depth: u64) -> EventLiteral fails { rich.errors.MarkupError } {
+    let fields: Vec<str> = []
+    let indices: Map<str,u64> = Map.new()
+    let names: Vec<str> = []
+    let dictionary = true
+    while !p.take(125) {
+        let key = p.item(depth)?
+        if !key.hashable { fail p.error() }
+        p.space()
+        let colon = p.take(58)
+        if fields.is_empty() { dictionary = colon }
+        if dictionary != colon { fail p.error() }
+        let name = key.repr.clone()
+        let identity = key.key()
+        let index = indices.lookup(identity) ?? fields.len()
+        let field = if index < names.len() { names[index].clone() } else { name.clone() }
+        if colon {
+            let value = p.item(depth)?
+            field.push(": ")
+            field.push(value.repr)
+            p.space()
+        }
+        if index < fields.len() { fields[index] = move field }
+        else {
+            indices.insert(move identity,index)
+            names.push(move name)
+            fields.push(move field)
+        }
+        if !p.take(44) {
+            if !p.take(125) { fail p.error() }
+            break
+        }
+    }
+    let joined = std.text.join(fields,", ")
+    EventLiteral { repr: "{$joined}", hashable: false }
+}
+
+priv fn event_arguments(source: str, tuple_required: bool) -> str fails { rich.errors.MarkupError } {
+    let parser = EventParser { source: source.clone() }
+    if source.contains("\n") && !source.starts_with("(") && !source.starts_with("{") { fail parser.error() }
+    parser.space()
+    let result = parser.sequence(0,false)?
+    let value = result.repr.clone()
+    if tuple_required && !result.tuple { "($value,)" } else { value }
+}
+
+priv fn event_value(source: str) -> str fails { rich.errors.MarkupError } {
+    let raw = source.trim()
+    if raw.is_empty() { return "()" }
+    let split = raw.find("(") ?? raw.len()
+    if split == 0 { return event_arguments(raw,false)? }
+    let handler = raw[0..split]
+    for cp in handler.chars() {
+        if !std.text.is_alphanumeric(cp) && cp != 95 && cp != 46 { return event_arguments(raw,false)? }
+    }
+    if split < raw.len() && (!raw.ends_with(")") || raw.contains("\n")) { fail rich.errors.MarkupError { message: "error parsing '$raw'" } }
+    let args = if split == raw.len() { "()" } else { event_arguments(raw[split..raw.len()].clone(),true)? }
+    "('$handler', $args)"
+}

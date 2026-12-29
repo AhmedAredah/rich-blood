@@ -339,3 +339,79 @@ pub fn SPINNERS() -> Map<str,Animation> { rich.spinner.all_animations() }
     )
     emit("    result")
     emit("}")
+
+
+def write_character_names():
+    """Pack Unicode names in sorted blocks so each escape reads only one bucket."""
+    import base64
+    import gzip
+    import itertools
+
+    names = {}
+    ideographs = []
+    for cp in range(0x110000):
+        name = unicodedata.name(chr(cp), "").lower()
+        if name.startswith("cjk unified ideograph-"):
+            ideographs.append(cp)
+        elif name:
+            names[name] = cp
+    aliases = root / "tools/data/NameAliases.txt"
+    for row in aliases.read_text(encoding="utf-8").splitlines():
+        if not row or row.startswith("#"):
+            continue
+        code, alias, _ = row.split(";")
+        if unicodedata.lookup(alias) != chr(int(code, 16)):
+            raise ValueError(f"Invalid Unicode alias {alias}")
+        names[alias.lower()] = int(code, 16)
+    blocks = []
+    rows = []
+    size = 1
+    for name, cp in sorted(names.items()):
+        line = f"{name}|{cp}\n"
+        if size + len(line) > 16384:
+            blocks.append((name, "".join(rows)))
+            rows = []
+            size = 1
+        rows.append(line)
+        size += len(line)
+    blocks.append(("", "".join(rows)))
+    ranges = []
+    for _, run in itertools.groupby(enumerate(ideographs), lambda x: x[1] - x[0]):
+        points = [cp for _, cp in run]
+        ranges.append(f"(cp >= {points[0]} && cp <= {points[-1]})")
+    with (root / "src/generated/unicode_names.blood").open(
+        "w", encoding="utf-8", newline="\n"
+    ) as out:
+        print(
+            "// Unicode 16 names from tools/data.py. See UNICODE-LICENSE.txt.\nnamespace rich.markup",
+            file=out,
+        )
+        print(
+            "priv fn unified_ideograph(cp: u64) -> bool {\n    "
+            + " ||\n    ".join(ranges)
+            + "\n}",
+            file=out,
+        )
+
+        def branch(lo, hi, indent):
+            if hi - lo == 1:
+                data = ("\n" + blocks[lo][1]).encode("ascii")
+                if len(data) > 16384:
+                    raise ValueError("Unicode name block exceeds the decoder limit")
+                packed = bytearray(gzip.compress(data, compresslevel=9, mtime=0))
+                packed[9] = 255
+                print(f'{indent}"{base64.b64encode(packed).decode()}"', file=out)
+                return
+            mid = (lo + hi) // 2
+            print(f'{indent}if name < "{blocks[mid - 1][0]}" {{', file=out)
+            branch(lo, mid, indent + "    ")
+            print(indent + "} else {", file=out)
+            branch(mid, hi, indent + "    ")
+            print(indent + "}", file=out)
+
+        print("priv fn character_names(name: str) -> str {", file=out)
+        branch(0, len(blocks), "    ")
+        print("}", file=out)
+
+
+write_character_names()

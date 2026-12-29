@@ -130,7 +130,7 @@ The default system pager reads `MANPAGER` and then `PAGER` for an interactive st
 
 ## Events, highlighters and animation
 
-Markup handlers store the parsed handler and argument tuple as a string in the style metadata map. For example, `[@click=close('dialog')]x[/]` carries `('close', ('dialog',))` under `@click`. The parser accepts simple quoted strings, numbers, booleans and `None`. Nested Python containers and Python expression evaluation are unsupported. Theme construction and reading report invalid styles through `StyleSyntaxError`.
+Markup handlers store the parsed handler and argument tuple as a string in the style metadata map. For example, `[@click=close('dialog')]x[/]` carries `('close', ('dialog',))` under `@click`. The native parser reads nested tuples, dictionaries, sets, quoted text and bytes, numbers including complex values, booleans, `None` and `...`. Named escapes use Unicode 16 character names and aliases. Parsing never invokes the named handler. Blood strings require valid Unicode scalars, so isolated surrogate escapes fail. Set order can differ from Python. The tag grammar excludes a nested opening square bracket. Theme construction and reading report invalid styles through `StyleSyntaxError`.
 
 Built-in highlighters accept strings or text. For a custom implementation, call `rich.highlighter.Highlighter.__call__(highlighter,input)?`. Blood 0.0.26 rejects a generic method body on this trait.
 

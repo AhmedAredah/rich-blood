@@ -60,56 +60,6 @@ priv fn literal(mut text: rich.text.Text, value: str, emoji: bool, emoji_variant
     else { let _ = text.append(plain, "") }
 }
 
-// Metadata values use the same string representation as the rest of the native style API.
-// Parse literal arguments without evaluating names or invoking a handler.
-priv fn event_arguments(source: str, tuple_required: bool) -> str fails { rich.errors.MarkupError } {
-    let args: Vec<str> = []
-    let start: u64 = 0
-    let quote: u8 = 0
-    let escaped = false
-    for i in 0..(source.len()+1) {
-        let ch: u8 = if i < source.len() { source.byte(i) } else { 44 }
-        if escaped { escaped = false; continue }
-        if quote != 0 {
-            if ch == 92 { escaped = true }
-            else if ch == quote { quote = 0 }
-            continue
-        }
-        if ch == 34 || ch == 39 { quote = ch; continue }
-        if ch != 44 { continue }
-        let token = source[start..i].trim()
-        if token.is_empty() && i == source.len() { break }
-        let number: Option<f64> = try std.num.parse_f64(token)
-        if token.len() >= 2 && (token.byte(0) == 34 || token.byte(0) == 39) && token.byte(token.len()-1) == token.byte(0) {
-            let value = token[1..token.len()-1].clone().replace("\\'","'").replace("\\\"","\"").replace("\\\\","\\")
-            args.push(rich.pretty.pretty_repr(value))
-        } else if number.is_some() || token == "True" || token == "False" || token == "None" {
-            args.push(token.clone())
-        } else { fail rich.errors.MarkupError { message: "error parsing '$source'" } }
-        start = i+1
-    }
-    if quote != 0 { fail rich.errors.MarkupError { message: "error parsing '$source'" } }
-    if args.len() == 1 {
-        if !tuple_required && !source.trim().ends_with(",") { return args[0].clone() }
-        return "(${args[0]},)"
-    }
-    let joined = std.text.join(args,", ")
-    "($joined)"
-}
-priv fn event_value(source: str) -> str fails { rich.errors.MarkupError } {
-    let raw = source.trim()
-    if raw.is_empty() { return "()" }
-    let split = raw.find("(") ?? raw.len()
-    let handler = raw[0..split]
-    for cp in handler.chars() {
-        if !std.text.is_alphanumeric(cp) && cp != 95 && cp != 46 { return event_arguments(raw,false)? }
-    }
-    if split < raw.len() && !raw.ends_with(")") { fail rich.errors.MarkupError { message: "error parsing '$raw'" } }
-    let args = if split == raw.len() { "()" } else { event_arguments(raw[split+1..raw.len()-1],!handler.is_empty())? }
-    if handler.is_empty() { return args }
-    "('$handler', $args)"
-}
-
 pub fn render(markup: str, style: str = "", emoji: bool = true, emoji_variant: str = "") -> rich.text.Text fails { rich.errors.MarkupError } {
     let text = rich.text.Text { style: style.clone() }
     let stack: Vec<(str, u64)> = []
