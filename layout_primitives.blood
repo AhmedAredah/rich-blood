@@ -37,6 +37,7 @@ pub struct Padding<T> {
     pub style: str = "none"
     pub expand: bool = true
 }
+@derive(Copy)
 pub struct InvalidPadding { pub length: u64 }
 pub fn Padding.unpack(pad: Vec<u64>) -> (u64,u64,u64,u64) fails { InvalidPadding } {
     match pad.len() {

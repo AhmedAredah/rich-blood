@@ -1,5 +1,6 @@
 namespace rich._ratio
 
+@derive(Copy)
 pub struct Edge { pub size: Option<i64> = .None, pub ratio: i64 = 1, pub minimum_size: i64 = 1 }
 
 pub fn ratio_resolve(total: i64, edges: Vec<Edge>) -> Vec<i64> {

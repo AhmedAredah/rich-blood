@@ -1,0 +1,74 @@
+namespace rich.tree
+
+pub struct Tree {
+    pub label: str
+    pub style: str = "tree"
+    pub guide_style: str = "tree.line"
+    pub children: Vec<Tree> = []
+    pub expanded: bool = true
+    pub highlight: bool = false
+    pub hide_root: bool = false
+}
+
+pub fn Tree.new(label: str) -> Tree { Tree { label: label.clone() } }
+
+/// The returned index addresses the inserted child in the parent's owned vector.
+pub fn Tree.add(mut t: Tree, label: str) -> u64 {
+    let index = t.children.len()
+    let child = Tree { label: label.clone(), style: t.style.clone(), guide_style: t.guide_style.clone() }
+    t.children.push(move child)
+    index
+}
+
+priv fn visit(t: Tree, prefix: str, root: bool, last: bool, ascii: bool, width: u64, mut lines: Vec<str>) fails { rich.errors.MarkupError } {
+    let guide: Vec<str> = if ascii { ["    ","|   ","+-- ","`-- "] }
+        else if t.guide_style.contains("underline2") { ["    ","║   ","╠══ ","╚══ "] }
+        else if t.guide_style.contains("bold") { ["    ","┃   ","┣━━ ","┗━━ "] }
+        else { ["    ","│   ","├── ","└── "] }
+    let first = prefix.clone()
+    let next = prefix.clone()
+    if !root {
+        first.push(if last { guide[3] } else { guide[2] })
+        next.push(if last { guide[0] } else { guide[1] })
+    }
+    if !root || !t.hide_root {
+        let text = rich.text.Text.from_markup(t.label)?
+        let used = rich.cells.cell_len(first,"auto")
+        let allowed = std.num.max(1, width - std.num.min(width,used))
+        let initial = true
+        for line in text.plain.split("\n") {
+            let pieces = rich.cells.chop_cells(line,allowed,"auto")
+            if pieces.is_empty() { pieces.push("") }
+            for piece in pieces {
+                if initial { lines.push("$first$piece") } else { lines.push("$next$piece") }
+                initial = false
+            }
+        }
+    }
+    if t.expanded {
+        for i in 0..t.children.len() {
+            visit(t.children[i],next,root && t.hide_root,i + 1 == t.children.len(),ascii,width,mut lines)?
+        }
+    }
+}
+
+impl rich.console.ConsoleRenderable for Tree {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let lines: Vec<str> = []
+        visit(value,"",true,true,options.ascii_only(),options.max_width,mut lines)?
+        rich.text.Text { plain: std.text.join(lines,"\n") }
+    }
+}
+
+test "tree guides continue across descendants" {
+    provide { std.sys.Host } {
+        let tree = Tree.new("root")
+        let a = tree.add("A")
+        let _ = tree.children[a].add("child")
+        let _ = tree.add("B")
+        let c = rich.console.Console.new()
+        c.begin_capture()
+        c.print(tree)?
+        assert c.end_capture() == "root\n├── A\n│   └── child\n└── B\n"
+    }
+}

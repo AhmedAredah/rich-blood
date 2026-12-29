@@ -11,6 +11,8 @@ assert subprocess.check_output(["git","rev-parse","HEAD"],cwd=source,text=True).
 
 def entries(nodes, prefix=""):
     for node in nodes:
+        if isinstance(node, ast.If) and "__name__" in ast.unparse(node.test):
+            continue
         if isinstance(node, (ast.If, ast.Try)):
             yield from entries(node.body + node.orelse, prefix)
             if isinstance(node, ast.Try):
@@ -45,7 +47,11 @@ for path in sorted((source/"rich").rglob("*.py")):
 for file, data in [("api.json", json.dumps(inventory,indent=2,ensure_ascii=False)), ("MODULES.md","\n".join(tasks))]:
     output = root/file
     if "--check" in sys.argv:
-        assert output.read_text().replace("[x]", "[ ]") == data+"\n", file
+        assert (output.read_text().replace("[x]", "[ ]") if file=="MODULES.md" else output.read_text()) == data+"\n", file
     else:
+        if file == "MODULES.md" and output.exists():
+            done = {line.split("`")[1] for line in output.read_text().splitlines() if line.startswith("- [x]")}
+            for module in done:
+                data=data.replace(f"- [ ] `{module}`", f"- [x] `{module}`")
         output.write_text(data+"\n")
 print(len(inventory),"modules,",sum(map(len,inventory.values())),"declarations")

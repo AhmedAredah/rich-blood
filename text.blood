@@ -49,8 +49,7 @@ pub fn Text.stylize(mut t: Text, style: str, start: i64, end: Option<i64>) {
 }
 
 pub fn Text.stylize_before(mut t: Text, style: str, start: i64, end: Option<i64>) {
-    let old = t.spans.clone()
-    t.spans = []
+    let old = std.mem.take(mut t.spans)
     t.stylize(style, start, end)
     for span in old { t.spans.push(span.clone()) }
 }

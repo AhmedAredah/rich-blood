@@ -1,5 +1,6 @@
 namespace rich.console
 
+@derive(Copy)
 pub struct ConsoleDimensions { pub width: u64, pub height: u64 }
 pub struct ConsoleOptions {
     pub size: ConsoleDimensions = ConsoleDimensions { width: 80, height: 25 }
@@ -17,7 +18,7 @@ pub struct ConsoleOptions {
     pub height: Option<u64> = .None
 }
 
-pub fn ConsoleOptions.ascii_only(o: ConsoleOptions) -> bool { !std.text.ascii_lower_str(o.encoding.clone()).starts_with("utf") }
+pub fn ConsoleOptions.ascii_only(o: ConsoleOptions) -> bool { !std.text.ascii_lower_str(o.encoding).starts_with("utf") }
 pub fn ConsoleOptions.update_width(o: ConsoleOptions, width: u64) -> ConsoleOptions {
     let result = o.clone()
     result.min_width = width

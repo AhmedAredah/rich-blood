@@ -1,0 +1,190 @@
+namespace rich._wrap
+
+pub fn words(text: str) -> Vec<(u64,u64,str)> {
+    let out: Vec<(u64,u64,str)> = []
+    let start: u64 = 0
+    let offset: u64 = 0
+    let index: u64 = 0
+    let seen = false
+    let space = false
+    for item in std.text.char_indices(text) {
+        let cp = item.1.to_u64()
+        let blank = cp == 32 || (cp >= 9 && cp <= 13) || cp == 160 || (cp >= 8192 && cp <= 8202) || cp == 12288
+        if !blank {
+            if seen && space {
+                out.push((start,index,text[offset..item.0].clone()))
+                start = index
+                offset = item.0
+            }
+            seen = true
+        }
+        space = blank
+        index += 1
+    }
+    if seen { out.push((start,index,text[offset..text.len()].clone())) }
+    out
+}
+
+pub fn divide_line(text: str, width: u64, fold: bool) -> Vec<u64> {
+    let breaks: Vec<u64> = []
+    let used: u64 = 0
+    for item in words(text) {
+        let start = item.0
+        let n = rich.cells.cell_len(std.text.trim_end(item.2),"auto")
+        if used + n <= width { used += rich.cells.cell_len(item.2,"auto") }
+        else if n > width && fold && width > 0 {
+            for piece in rich.cells.chop_cells(item.2,width,"auto") {
+                if start > 0 { breaks.push(start) }
+                used = rich.cells.cell_len(piece,"auto")
+                start += std.text.char_count(piece)
+            }
+        } else {
+            if start > 0 { breaks.push(start) }
+            used = rich.cells.cell_len(item.2,"auto")
+        }
+    }
+    breaks
+}
+
+namespace rich.containers
+pub struct Renderables<T> { pub renderables: Vec<T> = [] }
+pub fn Renderables.append<T: std.Clone>(mut r: Renderables<T>, renderable: T) { r.renderables.push(renderable.clone()) }
+pub struct Lines { pub lines: Vec<rich.text.Text> = [] }
+pub fn Lines.len(l: Lines) -> u64 { l.lines.len() }
+pub fn Lines.append(mut l: Lines, line: rich.text.Text) { l.lines.push(line.clone()) }
+pub fn Lines.extend(mut l: Lines, lines: Vec<rich.text.Text>) { for line in lines { l.append(line) } }
+pub fn Lines.pop(mut l: Lines, index: i64) -> rich.text.Text fails { NotFound } {
+    let i = if index < 0 { l.len().to_i64() + index } else { index }
+    if i < 0 { fail NotFound {} }
+    l.lines.remove(i.to_u64())?
+}
+
+pub fn Lines.justify(mut l: Lines, console: rich.console.Console, width: u64, justify: str, overflow: str) {
+    for i in 0..l.len() {
+        if justify == "left" { l.lines[i].truncate(width,overflow,true) }
+        else if justify == "center" || justify == "right" {
+            l.lines[i].rstrip()
+            l.lines[i].truncate(width,overflow,false)
+            l.lines[i].align(justify,width," ")
+        } else if justify == "full" && i + 1 < l.len() {
+            let pieces = l.lines[i].split(" ",false,false)
+            if pieces.len() < 2 { continue }
+            let total: u64 = 0
+            for part in pieces.lines { total += part.cell_len() }
+            let gaps = pieces.len() - 1
+            let spaces = std.num.max(gaps,width - std.num.min(width,total))
+            let line = rich.text.Text {}
+            for j in 0..pieces.len() {
+                if j > 0 {
+                    let extra: u64 = if j > gaps - spaces % gaps { 1 } else { 0 }
+                    line.pad_right(spaces / gaps + extra," ")
+                }
+                line.append_text(pieces.lines[j])
+            }
+            l.lines[i] = move line
+        }
+    }
+}
+
+namespace rich.text
+
+pub fn Text.rstrip(mut t: Text) {
+    t.plain = std.text.trim_end(t.plain)
+    trim_spans(mut t)
+}
+pub fn Text.rstrip_end(mut t: Text, size: u64) {
+    let n = std.text.char_count(t.plain)
+    if n > size {
+        let kept = std.num.max(size,std.text.char_count(std.text.trim_end(t.plain)))
+        if kept < n { t.right_crop(n - kept) }
+    }
+}
+
+pub fn Text.divide(t: Text, offsets: Vec<u64>) -> rich.containers.Lines {
+    let result = rich.containers.Lines {}
+    let indices: Vec<u64> = []
+    for item in std.text.char_indices(t.plain) { indices.push(item.0) }
+    indices.push(t.plain.len())
+    let start: u64 = 0
+    for i in 0..(offsets.len()+1) {
+        let end = if i == offsets.len() { indices.len()-1 } else { std.num.clamp(offsets[i],start,indices.len()-1) }
+        let part = t.blank_copy(t.plain[indices[start]..indices[end]].clone())
+        for span in t.spans {
+            let a = std.num.max(span.start,start.to_i64())
+            let b = std.num.min(span.end,end.to_i64())
+            if a < b { part.spans.push(Span { start: a - start.to_i64(), end: b - start.to_i64(), style: span.style.clone() }) }
+        }
+        result.lines.push(move part)
+        start = end
+    }
+    result
+}
+
+pub fn Text.split(t: Text, separator: str, include_separator: bool, allow_blank: bool) -> rich.containers.Lines {
+    if separator.is_empty() || !t.plain.contains(separator) { return rich.containers.Lines { lines: [t.clone()] } }
+    let pieces = t.plain.split(separator)
+    let cuts: Vec<u64> = []
+    let n: u64 = 0
+    for i in 0..(pieces.len()-1) {
+        n += std.text.char_count(pieces[i]) + std.text.char_count(separator)
+        cuts.push(n)
+    }
+    let result = t.divide(cuts)
+    if !include_separator {
+        for i in 0..cuts.len() { result.lines[i].remove_suffix(separator) }
+    }
+    if !allow_blank && t.plain.ends_with(separator) { let _ = result.lines.pop() ?? Text {} }
+    result
+}
+
+pub fn Text.fit(t: Text, width: u64) -> rich.containers.Lines {
+    let lines = t.split("\n",false,false)
+    for i in 0..lines.len() { lines.lines[i].set_length(width) }
+    lines
+}
+
+pub fn Text.expand_tabs(mut t: Text, tab_size: u64) {
+    if !t.plain.contains("\t") { return }
+    let pieces = t.split("\t",false,true)
+    let result = t.blank_copy("")
+    for i in 0..pieces.len() {
+        if i > 0 && tab_size > 0 {
+            let rows = result.plain.split("\n")
+            let col = rich.cells.cell_len(rows[rows.len()-1],"auto")
+            result.pad_right(tab_size - col % tab_size," ")
+        }
+        result.append_text(pieces.lines[i])
+    }
+    t.plain = result.plain.clone()
+    t.spans = result.spans.clone()
+}
+
+pub fn Text.wrap(t: Text, console: rich.console.Console, width: u64, justify: str, overflow: str, tab_size: u64, no_wrap: bool) -> rich.containers.Lines {
+    let out = rich.containers.Lines {}
+    let mode = if overflow.is_empty() { if t.overflow.is_empty() { "fold" } else { t.overflow.clone() } } else { overflow.clone() }
+    let align = if justify.is_empty() { t.justify.clone() } else { justify.clone() }
+    let rows = t.split("\n",false,true)
+    for row in rows.lines {
+        let line = row.clone()
+        line.expand_tabs(tab_size)
+        if mode == "ignore" { out.append(line); continue }
+        let offsets: Vec<u64> = if no_wrap || t.no_wrap { [] } else { rich._wrap.divide_line(line.plain,width,mode == "fold") }
+        let parts = line.divide(offsets)
+        for i in 0..parts.len() { parts.lines[i].rstrip_end(width) }
+        parts.justify(console,width,align,mode)
+        for i in 0..parts.len() { parts.lines[i].truncate(width,mode,false) }
+        out.extend(parts.lines)
+    }
+    out
+}
+
+test "wrap styles across line breaks and preserve blank lines" {
+    let c = rich.console.Console.new()
+    let t = Text.from_markup("[red]Hello world[/]\n")?
+    let lines = t.wrap(c,5,"","fold",8,false)
+    assert lines.len() == 3
+    assert lines.lines[0].plain == "Hello"
+    assert lines.lines[1].plain == "world"
+    assert lines.lines[1].spans[0].start == 0
+    assert lines.lines[1].spans[0].end == 5
+}

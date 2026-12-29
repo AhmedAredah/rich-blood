@@ -1,0 +1,90 @@
+namespace rich.columns
+pub struct Columns {
+    pub renderables: Vec<str> = []
+    pub padding: Vec<u64> = [0,1]
+    pub width: Option<u64> = .None
+    pub expand: bool = false
+    pub equal: bool = false
+    pub column_first: bool = false
+    pub right_to_left: bool = false
+    pub align: str = "left"
+    pub title: str = ""
+}
+
+pub fn Columns.new(renderables: Vec<str>) -> Columns { Columns { renderables: renderables.clone() } }
+pub fn Columns.add_renderable(mut c: Columns, renderable: str) { c.renderables.push(renderable.clone()) }
+
+priv fn position(n: u64, count: u64, row: u64, col: u64, down: bool) -> u64 {
+    if !down { return row * count + col }
+    let size = n / count
+    let remainder = n % count
+    if row >= size && col >= remainder { return n }
+    col * size + std.num.min(remainder,col) + row
+}
+
+impl rich.console.ConsoleRenderable for Columns {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let n = value.renderables.len()
+        if n == 0 { return rich.text.Text { end: "" } }
+        let p = rich.padding.Padding.unpack(value.padding) ?? (0,1,0,1)
+        let gap = std.num.max(p.1,p.3)
+        let widths: Vec<u64> = []
+        let largest: u64 = 0
+        for item in value.renderables {
+            let text = console.render_str(item)?
+            let w = text.cell_len()
+            largest = std.num.max(largest,w)
+            widths.push(w)
+        }
+        let count = n
+        if value.width is .Some(w) { count = std.num.max(1, options.max_width / std.num.max(1,w + gap)) }
+        else {
+            while count > 1 {
+                let measured: Vec<u64> = Vec.filled(count,0)
+                let needed: u64 = 0
+                let next_count = count
+                for k in 0..n {
+                    let col = k % count
+                    let i = position(n,count,k / count,col,value.column_first)
+                    if k > 0 && k < count { needed += gap }
+                    let w = if value.equal { largest } else { widths[i] }
+                    if w > measured[col] { needed += w - measured[col]; measured[col] = w }
+                    if needed > options.max_width { next_count = std.num.max(1,std.num.min(k,count-1)); break }
+                }
+                if next_count == count { break }
+                count = next_count
+            }
+        }
+        let table = rich.table.Table.grid(value.padding)
+        table.title = value.title.clone()
+        table.expand = value.expand
+        for col in 0..count {
+            table.add_column("")
+            table.columns[col].justify = value.align.clone()
+            table.columns[col].width = if value.equal { .Some(largest) } else { value.width }
+        }
+        for row in 0..((n + count - 1) / count) {
+            let cells: Vec<str> = []
+            for j in 0..count {
+                let col = if value.right_to_left { count - 1 - j } else { j }
+                let i = position(n,count,row,col,value.column_first)
+                if i < n { cells.push(value.renderables[i].clone()) } else { cells.push("") }
+            }
+            table.add_row(cells)
+        }
+        table.__rich_console__(console, options)?
+    }
+}
+
+test "column order and cell spacing" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 9
+        let columns = Columns.new(["aa","bbbb","cc","d"])
+        c.begin_capture()
+        c.print(columns)?
+        columns.column_first = true
+        c.print(columns)?
+        assert c.end_capture() == "aa bbbb\ncc d   \naa   cc\nbbbb d \n"
+    }
+}

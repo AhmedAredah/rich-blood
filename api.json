@@ -68,46 +68,6 @@
       "decorators": [],
       "args": "",
       "returns": "Table"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console(file=io.StringIO(), force_terminal=True)"
-    },
-    {
-      "name": "test_card",
-      "kind": "field",
-      "declaration": "test_card = make_test_card()"
-    },
-    {
-      "name": "start",
-      "kind": "field",
-      "declaration": "start = process_time()"
-    },
-    {
-      "name": "pre_cache_taken",
-      "kind": "field",
-      "declaration": "pre_cache_taken = round((process_time() - start) * 1000.0, 1)"
-    },
-    {
-      "name": "start",
-      "kind": "field",
-      "declaration": "start = process_time()"
-    },
-    {
-      "name": "taken",
-      "kind": "field",
-      "declaration": "taken = round((process_time() - start) * 1000.0, 1)"
-    },
-    {
-      "name": "c",
-      "kind": "field",
-      "declaration": "c = Console(record=True)"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console()"
     }
   ],
   "rich._emoji_codes": [
@@ -218,11 +178,6 @@
       "decorators": [],
       "args": "self, console: 'Console', renderables: Iterable['ConsoleRenderable'], log_time: datetime | None=None, time_format: str | FormatTimeCallable | None=None, level: TextType='', path: str | None=None, line_no: int | None=None, link_path: str | None=None",
       "returns": "'Table'"
-    },
-    {
-      "name": "c",
-      "kind": "field",
-      "declaration": "c = Console()"
     }
   ],
   "rich._loop": [
@@ -471,34 +426,6 @@
       "decorators": [],
       "args": "total: int, ratios: list[int], minimums: list[int] | None=None",
       "returns": "list[int]"
-    },
-    {
-      "name": "E",
-      "kind": "ClassDef",
-      "decorators": [
-        "dataclass"
-      ],
-      "bases": []
-    },
-    {
-      "name": "E.size",
-      "kind": "field",
-      "declaration": "size: int | None = None"
-    },
-    {
-      "name": "E.ratio",
-      "kind": "field",
-      "declaration": "ratio: int = 1"
-    },
-    {
-      "name": "E.minimum_size",
-      "kind": "field",
-      "declaration": "minimum_size: int = 1"
-    },
-    {
-      "name": "resolved",
-      "kind": "field",
-      "declaration": "resolved = ratio_resolve(110, [E(None, 1, 1), E(None, 1, 1), E(None, 1, 1)])"
     }
   ],
   "rich._spinners": [
@@ -1010,31 +937,6 @@
       "decorators": [],
       "args": "self, title: str",
       "returns": "None"
-    },
-    {
-      "name": "handle",
-      "kind": "field",
-      "declaration": "handle = GetStdHandle()"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console()"
-    },
-    {
-      "name": "term",
-      "kind": "field",
-      "declaration": "term = LegacyWindowsTerm(sys.stdout)"
-    },
-    {
-      "name": "style",
-      "kind": "field",
-      "declaration": "style = Style(color='black', bgcolor='red')"
-    },
-    {
-      "name": "heading",
-      "kind": "field",
-      "declaration": "heading = Style.parse('black on green')"
     }
   ],
   "rich._windows": [
@@ -1079,11 +981,6 @@
       "decorators": [],
       "args": "",
       "returns": "WindowsConsoleFeatures"
-    },
-    {
-      "name": "features",
-      "kind": "field",
-      "declaration": "features = get_windows_console_features()"
     }
   ],
   "rich._windows_renderer": [
@@ -1114,16 +1011,6 @@
       "decorators": [],
       "args": "text: str, width: int, fold: bool=True",
       "returns": "list[int]"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console(width=10)"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console(width=20)"
     }
   ],
   "rich.abc": [
@@ -1143,22 +1030,6 @@
       ],
       "args": "cls, other: type",
       "returns": "bool"
-    },
-    {
-      "name": "t",
-      "kind": "field",
-      "declaration": "t = Text()"
-    },
-    {
-      "name": "Foo",
-      "kind": "ClassDef",
-      "decorators": [],
-      "bases": []
-    },
-    {
-      "name": "f",
-      "kind": "field",
-      "declaration": "f = Foo()"
     }
   ],
   "rich.align": [
@@ -1270,21 +1141,6 @@
       "decorators": [],
       "args": "self, console: 'Console', options: 'ConsoleOptions'",
       "returns": "Measurement"
-    },
-    {
-      "name": "highlighter",
-      "kind": "field",
-      "declaration": "highlighter = ReprHighlighter()"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console()"
-    },
-    {
-      "name": "panel",
-      "kind": "field",
-      "declaration": "panel = Panel(Group(Align.left(highlighter(\"align='left'\")), Align.center(highlighter(\"align='center'\")), Align.right(highlighter(\"align='right'\"))), width=60, style='on dark_blue', title='Align')"
     }
   ],
   "rich.ansi": [
@@ -1324,33 +1180,6 @@
       "decorators": [],
       "args": "self, line: str",
       "returns": "Text"
-    },
-    {
-      "name": "decoder",
-      "kind": "field",
-      "declaration": "decoder = AnsiDecoder()"
-    },
-    {
-      "name": "stdout",
-      "kind": "field",
-      "declaration": "stdout = io.BytesIO()"
-    },
-    {
-      "name": "read",
-      "kind": "FunctionDef",
-      "decorators": [],
-      "args": "fd: int",
-      "returns": "bytes"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console(record=True)"
-    },
-    {
-      "name": "stdout_result",
-      "kind": "field",
-      "declaration": "stdout_result = stdout.getvalue().decode('utf-8')"
     }
   ],
   "rich.bar": [
@@ -1573,26 +1402,6 @@
       "name": "PLAIN_HEADED_SUBSTITUTIONS",
       "kind": "field",
       "declaration": "PLAIN_HEADED_SUBSTITUTIONS = {HEAVY_HEAD: SQUARE, SQUARE_DOUBLE_HEAD: SQUARE, MINIMAL_DOUBLE_HEAD: MINIMAL, MINIMAL_HEAVY_HEAD: MINIMAL, ASCII_DOUBLE_HEAD: ASCII2}"
-    },
-    {
-      "name": "box",
-      "kind": "export",
-      "declaration": "from . import box as box"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console(record=True)"
-    },
-    {
-      "name": "BOXES",
-      "kind": "field",
-      "declaration": "BOXES = ['ASCII', 'ASCII2', 'ASCII_DOUBLE_HEAD', 'SQUARE', 'SQUARE_DOUBLE_HEAD', 'MINIMAL', 'MINIMAL_HEAVY_HEAD', 'MINIMAL_DOUBLE_HEAD', 'SIMPLE', 'SIMPLE_HEAD', 'SIMPLE_HEAVY', 'HORIZONTALS', 'ROUNDED', 'HEAVY', 'HEAVY_EDGE', 'HEAVY_HEAD', 'DOUBLE', 'DOUBLE_EDGE', 'MARKDOWN']"
-    },
-    {
-      "name": "columns",
-      "kind": "field",
-      "declaration": "columns = Columns(expand=True, padding=2)"
     }
   ],
   "rich.cells": [
@@ -1939,21 +1748,6 @@
       "decorators": [],
       "args": "color1: ColorTriplet, color2: ColorTriplet, cross_fade: float=0.5",
       "returns": "ColorTriplet"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console()"
-    },
-    {
-      "name": "table",
-      "kind": "field",
-      "declaration": "table = Table(show_footer=False, show_edge=True)"
-    },
-    {
-      "name": "colors",
-      "kind": "field",
-      "declaration": "colors = sorted(((v, k) for k, v in ANSI_COLOR_NAMES.items()))"
     }
   ],
   "rich.color_triplet": [
@@ -2037,21 +1831,6 @@
       "decorators": [],
       "args": "self, console: Console, options: ConsoleOptions",
       "returns": "RenderResult"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console()"
-    },
-    {
-      "name": "files",
-      "kind": "field",
-      "declaration": "files = [f'{i} {s}' for i, s in enumerate(sorted(os.listdir()))]"
-    },
-    {
-      "name": "columns",
-      "kind": "field",
-      "declaration": "columns = Columns(files, padding=(0, 1), expand=False, equal=False)"
     }
   ],
   "rich.console": [
@@ -3002,11 +2781,6 @@
       "decorators": [],
       "args": "self, path: str | PathLike[str], *, title: str='Rich', theme: TerminalTheme | None=None, clear: bool=True, code_format: str=CONSOLE_SVG_FORMAT, font_aspect_ratio: float=0.61, unique_id: str | None=None",
       "returns": "None"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console(record=True)"
     }
   ],
   "rich.constrain": [
@@ -3326,11 +3100,6 @@
       "decorators": [],
       "args": "text: str, _translate_table: dict[int, str]=CONTROL_ESCAPE",
       "returns": "str"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console()"
     }
   ],
   "rich.default_styles": [
@@ -3338,31 +3107,6 @@
       "name": "DEFAULT_STYLES",
       "kind": "field",
       "declaration": "DEFAULT_STYLES: dict[str, Style] = {'none': Style.null(), 'reset': Style(color='default', bgcolor='default', dim=False, bold=False, italic=False, underline=False, blink=False, blink2=False, reverse=False, conceal=False, strike=False), 'dim': Style(dim=True), 'bright': Style(dim=False), 'bold': Style(bold=True), 'strong': Style(bold=True), 'code': Style(reverse=True, bold=True), 'italic': Style(italic=True), 'emphasize': Style(italic=True), 'underline': Style(underline=True), 'blink': Style(blink=True), 'blink2': Style(blink2=True), 'reverse': Style(reverse=True), 'strike': Style(strike=True), 'black': Style(color='black'), 'red': Style(color='red'), 'green': Style(color='green'), 'yellow': Style(color='yellow'), 'magenta': Style(color='magenta'), 'cyan': Style(color='cyan'), 'white': Style(color='white'), 'inspect.attr': Style(color='yellow', italic=True), 'inspect.attr.dunder': Style(color='yellow', italic=True, dim=True), 'inspect.callable': Style(bold=True, color='red'), 'inspect.async_def': Style(italic=True, color='bright_cyan'), 'inspect.def': Style(italic=True, color='bright_cyan'), 'inspect.class': Style(italic=True, color='bright_cyan'), 'inspect.error': Style(bold=True, color='red'), 'inspect.equals': Style(), 'inspect.help': Style(color='cyan'), 'inspect.doc': Style(dim=True), 'inspect.value.border': Style(color='green'), 'live.ellipsis': Style(bold=True, color='red'), 'layout.tree.row': Style(dim=False, color='red'), 'layout.tree.column': Style(dim=False, color='blue'), 'logging.keyword': Style(bold=True, color='yellow'), 'logging.level.notset': Style(dim=True), 'logging.level.debug': Style(color='green'), 'logging.level.info': Style(color='blue'), 'logging.level.warning': Style(color='yellow'), 'logging.level.error': Style(color='red', bold=True), 'logging.level.critical': Style(color='red', bold=True, reverse=True), 'log.level': Style.null(), 'log.time': Style(color='cyan', dim=True), 'log.message': Style.null(), 'log.path': Style(dim=True), 'repr.ellipsis': Style(color='yellow'), 'repr.indent': Style(color='green', dim=True), 'repr.error': Style(color='red', bold=True), 'repr.str': Style(color='green', italic=False, bold=False), 'repr.brace': Style(bold=True), 'repr.comma': Style(bold=True), 'repr.ipv4': Style(bold=True, color='bright_green'), 'repr.ipv6': Style(bold=True, color='bright_green'), 'repr.eui48': Style(bold=True, color='bright_green'), 'repr.eui64': Style(bold=True, color='bright_green'), 'repr.tag_start': Style(bold=True), 'repr.tag_name': Style(color='bright_magenta', bold=True), 'repr.tag_contents': Style(color='default'), 'repr.tag_end': Style(bold=True), 'repr.attrib_name': Style(color='yellow', italic=False), 'repr.attrib_equal': Style(bold=True), 'repr.attrib_value': Style(color='magenta', italic=False), 'repr.number': Style(color='cyan', bold=True, italic=False), 'repr.number_complex': Style(color='cyan', bold=True, italic=False), 'repr.bool_true': Style(color='bright_green', italic=True), 'repr.bool_false': Style(color='bright_red', italic=True), 'repr.none': Style(color='magenta', italic=True), 'repr.url': Style(underline=True, color='bright_blue', italic=False, bold=False), 'repr.uuid': Style(color='bright_yellow', bold=False), 'repr.call': Style(color='magenta', bold=True), 'repr.path': Style(color='magenta'), 'repr.filename': Style(color='bright_magenta'), 'rule.line': Style(color='bright_green'), 'rule.text': Style.null(), 'json.brace': Style(bold=True), 'json.bool_true': Style(color='bright_green', italic=True), 'json.bool_false': Style(color='bright_red', italic=True), 'json.null': Style(color='magenta', italic=True), 'json.number': Style(color='cyan', bold=True, italic=False), 'json.str': Style(color='green', italic=False, bold=False), 'json.key': Style(color='blue', bold=True), 'prompt': Style.null(), 'prompt.choices': Style(color='magenta', bold=True), 'prompt.default': Style(color='cyan', bold=True), 'prompt.invalid': Style(color='red'), 'prompt.invalid.choice': Style(color='red'), 'pretty': Style.null(), 'scope.border': Style(color='blue'), 'scope.key': Style(color='yellow', italic=True), 'scope.key.special': Style(color='yellow', italic=True, dim=True), 'scope.equals': Style(color='red'), 'table.header': Style(bold=True), 'table.footer': Style(bold=True), 'table.cell': Style.null(), 'table.title': Style(italic=True), 'table.caption': Style(italic=True, dim=True), 'traceback.error': Style(color='red', italic=True), 'traceback.border.syntax_error': Style(color='bright_red'), 'traceback.border': Style(color='red'), 'traceback.text': Style.null(), 'traceback.title': Style(color='red', bold=True), 'traceback.exc_type': Style(color='bright_red', bold=True), 'traceback.exc_value': Style.null(), 'traceback.offset': Style(color='bright_red', bold=True), 'traceback.error_range': Style(underline=True, bold=True), 'traceback.note': Style(color='green', bold=True), 'traceback.group.border': Style(color='magenta'), 'bar.back': Style(color='grey23'), 'bar.complete': Style(color='rgb(249,38,114)'), 'bar.finished': Style(color='rgb(114,156,31)'), 'bar.pulse': Style(color='rgb(249,38,114)'), 'progress.description': Style.null(), 'progress.filesize': Style(color='green'), 'progress.filesize.total': Style(color='green'), 'progress.download': Style(color='green'), 'progress.elapsed': Style(color='yellow'), 'progress.percentage': Style(color='magenta'), 'progress.remaining': Style(color='cyan'), 'progress.data.speed': Style(color='red'), 'progress.spinner': Style(color='green'), 'status.spinner': Style(color='green'), 'tree': Style(), 'tree.line': Style(), 'markdown.paragraph': Style(), 'markdown.text': Style(), 'markdown.em': Style(italic=True), 'markdown.emph': Style(italic=True), 'markdown.strong': Style(bold=True), 'markdown.code': Style(bold=True, color='cyan', bgcolor='black'), 'markdown.code_block': Style(color='cyan', bgcolor='black'), 'markdown.block_quote': Style(color='magenta'), 'markdown.list': Style(color='cyan'), 'markdown.item': Style(), 'markdown.item.bullet': Style(bold=True), 'markdown.item.number': Style(color='cyan'), 'markdown.hr': Style(dim=True), 'markdown.h1.border': Style(), 'markdown.h1': Style(bold=True, underline=True), 'markdown.h2': Style(color='magenta', underline=True), 'markdown.h3': Style(color='magenta', bold=True), 'markdown.h4': Style(color='magenta', italic=True), 'markdown.h5': Style(italic=True), 'markdown.h6': Style(dim=True), 'markdown.h7': Style(italic=True, dim=True), 'markdown.link': Style(color='bright_blue'), 'markdown.link_url': Style(color='blue', underline=True), 'markdown.s': Style(strike=True), 'markdown.table.border': Style(color='cyan'), 'markdown.table.header': Style(color='cyan', bold=False), 'markdown.kbd': Style(bold=True, color='bright_yellow'), 'iso8601.date': Style(color='blue'), 'iso8601.time': Style(color='magenta'), 'iso8601.timezone': Style(color='yellow')}"
-    },
-    {
-      "name": "parser",
-      "kind": "field",
-      "declaration": "parser = argparse.ArgumentParser()"
-    },
-    {
-      "name": "args",
-      "kind": "field",
-      "declaration": "args = parser.parse_args()"
-    },
-    {
-      "name": "html",
-      "kind": "field",
-      "declaration": "html: bool = args.html"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console(record=True, width=70, file=io.StringIO()) if html else Console()"
-    },
-    {
-      "name": "table",
-      "kind": "field",
-      "declaration": "table = Table('Name', 'Styling')"
     }
   ],
   "rich.diagnose": [
@@ -3437,16 +3181,6 @@
       "decorators": [],
       "args": "self, console: 'Console', options: 'ConsoleOptions'",
       "returns": "'RenderResult'"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console(record=True)"
-    },
-    {
-      "name": "columns",
-      "kind": "field",
-      "declaration": "columns = Columns((f':{name}: {name}' for name in sorted(EMOJI.keys()) if '\\u200d' not in name), column_first=True)"
     }
   ],
   "rich.errors": [
@@ -3735,11 +3469,6 @@
       "name": "ISO8601Highlighter.highlights",
       "kind": "field",
       "declaration": "highlights: ClassVar[Sequence[str]] = ['^(?P<year>[0-9]{4})-(?P<month>1[0-2]|0[1-9])$', '^(?P<date>(?P<year>[0-9]{4})(?P<month>1[0-2]|0[1-9])(?P<day>3[01]|0[1-9]|[12][0-9]))$', '^(?P<date>(?P<year>[0-9]{4})-?(?P<day>36[0-6]|3[0-5][0-9]|[12][0-9]{2}|0[1-9][0-9]|00[1-9]))$', '^(?P<date>(?P<year>[0-9]{4})-?W(?P<week>5[0-3]|[1-4][0-9]|0[1-9]))$', '^(?P<date>(?P<year>[0-9]{4})-?W(?P<week>5[0-3]|[1-4][0-9]|0[1-9])-?(?P<day>[1-7]))$', '^(?P<time>(?P<hour>2[0-3]|[01][0-9]):?(?P<minute>[0-5][0-9]))$', '^(?P<time>(?P<hour>2[0-3]|[01][0-9])(?P<minute>[0-5][0-9])(?P<second>[0-5][0-9]))$', '^(?P<timezone>(Z|[+-](?:2[0-3]|[01][0-9])(?::?(?:[0-5][0-9]))?))$', '^(?P<time>(?P<hour>2[0-3]|[01][0-9])(?P<minute>[0-5][0-9])(?P<second>[0-5][0-9]))(?P<timezone>Z|[+-](?:2[0-3]|[01][0-9])(?::?(?:[0-5][0-9]))?)$', '^(?P<date>(?P<year>[0-9]{4})(?P<hyphen>-)?(?P<month>1[0-2]|0[1-9])(?(hyphen)-)(?P<day>3[01]|0[1-9]|[12][0-9])) (?P<time>(?P<hour>2[0-3]|[01][0-9])(?(hyphen):)(?P<minute>[0-5][0-9])(?(hyphen):)(?P<second>[0-5][0-9]))$', '^(?P<date>(?P<year>-?(?:[1-9][0-9]*)?[0-9]{4})-(?P<month>1[0-2]|0[1-9])-(?P<day>3[01]|0[1-9]|[12][0-9]))(?P<timezone>Z|[+-](?:2[0-3]|[01][0-9]):[0-5][0-9])?$', '^(?P<time>(?P<hour>2[0-3]|[01][0-9]):(?P<minute>[0-5][0-9]):(?P<second>[0-5][0-9])(?P<frac>\\\\.[0-9]+)?)(?P<timezone>Z|[+-](?:2[0-3]|[01][0-9]):[0-5][0-9])?$', '^(?P<date>(?P<year>-?(?:[1-9][0-9]*)?[0-9]{4})-(?P<month>1[0-2]|0[1-9])-(?P<day>3[01]|0[1-9]|[12][0-9]))T(?P<time>(?P<hour>2[0-3]|[01][0-9]):(?P<minute>[0-5][0-9]):(?P<second>[0-5][0-9])(?P<ms>\\\\.[0-9]+)?)(?P<timezone>Z|[+-](?:2[0-3]|[01][0-9]):[0-5][0-9])?$']"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console()"
     }
   ],
   "rich.json": [
@@ -3771,36 +3500,6 @@
       "decorators": [],
       "args": "self",
       "returns": "Text"
-    },
-    {
-      "name": "parser",
-      "kind": "field",
-      "declaration": "parser = argparse.ArgumentParser(description='Pretty print json')"
-    },
-    {
-      "name": "args",
-      "kind": "field",
-      "declaration": "args = parser.parse_args()"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console()"
-    },
-    {
-      "name": "error_console",
-      "kind": "field",
-      "declaration": "error_console = Console(stderr=True)"
-    },
-    {
-      "name": "json_data",
-      "kind": "field",
-      "declaration": "json_data = sys.stdin.read()"
-    },
-    {
-      "name": "json_data",
-      "kind": "field",
-      "declaration": "json_data = Path(args.path).read_text()"
     }
   ],
   "rich.jupyter": [
@@ -4112,16 +3811,6 @@
       "decorators": [],
       "args": "self, console: Console, options: ConsoleOptions",
       "returns": "RenderResult"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console()"
-    },
-    {
-      "name": "layout",
-      "kind": "field",
-      "declaration": "layout = Layout()"
     }
   ],
   "rich.live": [
@@ -4214,41 +3903,6 @@
       "decorators": [],
       "args": "self, renderables: list[ConsoleRenderable]",
       "returns": "list[ConsoleRenderable]"
-    },
-    {
-      "name": "Live",
-      "kind": "export",
-      "declaration": "from .live import Live as Live"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console()"
-    },
-    {
-      "name": "syntax",
-      "kind": "field",
-      "declaration": "syntax = Syntax('def loop_last(values: Iterable[T]) -> Iterable[Tuple[bool, T]]:\\n    \"\"\"Iterate and generate a tuple with a flag for last value.\"\"\"\\n    iter_values = iter(values)\\n    try:\\n        previous_value = next(iter_values)\\n    except StopIteration:\\n        return\\n    for value in iter_values:\\n        yield False, previous_value\\n        previous_value = value\\n    yield True, previous_value', 'python', line_numbers=True)"
-    },
-    {
-      "name": "table",
-      "kind": "field",
-      "declaration": "table = Table('foo', 'bar', 'baz')"
-    },
-    {
-      "name": "progress_renderables",
-      "kind": "field",
-      "declaration": "progress_renderables = ['You can make the terminal shorter and taller to see the live table hideText may be printed while the progress bars are rendering.', Panel('In fact, [i]any[/i] renderable will work'), 'Such as [magenta]tables[/]...', table, 'Pretty printed structures...', {'type': 'example', 'text': 'Pretty printed'}, 'Syntax...', syntax, Rule('Give it a try!')]"
-    },
-    {
-      "name": "examples",
-      "kind": "field",
-      "declaration": "examples = cycle(progress_renderables)"
-    },
-    {
-      "name": "exchanges",
-      "kind": "field",
-      "declaration": "exchanges = ['SGD', 'MYR', 'EUR', 'USD', 'AUD', 'JPY', 'CNH', 'HKD', 'CAD', 'INR', 'DKK', 'GBP', 'RUB', 'NZD', 'MXN', 'IDR', 'TWD', 'THB', 'VND']"
     }
   ],
   "rich.live_render": [
@@ -4361,23 +4015,6 @@
       "decorators": [],
       "args": "self, *, record: LogRecord, traceback: Traceback | None, message_renderable: ConsoleRenderable",
       "returns": "ConsoleRenderable"
-    },
-    {
-      "name": "FORMAT",
-      "kind": "field",
-      "declaration": "FORMAT = '%(message)s'"
-    },
-    {
-      "name": "log",
-      "kind": "field",
-      "declaration": "log = logging.getLogger('rich')"
-    },
-    {
-      "name": "divide",
-      "kind": "FunctionDef",
-      "decorators": [],
-      "args": "",
-      "returns": "None"
     }
   ],
   "rich.markdown": [
@@ -5016,41 +4653,6 @@
       "decorators": [],
       "args": "self, console: Console, options: ConsoleOptions",
       "returns": "RenderResult"
-    },
-    {
-      "name": "parser",
-      "kind": "field",
-      "declaration": "parser = argparse.ArgumentParser(description='Render Markdown to the console with Rich')"
-    },
-    {
-      "name": "args",
-      "kind": "field",
-      "declaration": "args = parser.parse_args()"
-    },
-    {
-      "name": "markdown_body",
-      "kind": "field",
-      "declaration": "markdown_body = sys.stdin.read()"
-    },
-    {
-      "name": "markdown",
-      "kind": "field",
-      "declaration": "markdown = Markdown(markdown_body, justify='full' if args.justify else 'left', code_theme=args.code_theme, hyperlinks=args.hyperlinks, inline_code_lexer=args.inline_code_lexer)"
-    },
-    {
-      "name": "fileio",
-      "kind": "field",
-      "declaration": "fileio = io.StringIO()"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console(file=fileio, force_terminal=args.force_color, width=args.width)"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console(force_terminal=args.force_color, width=args.width, record=True)"
     }
   ],
   "rich.markup": [
@@ -5111,16 +4713,6 @@
       "decorators": [],
       "args": "markup: str, style: str | Style='', emoji: bool=True, emoji_variant: EmojiVariant | None=None",
       "returns": "Text"
-    },
-    {
-      "name": "MARKUP",
-      "kind": "field",
-      "declaration": "MARKUP = ['[red]Hello World[/red]', '[magenta]Hello [b]World[/b]', '[bold]Bold[italic] bold and italic [/bold]italic[/italic]', 'Click [link=https://www.willmcgugan.com]here[/link] to visit my Blog', ':warning-emoji: [bold red blink] DANGER![/]']"
-    },
-    {
-      "name": "grid",
-      "kind": "field",
-      "declaration": "grid = Table('Markup', 'Result', padding=(0, 1))"
     }
   ],
   "rich.measure": [
@@ -5289,11 +4881,6 @@
       "decorators": [],
       "args": "self, content: str",
       "returns": "None"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console()"
     }
   ],
   "rich.palette": [
@@ -5332,24 +4919,6 @@
       ],
       "args": "self, color: tuple[int, int, int]",
       "returns": "int"
-    },
-    {
-      "name": "ColorBox",
-      "kind": "ClassDef",
-      "decorators": [],
-      "bases": []
-    },
-    {
-      "name": "ColorBox.__rich_console__",
-      "kind": "FunctionDef",
-      "decorators": [],
-      "args": "self, console: Console, options: ConsoleOptions",
-      "returns": "Iterable[Segment]"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console()"
     }
   ],
   "rich.panel": [
@@ -5390,16 +4959,6 @@
       "decorators": [],
       "args": "self, console: 'Console', options: 'ConsoleOptions'",
       "returns": "'Measurement'"
-    },
-    {
-      "name": "c",
-      "kind": "field",
-      "declaration": "c = Console()"
-    },
-    {
-      "name": "p",
-      "kind": "field",
-      "declaration": "p = Panel('Hello, World!', title='rich.Panel', style='white on blue', box=DOUBLE, padding=1)"
     }
   ],
   "rich.pretty": [
@@ -5557,75 +5116,6 @@
       "decorators": [],
       "args": "_object: Any, *, console: 'Console | None'=None, indent_guides: bool=True, max_length: int | None=None, max_string: int | None=None, max_depth: int | None=None, expand_all: bool=False",
       "returns": "None"
-    },
-    {
-      "name": "BrokenRepr",
-      "kind": "ClassDef",
-      "decorators": [],
-      "bases": []
-    },
-    {
-      "name": "BrokenRepr.__repr__",
-      "kind": "FunctionDef",
-      "decorators": [],
-      "args": "self",
-      "returns": "str"
-    },
-    {
-      "name": "StockKeepingUnit",
-      "kind": "ClassDef",
-      "decorators": [],
-      "bases": [
-        "NamedTuple"
-      ]
-    },
-    {
-      "name": "StockKeepingUnit.name",
-      "kind": "field",
-      "declaration": "name: str"
-    },
-    {
-      "name": "StockKeepingUnit.description",
-      "kind": "field",
-      "declaration": "description: str"
-    },
-    {
-      "name": "StockKeepingUnit.price",
-      "kind": "field",
-      "declaration": "price: float"
-    },
-    {
-      "name": "StockKeepingUnit.category",
-      "kind": "field",
-      "declaration": "category: str"
-    },
-    {
-      "name": "StockKeepingUnit.reviews",
-      "kind": "field",
-      "declaration": "reviews: list[str]"
-    },
-    {
-      "name": "d",
-      "kind": "field",
-      "declaration": "d = defaultdict(int)"
-    },
-    {
-      "name": "data",
-      "kind": "field",
-      "declaration": "data = {'foo': [1, 'Hello World!', 100.123, 323.232, 432324.0, {5, 6, 7, (1, 2, 3, 4), 8}], 'bar': frozenset({1, 2, 3}), 'defaultdict': defaultdict(list, {'crumble': ['apple', 'rhubarb', 'butter', 'sugar', 'flour']}), 'counter': Counter(['apple', 'orange', 'pear', 'kumquat', 'kumquat', 'durian' * 100]), 'atomic': (False, True, None), 'namedtuple': StockKeepingUnit('Sparkling British Spring Water', 'Carbonated spring water', 0.9, 'water', ['its amazing!', 'its terrible!']), 'Broken': BrokenRepr()}"
-    },
-    {
-      "name": "Thing",
-      "kind": "ClassDef",
-      "decorators": [],
-      "bases": []
-    },
-    {
-      "name": "Thing.__repr__",
-      "kind": "FunctionDef",
-      "decorators": [],
-      "args": "self",
-      "returns": "str"
     }
   ],
   "rich.progress": [
@@ -6339,31 +5829,6 @@
       "decorators": [],
       "args": "self, task_id: TaskID",
       "returns": "None"
-    },
-    {
-      "name": "syntax",
-      "kind": "field",
-      "declaration": "syntax = Syntax('def loop_last(values: Iterable[T]) -> Iterable[Tuple[bool, T]]:\\n    \"\"\"Iterate and generate a tuple with a flag for last value.\"\"\"\\n    iter_values = iter(values)\\n    try:\\n        previous_value = next(iter_values)\\n    except StopIteration:\\n        return\\n    for value in iter_values:\\n        yield False, previous_value\\n        previous_value = value\\n    yield True, previous_value', 'python', line_numbers=True)"
-    },
-    {
-      "name": "table",
-      "kind": "field",
-      "declaration": "table = Table('foo', 'bar', 'baz')"
-    },
-    {
-      "name": "progress_renderables",
-      "kind": "field",
-      "declaration": "progress_renderables = ['Text may be printed while the progress bars are rendering.', Panel('In fact, [i]any[/i] renderable will work'), 'Such as [magenta]tables[/]...', table, 'Pretty printed structures...', {'type': 'example', 'text': 'Pretty printed'}, 'Syntax...', syntax, Rule('Give it a try!')]"
-    },
-    {
-      "name": "examples",
-      "kind": "field",
-      "declaration": "examples = cycle(progress_renderables)"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console(record=True)"
     }
   ],
   "rich.progress_bar": [
@@ -6423,16 +5888,6 @@
       "decorators": [],
       "args": "self, console: Console, options: ConsoleOptions",
       "returns": "Measurement"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console()"
-    },
-    {
-      "name": "bar",
-      "kind": "field",
-      "declaration": "bar = ProgressBar(width=50, total=100)"
     }
   ],
   "rich.prompt": [
@@ -6706,16 +6161,6 @@
       "decorators": [],
       "args": "self, value: str",
       "returns": "bool"
-    },
-    {
-      "name": "fruit",
-      "kind": "field",
-      "declaration": "fruit = Prompt.ask('Enter a fruit', choices=['apple', 'orange', 'pear'])"
-    },
-    {
-      "name": "doggie",
-      "kind": "field",
-      "declaration": "doggie = Prompt.ask(\"What's the best Dog? (Case INSENSITIVE)\", choices=['Border Terrier', 'Collie', 'Labradoodle'], case_sensitive=False)"
     }
   ],
   "rich.protocol": [
@@ -6837,31 +6282,6 @@
       "decorators": [],
       "args": "cls: type[T] | None=None, *, angular: bool=False",
       "returns": "type[T] | Callable[[type[T]], type[T]]"
-    },
-    {
-      "name": "Foo",
-      "kind": "ClassDef",
-      "decorators": [
-        "auto"
-      ],
-      "bases": []
-    },
-    {
-      "name": "Foo.__rich_repr__",
-      "kind": "FunctionDef",
-      "decorators": [],
-      "args": "self",
-      "returns": "Result"
-    },
-    {
-      "name": "foo",
-      "kind": "field",
-      "declaration": "foo = Foo()"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console()"
     }
   ],
   "rich.rule": [
@@ -6900,26 +6320,6 @@
       "decorators": [],
       "args": "self, console: Console, options: ConsoleOptions",
       "returns": "Measurement"
-    },
-    {
-      "name": "text",
-      "kind": "field",
-      "declaration": "text = sys.argv[1]"
-    },
-    {
-      "name": "text",
-      "kind": "field",
-      "declaration": "text = 'Hello, World'"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console()"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console()"
     }
   ],
   "rich.scope": [
@@ -6929,13 +6329,6 @@
       "decorators": [],
       "args": "scope: 'Mapping[str, Any]', *, title: TextType | None=None, sort_keys: bool=True, indent_guides: bool=False, max_length: int | None=None, max_string: int | None=None, max_depth: int | None=None, overflow: 'OverflowMethod | None'=None",
       "returns": "'ConsoleRenderable'"
-    },
-    {
-      "name": "test",
-      "kind": "FunctionDef",
-      "decorators": [],
-      "args": "foo: float, bar: float",
-      "returns": "None"
     }
   ],
   "rich.screen": [
@@ -7324,26 +6717,6 @@
       "decorators": [],
       "args": "self, console: 'Console', options: 'ConsoleOptions'",
       "returns": "'RenderResult'"
-    },
-    {
-      "name": "code",
-      "kind": "field",
-      "declaration": "code = 'from rich.console import Console\\nconsole = Console()\\ntext = Text.from_markup(\"Hello, [bold magenta]World[/]!\")\\nconsole.print(text)'"
-    },
-    {
-      "name": "text",
-      "kind": "field",
-      "declaration": "text = Text.from_markup('Hello, [bold magenta]World[/]!')"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console()"
-    },
-    {
-      "name": "fragments",
-      "kind": "field",
-      "declaration": "fragments = list(console.render(text))"
     }
   ],
   "rich.spinner": [
@@ -7387,11 +6760,6 @@
       "decorators": [],
       "args": "self, *, text: 'RenderableType'='', style: 'StyleType | None'=None, speed: float | None=None",
       "returns": "None"
-    },
-    {
-      "name": "all_spinners",
-      "kind": "field",
-      "declaration": "all_spinners = Group(*[Spinner(spinner_name, text=Text(repr(spinner_name), style='green')) for spinner_name in sorted(SPINNERS.keys())])"
     }
   ],
   "rich.status": [
@@ -7469,11 +6837,6 @@
       "decorators": [],
       "args": "self, exc_type: type[BaseException] | None, exc_val: BaseException | None, exc_tb: TracebackType | None",
       "returns": "None"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console()"
     }
   ],
   "rich.style": [
@@ -7893,11 +7256,6 @@
       "decorators": [],
       "args": "self, console: 'Console', options: 'ConsoleOptions'",
       "returns": "Measurement"
-    },
-    {
-      "name": "panel",
-      "kind": "field",
-      "declaration": "panel = Styled(Panel('hello'), 'on blue')"
     }
   ],
   "rich.syntax": [
@@ -8137,36 +7495,6 @@
       "decorators": [],
       "args": "self, console: Console, options: ConsoleOptions",
       "returns": "RenderResult"
-    },
-    {
-      "name": "parser",
-      "kind": "field",
-      "declaration": "parser = argparse.ArgumentParser(description='Render syntax to the console with Rich')"
-    },
-    {
-      "name": "args",
-      "kind": "field",
-      "declaration": "args = parser.parse_args()"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console(force_terminal=args.force_color, width=args.width)"
-    },
-    {
-      "name": "code",
-      "kind": "field",
-      "declaration": "code = sys.stdin.read()"
-    },
-    {
-      "name": "syntax",
-      "kind": "field",
-      "declaration": "syntax = Syntax(code=code, lexer=args.lexer_name, line_numbers=args.line_numbers, word_wrap=args.word_wrap, theme=args.theme, background_color=args.background_color, indent_guides=args.indent_guides, padding=args.padding, highlight_lines={args.highlight_line})"
-    },
-    {
-      "name": "syntax",
-      "kind": "field",
-      "declaration": "syntax = Syntax.from_path(args.path, lexer=args.lexer_name, line_numbers=args.line_numbers, word_wrap=args.word_wrap, theme=args.theme, background_color=args.background_color, indent_guides=args.indent_guides, padding=args.padding, highlight_lines={args.highlight_line})"
     }
   ],
   "rich.table": [
@@ -8944,16 +8272,6 @@
       "decorators": [],
       "args": "self, indent_size: int | None=None, *, character: str='│', style: StyleType='dim green'",
       "returns": "'Text'"
-    },
-    {
-      "name": "text",
-      "kind": "field",
-      "declaration": "text = Text('\\nLorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.\\n')"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console()"
     }
   ],
   "rich.theme": [
@@ -9036,11 +8354,6 @@
       "decorators": [],
       "args": "self",
       "returns": "None"
-    },
-    {
-      "name": "theme",
-      "kind": "field",
-      "declaration": "theme = Theme()"
     }
   ],
   "rich.themes": [
@@ -9227,27 +8540,6 @@
       "decorators": [],
       "args": "self, console: Console, options: ConsoleOptions",
       "returns": "RenderResult"
-    },
-    {
-      "name": "bar",
-      "kind": "FunctionDef",
-      "decorators": [],
-      "args": "a: Any",
-      "returns": "None"
-    },
-    {
-      "name": "foo",
-      "kind": "FunctionDef",
-      "decorators": [],
-      "args": "a: Any",
-      "returns": "None"
-    },
-    {
-      "name": "error",
-      "kind": "FunctionDef",
-      "decorators": [],
-      "args": "",
-      "returns": "None"
     }
   ],
   "rich.tree": [
@@ -9301,56 +8593,6 @@
       "decorators": [],
       "args": "self, console: 'Console', options: 'ConsoleOptions'",
       "returns": "'Measurement'"
-    },
-    {
-      "name": "table",
-      "kind": "field",
-      "declaration": "table = Table(row_styles=['', 'dim'])"
-    },
-    {
-      "name": "code",
-      "kind": "field",
-      "declaration": "code = 'class Segment(NamedTuple):\\n    text: str = \"\"\\n    style: Optional[Style] = None\\n    is_control: bool = False\\n'"
-    },
-    {
-      "name": "syntax",
-      "kind": "field",
-      "declaration": "syntax = Syntax(code, 'python', theme='monokai', line_numbers=True)"
-    },
-    {
-      "name": "markdown",
-      "kind": "field",
-      "declaration": "markdown = Markdown('### example.md\\n> Hello, World!\\n>\\n> Markdown _all_ the things\\n')"
-    },
-    {
-      "name": "root",
-      "kind": "field",
-      "declaration": "root = Tree('🌲 [b green]Rich Tree', highlight=True, hide_root=True)"
-    },
-    {
-      "name": "node",
-      "kind": "field",
-      "declaration": "node = root.add(':file_folder: Renderables', guide_style='red')"
-    },
-    {
-      "name": "simple_node",
-      "kind": "field",
-      "declaration": "simple_node = node.add(':file_folder: [bold yellow]Atomic', guide_style='uu green')"
-    },
-    {
-      "name": "containers_node",
-      "kind": "field",
-      "declaration": "containers_node = node.add(':file_folder: [bold magenta]Containers', guide_style='bold magenta')"
-    },
-    {
-      "name": "panel",
-      "kind": "field",
-      "declaration": "panel = Panel.fit('Just a panel', border_style='red')"
-    },
-    {
-      "name": "console",
-      "kind": "field",
-      "declaration": "console = Console()"
     }
   ]
 }
