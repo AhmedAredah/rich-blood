@@ -26,7 +26,7 @@ pub fn Style.parse(style_definition: str) -> Style fails { rich.errors.StyleSynt
     if normalized == "none" || normalized.is_empty() { return result }
     let pending = ""
     for word in normalized.split(" ") {
-        let key = std.text.ascii_lower_str(word.clone())
+        let key = std.text.ascii_lower_str(word)
         if pending == "link" { result.link = word.clone() }
         else if pending == "not" || (pending.is_empty() && keys().contains(key)) {
             if !keys().contains(key) { fail rich.errors.StyleSyntaxError { message: "expected style attribute after 'not', found '$word'" } }
@@ -76,13 +76,14 @@ pub fn Style.combine(styles: Vec<Style>) -> Style {
 pub fn Style.render(s: Style, text: str, color_system: str, legacy_windows: bool) -> str {
     if text.is_empty() || color_system.is_empty() { return text.clone() }
     let codes: Vec<str> = []
+    let system: rich.color.ColorSystem = match color_system { "standard" => .STANDARD, "256" => .EIGHT_BIT, "windows" => .WINDOWS, _ => .TRUECOLOR }
     let attrs = keys()
     let values: Vec<str> = ["1","2","3","4","5","6","7","8","9","21","51","52","53"]
     for i in 0..attrs.len() {
         if s.attributes.lookup(attrs[i]) ?? false { codes.push(values[i].clone()) }
     }
-    if s.color is .Some(fg) { for v in fg.get_ansi_codes(true) { codes.push(v.clone()) } }
-    if s.bgcolor is .Some(bg) { for v in bg.get_ansi_codes(false) { codes.push(v.clone()) } }
+    if s.color is .Some(fg) { for v in fg.downgrade(system).get_ansi_codes(true) { codes.push(v.clone()) } }
+    if s.bgcolor is .Some(bg) { for v in bg.downgrade(system).get_ansi_codes(false) { codes.push(v.clone()) } }
     let out = text.clone()
     if !codes.is_empty() {
         let seq = std.text.join(codes, ";")
@@ -97,4 +98,62 @@ test "style composition overrides colors and clears attributes" {
     let second = Style.parse("not bold green")?
     assert first.render("x", "truecolor", false) == "\x1b[1;31;44mx\x1b[0m"
     assert Style.combine([first.clone(), second.clone()]).render("x", "standard", false) == "\x1b[32;44mx\x1b[0m"
+}
+
+pub fn Style.from_color(color: Option<rich.color.Color>, bgcolor: Option<rich.color.Color>) -> Style {
+    Style { color: color.clone(), bgcolor: bgcolor.clone() }
+}
+pub fn Style.background_style(s: Style) -> Style { Style { bgcolor: s.bgcolor.clone() } }
+pub fn Style.transparent_background(s: Style) -> bool {
+    if s.bgcolor is .Some(bg) { return bg.is_default() }
+    true
+}
+pub fn Style.chain(styles: Vec<Style>) -> Style { Style.combine(styles) }
+pub fn Style.clear_meta_and_links(s: Style) -> Style { s.update_link("") }
+pub fn Style.pick_first(values: Vec<Option<Style>>) -> Style fails { NotFound } {
+    for value in values { if value is .Some(s) { return s.clone() } }
+    fail NotFound {}
+}
+
+pub fn Style.get_html_style(s: Style, theme: rich.terminal_theme.TerminalTheme) -> str {
+    let parts: Vec<str> = []
+    let reverse = s.attributes.lookup("reverse") ?? false
+    let fg = if reverse { s.bgcolor.clone() } else { s.color.clone() }
+    let bg = if reverse { s.color.clone() } else { s.bgcolor.clone() }
+    if s.attributes.lookup("dim") ?? false {
+        let rgb = if fg is .Some(c) { c.get_truecolor(theme,true) } else { theme.foreground_color }
+        fg = .Some(rich.color.Color.from_triplet(rich.color.blend_rgb(rgb,theme.background_color,0.5)))
+    }
+    if fg is .Some(color) {
+        let hex = color.get_truecolor(theme,true).hex()
+        parts.push("color: $hex")
+        parts.push("text-decoration-color: $hex")
+    }
+    if bg is .Some(color) { parts.push("background-color: ${color.get_truecolor(theme,false).hex()}") }
+    if s.attributes.lookup("bold") ?? false { parts.push("font-weight: bold") }
+    if s.attributes.lookup("italic") ?? false { parts.push("font-style: italic") }
+    if s.attributes.lookup("underline") ?? false { parts.push("text-decoration: underline") }
+    if s.attributes.lookup("strike") ?? false { parts.push("text-decoration: line-through") }
+    if s.attributes.lookup("overline") ?? false { parts.push("text-decoration: overline") }
+    std.text.join(parts,"; ")
+}
+
+pub struct StyleStack { priv stack: Vec<Style> }
+pub fn StyleStack.new(default_style: Style) -> StyleStack { StyleStack { stack: [default_style.clone()] } }
+pub fn StyleStack.current(s: StyleStack) -> Style { s.stack[s.stack.len()-1].clone() }
+pub fn StyleStack.push(mut s: StyleStack, style: Style) {
+    let current = s.current()
+    s.stack.push(Style.combine([current.clone(),style.clone()]))
+}
+pub fn StyleStack.pop(mut s: StyleStack) -> Style fails { rich.errors.StyleStackError } {
+    if s.stack.len() < 2 { fail rich.errors.StyleStackError { message: "Unable to pop base style" } }
+    let _ = s.stack.pop() ?? Style {}
+    s.current()
+}
+
+test "style HTML and stack" {
+    let stack = StyleStack.new(Style.parse("bold")?)
+    stack.push(Style.parse("#ff0000")?)
+    assert stack.current().get_html_style(rich.terminal_theme.DEFAULT_TERMINAL_THEME()) == "color: #ff0000; text-decoration-color: #ff0000; font-weight: bold"
+    assert stack.pop()?.get_html_style(rich.terminal_theme.DEFAULT_TERMINAL_THEME()) == "font-weight: bold"
 }

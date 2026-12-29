@@ -52,6 +52,7 @@ pub struct Console {
     pub record: bool = false
     pub quiet: bool = false
     pub no_color: bool = false
+    priv themes: rich.theme.ThemeStack = rich.theme.ThemeStack.new(rich.themes.DEFAULT())
     priv captures: Vec<str> = []
     priv recorded: str = ""
     priv styled: str = ""
@@ -101,7 +102,7 @@ pub fn Console.format(c: Console, text: rich.text.Text) -> str {
     if c.color_system.is_empty() { return text.plain.clone() }
     let output = ""
     for s in c.render(text) {
-        let style = rich.style.Style.parse(s.style) ?? rich.style.Style.null()
+        let style = c.get_style(s.style) ?? rich.style.Style.null()
         if c.no_color { style = style.without_color() }
         output.push(style.render(s.text, c.color_system, c.legacy_windows))
     }

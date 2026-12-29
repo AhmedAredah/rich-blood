@@ -1,0 +1,113 @@
+namespace rich.bar
+pub fn BEGIN_BLOCK_ELEMENTS() -> Vec<str> { ["█","█","█","▐","▐","▐","▕","▕"] }
+pub fn END_BLOCK_ELEMENTS() -> Vec<str> { [" ","▏","▎","▍","▌","▋","▊","▉"] }
+pub const FULL_BLOCK: str = "█"
+pub struct Bar {
+    pub size: f64
+    pub begin: f64
+    pub end: f64
+    pub width: Option<u64> = .None
+    pub color: str = "default"
+    pub bgcolor: str = "default"
+}
+
+impl rich.console.ConsoleRenderable for Bar {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let width = std.num.min(value.width ?? options.max_width,options.max_width)
+        let start = if value.begin < 0.0 { 0.0 } else { value.begin }
+        let end = if value.end > value.size { value.size } else { value.end }
+        let style = "${value.color} on ${value.bgcolor}"
+        if start >= end { return rich.text.Text { plain: std.text.repeat(" ",width), style } }
+        let a = ((width*8).to_f64()*start/value.size).to_u64()
+        let b = ((width*8).to_f64()*end/value.size).to_u64()
+        let plain = std.text.repeat(" ",a/8)
+        if a%8 != 0 { plain.push(BEGIN_BLOCK_ELEMENTS()[a%8]) }
+        let prefix = (a+7)/8
+        if b/8 > prefix { plain.push(std.text.repeat(FULL_BLOCK,b/8-prefix)) }
+        if b%8 != 0 && b/8 >= prefix { plain.push(END_BLOCK_ELEMENTS()[b%8]) }
+        plain.push(std.text.repeat(" ",width-(b+7)/8))
+        rich.text.Text { plain, style }
+    }
+}
+
+namespace rich.progress_bar
+pub struct ProgressBar {
+    pub total: Option<f64> = .Some(100.0)
+    pub completed: f64 = 0.0
+    pub width: Option<u64> = .None
+    pub pulse: bool = false
+    pub style: str = "bar.back"
+    pub complete_style: str = "bar.complete"
+    pub finished_style: str = "bar.finished"
+    pub pulse_style: str = "bar.pulse"
+    pub animation_time: Option<f64> = .None
+}
+
+pub fn ProgressBar.percentage_completed(b: ProgressBar) -> Option<f64> {
+    if b.total is .Some(total) {
+        if total == 0.0 || b.completed >= total { return .Some(100.0) }
+        if b.completed <= 0.0 { return .Some(0.0) }
+        return .Some(b.completed / total * 100.0)
+    }
+    .None
+}
+pub fn ProgressBar.update(mut b: ProgressBar, completed: f64, total: Option<f64>) {
+    b.completed = completed
+    if total.is_some() { b.total = total }
+}
+
+impl rich.console.ConsoleRenderable for ProgressBar {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let width = std.num.min(value.width ?? options.max_width,options.max_width)
+        let ascii = options.legacy_windows || options.ascii_only()
+        let bar = if ascii { "-" } else { "━" }
+        let result = rich.text.Text { end: "" }
+        if value.pulse || value.total.is_none() {
+            let time = value.animation_time ?? 0.0
+            let phase = ((time*15.0).to_i64()%20+20)%20
+            let fade: Vec<f64> = [1.0,0.9755282581475768,0.9045084971874737,0.7938926261462366,0.6545084971874737,0.5,0.34549150281252633,0.2061073738537635,0.09549150281252633,0.024471741852423234,0.0]
+            let theme = rich.terminal_theme.DEFAULT_TERMINAL_THEME()
+            let front = console.get_style(value.pulse_style) ?? rich.style.Style.null()
+            let back = console.get_style(value.style) ?? rich.style.Style.null()
+            let fg = (front.color.clone() ?? rich.color.Color.from_rgb(255,0,255)).get_truecolor(theme,true)
+            let bg = (back.color.clone() ?? rich.color.Color.from_rgb(0,0,0)).get_truecolor(theme,true)
+            for i in 0..width {
+                let pos = (i+20-phase.to_u64())%20
+                if console.no_color || console.color_system.is_empty() {
+                    if pos < 10 { result.append(bar,value.pulse_style) }
+                    else { result.append(if console.no_color { " " } else { bar },value.style) }
+                } else {
+                    result.append(bar,rich.color.blend_rgb(fg,bg,fade[std.num.min(pos,20-pos)]).hex())
+                }
+            }
+            return result
+        }
+        let total = value.total ?? 0.0
+        let done = value.completed >= total
+        let halves = if done || total <= 0.0 { width*2 } else if value.completed < 0.0 { 0 } else { ((width*2).to_f64()*value.completed/total).to_u64() }
+        let style = if done { value.finished_style.clone() } else { value.complete_style.clone() }
+        result.append(std.text.repeat(bar,halves/2),style)
+        if halves%2 != 0 { result.append(if ascii { " " } else { "╸" },style) }
+        let remaining = width - (halves+1)/2
+        if !console.no_color && !console.color_system.is_empty() && remaining > 0 {
+            if halves%2 == 0 && halves > 0 { result.append(if ascii { " " } else { "╺" },value.style); remaining -= 1 }
+            result.append(std.text.repeat(bar,remaining),value.style)
+        }
+        result
+    }
+}
+
+test "fractional bars and progress updates" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.begin_capture()
+        c.print(rich.bar.Bar { size: 100.0, begin: 12.0, end: 57.0, width: .Some(50) })?
+        assert c.end_capture() == "      ██████████████████████▌                     \n"
+        let b = ProgressBar { width: .Some(10) }
+        b.update(5.0,.Some(20.0))
+        assert (b.percentage_completed() ?? 0.0) == 25.0
+        c.begin_capture()
+        c.print(b)?
+        assert c.end_capture() == "━━╸"
+    }
+}

@@ -191,3 +191,235 @@ pub fn HEAVY_HEAD() -> Box { Box { box: "┏━┳┓\n┃ ┃┃\n┡━╇┩\
 pub fn DOUBLE() -> Box { Box { box: "╔═╦╗\n║ ║║\n╠═╬╣\n║ ║║\n╠═╬╣\n╠═╬╣\n║ ║║\n╚═╩╝\n", ascii: false } }
 pub fn DOUBLE_EDGE() -> Box { Box { box: "╔═╤╗\n║ │║\n╟─┼╢\n║ │║\n╟─┼╢\n╟─┼╢\n║ │║\n╚═╧╝\n", ascii: false } }
 pub fn MARKDOWN() -> Box { Box { box: "    \n| ||\n|-||\n| ||\n|-||\n|-||\n| ||\n    \n", ascii: true } }
+namespace rich.ansi
+pub fn SGR_STYLE_MAP(code: u64) -> str {
+    match code {
+        1 => "bold"
+        2 => "dim"
+        3 => "italic"
+        4 => "underline"
+        5 => "blink"
+        6 => "blink2"
+        7 => "reverse"
+        8 => "conceal"
+        9 => "strike"
+        21 => "underline2"
+        22 => "not dim not bold"
+        23 => "not italic"
+        24 => "not underline"
+        25 => "not blink"
+        26 => "not blink2"
+        27 => "not reverse"
+        28 => "not conceal"
+        29 => "not strike"
+        30 => "color(0)"
+        31 => "color(1)"
+        32 => "color(2)"
+        33 => "color(3)"
+        34 => "color(4)"
+        35 => "color(5)"
+        36 => "color(6)"
+        37 => "color(7)"
+        39 => "default"
+        40 => "on color(0)"
+        41 => "on color(1)"
+        42 => "on color(2)"
+        43 => "on color(3)"
+        44 => "on color(4)"
+        45 => "on color(5)"
+        46 => "on color(6)"
+        47 => "on color(7)"
+        49 => "on default"
+        51 => "frame"
+        52 => "encircle"
+        53 => "overline"
+        54 => "not frame not encircle"
+        55 => "not overline"
+        90 => "color(8)"
+        91 => "color(9)"
+        92 => "color(10)"
+        93 => "color(11)"
+        94 => "color(12)"
+        95 => "color(13)"
+        96 => "color(14)"
+        97 => "color(15)"
+        100 => "on color(8)"
+        101 => "on color(9)"
+        102 => "on color(10)"
+        103 => "on color(11)"
+        104 => "on color(12)"
+        105 => "on color(13)"
+        106 => "on color(14)"
+        107 => "on color(15)"
+        _ => ""
+    }
+}
+namespace rich._palettes
+pub fn WINDOWS_PALETTE() -> rich.palette.Palette { rich.palette.Palette.from_hex("0c0c0cc50f1f13a10ec19c000037da8817983a96ddcccccc767676e7485616c60cf9f1a53b78ffb4009e61d6d6f2f2f2") }
+pub fn STANDARD_PALETTE() -> rich.palette.Palette { rich.palette.Palette.from_hex("000000aa000000aa00aa55000000aaaa00aa00aaaaaaaaaa555555ff555555ff55ffff555555ffff55ff55ffffffffff") }
+pub fn EIGHT_BIT_PALETTE() -> rich.palette.Palette { rich.palette.Palette.from_hex("000000800000008000808000000080800080008080c0c0c0808080ff000000ff00ffff000000ffff00ff00ffffffffff00000000005f0000870000af0000d70000ff005f00005f5f005f87005faf005fd7005fff00870000875f0087870087af0087d70087ff00af0000af5f00af8700afaf00afd700afff00d70000d75f00d78700d7af00d7d700d7ff00ff0000ff5f00ff8700ffaf00ffd700ffff5f00005f005f5f00875f00af5f00d75f00ff5f5f005f5f5f5f5f875f5faf5f5fd75f5fff5f87005f875f5f87875f87af5f87d75f87ff5faf005faf5f5faf875fafaf5fafd75fafff5fd7005fd75f5fd7875fd7af5fd7d75fd7ff5fff005fff5f5fff875fffaf5fffd75fffff87000087005f8700878700af8700d78700ff875f00875f5f875f87875faf875fd7875fff87870087875f8787878787af8787d78787ff87af0087af5f87af8787afaf87afd787afff87d70087d75f87d78787d7af87d7d787d7ff87ff0087ff5f87ff8787ffaf87ffd787ffffaf0000af005faf0087af00afaf00d7af00ffaf5f00af5f5faf5f87af5fafaf5fd7af5fffaf8700af875faf8787af87afaf87d7af87ffafaf00afaf5fafaf87afafafafafd7afafffafd700afd75fafd787afd7afafd7d7afd7ffafff00afff5fafff87afffafafffd7afffffd70000d7005fd70087d700afd700d7d700ffd75f00d75f5fd75f87d75fafd75fd7d75fffd78700d7875fd78787d787afd787d7d787ffd7af00d7af5fd7af87d7afafd7afd7d7afffd7d700d7d75fd7d787d7d7afd7d7d7d7d7ffd7ff00d7ff5fd7ff87d7ffafd7ffd7d7ffffff0000ff005fff0087ff00afff00d7ff00ffff5f00ff5f5fff5f87ff5fafff5fd7ff5fffff8700ff875fff8787ff87afff87d7ff87ffffaf00ffaf5fffaf87ffafafffafd7ffafffffd700ffd75fffd787ffd7afffd7d7ffd7ffffff00ffff5fffff87ffffafffffd7ffffff0808081212121c1c1c2626263030303a3a3a4444444e4e4e5858586262626c6c6c7676768080808a8a8a9494949e9e9ea8a8a8b2b2b2bcbcbcc6c6c6d0d0d0dadadae4e4e4eeeeee") }
+namespace rich.terminal_theme
+pub fn DEFAULT_TERMINAL_THEME() -> TerminalTheme { TerminalTheme.new("ffffff", "000000", "000000800000008000808000000080800080008080c0c0c0808080ff000000ff00ffff000000ffff00ff00ffffffffff") }
+pub fn MONOKAI() -> TerminalTheme { TerminalTheme.new("0c0c0c", "d9d9d9", "1a1a1af4005f98e024fd971f9d65fff4005f58d1ebc4c5b5625e4cf4005f98e024e0d5619d65fff4005f58d1ebf6f6ef") }
+pub fn DIMMED_MONOKAI() -> TerminalTheme { TerminalTheme.new("191919", "b9bcba", "3a3d43be3f48879a3bc5a6354f76a1855c8d578fa4b9bcba888987fb001f0f722fc47033186de3fb00672e706dfdffb9") }
+pub fn NIGHT_OWLISH() -> TerminalTheme { TerminalTheme.new("ffffff", "403f53", "011627d3423e2aa298daaa014876d6403f5308916a7a81817a8181f76e6e49d0c5dac26b5ca7e469709800c990989fb1") }
+pub fn SVG_EXPORT_THEME() -> TerminalTheme { TerminalTheme.new("292929", "c5c8c6", "4b4e55cc555a98a84bd0b344608ab198729f68a0b3c5c8c69a9b99ff262700823dd084421984e9ff2c7a398280fdfdc5") }
+namespace rich.default_styles
+pub fn DEFAULT_STYLES() -> Map<str,str> {
+    let result: Map<str,str> = Map.new()
+    result.insert("bar.back", "grey23")
+    result.insert("bar.complete", "rgb(249,38,114)")
+    result.insert("bar.finished", "rgb(114,156,31)")
+    result.insert("bar.pulse", "rgb(249,38,114)")
+    result.insert("black", "black")
+    result.insert("blink", "blink")
+    result.insert("blink2", "blink2")
+    result.insert("bold", "bold")
+    result.insert("bright", "not dim")
+    result.insert("code", "bold reverse")
+    result.insert("cyan", "cyan")
+    result.insert("dim", "dim")
+    result.insert("emphasize", "italic")
+    result.insert("green", "green")
+    result.insert("inspect.async_def", "italic bright_cyan")
+    result.insert("inspect.attr", "italic yellow")
+    result.insert("inspect.attr.dunder", "dim italic yellow")
+    result.insert("inspect.callable", "bold red")
+    result.insert("inspect.class", "italic bright_cyan")
+    result.insert("inspect.def", "italic bright_cyan")
+    result.insert("inspect.doc", "dim")
+    result.insert("inspect.equals", "none")
+    result.insert("inspect.error", "bold red")
+    result.insert("inspect.help", "cyan")
+    result.insert("inspect.value.border", "green")
+    result.insert("iso8601.date", "blue")
+    result.insert("iso8601.time", "magenta")
+    result.insert("iso8601.timezone", "yellow")
+    result.insert("italic", "italic")
+    result.insert("json.bool_false", "italic bright_red")
+    result.insert("json.bool_true", "italic bright_green")
+    result.insert("json.brace", "bold")
+    result.insert("json.key", "bold blue")
+    result.insert("json.null", "italic magenta")
+    result.insert("json.number", "bold not italic cyan")
+    result.insert("json.str", "not bold not italic green")
+    result.insert("layout.tree.column", "not dim blue")
+    result.insert("layout.tree.row", "not dim red")
+    result.insert("live.ellipsis", "bold red")
+    result.insert("log.level", "none")
+    result.insert("log.message", "none")
+    result.insert("log.path", "dim")
+    result.insert("log.time", "dim cyan")
+    result.insert("logging.keyword", "bold yellow")
+    result.insert("logging.level.critical", "bold reverse red")
+    result.insert("logging.level.debug", "green")
+    result.insert("logging.level.error", "bold red")
+    result.insert("logging.level.info", "blue")
+    result.insert("logging.level.notset", "dim")
+    result.insert("logging.level.warning", "yellow")
+    result.insert("magenta", "magenta")
+    result.insert("markdown.block_quote", "magenta")
+    result.insert("markdown.code", "bold cyan on black")
+    result.insert("markdown.code_block", "cyan on black")
+    result.insert("markdown.em", "italic")
+    result.insert("markdown.emph", "italic")
+    result.insert("markdown.h1", "bold underline")
+    result.insert("markdown.h1.border", "none")
+    result.insert("markdown.h2", "underline magenta")
+    result.insert("markdown.h3", "bold magenta")
+    result.insert("markdown.h4", "italic magenta")
+    result.insert("markdown.h5", "italic")
+    result.insert("markdown.h6", "dim")
+    result.insert("markdown.h7", "dim italic")
+    result.insert("markdown.hr", "dim")
+    result.insert("markdown.item", "none")
+    result.insert("markdown.item.bullet", "bold")
+    result.insert("markdown.item.number", "cyan")
+    result.insert("markdown.kbd", "bold bright_yellow")
+    result.insert("markdown.link", "bright_blue")
+    result.insert("markdown.link_url", "underline blue")
+    result.insert("markdown.list", "cyan")
+    result.insert("markdown.paragraph", "none")
+    result.insert("markdown.s", "strike")
+    result.insert("markdown.strong", "bold")
+    result.insert("markdown.table.border", "cyan")
+    result.insert("markdown.table.header", "not bold cyan")
+    result.insert("markdown.text", "none")
+    result.insert("none", "none")
+    result.insert("pretty", "none")
+    result.insert("progress.data.speed", "red")
+    result.insert("progress.description", "none")
+    result.insert("progress.download", "green")
+    result.insert("progress.elapsed", "yellow")
+    result.insert("progress.filesize", "green")
+    result.insert("progress.filesize.total", "green")
+    result.insert("progress.percentage", "magenta")
+    result.insert("progress.remaining", "cyan")
+    result.insert("progress.spinner", "green")
+    result.insert("prompt", "none")
+    result.insert("prompt.choices", "bold magenta")
+    result.insert("prompt.default", "bold cyan")
+    result.insert("prompt.invalid", "red")
+    result.insert("prompt.invalid.choice", "red")
+    result.insert("red", "red")
+    result.insert("repr.attrib_equal", "bold")
+    result.insert("repr.attrib_name", "not italic yellow")
+    result.insert("repr.attrib_value", "not italic magenta")
+    result.insert("repr.bool_false", "italic bright_red")
+    result.insert("repr.bool_true", "italic bright_green")
+    result.insert("repr.brace", "bold")
+    result.insert("repr.call", "bold magenta")
+    result.insert("repr.comma", "bold")
+    result.insert("repr.ellipsis", "yellow")
+    result.insert("repr.error", "bold red")
+    result.insert("repr.eui48", "bold bright_green")
+    result.insert("repr.eui64", "bold bright_green")
+    result.insert("repr.filename", "bright_magenta")
+    result.insert("repr.indent", "dim green")
+    result.insert("repr.ipv4", "bold bright_green")
+    result.insert("repr.ipv6", "bold bright_green")
+    result.insert("repr.none", "italic magenta")
+    result.insert("repr.number", "bold not italic cyan")
+    result.insert("repr.number_complex", "bold not italic cyan")
+    result.insert("repr.path", "magenta")
+    result.insert("repr.str", "not bold not italic green")
+    result.insert("repr.tag_contents", "default")
+    result.insert("repr.tag_end", "bold")
+    result.insert("repr.tag_name", "bold bright_magenta")
+    result.insert("repr.tag_start", "bold")
+    result.insert("repr.url", "not bold not italic underline bright_blue")
+    result.insert("repr.uuid", "not bold bright_yellow")
+    result.insert("reset", "not bold not dim not italic not underline not blink not blink2 not reverse not conceal not strike default on default")
+    result.insert("reverse", "reverse")
+    result.insert("rule.line", "bright_green")
+    result.insert("rule.text", "none")
+    result.insert("scope.border", "blue")
+    result.insert("scope.equals", "red")
+    result.insert("scope.key", "italic yellow")
+    result.insert("scope.key.special", "dim italic yellow")
+    result.insert("status.spinner", "green")
+    result.insert("strike", "strike")
+    result.insert("strong", "bold")
+    result.insert("table.caption", "dim italic")
+    result.insert("table.cell", "none")
+    result.insert("table.footer", "bold")
+    result.insert("table.header", "bold")
+    result.insert("table.title", "italic")
+    result.insert("traceback.border", "red")
+    result.insert("traceback.border.syntax_error", "bright_red")
+    result.insert("traceback.error", "italic red")
+    result.insert("traceback.error_range", "bold underline")
+    result.insert("traceback.exc_type", "bold bright_red")
+    result.insert("traceback.exc_value", "none")
+    result.insert("traceback.group.border", "magenta")
+    result.insert("traceback.note", "bold green")
+    result.insert("traceback.offset", "bold bright_red")
+    result.insert("traceback.text", "none")
+    result.insert("traceback.title", "bold red")
+    result.insert("tree", "none")
+    result.insert("tree.line", "none")
+    result.insert("underline", "underline")
+    result.insert("white", "white")
+    result.insert("yellow", "yellow")
+    result
+}

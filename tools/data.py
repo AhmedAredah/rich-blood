@@ -35,3 +35,21 @@ with (root/"data.blood").open("w") as f:
     emit('namespace rich.box')
     for k,v in vars(box).items():
         if isinstance(v,box.Box) and k.isupper():emit('pub fn '+k+'() -> Box { Box { box: '+lit(str(v))+', ascii: '+str(v.ascii).lower()+' } }')
+    from rich.ansi import SGR_STYLE_MAP
+    emit('namespace rich.ansi\npub fn SGR_STYLE_MAP(code: u64) -> str {\n    match code {')
+    for k,v in SGR_STYLE_MAP.items():emit('        '+str(k)+' => '+lit(v))
+    emit('        _ => ""\n    }\n}')
+    from rich import _palettes,terminal_theme
+    emit('namespace rich._palettes')
+    for key in ['WINDOWS_PALETTE','STANDARD_PALETTE','EIGHT_BIT_PALETTE']:
+        values=''.join('%02x%02x%02x'%c for c in getattr(_palettes,key)._colors)
+        emit('pub fn '+key+'() -> rich.palette.Palette { rich.palette.Palette.from_hex('+lit(values)+') }')
+    emit('namespace rich.terminal_theme')
+    for key,theme in vars(terminal_theme).items():
+        if isinstance(theme,terminal_theme.TerminalTheme):
+            values=''.join('%02x%02x%02x'%c for c in theme.ansi_colors._colors)
+            emit('pub fn '+key+'() -> TerminalTheme { TerminalTheme.new('+lit(theme.background_color.hex[1:])+', '+lit(theme.foreground_color.hex[1:])+', '+lit(values)+') }')
+    from rich.default_styles import DEFAULT_STYLES
+    emit('namespace rich.default_styles\npub fn DEFAULT_STYLES() -> Map<str,str> {\n    let result: Map<str,str> = Map.new()')
+    for k,v in sorted(DEFAULT_STYLES.items()): emit('    result.insert('+lit(k)+', '+lit(str(v))+')')
+    emit('    result\n}')
