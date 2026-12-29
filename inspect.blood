@@ -1,0 +1,87 @@
+namespace rich.repr
+pub struct ReprError { pub message: str }
+pub struct Argument { pub name: str = "", pub value: str, pub r#default: Option<str> = .None }
+pub trait RichReprResult { fn __rich_repr__(value: Self) -> Vec<Argument> from {} }
+pub fn rich_repr(name: str, args: Vec<Argument>, angular: bool) -> str {
+    let parts: Vec<str> = []
+    for item in args {
+        if item.name.is_empty() { parts.push(item.value.clone()); continue }
+        if item.r#default is .Some(d) { if d == item.value { continue } }
+        parts.push("${item.name}=${item.value}")
+    }
+    if angular {
+        let values = std.text.join(parts," ")
+        return "<$name $values>"
+    }
+    let values = std.text.join(parts,", ")
+    "$name($values)"
+}
+pub fn auto<T: RichReprResult>(name: str, object: T, angular: bool) -> str { rich_repr(name,object.__rich_repr__(),angular) }
+
+namespace rich._inspect
+pub struct Inspect<T> {
+    pub obj: T
+    pub title: str = ""
+    pub help: bool = false
+    pub methods: bool = false
+    pub docs: bool = true
+    pub private: bool = false
+    pub dunder: bool = false
+    pub sort: bool = true
+    pub all: bool = false
+    pub value: bool = true
+    pub attributes: Map<str,str> = Map.new()
+    pub doc: str = ""
+}
+impl<T: std.Show> rich.console.ConsoleRenderable for Inspect<T> {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let lines: Vec<str> = []
+        if value.docs && !value.doc.is_empty() {
+            if value.help { lines.push(value.doc.clone()) }
+            else { lines.push(value.doc.split("\n")[0].clone()) }
+        }
+        if value.value { lines.push(std.text.show(value.obj)) }
+        let keys = value.attributes.keys()
+        if value.sort { keys.sort() }
+        for name in keys {
+            if !value.all && name.starts_with("__") && !value.dunder { continue }
+            if !value.all && name.starts_with("_") && !name.starts_with("__") && !value.private { continue }
+            let detail = value.attributes.lookup(name) ?? ""
+            lines.push("$name = $detail")
+        }
+        let content = rich.text.Text.new(std.text.join(lines,"\n"))
+        let panel = rich.panel.Panel.fit(content)
+        panel.title = value.title.clone()
+        panel.__rich_console__(console,options)?
+    }
+}
+
+namespace rich
+pub fn inspect<T: std.Show + std.Clone>(obj: T) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+    rich.print(rich._inspect.Inspect<T> { obj: obj.clone() })?
+}
+
+namespace rich.abc
+pub trait RichRenderable {
+    fn __rich__(object: Self) -> rich.text.Text from {} fails { rich.errors.MarkupError }
+}
+
+namespace rich.diagnose
+pub fn report() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+    let variables: Vec<str> = ["CLICOLOR","COLORTERM","COLUMNS","JPY_PARENT_PID","JUPYTER_COLUMNS","JUPYTER_LINES","LINES","NO_COLOR","TERM","TERM_PROGRAM","TTY_COMPATIBLE","TTY_INTERACTIVE","VSCODE_VERBOSE_LOGGING"]
+    let table = rich.table.Table.grid([0,1])
+    for key in variables {
+        let value = std.sys.Env.var(key) ?? "None"
+        table.add_row([key.clone(),rich.markup.escape(rich.control.escape_control_codes(value))])
+    }
+    let panel = rich.panel.Panel.fit(table)
+    panel.title = "Environment Variables"
+    rich.print(panel)?
+}
+
+namespace rich.repr
+test "repr omits defaults and preserves positional arguments" {
+    let args: Vec<Argument> = [Argument { value: "12" }, Argument { name: "show", value: "True", r#default: .Some("True") }, Argument { name: "x", value: "4" }]
+    assert rich_repr("Point",args,false) == "Point(12, x=4)"
+    assert rich_repr("Point",args,true) == "<Point 12 x=4>"
+}

@@ -1,0 +1,108 @@
+namespace rich.console
+pub const JUPYTER_DEFAULT_COLUMNS: u64 = 115
+pub const JUPYTER_DEFAULT_LINES: u64 = 100
+pub struct NoChange {}
+pub fn NO_CHANGE() -> NoChange { NoChange {} }
+pub struct OptionsUpdate {
+    pub width: Option<u64> = .None
+    pub min_width: Option<u64> = .None
+    pub max_width: Option<u64> = .None
+    pub justify: Option<str> = .None
+    pub overflow: Option<str> = .None
+    pub no_wrap: Option<bool> = .None
+    pub highlight: Option<bool> = .None
+    pub markup: Option<bool> = .None
+    pub height: Option<Option<u64>> = .None
+}
+pub fn ConsoleOptions.update(o: ConsoleOptions, changes: OptionsUpdate) -> ConsoleOptions {
+    let next = o.clone()
+    if changes.width is .Some(width) { next = next.update_width(width) }
+    if changes.min_width is .Some(low) { next.min_width = low }
+    if changes.max_width is .Some(high) { next.max_width = high }
+    if changes.justify is .Some(justify) { next.justify = justify.clone() }
+    if changes.overflow is .Some(overflow) { next.overflow = overflow.clone() }
+    if changes.no_wrap is .Some(no_wrap) { next.no_wrap = no_wrap }
+    if changes.highlight is .Some(highlight) { next.highlight = highlight }
+    if changes.markup is .Some(markup) { next.markup = markup }
+    if changes.height is .Some(height) {
+        next.height = height
+        if height is .Some(h) { next.max_height = h }
+    }
+    next
+}
+
+pub struct CaptureError { pub message: str }
+pub struct Capture { pub console: Console, priv result: Option<str> = .None }
+pub fn Console.capture(c: Console) -> Capture { Capture { console: c.clone() } }
+pub fn Capture.__enter__(mut capture: Capture) { capture.console.begin_capture() }
+pub fn Capture.__exit__(mut capture: Capture) { capture.result = .Some(capture.console.end_capture()) }
+pub fn Capture.get(capture: Capture) -> str fails { CaptureError } {
+    if capture.result is .Some(text) { return text.clone() }
+    fail CaptureError { message: "Capture result is not available until context manager exits." }
+}
+
+pub struct ThemeContext { pub console: Console, pub theme: rich.theme.Theme, pub inherit: bool = true }
+pub fn Console.use_theme(c: Console, theme: rich.theme.Theme, inherit: bool) -> ThemeContext {
+    ThemeContext { console: c.clone(), theme: theme.clone(), inherit }
+}
+pub fn ThemeContext.__enter__(mut ctx: ThemeContext) { ctx.console.push_theme(ctx.theme,ctx.inherit) }
+pub fn ThemeContext.__exit__(mut ctx: ThemeContext) fails { rich.theme.ThemeStackError } { ctx.console.pop_theme()? }
+
+pub struct ScreenContext { pub console: Console, pub hide_cursor: bool = true }
+pub fn Console.screen(c: Console, hide_cursor: bool) -> ScreenContext { ScreenContext { console: c.clone(), hide_cursor } }
+pub fn ScreenContext.__enter__(mut ctx: ScreenContext) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let _ = ctx.console.set_alt_screen(true)?
+    if ctx.hide_cursor { let _ = ctx.console.show_cursor(false)? }
+}
+pub fn ScreenContext.__exit__(mut ctx: ScreenContext) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let _ = ctx.console.set_alt_screen(false)?
+    if ctx.hide_cursor { let _ = ctx.console.show_cursor(true)? }
+}
+pub fn ScreenContext.update<T: ConsoleRenderable>(mut ctx: ScreenContext, renderable: T) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.NoAltScreen, rich.errors.MarkupError } {
+    let area = rich.region.Region { x: 0, y: 0, width: ctx.console.width.to_i64(), height: ctx.console.height.to_i64() }
+    ctx.console.update_screen(renderable,area)?
+}
+
+pub struct PagerContext { pub console: Console, pub pager: rich.pager.SystemPager, pub styles: bool = false, pub links: bool = false }
+pub fn Console.pager(c: Console, pager: rich.pager.SystemPager, styles: bool, links: bool) -> PagerContext {
+    PagerContext { console: c.clone(), pager: pager.clone(), styles, links }
+}
+pub fn PagerContext.__enter__(mut ctx: PagerContext) { ctx.console.begin_capture() }
+pub fn PagerContext.__exit__(mut ctx: PagerContext) needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let captured = ctx.console.end_capture()
+    let value = if ctx.styles { captured.clone() } else { rich.text.Text.from_ansi(captured).plain.clone() }
+    ctx.pager.show(value)?
+}
+
+pub struct NewLine { pub count: u64 = 1 }
+impl ConsoleRenderable for NewLine {
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        rich.text.Text { plain: std.text.repeat("\n",value.count), end: "" }
+    }
+}
+pub struct ScreenUpdate { pub lines: Vec<Vec<rich.segment.Segment>>, pub x: u64, pub y: u64 }
+impl ConsoleRenderable for ScreenUpdate {
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let output = rich.text.Text { end: "" }
+        for i in 0..value.lines.len() {
+            output.plain.push(rich.control.Control.move_to(value.x.to_i64(),(value.y+i).to_i64()).text)
+            for seg in value.lines[i] { output.append(seg.text,seg.style) }
+        }
+        output
+    }
+}
+
+test "capture lifetime and immutable console option updates" {
+    provide { std.sys.Host } {
+        let c = Console.new()
+        let capture = c.capture()
+        assert (try capture.get()).is_err()
+        capture.__enter__()
+        capture.console.print("[red]test[/]")?
+        capture.__exit__()
+        assert capture.get()? == "test\n"
+        let opts = c.options().update(OptionsUpdate { width: .Some(20), height: .Some(.Some(10)) })
+        assert opts.min_width == 20 && opts.max_width == 20 && opts.max_height == 10
+        assert c.width == 80
+    }
+}

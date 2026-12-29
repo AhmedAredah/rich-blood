@@ -1,0 +1,157 @@
+namespace rich.markdown
+
+pub struct Markdown {
+    pub markup: str
+    pub code_theme: str = "monokai"
+    pub justify: str = "left"
+    pub style: str = "none"
+    pub hyperlinks: bool = true
+    pub inline_code_lexer: str = ""
+    pub inline_code_theme: str = ""
+}
+pub fn Markdown.new(markup: str) -> Markdown { Markdown { markup: markup.clone() } }
+pub struct MarkdownContext {
+    pub console: rich.console.Console
+    pub options: rich.console.ConsoleOptions
+    pub style_stack: Vec<str> = []
+    pub text: rich.text.Text = rich.text.Text {}
+}
+pub fn MarkdownContext.enter_style(mut context: MarkdownContext, style: str) { context.style_stack.push(style.clone()) }
+pub fn MarkdownContext.leave_style(mut context: MarkdownContext) -> str { context.style_stack.pop() ?? "" }
+pub fn MarkdownContext.on_text(mut context: MarkdownContext, text: str) {
+    context.text.append(text,std.text.join(context.style_stack," "))
+}
+
+pub struct Paragraph { pub text: rich.text.Text, pub justify: str = "left" }
+pub struct Heading { pub tag: str, pub text: rich.text.Text }
+pub struct CodeBlock { pub lexer_name: str, pub theme: str, pub text: rich.text.Text }
+pub struct HorizontalRule {}
+pub struct BlockQuote { pub elements: Vec<rich.text.Text> = [] }
+pub struct ListItem { pub text: rich.text.Text }
+pub struct ListElement { pub list_type: str, pub list_start: u64 = 1, pub items: Vec<ListItem> = [] }
+pub struct Link { pub text: rich.text.Text, pub href: str }
+pub struct ImageItem { pub text: rich.text.Text, pub destination: str }
+
+priv fn formatted(text: rich.text.Text, console: rich.console.Console, width: u64, justify: str) -> rich.text.Text {
+    let lines = text.wrap(console,width,justify,"fold",4,false)
+    rich.text.Text.new("\n").join(lines.lines)
+}
+impl rich.console.ConsoleRenderable for Paragraph {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        formatted(value.text,console,options.max_width,value.justify)
+    }
+}
+impl rich.console.ConsoleRenderable for Heading {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let title = formatted(value.text,console,options.max_width,if value.tag == "h1" { "center" } else { "left" })
+        title.stylize_before("markdown.${value.tag}",0,.None)
+        title
+    }
+}
+impl rich.console.ConsoleRenderable for CodeBlock {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let code = rich.syntax.Syntax { code: value.text.plain.clone(), lexer: value.lexer_name.clone(), theme: value.theme.clone() }
+        code.__rich_console__(console,options)?
+    }
+}
+
+pub fn ListItem.render_bullet(item: ListItem, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text {
+    let text = rich.text.Text.new(" • ")
+    text.append_text(item.text)
+    formatted(text,console,options.max_width,"left")
+}
+pub fn ListItem.render_number(item: ListItem, console: rich.console.Console, options: rich.console.ConsoleOptions, number: u64, last_number: u64) -> rich.text.Text {
+    let prefix = " "
+    std.text.push_u64_pad_start(mut prefix,number,"$last_number".len(),std.text.Char(' '))
+    let text = rich.text.Text.new("$prefix ")
+    text.append_text(item.text)
+    formatted(text,console,options.max_width,"left")
+}
+
+priv fn inline_text(markup: str, width: u64, hyperlinks: bool) -> rich.text.Text {
+    let ansi = md.to_ansi(markup,width)
+    let text = rich.text.Text.from_ansi(ansi)
+    text.remove_suffix("\n")
+    if !hyperlinks {
+        for i in 0..text.spans.len() {
+            let style = text.spans[i].style.clone()
+            let at = style.find("link ") ?? style.len()
+            text.spans[i].style = style[0..at].clone().trim()
+        }
+    }
+    text
+}
+
+impl rich.console.ConsoleRenderable for Markdown {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let width = options.max_width
+        let lines = value.markup.split("\n")
+        let result = rich.text.Text { style: value.style.clone() }
+        let i: u64 = 0
+        let list = false
+        let gap = false
+        while i < lines.len() {
+            let line = lines[i].clone()
+            i += 1
+            if line.trim().is_empty() { gap = true; list = false; continue }
+            if !result.plain.is_empty() { result.append("\n","") }
+            if gap && !result.plain.is_empty() { result.append("\n","") }
+            gap = false
+            if line.starts_with("```") {
+                let lexer = line[3..line.len()].clone().trim()
+                let body: Vec<str> = []
+                while i < lines.len() && !lines[i].starts_with("```") { body.push(lines[i].clone()); i += 1 }
+                if i < lines.len() { i += 1 }
+                let block = CodeBlock { lexer_name: lexer, theme: value.code_theme.clone(), text: rich.text.Text.new(std.text.join(body,"\n")) }
+                result.append_text(block.__rich_console__(console,options)?)
+                continue
+            }
+            if line == "---" || line == "***" || line == "___" {
+                result.append(std.text.repeat("-",width),"markdown.hr")
+                result.append("\n","")
+                continue
+            }
+            let hashes: u64 = 0
+            while hashes < line.len() && line.byte(hashes) == 35 { hashes += 1 }
+            if hashes > 0 && hashes <= 6 && hashes < line.len() && line.byte(hashes) == 32 {
+                let heading = Heading { tag: "h$hashes", text: inline_text(line[hashes+1..line.len()],width,value.hyperlinks) }
+                result.append_text(heading.__rich_console__(console,options)?)
+                continue
+            }
+            if line.starts_with("- ") || line.starts_with("* ") || line.starts_with("+ ") {
+                if !list { result.append("\n","") }
+                list = true
+                let item = ListItem { text: inline_text(line[2..line.len()],width,value.hyperlinks) }
+                result.append_text(item.render_bullet(console,options))
+                continue
+            }
+            list = false
+            if line.starts_with("> ") {
+                result.append("\n▌ ","markdown.block_quote")
+                let inside = inline_text(line[2..line.len()],width,value.hyperlinks)
+                result.append_text(formatted(inside,console,width-std.num.min(width,4),"left"))
+                continue
+            }
+            let body = line.clone()
+            while i < lines.len() && !lines[i].trim().is_empty() && !lines[i].starts_with("#") && !lines[i].starts_with("```") {
+                body.push("\n")
+                body.push(lines[i])
+                i += 1
+            }
+            let paragraph = inline_text(body,width,value.hyperlinks)
+            result.append_text(formatted(paragraph,console,width,value.justify))
+        }
+        result
+    }
+}
+
+test "Markdown heading and emphasis" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 20
+        c.begin_capture()
+        c.print(Markdown.new("# Hi"))?
+        c.print(Markdown.new("**hello** world"))?
+        assert c.end_capture() == "         Hi         \nhello world         \n"
+    }
+}

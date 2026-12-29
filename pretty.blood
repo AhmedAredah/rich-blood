@@ -1,0 +1,165 @@
+namespace rich.pretty
+
+pub struct Node {
+    pub key_repr: str = ""
+    pub value_repr: str = ""
+    pub open_brace: str = ""
+    pub close_brace: str = ""
+    pub empty: str = ""
+    pub last: bool = false
+    pub is_tuple: bool = false
+    pub is_namedtuple: bool = false
+    pub children: Vec<Node> = []
+    pub key_separator: str = ": "
+    pub separator: str = ", "
+}
+
+pub fn Node.iter_tokens(node: Node) -> Vec<str> {
+    let tokens: Vec<str> = []
+    if !node.key_repr.is_empty() { tokens.push(node.key_repr.clone()); tokens.push(node.key_separator.clone()) }
+    if !node.value_repr.is_empty() { tokens.push(node.value_repr.clone()) }
+    else if node.children.is_empty() { tokens.push(node.empty.clone()) }
+    else {
+        tokens.push(node.open_brace.clone())
+        for i in 0..node.children.len() {
+            let child = node.children[i]
+            for token in child.iter_tokens() { tokens.push(token.clone()) }
+            if node.is_tuple && !node.is_namedtuple && node.children.len() == 1 { tokens.push(",") }
+            else if !child.last { tokens.push(node.separator.clone()) }
+        }
+        tokens.push(node.close_brace.clone())
+    }
+    tokens
+}
+
+pub fn Node.check_length(node: Node, start_length: u64, max_length: u64) -> bool {
+    let width = start_length
+    for token in node.iter_tokens() {
+        width += rich.cells.cell_len(token,"auto")
+        if width > max_length { return false }
+    }
+    true
+}
+
+priv fn format_node(n: Node, width: u64, indent: u64, depth: u64, expand: bool) -> str {
+    if n.children.is_empty() || (!expand && n.check_length(indent*depth,width)) { return std.text.join(n.iter_tokens(),"") }
+    let out = ""
+    if !n.key_repr.is_empty() { out.push(n.key_repr); out.push(n.key_separator) }
+    out.push(n.open_brace)
+    let spaces = std.text.repeat(" ",indent*depth)
+    let child_indent = std.text.repeat(" ",indent)
+    for i in 0..n.children.len() {
+        out.push("\n$spaces$child_indent")
+        out.push(format_node(n.children[i],width,indent,depth+1,expand))
+        if i+1 < n.children.len() || (n.is_tuple && n.children.len()==1 && !n.is_namedtuple) { out.push(std.text.trim_end(n.separator)) }
+    }
+    out.push("\n$spaces")
+    out.push(n.close_brace)
+    out
+}
+
+pub fn Node.render(n: Node, max_width: u64, indent_size: u64, expand_all: bool) -> str {
+    format_node(n,max_width,indent_size,0,expand_all)
+}
+
+pub trait Represent { fn to_node(value: Self) -> Node from {} }
+impl Represent for Node { fn to_node(value: Self) -> Node { value.clone() } }
+impl Represent for str {
+    fn to_node(value: Self) -> Node {
+        let escaped = value.replace("\\","\\\\").replace("\n","\\n").replace("\t","\\t").replace("\r","\\r")
+        if escaped.contains("'") && !escaped.contains("\"") { return Node { value_repr: "\"$escaped\"" } }
+        let quoted = escaped.replace("'","\\'")
+        Node { value_repr: "'$quoted'" }
+    }
+}
+impl Represent for bool { fn to_node(value: Self) -> Node { Node { value_repr: if value { "True" } else { "False" } } } }
+impl Represent for i64 { fn to_node(value: Self) -> Node { Node { value_repr: "$value" } } }
+impl Represent for u64 { fn to_node(value: Self) -> Node { Node { value_repr: "$value" } } }
+impl Represent for f64 { fn to_node(value: Self) -> Node { Node { value_repr: "$value" } } }
+impl<T: Represent> Represent for Option<T> {
+    fn to_node(value: Self) -> Node {
+        if value is .Some(x) { return x.to_node() }
+        Node { value_repr: "None" }
+    }
+}
+impl<T: Represent> Represent for Vec<T> {
+    fn to_node(value: Self) -> Node {
+        let root = Node { open_brace: "[", close_brace: "]", empty: "[]" }
+        for i in 0..value.len() {
+            let item = value[i].to_node()
+            item.last = i+1 == value.len()
+            root.children.push(move item)
+        }
+        root
+    }
+}
+impl<T: Represent + std.Clone> Represent for Map<str,T> {
+    fn to_node(value: Self) -> Node {
+        let root = Node { open_brace: "{", close_brace: "}", empty: "{}" }
+        for key in value.keys() {
+            if value.lookup(key) is .Some(v) {
+                let item = v.to_node()
+                item.key_repr = key.to_node().value_repr.clone()
+                item.last = root.children.len()+1 == value.len()
+                root.children.push(move item)
+            }
+        }
+        root
+    }
+}
+
+pub fn traverse<T: Represent>(object: T) -> Node { object.to_node() }
+pub fn is_expandable<T: Represent>(obj: T) -> bool { !obj.to_node().open_brace.is_empty() }
+pub fn pretty_repr<T: Represent>(object: T, max_width: u64, indent_size: u64, expand_all: bool) -> str {
+    traverse(object).render(max_width,indent_size,expand_all)
+}
+pub struct Pretty<T> {
+    pub object: T
+    pub indent_size: u64 = 4
+    pub justify: str = ""
+    pub overflow: str = "crop"
+    pub no_wrap: bool = false
+    pub indent_guides: bool = false
+    pub max_length: Option<u64> = .None
+    pub max_string: Option<u64> = .None
+    pub max_depth: Option<u64> = .None
+    pub expand_all: bool = false
+    pub margin: u64 = 0
+}
+pub fn Pretty.new<T: std.Clone>(object: T) -> Pretty<T> { Pretty<T> { object: object.clone() } }
+impl<T: Represent> rich.console.ConsoleRenderable for Pretty<T> {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let width = options.max_width - std.num.min(options.max_width,value.margin)
+        let plain = pretty_repr(value.object,width,value.indent_size,value.expand_all)
+        rich.text.Text { plain, justify: value.justify.clone(), overflow: value.overflow.clone(), no_wrap: value.no_wrap }
+    }
+}
+pub fn pprint<T: Represent + std.Clone>(object: T) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+    rich.print(Pretty.new(object))?
+}
+
+test "pretty lists, tuples and mapping keys" {
+    let words: Vec<str> = ["one","two"]
+    assert pretty_repr(words,80,4,false) == "['one', 'two']"
+    assert pretty_repr(words,8,2,false) == "[\n  'one',\n  'two'\n]"
+    let map: Map<str,bool> = Map.new()
+    map.insert("enabled",true)
+    assert pretty_repr(map,80,4,false) == "{'enabled': True}"
+}
+
+namespace rich.scope
+pub fn render_scope<T: rich.pretty.Represent + std.Clone>(scope: Map<str,T>, title: str, sort_keys: bool) -> rich.panel.Panel<rich.table.Table> {
+    let keys = scope.keys()
+    if sort_keys { keys.sort() }
+    let table = rich.table.Table.grid([0,1])
+    table.add_column("")
+    table.columns[0].justify = "right"
+    for key in keys {
+        if scope.lookup(key) is .Some(value) {
+            table.add_row(["$key =",rich.markup.escape(rich.pretty.pretty_repr(value,80,4,false))])
+        }
+    }
+    let panel = rich.panel.Panel.fit(table)
+    panel.title = title.clone()
+    panel
+}

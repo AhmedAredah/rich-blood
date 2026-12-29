@@ -1,0 +1,87 @@
+namespace rich.logging
+pub struct LogRecord {
+    pub message: str
+    pub levelname: str = "INFO"
+    pub pathname: str = ""
+    pub lineno: u64 = 0
+    pub time: str = ""
+    pub markup: Option<bool> = .None
+    pub traceback: Option<rich.traceback.Traceback> = .None
+}
+
+pub struct RichHandler {
+    pub console: rich.console.Console = rich.console.Console.new()
+    pub level: u64 = 0
+    pub show_time: bool = true
+    pub omit_repeated_times: bool = true
+    pub show_level: bool = true
+    pub show_path: bool = true
+    pub enable_link_path: bool = true
+    pub markup: bool = false
+    pub rich_tracebacks: bool = false
+    pub keywords: Vec<str> = ["GET","POST","HEAD","PUT","DELETE","OPTIONS","TRACE","PATCH"]
+    pub log_time_format: str = "[%x %X]"
+    pub last_time: str = ""
+}
+
+pub fn RichHandler.get_level_text(h: RichHandler, record: LogRecord) -> rich.text.Text {
+    let name = std.text.ascii_lower_str(record.levelname)
+    let result = rich.text.Text { plain: record.levelname.clone(), style: "logging.level.$name" }
+    if result.cell_len() < 8 { result.align("left",8," ") }
+    result
+}
+pub fn RichHandler.render_message(h: RichHandler, record: LogRecord, message: str) -> rich.text.Text fails { rich.errors.MarkupError } {
+    let result = if record.markup ?? h.markup { rich.text.Text.from_markup(message)? } else { rich.text.Text.new(message) }
+    let _ = result.highlight_words(h.keywords,"logging.keyword",true)
+    result
+}
+
+pub fn RichHandler.render(mut h: RichHandler, record: LogRecord, message_renderable: rich.text.Text) -> rich.text.Text {
+    let output = rich.text.Text {}
+    if h.show_time {
+        let time = if h.omit_repeated_times && h.last_time == record.time { std.text.repeat(" ",record.time.len()) } else { record.time.clone() }
+        h.last_time = record.time.clone()
+        output.append("$time ","log.time")
+    }
+    if h.show_level { output.append_text(h.get_level_text(record)); output.append(" ","") }
+    output.append_text(message_renderable)
+    if h.show_path && !record.pathname.is_empty() {
+        let parts = record.pathname.split("/")
+        let tail = "${parts[parts.len()-1]}:${record.lineno}"
+        let used = output.cell_len()+rich.cells.cell_len(tail,"auto")
+        output.pad_right(if used < h.console.width { h.console.width-used } else { 1 }," ")
+        output.append(tail,"log.path")
+    }
+    output
+}
+
+pub fn RichHandler.emit(mut h: RichHandler, record: LogRecord) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, rich.errors.MarkupError } {
+    let item = record.clone()
+    if h.show_time && item.time.is_empty() {
+        let now = std.time.local(std.sys.Clock.wall())?
+        item.time = std.time.format_civil(now,h.log_time_format)
+    }
+    let message = h.render_message(item,item.message)?
+    let output = h.render(item,message)
+    h.console.print_text(output)?
+    if h.rich_tracebacks { if item.traceback is .Some(trace) { h.console.print_exception(trace)? } }
+}
+
+namespace rich.console
+pub fn Console.log(mut c: Console, message: str) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, rich.errors.MarkupError } {
+    let now = std.time.local(std.sys.Clock.wall())?
+    let timestamp = std.time.format_civil(now,"[%H:%M:%S]")
+    let output = rich.text.Text {}
+    output.append("$timestamp ","log.time")
+    output.append_text(c.render_str(message)?)
+    c.print_text(output)?
+}
+
+test "level formatting and repeated log times" {
+    let h = rich.logging.RichHandler { show_path: false }
+    let record = rich.logging.LogRecord { time: "[10:00]", message: "GET /" }
+    let msg = h.render_message(record,record.message)?
+    assert h.render(record,msg).plain == "[10:00] INFO     GET /"
+    assert h.render(record,msg).plain == "        INFO     GET /"
+    assert msg.spans[0].style == "logging.keyword"
+}

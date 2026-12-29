@@ -114,3 +114,121 @@ test "segment line breaks, half cells and padding" {
     assert Segment.adjust_line_length(lines[0], 3, "", true)[0].text == "ab "
     assert Segment.adjust_line_length(lines[1], 3, "", true)[0].text == "   "
 }
+
+pub fn Segment.apply_style(segments: Vec<Segment>, style: str, post_style: str) -> Vec<Segment> {
+    let result = segments.clone()
+    for i in 0..result.len() {
+        if result[i].is_control() { continue }
+        let combined = "$style ${result[i].style} $post_style"
+        result[i].style = combined.trim()
+    }
+    result
+}
+
+priv fn filtered_style(definition: str, strip_link: bool) -> str {
+    let parts: Vec<str> = []
+    let link = false
+    for word in definition.split(" ") {
+        if link { if !strip_link { parts.push(word.clone()) }; link = false; continue }
+        if word == "link" { link = true; if strip_link { continue } }
+        if !strip_link && (word == "on" || (try rich.color.Color.parse(word)).is_ok()) { continue }
+        parts.push(word.clone())
+    }
+    std.text.join(parts," ")
+}
+pub fn Segment.strip_links(segments: Vec<Segment>) -> Vec<Segment> {
+    let out = segments.clone()
+    for i in 0..out.len() { out[i].style = filtered_style(segments[i].style,true) }
+    out
+}
+pub fn Segment.remove_color(segments: Vec<Segment>) -> Vec<Segment> {
+    let out = segments.clone()
+    for i in 0..out.len() { out[i].style = filtered_style(segments[i].style,false) }
+    out
+}
+
+priv fn align_lines(lines: Vec<Vec<Segment>>, width: u64, height: u64, style: str, new_lines: bool, alignment: str) -> Vec<Vec<Segment>> {
+    let result: Vec<Vec<Segment>> = []
+    let n = std.num.min(height,lines.len())
+    let gap = height-n
+    let top: u64 = match alignment { "bottom" => gap, "middle" => gap/2, _ => 0 }
+    let blank = std.text.repeat(" ",width)
+    if new_lines { blank.push("\n") }
+    for i in 0..height {
+        if i < top || i >= top+n { result.push([Segment { text: blank.clone(), style: style.clone() }]) }
+        else if alignment == "shape" { result.push(Segment.adjust_line_length(lines[i-top],width,style,true)) }
+        else { result.push(lines[i-top].clone()) }
+    }
+    result
+}
+
+pub fn Segment.set_shape(lines: Vec<Vec<Segment>>, width: u64, height: Option<u64>, style: str, new_lines: bool) -> Vec<Vec<Segment>> {
+    align_lines(lines,width,height ?? lines.len(),style,new_lines,"shape")
+}
+pub fn Segment.align_top(lines: Vec<Vec<Segment>>, width: u64, height: u64, style: str, new_lines: bool) -> Vec<Vec<Segment>> {
+    align_lines(lines,width,height,style,new_lines,"top")
+}
+pub fn Segment.align_bottom(lines: Vec<Vec<Segment>>, width: u64, height: u64, style: str, new_lines: bool) -> Vec<Vec<Segment>> {
+    align_lines(lines,width,height,style,new_lines,"bottom")
+}
+pub fn Segment.align_middle(lines: Vec<Vec<Segment>>, width: u64, height: u64, style: str, new_lines: bool) -> Vec<Vec<Segment>> {
+    align_lines(lines,width,height,style,new_lines,"middle")
+}
+pub fn Segment.divide(segments: Vec<Segment>, cuts: Vec<u64>) -> Vec<Vec<Segment>> {
+    let result: Vec<Vec<Segment>> = []
+    let line: Vec<Segment> = []
+    let pos: u64 = 0
+    let index: u64 = 0
+    while index < cuts.len() && cuts[index] == 0 { result.push([]); index += 1 }
+    for segment in segments {
+        let current = segment.clone()
+        while index < cuts.len() {
+            let end = pos + current.cell_length()
+            if end < cuts[index] { line.push(current.clone()); pos = end; break }
+            let cut = cuts[index]
+            if end == cut { line.push(current.clone()) }
+            else if cut > pos {
+                let split = current.split_cells((cut-pos).to_i64())
+                line.push(split.0.clone())
+                current = split.1.clone()
+            }
+            result.push(std.mem.take(mut line))
+            index += 1
+            pos = cut
+            if end == cut { break }
+        }
+        if index >= cuts.len() { break }
+    }
+    if !line.is_empty() { result.push(move line) }
+    result
+}
+
+impl rich.console.ConsoleRenderable for Segments {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let result = rich.text.Text { end: "" }
+        for segment in value.segments {
+            result.append(segment.text,segment.style)
+            if value.new_lines { result.append("\n","") }
+        }
+        result
+    }
+}
+impl rich.console.ConsoleRenderable for SegmentLines {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let result = rich.text.Text { end: "" }
+        for line in value.lines {
+            for s in line { result.append(s.text,s.style) }
+            if value.new_lines { result.append("\n","") }
+        }
+        result
+    }
+}
+
+test "division by cell positions and vertical alignment" {
+    let pieces = Segment.divide([Segment { text: "abcde" }],[0,2,5])
+    assert pieces.len() == 3
+    assert pieces[1][0].text == "ab"
+    assert pieces[2][0].text == "cde"
+    let lines = Segment.align_middle([[Segment { text: "x" }]],3,3,"",false)
+    assert lines[0][0].text == "   " && lines[1][0].text == "x"
+}

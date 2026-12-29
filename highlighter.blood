@@ -1,0 +1,94 @@
+namespace rich.text
+
+priv fn highlight_span(mut text: Text, span: regex.Span, style: str) {
+    if !text.plain.is_char_boundary(span.lo) || !text.plain.is_char_boundary(span.hi) { return }
+    let start = std.text.char_count(text.plain[0..span.lo]).to_i64()
+    let end = start + std.text.char_count(text.plain[span.lo..span.hi]).to_i64()
+    text.spans.push(Span { start, end, style: style.clone() })
+}
+
+pub fn Text.highlight_regex(mut text: Text, re_highlight: str, style: str, style_prefix: str) -> u64 fails { regex.Refused } {
+    let matcher = regex.compile_pcre(re_highlight)?
+    let names = matcher.capture_names()
+    let input = std.bytes.of_str(text.plain)
+    let count: u64 = 0
+    let start: u64 = 0
+    while start <= input.len() {
+        let .Some(groups) = matcher.captures_at(input,start) else { break }
+        let .Some(whole) = groups[0] else { break }
+        if !style.is_empty() { highlight_span(mut text,whole,style) }
+        for i in 1..std.num.min(groups.len(),names.len()+1) {
+            if !names[i-1].is_empty() {
+                if groups[i] is .Some(span) { highlight_span(mut text,span,"$style_prefix${names[i-1]}") }
+            }
+        }
+        count += 1
+        start = if whole.hi > whole.lo { whole.hi } else { whole.hi+1 }
+    }
+    count
+}
+
+pub fn Text.highlight_words(mut text: Text, words: Vec<str>, style: str, case_sensitive: bool) -> u64 {
+    let plain = if case_sensitive { text.plain.clone() } else { std.text.ascii_lower_str(text.plain) }
+    let count: u64 = 0
+    let i: u64 = 0
+    while i < plain.len() {
+        let next = i+1
+        for word in words {
+            if word.is_empty() { continue }
+            let needle = if case_sensitive { word.clone() } else { std.text.ascii_lower_str(word) }
+            if i+needle.len() <= plain.len() && plain.is_char_boundary(i) && plain.is_char_boundary(i+needle.len()) && plain[i..i+needle.len()] == needle {
+                next = i + needle.len()
+                highlight_span(mut text,regex.Span { lo: i, hi: next },style)
+                count += 1
+                break
+            }
+        }
+        i = next
+    }
+    count
+}
+
+namespace rich.highlighter
+pub trait Highlighter { fn highlight(h: Self, mut text: rich.text.Text) fails { regex.Refused } }
+pub struct NullHighlighter {}
+pub fn NullHighlighter.highlight(h: NullHighlighter, mut text: rich.text.Text) {}
+pub struct RegexHighlighter { pub highlights: Vec<str> = [], pub base_style: str = "" }
+
+priv fn apply(patterns: Vec<str>, prefix: str, mut text: rich.text.Text) fails { regex.Refused } {
+    for pattern in patterns { let _ = text.highlight_regex(pattern,"",prefix)? }
+}
+pub fn RegexHighlighter.highlight(h: RegexHighlighter, mut text: rich.text.Text) fails { regex.Refused } { apply(h.highlights,h.base_style,mut text)? }
+pub fn ReprHighlighter.highlight(h: ReprHighlighter, mut text: rich.text.Text) fails { regex.Refused } { apply(h.highlights,h.base_style,mut text)? }
+pub fn ISO8601Highlighter.highlight(h: ISO8601Highlighter, mut text: rich.text.Text) fails { regex.Refused } { apply(h.highlights,h.base_style,mut text)? }
+pub fn JSONHighlighter.highlight(h: JSONHighlighter, mut text: rich.text.Text) fails { regex.Refused } {
+    let start = text.spans.len()
+    apply(h.highlights,h.base_style,mut text)?
+    let offsets: Vec<u64> = []
+    for item in std.text.char_indices(text.plain) { offsets.push(item.0) }
+    offsets.push(text.plain.len())
+    let end = text.spans.len()
+    for i in start..end {
+        let span = text.spans[i].clone()
+        if span.style == "json.str" {
+            let rest = text.plain[offsets[span.end.to_u64()]..text.plain.len()].clone()
+            if std.text.trim_start(rest).starts_with(":") { text.spans.push(rich.text.Span { start: span.start, end: span.end, style: "json.key" }) }
+        }
+    }
+}
+
+test "named captures use codepoint offsets" {
+    let text = rich.text.Text.new("中 123 cat 45")
+    assert text.highlight_regex("(?P<number>[0-9]+)","","repr.")? == 2
+    assert text.spans[0].style == "repr.number"
+    assert text.spans[0].start == 2
+    assert text.highlight_words(["CAT"],"blue",false) == 1
+}
+
+test "JSON keys and numeric captures" {
+    let h = JSONHighlighter {}
+    let text = rich.text.Text.new("{\"a\": 42}")
+    h.highlight(mut text)?
+    assert text.spans.len() == 5
+    assert text.spans[4].style == "json.key"
+}

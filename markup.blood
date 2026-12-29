@@ -70,7 +70,8 @@ pub fn render(markup: str, style: str, emoji: bool, emoji_variant: str) -> rich.
         if escaped { text.plain.push(markup[i..start]); i = start; continue }
         let raw = markup[i + 1..j].clone()
         if raw.starts_with("/") {
-            let name = rich.style.Style.normalize(raw[1..raw.len()].clone().trim())
+            let closing_name = raw[1..raw.len()].clone().trim()
+            let name = if closing_name.is_empty() { "" } else { rich.style.Style.normalize(closing_name) }
             let k = stack.len()
             let found = false
             while k > 0 {

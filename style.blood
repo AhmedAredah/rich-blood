@@ -1,18 +1,60 @@
 namespace rich.style
-pub struct Style { pub color: Option<rich.color.Color> = .None, pub bgcolor: Option<rich.color.Color> = .None, pub link: str = "", pub attributes: Map<str,bool> = Map.new() }
+pub struct Style { pub color: Option<rich.color.Color> = .None, pub bgcolor: Option<rich.color.Color> = .None, pub link: str = "", pub attributes: Map<str,bool> = Map.new(), pub meta: Map<str,str> = Map.new() }
+
+pub fn Style.STYLE_ATTRIBUTES() -> Map<str,str> {
+    let names: Map<str,str> = Map.new()
+    for key in keys() { names.insert(key.clone(),key.clone()) }
+    let aliases: Vec<(str,str)> = [("b","bold"),("d","dim"),("i","italic"),("u","underline"),("r","reverse"),("c","conceal"),("s","strike"),("uu","underline2"),("o","overline")]
+    for pair in aliases { names.insert(pair.0.clone(),pair.1.clone()) }
+    names
+}
 
 pub fn Style.normalize(style: str) -> str {
-    let words: Vec<str> = []
-    for word in style.trim().split(" ") {
-        if word.is_empty() { continue }
-        let name = match word {
-            "b" => "bold", "d" => "dim", "i" => "italic", "u" => "underline",
-            "r" => "reverse", "c" => "conceal", "s" => "strike", _ => word.clone()
-        }
-        words.push(move name)
+    match try Style.parse(style) {
+        .Ok(s) => s.__str__(),
+        .Err(_) => std.text.ascii_lower_str(style.trim())
     }
-    std.text.join(words, " ")
 }
+
+pub fn Style.__str__(s: Style) -> str {
+    let words: Vec<str> = []
+    for key in keys() {
+        if s.attributes.lookup(key) is .Some(enabled) {
+            if !enabled { words.push("not") }
+            words.push(key.clone())
+        }
+    }
+    if s.color is .Some(color) { words.push(color.name.clone()) }
+    if s.bgcolor is .Some(bg) { words.push("on"); words.push(bg.name.clone()) }
+    if !s.link.is_empty() { words.push("link"); words.push(s.link.clone()) }
+    if words.is_empty() { "none" } else { std.text.join(words," ") }
+}
+
+pub fn Style.__bool__(s: Style) -> bool {
+    !s.attributes.is_empty() || s.color.is_some() || s.bgcolor.is_some() || !s.link.is_empty() || !s.meta.is_empty()
+}
+pub fn Style.__add__(s: Style, other: Style) -> Style { Style.combine([s.clone(),other.clone()]) }
+pub fn Style.from_meta(meta: Map<str,str>) -> Style { Style { meta: meta.clone() } }
+pub fn Style.on(meta: Map<str,str>, handlers: Map<str,str>) -> Style {
+    let s = Style.from_meta(meta)
+    for key in handlers.keys() { s.meta.insert("@$key", handlers.lookup(key) ?? "") }
+    s
+}
+pub fn NULL_STYLE() -> Style { Style.null() }
+
+pub fn Style.bold(s: Style) -> Option<bool> { s.attributes.lookup("bold") }
+pub fn Style.dim(s: Style) -> Option<bool> { s.attributes.lookup("dim") }
+pub fn Style.italic(s: Style) -> Option<bool> { s.attributes.lookup("italic") }
+pub fn Style.underline(s: Style) -> Option<bool> { s.attributes.lookup("underline") }
+pub fn Style.blink(s: Style) -> Option<bool> { s.attributes.lookup("blink") }
+pub fn Style.blink2(s: Style) -> Option<bool> { s.attributes.lookup("blink2") }
+pub fn Style.reverse(s: Style) -> Option<bool> { s.attributes.lookup("reverse") }
+pub fn Style.conceal(s: Style) -> Option<bool> { s.attributes.lookup("conceal") }
+pub fn Style.strike(s: Style) -> Option<bool> { s.attributes.lookup("strike") }
+pub fn Style.underline2(s: Style) -> Option<bool> { s.attributes.lookup("underline2") }
+pub fn Style.frame(s: Style) -> Option<bool> { s.attributes.lookup("frame") }
+pub fn Style.encircle(s: Style) -> Option<bool> { s.attributes.lookup("encircle") }
+pub fn Style.overline(s: Style) -> Option<bool> { s.attributes.lookup("overline") }
 
 priv fn keys() -> Vec<str> {
     ["bold","dim","italic","underline","blink","blink2","reverse","conceal","strike","underline2","frame","encircle","overline"]
@@ -22,11 +64,14 @@ pub fn Style.null() -> Style { Style {} }
 
 pub fn Style.parse(style_definition: str) -> Style fails { rich.errors.StyleSyntaxError } {
     let result = Style {}
-    let normalized = Style.normalize(style_definition)
+    let normalized = style_definition.trim().replace("\t"," ").replace("\n"," ").replace("\r"," ")
+    let names = Style.STYLE_ATTRIBUTES()
     if normalized == "none" || normalized.is_empty() { return result }
     let pending = ""
     for word in normalized.split(" ") {
-        let key = std.text.ascii_lower_str(word)
+        if word.is_empty() { continue }
+        let lower = std.text.ascii_lower_str(word)
+        let key = names.lookup(lower) ?? lower.clone()
         if pending == "link" { result.link = word.clone() }
         else if pending == "not" || (pending.is_empty() && keys().contains(key)) {
             if !keys().contains(key) { fail rich.errors.StyleSyntaxError { message: "expected style attribute after 'not', found '$word'" } }
@@ -51,7 +96,7 @@ pub fn Style.parse(style_definition: str) -> Style fails { rich.errors.StyleSynt
 }
 
 pub fn Style.without_color(s: Style) -> Style {
-    Style { attributes: s.attributes.clone(), link: s.link.clone() }
+    Style { attributes: s.attributes.clone(), meta: s.meta.clone(), link: s.link.clone() }
 }
 
 pub fn Style.update_link(s: Style, link: str) -> Style {
@@ -66,6 +111,7 @@ pub fn Style.combine(styles: Vec<Style>) -> Style {
         if s.color.is_some() { result.color = s.color.clone() }
         if s.bgcolor.is_some() { result.bgcolor = s.bgcolor.clone() }
         if !s.link.is_empty() { result.link = s.link.clone() }
+        for key in s.meta.keys() { result.meta.insert(key.clone(),s.meta.lookup(key) ?? "") }
         for key in s.attributes.keys() {
             result.attributes.insert(key.clone(), s.attributes.lookup(key) ?? false)
         }
@@ -109,7 +155,7 @@ pub fn Style.transparent_background(s: Style) -> bool {
     true
 }
 pub fn Style.chain(styles: Vec<Style>) -> Style { Style.combine(styles) }
-pub fn Style.clear_meta_and_links(s: Style) -> Style { s.update_link("") }
+pub fn Style.clear_meta_and_links(s: Style) -> Style { let clean = s.update_link(""); clean.meta = Map.new(); clean }
 pub fn Style.pick_first(values: Vec<Option<Style>>) -> Style fails { NotFound } {
     for value in values { if value is .Some(s) { return s.clone() } }
     fail NotFound {}
@@ -156,4 +202,17 @@ test "style HTML and stack" {
     stack.push(Style.parse("#ff0000")?)
     assert stack.current().get_html_style(rich.terminal_theme.DEFAULT_TERMINAL_THEME()) == "color: #ff0000; text-decoration-color: #ff0000; font-weight: bold"
     assert stack.pop()?.get_html_style(rich.terminal_theme.DEFAULT_TERMINAL_THEME()) == "font-weight: bold"
+}
+
+test "canonical style attributes, links and metadata composition" {
+    assert Style.normalize("red B not uu d o") == "bold dim not underline2 overline red"
+    assert Style.normalize(" Text.Key ") == "text.key"
+    assert Style.normalize("link HTTPS://Example/a") == "link HTTPS://Example/a"
+    let handlers: Map<str,str> = Map.new()
+    handlers.insert("click","open")
+    let styled = Style.on(Map.new(),handlers).__add__(Style.parse("not bold")?)
+    assert (styled.meta.lookup("@click") ?? "") == "open"
+    assert styled.clear_meta_and_links().meta.is_empty()
+    assert !(styled.bold() ?? true)
+    assert styled.dim().is_none()
 }

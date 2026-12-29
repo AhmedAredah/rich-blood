@@ -160,3 +160,109 @@ test "Text offsets count codepoints while alignment counts terminal cells" {
     assert text.plain == "  中…"
     assert text.spans[0].end == 4
 }
+
+pub const DEFAULT_JUSTIFY: str = "default"
+pub const DEFAULT_OVERFLOW: str = "fold"
+
+pub fn Text.styled(text: str, style: str) -> Text {
+    let t = Text.new(text)
+    t.stylize(style,0,.None)
+    t
+}
+
+pub fn Text.assemble(parts: Vec<Text>) -> Text { Text.new("").join(parts) }
+pub fn Text.append_tokens(mut t: Text, tokens: Vec<(str,str)>) {
+    for item in tokens { t.append(item.0,item.1) }
+}
+
+pub fn Text.get_style_at_offset(t: Text, console: rich.console.Console, offset: i64) -> rich.style.Style {
+    let pos = if offset < 0 { t.len() + offset } else { offset }
+    let styles: Vec<rich.style.Style> = [console.get_style(t.style) ?? rich.style.Style.null()]
+    for span in t.spans {
+        if span.start <= pos && pos < span.end { styles.push(console.get_style(span.style) ?? rich.style.Style.null()) }
+    }
+    rich.style.Style.combine(styles)
+}
+
+pub fn Text.extend_style(mut t: Text, spaces: u64) {
+    let end = t.len()
+    for i in 0..t.spans.len() {
+        if t.spans[i].end >= end { t.spans[i].end += spaces.to_i64() }
+    }
+    t.pad_right(spaces," ")
+}
+
+pub fn Text.render(t: Text, console: rich.console.Console, end: str) -> Vec<rich.segment.Segment> {
+    let segments = console.render(t)
+    if !end.is_empty() { segments.push(rich.segment.Segment { text: end.clone() }) }
+    segments
+}
+
+pub fn Text.markup(t: Text) -> str {
+    let result = ""
+    let offsets: Vec<u64> = []
+    for item in std.text.char_indices(t.plain) { offsets.push(item.0) }
+    offsets.push(t.plain.len())
+    let prior: u64 = 0
+    for i in 0..offsets.len() {
+        let marker = ""
+        if i == 0 && !t.style.is_empty() { marker.push("[${t.style}]") }
+        for s in t.spans { if s.start == i.to_i64() && !s.style.is_empty() { marker.push("[${s.style}]") } }
+        for s in t.spans { if s.end == i.to_i64() && !s.style.is_empty() { marker.push("[/${s.style}]") } }
+        if i+1 == offsets.len() && !t.style.is_empty() { marker.push("[/${t.style}]") }
+        if !marker.is_empty() || i+1 == offsets.len() {
+            result.push(rich.markup.escape(t.plain[prior..offsets[i]]))
+            result.push(marker)
+            prior = offsets[i]
+        }
+    }
+    result
+}
+
+pub fn Text.detect_indentation(t: Text) -> u64 {
+    let gcd: u64 = 0
+    for line in t.plain.split("\n") {
+        let n: u64 = 0
+        while n < line.len() && line.byte(n) == 32 { n += 1 }
+        if n%2 != 0 { continue }
+        while n > 0 {
+            let remainder = gcd%n
+            gcd = n
+            n = remainder
+        }
+    }
+    std.num.max(1,gcd)
+}
+
+pub fn Text.with_indent_guides(t: Text, indent_size: Option<u64>, character: str, style: str) -> Text {
+    let size = std.num.max(1,indent_size ?? t.detect_indentation())
+    let result = t.clone()
+    result.expand_tabs(t.tab_size)
+    let lines = result.split("\n",false,true)
+    let unit = character.clone()
+    unit.push(std.text.repeat(" ",size-1))
+    let pending: u64 = 0
+    for i in 0..lines.len() {
+        let plain = lines.lines[i].plain.clone()
+        let n: u64 = 0
+        while n < plain.len() && plain.byte(n) == 32 { n += 1 }
+        if n == plain.len() { pending += 1; continue }
+        let indent = std.text.repeat(unit,n/size)
+        indent.push(std.text.repeat(" ",n%size))
+        for j in (i-pending)..(i+1) {
+            let tail = if j == i { plain[n..plain.len()].clone() } else { "" }
+            lines.lines[j].plain = "$indent$tail"
+            lines.lines[j].stylize(style,0,.Some(n.to_i64()))
+        }
+        pending = 0
+    }
+    t.blank_copy("\n").join(lines.lines)
+}
+
+test "markup reconstruction and indentation guides" {
+    let t = Text.from_markup("[bold]🐈[/] done")?
+    assert t.markup() == "[bold]🐈[/bold] done"
+    let code = Text.new("foo\n  bar\n    baz")
+    assert code.detect_indentation() == 2
+    assert code.with_indent_guides(.None,"│","dim").plain == "foo\n│ bar\n│ │ baz"
+}

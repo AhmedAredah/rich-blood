@@ -1,0 +1,19 @@
+namespace rich.pager
+pub service Pager {
+    fn show(content: str) fails { std.sys.IoError }
+}
+pub struct SystemPager { pub program: str = "less" }
+
+pub fn SystemPager.show(pager: SystemPager, content: str) needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let command = std.sys.command(pager.program)
+    let child = try std.sys.spawn_stdin(command)
+    match move child {
+        .Ok(pipe) => {
+            let p = move pipe
+            let write = try p.write_all(content)
+            if write.is_err() { std.sys.PipeChild.abort(move p); std.sys.Stdio.write_out(content)?; return }
+            let _ = std.sys.PipeChild.close_exit(move p)?
+        }
+        .Err(_) => { std.sys.Stdio.write_out(content)? }
+    }
+}

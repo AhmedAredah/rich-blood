@@ -3,7 +3,12 @@ pub struct JSON { pub text: rich.text.Text }
 
 pub fn JSON.new(json: str, indent: u64, highlight: bool, ensure_ascii: bool) -> JSON fails { std.json.Bad } {
     let formatted = std.json.format_pretty_with(json, std.json.PrettyOptions { indent, escape_non_ascii: ensure_ascii })?
-    JSON { text: rich.text.Text { plain: formatted, no_wrap: true } }
+    let text = rich.text.Text { plain: formatted, no_wrap: true }
+    if highlight {
+        let highlighter = rich.highlighter.JSONHighlighter {}
+        let _ = try highlighter.highlight(mut text)
+    }
+    JSON { text }
 }
 
 pub fn JSON.from_data<T: std.Json>(data: T, indent: u64, highlight: bool, ensure_ascii: bool) -> JSON fails { std.json.Bad } {

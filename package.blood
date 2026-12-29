@@ -1,4 +1,5 @@
 Package {
     name: "rich"
     version: "0.1.0"
+    deps: [Dep { name: "syntax", source: .Blood }, Dep { name: "md", source: .Blood }, Dep { name: "regex", source: .Blood }, Dep { name: "html", source: .Blood }]
 }

@@ -53,3 +53,13 @@ with (root/"data.blood").open("w") as f:
     emit('namespace rich.default_styles\npub fn DEFAULT_STYLES() -> Map<str,str> {\n    let result: Map<str,str> = Map.new()')
     for k,v in sorted(DEFAULT_STYLES.items()): emit('    result.insert('+lit(k)+', '+lit(str(v))+')')
     emit('    result\n}')
+    from rich.highlighter import JSONHighlighter,ReprHighlighter,ISO8601Highlighter
+    emit('namespace rich.highlighter')
+    for klass in (JSONHighlighter,ReprHighlighter,ISO8601Highlighter):
+        emit('pub struct '+klass.__name__+' { pub base_style: str = '+lit(klass.base_style)+', pub highlights: Vec<str> = ['+', '.join(map(lit,klass.highlights))+'] }')
+    from rich._export_format import CONSOLE_HTML_FORMAT,CONSOLE_SVG_FORMAT
+    from rich.jupyter import JUPYTER_HTML_FORMAT
+    emit('namespace rich._export_format')
+    emit('pub const CONSOLE_HTML_FORMAT: str = '+lit(CONSOLE_HTML_FORMAT))
+    emit('pub const CONSOLE_SVG_FORMAT: str = '+lit(CONSOLE_SVG_FORMAT))
+    emit('namespace rich.jupyter\npub const JUPYTER_HTML_FORMAT: str = '+lit(JUPYTER_HTML_FORMAT))

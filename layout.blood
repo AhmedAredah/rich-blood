@@ -1,0 +1,131 @@
+namespace rich.layout
+pub struct LayoutError { pub message: str }
+pub struct NoSplitter { pub name: str }
+pub struct LayoutRender { pub r#region: rich.region.Region, pub render: Vec<Vec<rich.segment.Segment>> }
+pub struct RenderMap { pub entries: Vec<(str,LayoutRender)> = [] }
+pub struct RegionMap { pub entries: Vec<(str,rich.region.Region)> = [] }
+pub struct RowSplitter { pub name: str = "row" }
+pub struct ColumnSplitter { pub name: str = "column" }
+pub fn RowSplitter.get_tree_icon(s: RowSplitter) -> str { "[layout.tree.row]⬌" }
+pub fn ColumnSplitter.get_tree_icon(s: ColumnSplitter) -> str { "[layout.tree.column]⬍" }
+
+pub struct Layout {
+    pub renderable: str = ""
+    pub name: str = ""
+    pub size: Option<i64> = .None
+    pub minimum_size: i64 = 1
+    pub ratio: i64 = 1
+    pub visible: bool = true
+    pub splitter: str = "column"
+    pub children: Vec<Layout> = []
+    pub map: RenderMap = RenderMap {}
+}
+
+pub fn Layout.new(renderable: str) -> Layout { Layout { renderable: renderable.clone() } }
+pub fn Layout.get(l: Layout, name: str) -> Option<Layout> {
+    if l.name == name { return .Some(l.clone()) }
+    for child in l.children {
+        let result = child.get(name)
+        if result.is_some() { return result }
+    }
+    .None
+}
+pub fn Layout.update(mut l: Layout, renderable: str) { l.renderable = renderable.clone() }
+pub fn Layout.unsplit(mut l: Layout) { l.children.clear() }
+pub fn Layout.add_split(mut l: Layout, layouts: Vec<Layout>) { for child in layouts { l.children.push(child.clone()) } }
+pub fn Layout.split_row(mut l: Layout, layouts: Vec<Layout>) { l.children = layouts.clone(); l.splitter = "row" }
+pub fn Layout.split_column(mut l: Layout, layouts: Vec<Layout>) { l.children = layouts.clone(); l.splitter = "column" }
+pub fn Layout.split(mut l: Layout, layouts: Vec<Layout>, splitter: str) fails { NoSplitter } {
+    if splitter == "row" { l.split_row(layouts) }
+    else if splitter == "column" { l.split_column(layouts) }
+    else { fail NoSplitter { name: splitter.clone() } }
+}
+
+priv fn divide(children: Vec<Layout>, area: rich.region.Region, horizontal: bool) -> Vec<(Layout,rich.region.Region)> {
+    let edges: Vec<rich._ratio.Edge> = []
+    for child in children {
+        if child.visible { edges.push(rich._ratio.Edge { size: child.size, ratio: child.ratio, minimum_size: child.minimum_size }) }
+    }
+    let sizes = rich._ratio.ratio_resolve(if horizontal { area.width } else { area.height },edges)
+    let result: Vec<(Layout,rich.region.Region)> = []
+    let offset: i64 = 0
+    for child in children {
+        if !child.visible { continue }
+        let n = sizes[result.len()]
+        let part = area
+        if horizontal { part.x += offset; part.width = n }
+        else { part.y += offset; part.height = n }
+        result.push((child.clone(),part))
+        offset += n
+    }
+    result
+}
+
+pub fn RowSplitter.divide(s: RowSplitter, children: Vec<Layout>, r#region: rich.region.Region) -> Vec<(Layout,rich.region.Region)> {
+    divide(children,r#region,true)
+}
+pub fn ColumnSplitter.divide(s: ColumnSplitter, children: Vec<Layout>, r#region: rich.region.Region) -> Vec<(Layout,rich.region.Region)> {
+    divide(children,r#region,false)
+}
+priv fn collect(l: Layout, c: rich.console.Console, area: rich.region.Region, mut map: RenderMap) fails { rich.errors.MarkupError } {
+    let parts = divide(l.children,area,l.splitter == "row")
+    if parts.is_empty() {
+        let opts = c.options().update_dimensions(area.width.to_u64(),area.height.to_u64())
+        let lines = c.render_lines(l.renderable,opts,"",true,false)?
+        map.entries.push((l.name.clone(),LayoutRender { r#region: area, render: lines }))
+    } else {
+        for part in parts { collect(part.0,c,part.1,mut map)? }
+    }
+}
+pub fn Layout.render(l: Layout, console: rich.console.Console, options: rich.console.ConsoleOptions) -> RenderMap fails { rich.errors.MarkupError } {
+    let map = RenderMap {}
+    let area = rich.region.Region { x: 0, y: 0, width: options.max_width.to_i64(), height: (options.height ?? options.size.height).to_i64() }
+    collect(l,console,area,mut map)?
+    map
+}
+pub fn Layout.refresh_screen(mut l: Layout, mut console: rich.console.Console, layout_name: str) needs { std.sys.Stdio } fails { rich.errors.MarkupError, rich.errors.NoAltScreen, std.sys.IoError, NotFound } {
+    l.map = l.render(console,console.options())?
+    for item in l.map.entries {
+        if item.0 == layout_name {
+            console.update_screen_lines(item.1.render,item.1.r#region.x.to_u64(),item.1.r#region.y.to_u64())?
+            return
+        }
+    }
+    fail NotFound {}
+}
+pub fn Layout.tree(l: Layout) -> rich.tree.Tree {
+    let label = if l.name.is_empty() { "Layout()" } else { "Layout(name='${l.name}')" }
+    let root = rich.tree.Tree.new(label)
+    for child in l.children { root.children.push(child.tree()) }
+    root
+}
+
+impl rich.console.ConsoleRenderable for Layout {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let map = value.render(console,options)?
+        let height = options.height ?? options.size.height
+        let rows = Vec.filled(height,rich.text.Text {})
+        for item in map.entries {
+            let offset = item.1.r#region.y.to_u64()
+            for i in 0..item.1.render.len() {
+                if offset+i >= height { break }
+                for seg in item.1.render[i] { rows[offset+i].append(seg.text,seg.style) }
+            }
+        }
+        rich.text.Text.new("\n").join(rows)
+    }
+}
+
+test "layout combines fixed and flexible leaves and skips hidden children" {
+    provide { std.sys.Host } {
+        let root = Layout {}
+        root.split_row([Layout { size: .Some(3), renderable: "L" }, Layout { visible: false, renderable: "hidden" }, Layout { name: "right", renderable: "R" }])
+        let c = rich.console.Console.new()
+        c.width = 8
+        c.height = 2
+        c.begin_capture()
+        c.print(root)?
+        assert c.end_capture() == "L  R    \n        \n"
+        assert root.render(c,c.options())?.entries[1].1.r#region.width == 5
+    }
+}

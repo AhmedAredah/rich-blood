@@ -1,0 +1,136 @@
+namespace rich.traceback
+
+pub const LOCALS_MAX_LENGTH: u64 = 10
+pub const LOCALS_MAX_STRING: u64 = 80
+pub struct Frame {
+    pub filename: str
+    pub lineno: u64
+    pub name: str
+    pub line: str = ""
+    pub locals: Map<str,rich.pretty.Node> = Map.new()
+    pub last_instruction: Option<((u64,u64),(u64,u64))> = .None
+}
+pub struct Stack {
+    pub exc_type: str
+    pub exc_value: str
+    pub is_cause: bool = false
+    pub frames: Vec<Frame> = []
+    pub notes: Vec<str> = []
+    pub is_group: bool = false
+    pub exceptions: Vec<Trace> = []
+}
+pub struct Trace { pub stacks: Vec<Stack> = [] }
+pub struct Traceback {
+    pub trace: Trace
+    pub width: Option<u64> = .Some(100)
+    pub code_width: Option<u64> = .Some(88)
+    pub extra_lines: u64 = 3
+    pub theme: str = "ansi_dark"
+    pub word_wrap: bool = false
+    pub show_locals: bool = false
+    pub locals_max_length: u64 = 10
+    pub locals_max_string: u64 = 80
+    pub locals_hide_dunder: bool = true
+    pub locals_hide_sunder: bool = false
+    pub indent_guides: bool = true
+    pub suppress: Vec<str> = []
+    pub max_frames: u64 = 100
+}
+pub struct PathHighlighter {}
+pub fn PathHighlighter.highlight(h: PathHighlighter, mut text: rich.text.Text) {
+    let parts = text.plain.split("/")
+    let name = parts[parts.len()-1].clone()
+    let start = text.len()-std.text.char_count(name).to_i64()
+    text.stylize("dim",0,.Some(start))
+    text.stylize("bold",start,.None)
+}
+
+pub fn Traceback.extract(exc_type: str, exc_value: str, traceback: Vec<Frame>) -> Trace {
+    Trace { stacks: [Stack { exc_type: exc_type.clone(), exc_value: exc_value.clone(), frames: traceback.clone() }] }
+}
+pub fn Traceback.from_exception(exc_type: str, exc_value: str, traceback: Vec<Frame>) -> Traceback {
+    Traceback { trace: Traceback.extract(exc_type,exc_value,traceback) }
+}
+
+priv fn stack_text(t: Traceback, stack: Stack, width: u64) -> rich.text.Text {
+    let result = rich.text.Text {}
+    let count = stack.frames.len()
+    let limit = if t.max_frames == 0 { count } else { std.num.max(4,t.max_frames) }
+    for i in 0..count {
+        if count > limit && i >= limit/2 && i < count - limit/2 {
+            if i == limit/2 { result.append("... ${count-limit/2*2} frames hidden ...\n","dim") }
+            continue
+        }
+        let frame = stack.frames[i]
+        result.append("${frame.filename}:${frame.lineno}","cyan")
+        result.append(" in ","")
+        result.append(frame.name,"bold green")
+        result.append("\n","")
+        let hidden = false
+        for path in t.suppress { if frame.filename.starts_with(path) { hidden = true; break } }
+        if hidden { continue }
+        if !frame.line.is_empty() {
+            let code = rich.text.Text.new(frame.line)
+            code.truncate(t.code_width ?? width,"ellipsis",false)
+            result.append("❱ ${code.plain}\n","")
+        }
+        if t.show_locals {
+            let keys = frame.locals.keys()
+            keys.sort()
+            for key in keys {
+                if t.locals_hide_dunder && key.starts_with("__") { continue }
+                if t.locals_hide_sunder && key.starts_with("_") { continue }
+                if frame.locals.lookup(key) is .Some(value) {
+                    result.append("  $key = ","cyan")
+                    result.append(value.render(width,4,false),"")
+                    result.append("\n","")
+                }
+            }
+        }
+    }
+    result.remove_suffix("\n")
+    result
+}
+
+impl rich.console.ConsoleRenderable for Traceback {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let result = rich.text.Text {}
+        let width = std.num.min(value.width ?? options.max_width,options.max_width)
+        for index in 0..value.trace.stacks.len() {
+            let stack = value.trace.stacks[value.trace.stacks.len()-1-index]
+            if !stack.frames.is_empty() {
+                let body = stack_text(value,stack,width)
+                let panel = rich.panel.Panel.new(body)
+                panel.title = "Traceback (most recent call last)"
+                panel.border_style = "red"
+                result.append_text(panel.__rich_console__(console,options.update_width(width))?)
+                result.append("\n","")
+            }
+            result.append(stack.exc_type,"bold red")
+            if !stack.exc_value.is_empty() { result.append(": ${stack.exc_value}","") }
+            for note in stack.notes { result.append("\n$note","") }
+            if index+1 < value.trace.stacks.len() {
+                let message = if stack.is_cause { "The above exception was the direct cause of the following exception:" } else { "During handling of the above exception, another exception occurred:" }
+                result.append("\n\n$message\n\n","italic")
+            }
+        }
+        result
+    }
+}
+
+namespace rich.console
+pub fn Console.print_exception(mut c: Console, traceback: rich.traceback.Traceback) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+    c.print(traceback)?
+}
+test "traceback includes source line, path and exception" {
+    provide { std.sys.Host } {
+        let c = Console.new()
+        let frame = rich.traceback.Frame { filename: "example.blood", lineno: 7, name: "parse", line: "parse(input)?" }
+        let trace = rich.traceback.Traceback.from_exception("Malformed","bad input",[frame.clone()])
+        c.begin_capture()
+        c.print_exception(trace)?
+        let out = c.end_capture()
+        assert out.contains("example.blood:7 in parse")
+        assert out.ends_with("Malformed: bad input\n")
+    }
+}
