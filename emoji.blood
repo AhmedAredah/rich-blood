@@ -1,0 +1,54 @@
+namespace rich.emoji
+
+pub struct NoEmoji { pub name: str }
+pub struct Emoji { pub name: str, pub style: str = "none", pub variant: str = "", pub char: str }
+
+pub fn Emoji.new(name: str, style: str, variant: str) -> Emoji fails { NoEmoji } {
+    if !name.is_empty() {
+        let prefix = "$name="
+        for pair in codes(name.byte(0)).split("|") {
+            if pair.starts_with(prefix) {
+                let char = pair[prefix.len()..pair.len()].clone()
+                if variant == "emoji" { char.push("️") }
+                if variant == "text" { char.push("︎") }
+                return Emoji { name: name.clone(), style: style.clone(), variant: variant.clone(), char }
+            }
+        }
+    }
+    fail NoEmoji { name: name.clone() }
+}
+
+pub fn Emoji.replace(text: str) -> str {
+    let out = ""
+    let start: u64 = 0
+    let open = false
+    for item in std.text.char_indices(text) {
+        let i = item.0
+        let cp = item.1.to_u64()
+        if cp == 58 {
+            if open {
+                let name = std.text.ascii_lower_str(text[start + 1..i].clone())
+                let variant = ""
+                if name.ends_with("-emoji") { variant = "emoji" }
+                else if name.ends_with("-text") { variant = "text" }
+                if !variant.is_empty() { name = name[0..name.len() - variant.len() - 1].clone() }
+                let code = try Emoji.new(name, "none", variant)
+                match code {
+                    .Ok(e) => out.push(e.char)
+                    .Err(_) => out.push(text[start..i + 1].clone())
+                }
+                start = i + 1
+            } else {
+                out.push(text[start..i].clone())
+                start = i
+            }
+            open = !open
+        } else if cp <= 32 { open = false }
+    }
+    out.push(text[start..text.len()].clone())
+    out
+}
+
+test "replace aliases without damaging unknown names" {
+    assert Emoji.replace("A :smiley: :NO_SUCH: :rocket:") == "A 😃 :NO_SUCH: 🚀"
+}

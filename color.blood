@@ -1,0 +1,88 @@
+namespace rich.color
+
+@derive(Copy, Eq)
+pub enum ColorType { DEFAULT, STANDARD, EIGHT_BIT, TRUECOLOR, WINDOWS }
+@derive(Copy, Eq)
+pub enum ColorSystem { STANDARD, EIGHT_BIT, TRUECOLOR, WINDOWS }
+pub struct ColorParseError { pub color: str }
+@derive(Eq)
+pub struct Color {
+    pub name: str
+    pub r#type: ColorType
+    pub number: Option<u64> = .None
+    pub triplet: Option<rich.color_triplet.ColorTriplet> = .None
+}
+
+pub fn Color.from_ansi(number: u64) -> Color {
+    Color { name: "color($number)", r#type: if number < 16 { .STANDARD } else { .EIGHT_BIT }, number: .Some(number) }
+}
+
+pub fn Color.from_triplet(triplet: rich.color_triplet.ColorTriplet) -> Color {
+    Color { name: triplet.hex(), r#type: .TRUECOLOR, triplet: .Some(triplet) }
+}
+
+pub fn Color.from_rgb(red: u8, green: u8, blue: u8) -> Color {
+    Color.from_triplet(rich.color_triplet.ColorTriplet { red, green, blue })
+}
+
+pub fn Color.r#default() -> Color { Color { name: "default", r#type: .DEFAULT } }
+pub fn Color.is_default(c: Color) -> bool { c.r#type == .DEFAULT }
+
+pub fn parse_rgb_hex(hex_color: str) -> rich.color_triplet.ColorTriplet fails { ColorParseError } {
+    let bytes: Vec<u8> = std.enc.hex_decode_vec(hex_color) ?? []
+    if bytes.len() != 3 { fail ColorParseError { color: hex_color.clone() } }
+    rich.color_triplet.ColorTriplet { red: bytes[0], green: bytes[1], blue: bytes[2] }
+}
+
+pub fn Color.parse(color: str) -> Color fails { ColorParseError } {
+    let name = std.text.ascii_lower_str(color.trim())
+    if name == "default" { return Color.r#default() }
+    if name.starts_with("#") && name.len() == 7 {
+        return Color.from_triplet(parse_rgb_hex(name[1..7].clone())?)
+    }
+    if name.starts_with("rgb(") && name.ends_with(")") {
+        let parts = name[4..name.len() - 1].clone().split(",")
+        let bytes: Vec<u8> = []
+        for part in parts {
+            let n = std.num.parse_u64(part.trim()) ?? 256
+            if n > 255 { fail ColorParseError { color: color.clone() } }
+            bytes.push(n.to_u8())
+        }
+        if bytes.len() != 3 { fail ColorParseError { color: color.clone() } }
+        let result = Color.from_rgb(bytes[0], bytes[1], bytes[2])
+        result.name = name
+        return result
+    }
+    let n: u64 = 256
+    if name.starts_with("color(") && name.ends_with(")") {
+        n = std.num.parse_u64(name[6..name.len() - 1].clone()) ?? 256
+    } else {
+        let prefix = "$name="
+        for pair in names().split("|") {
+            if pair.starts_with(prefix) { n = std.num.parse_u64(pair[prefix.len()..pair.len()].clone()) ?? 256; break }
+        }
+    }
+    if n > 255 { fail ColorParseError { color: color.clone() } }
+    let result = Color.from_ansi(n)
+    result.name = name
+    result
+}
+
+pub fn Color.get_ansi_codes(c: Color, foreground: bool) -> Vec<str> {
+    let base: u64 = if foreground { 30 } else { 40 }
+    if c.triplet is .Some(t) { return ["${base + 8}", "2", "${t.red}", "${t.green}", "${t.blue}"] }
+    if c.number is .Some(n) {
+        if c.r#type == .EIGHT_BIT { return ["${base + 8}", "5", "$n"] }
+        let offset: u64 = if n < 8 { 0 } else { 52 }
+        return ["${base + offset + n}"]
+    }
+    ["${base + 9}"]
+}
+
+test "named, RGB and indexed color codes" {
+    let red = Color.parse(" Red ")?
+    assert red.get_ansi_codes(true)[0] == "31"
+    assert Color.parse("color(180)")?.get_ansi_codes(false)[2] == "180"
+    assert Color.parse("#ff0044")?.name == "#ff0044"
+    assert Color.parse("rgb(1, 2, 3)")?.get_ansi_codes(true)[4] == "3"
+}

@@ -1,0 +1,141 @@
+namespace rich.cells
+
+pub struct CellTable { pub unicode_version: str, pub widths: Vec<(u64,u64,u64)>, pub narrow_to_wide: str }
+@derive(Copy, Eq)
+pub struct CellSpan { pub start: u64, pub end: u64, pub width: u64 }
+
+priv fn number(data: str, offset: u64) -> u64 {
+    let n: u64 = 0
+    for i in offset..(offset + 6) {
+        let b = data.byte(i).to_u64()
+        n = n * 16 + if b >= 97 { b - 87 } else { b - 48 }
+    }
+    n
+}
+
+priv fn width(data: str, cp: u64) -> u64 {
+    if cp < 32 || (cp >= 127 && cp < 160) { return 0 }
+    if cp < 127 { return 1 }
+    let lo: u64 = 0
+    let hi = data.len() / 13
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        let pos = mid * 13
+        if cp < number(data, pos) { hi = mid }
+        else if cp > number(data, pos + 6) { lo = mid + 1 }
+        else { return data.byte(pos + 12).to_u64() - 48 }
+    }
+    1
+}
+
+pub fn get_character_cell_size(character: str, unicode_version: str) -> u64 {
+    for c in character.chars() { return width(widths(unicode_version), c.to_u64()) }
+    0
+}
+
+priv fn offsets(text: str) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for item in std.text.char_indices(text) { out.push(item.0) }
+    out.push(text.len())
+    out
+}
+
+pub fn split_graphemes(text: str, unicode_version: str) -> (Vec<CellSpan>, u64) {
+    let data = widths(unicode_version)
+    let wide = selectors(unicode_version)
+    let spans: Vec<CellSpan> = []
+    let total: u64 = 0
+    let skip = false
+    let previous: u64 = 0
+    let index: u64 = 0
+    for char in text.chars() {
+        let cp = char.to_u64()
+        let w = width(data, cp)
+        let end = index + 1
+        if (skip || cp == 8205 || cp == 65039 || w == 0) && spans.len() > 0 {
+            let last = spans.len() - 1
+            let span = spans[last]
+            let extra: u64 = 0
+            if !skip && cp == 65039 && previous != 0 {
+                for candidate in wide.chars() {
+                    if candidate.to_u64() == previous { extra = 1; previous = 0; break }
+                }
+            }
+            skip = !skip && cp == 8205
+            spans[last] = CellSpan { start: span.start, end, width: span.width + extra }
+            total += extra
+        } else {
+            spans.push(CellSpan { start: index, end, width: w })
+            total += w
+            if w > 0 { previous = cp }
+        }
+        index = end
+    }
+    (spans, total)
+}
+
+pub fn cell_len(text: str, unicode_version: str) -> u64 {
+    if text.contains("‍") || text.contains("️") { return split_graphemes(text, unicode_version).1 }
+    let data = widths(unicode_version)
+    let total: u64 = 0
+    for c in text.chars() { total += width(data, c.to_u64()) }
+    total
+}
+
+pub fn cached_cell_len(text: str, unicode_version: str) -> u64 { cell_len(text, unicode_version) }
+
+pub fn split_text(text: str, cell_position: i64, unicode_version: str) -> (str, str) {
+    if cell_position <= 0 { return ("", text.clone()) }
+    let limit = cell_position.to_u64()
+    let indices = offsets(text)
+    let result = split_graphemes(text, unicode_version)
+    let used: u64 = 0
+    for span in result.0 {
+        let start = indices[span.start]
+        if used == limit { return (text[0..start].clone(), text[start..text.len()].clone()) }
+        used += span.width
+        if used > limit {
+            let left = text[0..start].clone()
+            let right = text[indices[span.end]..text.len()]
+            return ("$left ", " $right")
+        }
+    }
+    (text.clone(), "")
+}
+
+pub fn set_cell_size(text: str, total: u64, unicode_version: str) -> str {
+    if total == 0 { return "" }
+    let size = cell_len(text, unicode_version)
+    if size > total { return split_text(text, total.to_i64(), unicode_version).0 }
+    let out = text.clone()
+    out.push(std.text.repeat(" ", total - size))
+    out
+}
+
+pub fn chop_cells(text: str, width: u64, unicode_version: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let indices = offsets(text)
+    let result = split_graphemes(text, unicode_version)
+    let used: u64 = 0
+    let start: u64 = 0
+    for span in result.0 {
+        if used + span.width > width {
+            let end = indices[span.start]
+            out.push(text[start..end].clone())
+            start = end
+            used = 0
+        }
+        used += span.width
+    }
+    if used > 0 { out.push(text[start..text.len()].clone()) }
+    out
+}
+
+test "grapheme widths, selectors, joiners and half cells" {
+    assert cell_len("👩‍🔧", "auto") == 2
+    assert cell_len("❤️", "auto") == 2
+    assert cell_len("é", "auto") == 1
+    assert set_cell_size("😽😽", 3, "auto") == "😽 "
+    assert split_text("a中b", 2, "auto").1 == " b"
+    assert chop_cells("a中b", 2, "auto").len() == 3
+}

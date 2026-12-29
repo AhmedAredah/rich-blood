@@ -1,0 +1,65 @@
+namespace rich.region
+
+@derive(Copy, Eq)
+pub struct Region { pub x: i64, pub y: i64, pub width: i64, pub height: i64 }
+
+namespace rich.measure
+
+@derive(Copy, Eq)
+pub struct Measurement { pub minimum: i64, pub maximum: i64 }
+
+pub fn Measurement.span(m: Measurement) -> i64 { m.maximum - m.minimum }
+
+pub fn Measurement.normalize(m: Measurement) -> Measurement {
+    let high = std.num.max(m.maximum, 0)
+    Measurement { minimum: std.num.clamp(m.minimum, 0, high), maximum: high }
+}
+
+pub fn Measurement.with_maximum(m: Measurement, width: i64) -> Measurement {
+    Measurement { minimum: std.num.min(m.minimum, width), maximum: std.num.min(m.maximum, width) }
+}
+
+pub fn Measurement.with_minimum(m: Measurement, width: i64) -> Measurement {
+    let low = std.num.max(width, 0)
+    Measurement { minimum: std.num.max(m.minimum, low), maximum: std.num.max(m.maximum, low) }
+}
+
+pub fn Measurement.clamp(m: Measurement, min_width: Option<i64>, max_width: Option<i64>) -> Measurement {
+    let result = m
+    if min_width is .Some(low) { result = result.with_minimum(low) }
+    if max_width is .Some(high) { result = result.with_maximum(high) }
+    result
+}
+
+namespace rich.color_triplet
+
+@derive(Copy, Eq)
+pub struct ColorTriplet { pub red: u8, pub green: u8, pub blue: u8 }
+
+pub fn ColorTriplet.hex(c: ColorTriplet) -> str {
+    let bytes: Vec<u8> = [c.red, c.green, c.blue]
+    "#${std.enc.hex_str(bytes)}"
+}
+
+pub fn ColorTriplet.rgb(c: ColorTriplet) -> str { "rgb(${c.red},${c.green},${c.blue})" }
+
+pub fn ColorTriplet.normalized(c: ColorTriplet) -> (f64, f64, f64) {
+    (c.red.to_u64().to_f64() / 255.0, c.green.to_u64().to_f64() / 255.0, c.blue.to_u64().to_f64() / 255.0)
+}
+
+namespace rich.box
+pub struct Box { pub box: str, pub ascii: bool = false }
+
+namespace rich.color_triplet
+test "CSS and normalized color channels" {
+    let green = ColorTriplet { red: 0, green: 255, blue: 0 }
+    assert green.hex() == "#00ff00"
+    assert green.rgb() == "rgb(0,255,0)"
+    assert green.normalized().1 == 1.0
+}
+namespace rich.measure
+test "clamping and normalizing measurements" {
+    let m = Measurement { minimum: -2, maximum: 12 }
+    assert m.normalize().span() == 12
+    assert m.clamp(.Some(2), .Some(8)).span() == 6
+}

@@ -1,0 +1,38 @@
+namespace rich.box
+
+pub fn Box.parts(b: Box, index: u64) -> Vec<str> {
+    let lines = b.box.split("\n")
+    let line = lines[index]
+    let parts: Vec<str> = []
+    let start: u64 = 0
+    for item in std.text.char_indices(line) {
+        if item.0 > 0 { parts.push(line[start..item.0].clone()) }
+        start = item.0
+    }
+    parts.push(line[start..line.len()].clone())
+    parts
+}
+
+priv fn border(b: Box, widths: Vec<u64>, row: u64, edge: bool) -> str {
+    let p = b.parts(row)
+    let out = ""
+    if edge { out.push(p[0]) }
+    for i in 0..widths.len() {
+        if i > 0 { out.push(p[2]) }
+        out.push(std.text.repeat(p[1], widths[i]))
+    }
+    if edge { out.push(p[3]) }
+    out
+}
+
+pub fn Box.get_top(b: Box, widths: Vec<u64>) -> str { border(b, widths, 0, true) }
+pub fn Box.get_bottom(b: Box, widths: Vec<u64>) -> str { border(b, widths, 7, true) }
+pub fn Box.get_row(b: Box, widths: Vec<u64>, level: str, edge: bool) -> str {
+    let row: u64 = match level { "head" => 2, "mid" => 3, "foot" => 5, _ => 4 }
+    border(b, widths, row, edge)
+}
+
+test "box junctions" {
+    assert ROUNDED().get_top([2, 3]) == "╭──┬───╮"
+    assert SQUARE().get_bottom([1]) == "└─┘"
+}
