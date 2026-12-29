@@ -970,6 +970,168 @@ for index, (kind, label, source, config) in enumerate(
     )
     end()
 
+from rich.console import Group
+from rich.live import Live
+
+for mode in (
+    "inactive",
+    "nested crop",
+    "nested ellipsis",
+    "nested deferred",
+    "screen overflow",
+    "screen",
+    "empty",
+    "nested",
+    "transient",
+    "wrapped",
+    "ellipsis",
+):
+    group(f"live terminal output for {mode}")
+    console = Console(
+        width=5,
+        height=2,
+        force_terminal=True,
+        legacy_windows=False,
+        color_system=None,
+        highlight=False,
+        _environ={},
+    )
+    console.begin_capture()
+    renderable = Group() if mode == "empty" else "a" if mode == "screen" else "outer"
+    screen = mode.startswith("screen")
+    if mode == "screen overflow":
+        renderable = "a\nb\nc"
+    overflow = "crop" if mode == "nested crop" else "ellipsis"
+    live = Live(
+        renderable,
+        console=console,
+        auto_refresh=False,
+        redirect_stdout=False,
+        redirect_stderr=False,
+        screen=screen,
+        vertical_overflow=overflow,
+        transient=mode == "empty",
+    )
+    native = (
+        "rich.console.Group<str> { renderables: [] }"
+        if mode == "empty"
+        else q(renderable)
+    )
+    lines.extend(
+        [
+            "    provide { std.sys.Stdio.Capture } {",
+            '        let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)',
+            f"        let live = rich.live.Live.new({native},console: c,auto_refresh: false,screen: {str(screen).lower()},vertical_overflow: {q(overflow)},transient: {str(mode == 'empty').lower()})",
+            "        live.console.begin_capture()",
+        ]
+    )
+    if mode == "inactive":
+        live.refresh()
+        live.update("new", refresh=True)
+        lines.extend(["        live.refresh()?", '        live.update("new",true)?'])
+    deferred = mode == "nested deferred"
+    live.start(refresh=not deferred)
+    lines.append(f"        live.start({str(not deferred).lower()})?")
+    if mode.startswith("nested") or mode == "transient":
+        inner = Live(
+            "inner",
+            console=console,
+            auto_refresh=False,
+            redirect_stdout=False,
+            redirect_stderr=False,
+            transient=mode == "transient",
+        )
+        inner.start(refresh=True)
+        lines.extend(
+            [
+                f'        let inner = rich.live.Live.new("inner",console: live.console.clone(),auto_refresh: false,transient: {str(mode == "transient").lower()})',
+                "        inner.start(true)?",
+            ]
+        )
+        if not deferred:
+            changed = "a\nb" if mode in ("nested crop", "nested ellipsis") else "other"
+            inner.update(changed, refresh=True)
+            lines.append(f"        inner.update({q(changed)},true)?")
+        inner.stop()
+        lines.extend(
+            ["        inner.stop()?", "        live.console = inner.console.clone()"]
+        )
+    elif mode == "screen":
+        live.refresh()
+        lines.append("        live.refresh()?")
+    elif mode in ("wrapped", "ellipsis"):
+        updated = "alpha beta" if mode == "wrapped" else "a\nb\nc"
+        live.update(updated, refresh=True)
+        lines.append(f"        live.update({q(updated)},true)?")
+    live.stop()
+    lines.append("        live.stop()?")
+    if mode == "inactive":
+        live.refresh()
+        lines.append("        live.refresh()?")
+    lines.extend(
+        [
+            f"        assert live.console.end_capture() == {q(console.end_capture())}",
+            "    }",
+        ]
+    )
+    end()
+
+# Exercise the update sequence in tests/test_live.py without a refresh thread.
+for mode in ("normal", "transient", "ellipsis", "crop", "visible", "file", "redirect"):
+    group(f"growing live display {mode}")
+    terminal = mode != "file"
+    height = 5 if mode in ("ellipsis", "crop", "visible") else 80
+    overflow = mode if mode in ("crop", "visible") else "ellipsis"
+    transient = mode == "transient"
+    console = Console(
+        width=60,
+        height=height,
+        force_terminal=terminal,
+        legacy_windows=False,
+        color_system=None,
+        highlight=False,
+        _environ={},
+    )
+    console.begin_capture()
+    with Live(
+        console=console,
+        auto_refresh=False,
+        redirect_stdout=False,
+        redirect_stderr=False,
+        vertical_overflow=overflow,
+        transient=transient,
+    ) as live:
+        display = ""
+        for step in range(10):
+            if mode == "redirect":
+                console.print(f"Running step {step}")
+            display += f"Step {step}\n"
+            live.update(display, refresh=True)
+    lines.extend(
+        [
+            "    provide { std.sys.Stdio.Capture } {",
+            f'        let c = rich.console.Console.new(width: 60,height: {height},force_terminal: .Some({str(terminal).lower()}),color_system: "",highlight: false)',
+            f'        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "{overflow}",transient: {str(transient).lower()})',
+            "        live.console.begin_capture()",
+            "        let _ = live.__enter__()?",
+            '        let display = ""',
+            "        for step in 0..10 {",
+        ]
+    )
+    if mode == "redirect":
+        lines.append('            live.write("Running step $step\\n")?')
+    lines.extend(
+        [
+            '            display.push("Step $step\\n")',
+            "            live.update(display,true)?",
+            "        }",
+            "        live.stop()?",
+            f"        assert live.console.end_capture() == {q(console.end_capture())}",
+            "    }",
+        ]
+    )
+    end()
+
 (root / "tests/reference/reference_tests.blood").write_text(
     "\n".join(lines) + "\n", encoding="utf-8", newline="\n"
 )

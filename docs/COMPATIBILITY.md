@@ -19,7 +19,7 @@ Blood reserves the method names `copy` and `clone`, including escaped spellings.
 | `Column.copy()` | `column.duplicate()` | Column configuration without cells |
 | `Style.copy()` | `style.duplicate()` | Equivalent style with an independent hyperlink identity |
 
-Blood rejects a string default for a generic renderable parameter. Pass `""` to `Live.new` or `RenderableColumn.new` for an empty initial value. `Traceback.new` requires an explicit trace because Blood has no implicit active Python exception. The `_visited_exceptions` argument has no native analogue when supplying structured traces. The `frames` option on console logging supplies source locations and local values that Python obtains by inspecting its call stack.
+Blood rejects a string default for a generic renderable parameter. Use `Live.empty()` to defer the first paint until an update. Pass `""` to `Live.new` for an explicit blank frame or to `RenderableColumn.new` for an empty column. `Traceback.new` requires an explicit trace because Blood has no implicit active Python exception. The `_visited_exceptions` argument has no native analogue when supplying structured traces. The `frames` option on console logging supplies source locations and local values that Python obtains by inspecting its call stack.
 
 Use a vector for multiple positional print objects of the same type. Blood generic constraints require a common element type. The scoped `rich.ConfiguredConsole` provider preserves settings and captured output across calls to the module-level functions. Function callbacks stay local to a console because Blood shared state requires portable data. A tree owns its children. `Tree.add` returns the child index for use with `tree.children[index]`.
 
@@ -66,6 +66,8 @@ Progress columns expose `get_table_column`, `render` and a mutable `__call__` th
 ## Live output and context managers
 
 `Live.new` accepts a typed `get_renderable` callback. `Live.update` checks the refresh interval, and a caller running an event loop can call `Live.tick()` while idle. There is no independent refresh thread. Send standard output or error through `Live.write` to apply the configured stream redirection. Native process-wide output streams are unchanged.
+
+For nested displays, start the inner display with `console: outer.console.clone()`. When the inner display stops, assign `outer.console = inner.console.clone()` before resuming the outer one. Blood consoles own their recording, cursor state and display stack. Passing the updated snapshot back lets the outer display clear the full height of the previous frame. The outer display controls overflow for the group. Alternate screens crop and pad the frame to the terminal size.
 
 Context exit methods accept optional exception type and value strings and an optional structured trace. Blood callers can omit them on success. `rich.reconfigure` accepts the same labeled settings as `Console.new`. To retain an already constructed console and its captures in a `ConfiguredConsole` scope, use `rich.ConsoleConfiguration.replace(console)`.
 

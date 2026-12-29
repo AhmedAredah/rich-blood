@@ -13,6 +13,8 @@ pub struct Live<T> {
     pub provider: Option<fn() -> T> = .None
     pub last_refresh: f64 = 0.0
     pub is_started: bool = false
+    priv has_rendered: bool = false
+    priv supplied: bool = true
     priv nested: bool = false
     priv owns_screen: bool = false
     pub last_render_height: u64 = 0
@@ -68,17 +70,36 @@ pub fn Live.write<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<
         else { std.sys.Stdio.write_out(text)? }
         return
     }
-    let lines: Vec<rich.text.Text> = [rich.text.Text { plain: text.clone(), end: "" }]
-    let display = live.process_renderables(lines)?
-    for item in display { live.console.print_text(item)? }
+    if !live.console.is_interactive() {
+        live.console.print_text(rich.text.Text { plain: text.clone(), end: "" })?
+        return
+    }
+    let display = rich.live_render.LiveRender<T> { renderable: live.get_renderable(), last_render_height: live.last_render_height, has_rendered: live.has_rendered, vertical_overflow: live.vertical_overflow.clone() }
+    let cursor = if live.console.is_alt_screen() { rich.control.Control.home() } else { display.position_cursor() }
+    live.console.control(cursor)?
+    live.console.print_text(rich.text.Text { plain: text.clone(), end: "" })?
+    let frame = display.render(live.console)?
+    live.console.print_text(frame)?
+    live.last_render_height = display.last_render_height
+    live.has_rendered = true
+    live.console.remember_live_frame(frame,live.last_render_height)
 }
 
 pub fn Live.refresh<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    if !live.is_started { return }
+    paint(mut live)?
+}
+priv fn paint<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if live.nested && !live.console.has_live_frame() { return }
+    if live.console.has_painted_frame() {
+        live.last_render_height = live.console.live_height()
+        live.has_rendered = true
+    }
     live.last_refresh = live.console.get_time()
-    let render = rich.live_render.LiveRender<T> { renderable: live.get_renderable(), last_render_height: live.last_render_height, vertical_overflow: live.vertical_overflow.clone() }
+    let render = rich.live_render.LiveRender<T> { renderable: live.get_renderable(), last_render_height: live.last_render_height, has_rendered: live.has_rendered, vertical_overflow: live.vertical_overflow.clone() }
     if live.console.is_terminal() && !live.console.is_dumb_terminal() && live.console.is_interactive() {
         live.last_render_height = rich.live_render.write_frame(mut live.console,render)?
+        live.has_rendered = true
     } else if !live.is_started && !live.transient {
         let final_frame = render.render(live.console)?
         live.last_render_height = render.last_render_height
@@ -115,14 +136,15 @@ pub fn Live.start<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<
 }
 priv fn stage_pending<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if !live.is_started || !live.console.is_terminal() || !live.console.is_interactive() { return }
-    let pending = rich.live_render.LiveRender<T> { renderable: live.get_renderable(), vertical_overflow: live.vertical_overflow.clone() }
+    let pending = rich.live_render.LiveRender<T> { renderable: live.get_renderable(), vertical_overflow: "visible" }
     let frame = pending.render(live.console)?
-    live.console.stage_frame(frame)
+    live.console.stage_frame(frame,pending.last_render_height,live.vertical_overflow)
 }
 pub fn Live.update<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, renderable: T, refresh: bool = false) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if renderable.render_kind() is .String {
         let _ = renderable.__rich_console__(live.console,live.console.options())?
     }
+    live.supplied = true
     live.renderable = renderable.clone()
     if refresh { live.refresh()? }
     else {
@@ -143,11 +165,31 @@ priv fn restore_terminal(mut console: rich.console.Console, owned: bool) needs {
 pub fn Live.stop<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if !live.is_started { return }
     live.is_started = false
+    let painted = live.console.painted_live_frame()
+    if painted.is_some() {
+        live.last_render_height = live.console.live_height()
+        live.has_rendered = true
+    }
     // The caller may already have detached this live display.
     if (try live.console.clear_live()).is_err() { live.last_render_height = 0 }
     if live.nested {
         live.nested = false
-        if !live.transient { let frame = live.get_renderable(); live.console.print(frame)? }
+        if !live.transient {
+            let frame = live.get_renderable()
+            if painted is .Some(previous) {
+                let cursor = rich.live_render.LiveRender<T> { renderable: frame.clone(), last_render_height: live.last_render_height, has_rendered: true }
+                live.console.control(if live.console.is_alt_screen() { rich.control.Control.home() } else { cursor.position_cursor() })?
+                live.console.print(frame)?
+                live.console.print_text(previous)?
+            } else {
+                live.console.print(frame)?
+                if live.console.has_live_frame() && live.console.is_interactive() {
+                    let outer = live.console.combined_frame()
+                    live.console.print_text(outer.text)?
+                    live.console.remember_live_frame(outer.text,outer.height)
+                }
+            }
+        }
         return
     }
     live.vertical_overflow = "visible"
@@ -155,13 +197,13 @@ pub fn Live.stop<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T
     live.owns_screen = false
     errdefer { restore_terminal(mut live.console,alt) }
     if !alt {
-        live.refresh()?
+        paint(mut live)?
         if live.console.is_terminal() && live.last_render_height > 0 { live.console.line(1)? }
     }
     let _ = live.console.show_cursor(true)?
     if alt { let _ = live.console.set_alt_screen(false)? }
     else if live.transient {
-        let render = rich.live_render.LiveRender<T> { renderable: live.renderable.clone(), last_render_height: live.last_render_height }
+        let render = rich.live_render.LiveRender<T> { renderable: live.renderable.clone(), last_render_height: live.last_render_height, has_rendered: live.has_rendered }
         live.console.control(render.restore_cursor())?
     }
 }
@@ -228,7 +270,7 @@ test "non-terminal live displays only the final frame" {
 }
 
 namespace rich.live
-pub fn Live.__enter__<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) -> view Live<T> from { live } needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } { live.start(true)?; live }
+pub fn Live.__enter__<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) -> view Live<T> from { live } needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } { let refresh = live.supplied; live.start(refresh)?; live }
 pub fn Live.__exit__<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } { live.stop()? }
 
 namespace rich.status
@@ -301,11 +343,20 @@ namespace rich.live_render
 pub fn write_frame<T: rich.console.ConsoleRenderable + std.Clone>(mut console: rich.console.Console, render: LiveRender<T>) -> u64 needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let current = render.clone()
     let control = if console.is_alt_screen() { rich.control.Control.home() } else { current.position_cursor() }
+    if console.is_alt_screen() || console.nested_live() { current.vertical_overflow = "visible" }
     let text = current.render(console)?
+    let frame = console.live_frame(text,current.last_render_height,render.vertical_overflow)
+    let output = frame.text.clone()
+    let height = frame.height
+    if console.is_alt_screen() {
+        let screen = rich.screen.Screen.new(output)
+        output = screen.__rich_console__(console,console.options())?
+        height = console.height
+    }
     console.control(control)?
-    let output = console.live_frame(text)
     console.print_text(output)?
-    if output.plain.len() == text.plain.len() { current.last_render_height } else { output.plain.split("\n").len() }
+    console.remember_live_frame(output,height)
+    height
 }
 
 namespace rich.live
@@ -348,7 +399,11 @@ test "terminal compatibility, interactivity and final live frames" {
     }
 }
 
-pub fn Live.empty(options: LiveOptions<str> = default_options()) -> Live<str> { Live.new("",options) }
+pub fn Live.empty(options: LiveOptions<str> = default_options()) -> Live<str> {
+    let live = Live.new("",options)
+    live.supplied = false
+    live
+}
 
 test "nested live leaves cursor and terminal ownership with the outer display" {
     provide { std.sys.Host } {
@@ -377,7 +432,7 @@ test "inner refresh redraws the captured outer frame and its updated content" {
         assert inner.console.end_capture().ends_with("\r\x1b[2Kouter\nchanged")
         inner.console.begin_capture()
         inner.stop()?
-        assert inner.console.end_capture() == "changed\n"
+        assert inner.console.end_capture() == "\r\x1b[2K\x1b[1A\x1b[2Kchanged\nouter\nchanged"
         outer.stop()?
         let _ = outer.console.end_capture()
     }

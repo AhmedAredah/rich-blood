@@ -113,23 +113,25 @@ pub struct LiveRender<T> {
     pub style: str = ""
     pub vertical_overflow: str = "ellipsis"
     pub last_render_height: u64 = 0
+    pub has_rendered: bool = false
 }
 
 pub fn LiveRender.set_renderable<T: std.Clone>(mut live: LiveRender<T>, renderable: T) { live.renderable = renderable.clone() }
-priv fn cursor_control(height: u64, restore: bool) -> rich.control.Control {
-    if height == 0 { return rich.control.Control.new() }
+priv fn cursor_control(height: u64, restore: bool, rendered: bool) -> rich.control.Control {
+    if height == 0 && !rendered { return rich.control.Control.new() }
     let codes: Vec<rich.segment.ControlCode> = [rich.segment.ControlCode { code: .CARRIAGE_RETURN }]
-    for i in 0..height {
+    let count = if restore { height } else { std.num.max(height,1) }
+    for i in 0..count {
         if restore || i > 0 { codes.push(rich.segment.ControlCode { code: .CURSOR_UP, parameters: ["1"] }) }
         codes.push(rich.segment.ControlCode { code: .ERASE_IN_LINE, parameters: ["2"] })
     }
     rich.control.Control.new(codes)
 }
 pub fn LiveRender.position_cursor<T>(live: LiveRender<T>) -> rich.control.Control {
-    cursor_control(live.last_render_height,false)
+    cursor_control(live.last_render_height,false,live.has_rendered)
 }
 pub fn LiveRender.restore_cursor<T>(live: LiveRender<T>) -> rich.control.Control {
-    cursor_control(live.last_render_height,true)
+    cursor_control(live.last_render_height,true,live.has_rendered)
 }
 
 pub fn LiveRender.render<T: rich.console.ConsoleRenderable>(mut live: LiveRender<T>, console: rich.console.Console) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
@@ -144,6 +146,7 @@ pub fn LiveRender.render<T: rich.console.ConsoleRenderable>(mut live: LiveRender
             text.append(dots.plain,"live.ellipsis")
         } else { for s in lines[i] { text.append(s.text,s.style) } }
     }
+    live.has_rendered = true
     live.last_render_height = limit
     text
 }

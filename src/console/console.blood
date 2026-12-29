@@ -49,8 +49,9 @@ pub struct Console {
     pub encoding: str = "utf-8"
     priv buffer: str = ""
     priv buffer_index: u64 = 0
-    priv live_stack: Vec<Option<rich.text.Text>> = []
+    priv live_stack: Vec<Option<LiveFrame>> = []
     priv displayed_height: u64 = 0
+    priv painted_frame: Option<rich.text.Text> = .None
     priv settings: ConsoleSettings = ConsoleSettings {}
     priv hooks: Vec<RenderHook> = []
     pub width: u64 = 80
@@ -482,8 +483,9 @@ pub struct ConsoleSnapshot {
     priv encoding: str
     priv buffer: str
     priv buffer_index: u64
-    priv live_stack: Vec<Option<rich.text.Text>>
+    priv live_stack: Vec<Option<LiveFrame>>
     priv displayed_height: u64
+    priv painted_frame: Option<rich.text.Text>
     priv width: u64
     priv height: u64
     priv color_system: str
@@ -526,6 +528,7 @@ pub fn Console.snapshot(c: Console) -> ConsoleSnapshot {
         buffer_index: c.buffer_index,
         live_stack: c.live_stack.clone(),
         displayed_height: c.displayed_height,
+        painted_frame: c.painted_frame.clone(),
         width: c.width,
         height: c.height,
         color_system: c.color_system.clone(),
@@ -568,6 +571,7 @@ pub fn ConsoleSnapshot.restore(state: ConsoleSnapshot) -> Console {
     c.buffer_index = state.buffer_index
     c.live_stack = state.live_stack.clone()
     c.displayed_height = state.displayed_height
+    c.painted_frame = state.painted_frame.clone()
     c.width = state.width
     c.height = state.height
     c.color_system = state.color_system.clone()

@@ -2265,3 +2265,267 @@ test "reference FloatPrompt transcript 15" {
         assert std.sys.Stdio.Capture.stdout_text()? == "Ratio: "
     }
 }
+
+test "reference live terminal output for inactive" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)
+        let live = rich.live.Live.new("outer",console: c,auto_refresh: false,screen: false,vertical_overflow: "ellipsis",transient: false)
+        live.console.begin_capture()
+        live.refresh()?
+        live.update("new",true)?
+        live.start(true)?
+        live.stop()?
+        live.refresh()?
+        assert live.console.end_capture() == "\x1b[?25lnew\r\x1b[2Knew\n\x1b[?25h"
+    }
+}
+
+test "reference live terminal output for nested crop" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)
+        let live = rich.live.Live.new("outer",console: c,auto_refresh: false,screen: false,vertical_overflow: "crop",transient: false)
+        live.console.begin_capture()
+        live.start(true)?
+        let inner = rich.live.Live.new("inner",console: live.console.clone(),auto_refresh: false,transient: false)
+        inner.start(true)?
+        inner.update("a\nb",true)?
+        inner.stop()?
+        live.console = inner.console.clone()
+        live.stop()?
+        assert live.console.end_capture() == "\x1b[?25louter\r\x1b[2Kouter\na\r\x1b[2K\x1b[1A\x1b[2Ka\nb\nouter\na\r\x1b[2K\x1b[1A\x1b[2Kouter\n\x1b[?25h"
+    }
+}
+
+test "reference live terminal output for nested ellipsis" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)
+        let live = rich.live.Live.new("outer",console: c,auto_refresh: false,screen: false,vertical_overflow: "ellipsis",transient: false)
+        live.console.begin_capture()
+        live.start(true)?
+        let inner = rich.live.Live.new("inner",console: live.console.clone(),auto_refresh: false,transient: false)
+        inner.start(true)?
+        inner.update("a\nb",true)?
+        inner.stop()?
+        live.console = inner.console.clone()
+        live.stop()?
+        assert live.console.end_capture() == "\x1b[?25louter\r\x1b[2Kouter\n ... \r\x1b[2K\x1b[1A\x1b[2Ka\nb\nouter\n ... \r\x1b[2K\x1b[1A\x1b[2Kouter\n\x1b[?25h"
+    }
+}
+
+test "reference live terminal output for nested deferred" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)
+        let live = rich.live.Live.new("outer",console: c,auto_refresh: false,screen: false,vertical_overflow: "ellipsis",transient: false)
+        live.console.begin_capture()
+        live.start(false)?
+        let inner = rich.live.Live.new("inner",console: live.console.clone(),auto_refresh: false,transient: false)
+        inner.start(true)?
+        inner.stop()?
+        live.console = inner.console.clone()
+        live.stop()?
+        assert live.console.end_capture() == "\x1b[?25linner\nouter\r\x1b[2Kouter\n\x1b[?25h"
+    }
+}
+
+test "reference live terminal output for screen overflow" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)
+        let live = rich.live.Live.new("a\nb\nc",console: c,auto_refresh: false,screen: true,vertical_overflow: "ellipsis",transient: false)
+        live.console.begin_capture()
+        live.start(true)?
+        live.stop()?
+        assert live.console.end_capture() == "\x1b[?1049h\x1b[H\x1b[?25l\x1b[Ha    \nb    \x1b[?25h\x1b[?1049l"
+    }
+}
+
+test "reference live terminal output for screen" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)
+        let live = rich.live.Live.new("a",console: c,auto_refresh: false,screen: true,vertical_overflow: "ellipsis",transient: false)
+        live.console.begin_capture()
+        live.start(true)?
+        live.refresh()?
+        live.stop()?
+        assert live.console.end_capture() == "\x1b[?1049h\x1b[H\x1b[?25l\x1b[Ha    \n     \x1b[Ha    \n     \x1b[?25h\x1b[?1049l"
+    }
+}
+
+test "reference live terminal output for empty" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)
+        let live = rich.live.Live.new(rich.console.Group<str> { renderables: [] },console: c,auto_refresh: false,screen: false,vertical_overflow: "ellipsis",transient: true)
+        live.console.begin_capture()
+        live.start(true)?
+        live.stop()?
+        assert live.console.end_capture() == "\x1b[?25l\r\x1b[2K\x1b[?25h\r"
+    }
+}
+
+test "reference live terminal output for nested" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)
+        let live = rich.live.Live.new("outer",console: c,auto_refresh: false,screen: false,vertical_overflow: "ellipsis",transient: false)
+        live.console.begin_capture()
+        live.start(true)?
+        let inner = rich.live.Live.new("inner",console: live.console.clone(),auto_refresh: false,transient: false)
+        inner.start(true)?
+        inner.update("other",true)?
+        inner.stop()?
+        live.console = inner.console.clone()
+        live.stop()?
+        assert live.console.end_capture() == "\x1b[?25louter\r\x1b[2Kouter\nother\r\x1b[2K\x1b[1A\x1b[2Kother\nouter\nother\r\x1b[2K\x1b[1A\x1b[2Kouter\n\x1b[?25h"
+    }
+}
+
+test "reference live terminal output for transient" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)
+        let live = rich.live.Live.new("outer",console: c,auto_refresh: false,screen: false,vertical_overflow: "ellipsis",transient: false)
+        live.console.begin_capture()
+        live.start(true)?
+        let inner = rich.live.Live.new("inner",console: live.console.clone(),auto_refresh: false,transient: true)
+        inner.start(true)?
+        inner.update("other",true)?
+        inner.stop()?
+        live.console = inner.console.clone()
+        live.stop()?
+        assert live.console.end_capture() == "\x1b[?25louter\r\x1b[2Kouter\nother\r\x1b[2K\x1b[1A\x1b[2Kouter\n\x1b[?25h"
+    }
+}
+
+test "reference live terminal output for wrapped" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)
+        let live = rich.live.Live.new("outer",console: c,auto_refresh: false,screen: false,vertical_overflow: "ellipsis",transient: false)
+        live.console.begin_capture()
+        live.start(true)?
+        live.update("alpha beta",true)?
+        live.stop()?
+        assert live.console.end_capture() == "\x1b[?25louter\r\x1b[2Kalpha\nbeta\r\x1b[2K\x1b[1A\x1b[2Kalpha\nbeta\n\x1b[?25h"
+    }
+}
+
+test "reference live terminal output for ellipsis" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)
+        let live = rich.live.Live.new("outer",console: c,auto_refresh: false,screen: false,vertical_overflow: "ellipsis",transient: false)
+        live.console.begin_capture()
+        live.start(true)?
+        live.update("a\nb\nc",true)?
+        live.stop()?
+        assert live.console.end_capture() == "\x1b[?25louter\r\x1b[2Ka\n ... \r\x1b[2K\x1b[1A\x1b[2Ka\nb\nc\n\x1b[?25h"
+    }
+}
+
+test "reference growing live display normal" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 60,height: 80,force_terminal: .Some(true),color_system: "",highlight: false)
+        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "ellipsis",transient: false)
+        live.console.begin_capture()
+        let _ = live.__enter__()?
+        let display = ""
+        for step in 0..10 {
+            display.push("Step $step\n")
+            live.update(display,true)?
+        }
+        live.stop()?
+        assert live.console.end_capture() == "\x1b[?25lStep 0\n\r\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\nStep 8\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\nStep 8\nStep 9\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\nStep 8\nStep 9\n\n\x1b[?25h"
+    }
+}
+
+test "reference growing live display transient" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 60,height: 80,force_terminal: .Some(true),color_system: "",highlight: false)
+        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "ellipsis",transient: true)
+        live.console.begin_capture()
+        let _ = live.__enter__()?
+        let display = ""
+        for step in 0..10 {
+            display.push("Step $step\n")
+            live.update(display,true)?
+        }
+        live.stop()?
+        assert live.console.end_capture() == "\x1b[?25lStep 0\n\r\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\nStep 8\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\nStep 8\nStep 9\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\nStep 8\nStep 9\n\n\x1b[?25h\r\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K"
+    }
+}
+
+test "reference growing live display ellipsis" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 60,height: 5,force_terminal: .Some(true),color_system: "",highlight: false)
+        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "ellipsis",transient: false)
+        live.console.begin_capture()
+        let _ = live.__enter__()?
+        let display = ""
+        for step in 0..10 {
+            display.push("Step $step\n")
+            live.update(display,true)?
+        }
+        live.stop()?
+        assert live.console.end_capture() == "\x1b[?25lStep 0\n\r\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\n                            ...                             \r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\n                            ...                             \r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\n                            ...                             \r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\n                            ...                             \r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\n                            ...                             \r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\n                            ...                             \r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\nStep 8\nStep 9\n\n\x1b[?25h"
+    }
+}
+
+test "reference growing live display crop" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 60,height: 5,force_terminal: .Some(true),color_system: "",highlight: false)
+        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "crop",transient: false)
+        live.console.begin_capture()
+        let _ = live.__enter__()?
+        let display = ""
+        for step in 0..10 {
+            display.push("Step $step\n")
+            live.update(display,true)?
+        }
+        live.stop()?
+        assert live.console.end_capture() == "\x1b[?25lStep 0\n\r\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\nStep 8\nStep 9\n\n\x1b[?25h"
+    }
+}
+
+test "reference growing live display visible" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 60,height: 5,force_terminal: .Some(true),color_system: "",highlight: false)
+        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "visible",transient: false)
+        live.console.begin_capture()
+        let _ = live.__enter__()?
+        let display = ""
+        for step in 0..10 {
+            display.push("Step $step\n")
+            live.update(display,true)?
+        }
+        live.stop()?
+        assert live.console.end_capture() == "\x1b[?25lStep 0\n\r\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\nStep 8\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\nStep 8\nStep 9\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\nStep 8\nStep 9\n\n\x1b[?25h"
+    }
+}
+
+test "reference growing live display file" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 60,height: 80,force_terminal: .Some(false),color_system: "",highlight: false)
+        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "ellipsis",transient: false)
+        live.console.begin_capture()
+        let _ = live.__enter__()?
+        let display = ""
+        for step in 0..10 {
+            display.push("Step $step\n")
+            live.update(display,true)?
+        }
+        live.stop()?
+        assert live.console.end_capture() == "Step 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\nStep 8\nStep 9\n"
+    }
+}
+
+test "reference growing live display redirect" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 60,height: 80,force_terminal: .Some(true),color_system: "",highlight: false)
+        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "ellipsis",transient: false)
+        live.console.begin_capture()
+        let _ = live.__enter__()?
+        let display = ""
+        for step in 0..10 {
+            live.write("Running step $step\n")?
+            display.push("Step $step\n")
+            live.update(display,true)?
+        }
+        live.stop()?
+        assert live.console.end_capture() == "\x1b[?25lRunning step 0\n\r\x1b[2KStep 0\n\r\x1b[2K\x1b[1A\x1b[2KRunning step 1\nStep 0\n\r\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KRunning step 2\nStep 0\nStep 1\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KRunning step 3\nStep 0\nStep 1\nStep 2\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KRunning step 4\nStep 0\nStep 1\nStep 2\nStep 3\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KRunning step 5\nStep 0\nStep 1\nStep 2\nStep 3\nStep 4\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KRunning step 6\nStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KRunning step 7\nStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KRunning step 8\nStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\nStep 8\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KRunning step 9\nStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\nStep 8\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\nStep 8\nStep 9\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\nStep 8\nStep 9\n\n\x1b[?25h"
+    }
+}

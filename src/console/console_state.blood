@@ -45,32 +45,61 @@ pub fn Console.push_live(mut c: Console) -> bool {
     c.live_stack.push(.None)
     c.live_stack.len() == 1
 }
+pub fn Console.has_painted_frame(c: Console) -> bool { c.painted_frame.is_some() }
+pub fn Console.painted_live_frame(c: Console) -> Option<rich.text.Text> { c.painted_frame.clone() }
+pub fn Console.remember_live_frame(mut c: Console, frame: rich.text.Text, height: u64) {
+    if c.live_stack.is_empty() { return }
+    c.painted_frame = .Some(frame.clone())
+    c.displayed_height = height
+}
 pub fn Console.live_height(c: Console) -> u64 { c.displayed_height }
 pub fn Console.has_live_frame(c: Console) -> bool {
     !c.live_stack.is_empty() && c.live_stack[0].is_some()
 }
-pub fn Console.stage_frame(mut c: Console, frame: rich.text.Text) {
-    if !c.live_stack.is_empty() { c.live_stack[c.live_stack.len()-1] = .Some(frame.clone()) }
+pub struct LiveFrame { pub text: rich.text.Text, pub height: u64, pub overflow: str }
+pub fn Console.stage_frame(mut c: Console, frame: rich.text.Text, height: u64, overflow: str) {
+    if c.live_stack.is_empty() { return }
+    c.live_stack[c.live_stack.len()-1] = .Some(LiveFrame { text: frame.clone(), height, overflow: overflow.clone() })
 }
-pub fn Console.live_frame(mut c: Console, frame: rich.text.Text) -> rich.text.Text {
-    if c.live_stack.is_empty() { return frame.clone() }
-    c.stage_frame(frame)
-    if c.live_stack.len() == 1 {
-        c.displayed_height = frame.plain.split("\n").len()
-        return frame.clone()
-    }
-    let joined = rich.text.Text.new()
+
+// Rich groups nested displays before applying the outer overflow policy.
+pub fn Console.combined_frame(c: Console) -> LiveFrame {
+    let text = rich.text.Text { end: "" }
+    let height: u64 = 0
+    let overflow = "ellipsis"
     for i in 0..c.live_stack.len() {
-        if i > 0 { joined.append("\n") }
-        if c.live_stack[i] is .Some(item) { joined.append_text(item) }
+        if c.live_stack[i] is .Some(frame) {
+            if i == 0 { overflow = frame.overflow.clone() }
+            if frame.height == 0 { continue }
+            if height != 0 { text.append("\n") }
+            text.append_text(frame.text)
+            height += frame.height
+        }
     }
-    c.displayed_height = joined.plain.split("\n").len()
-    joined.end = ""
-    joined
+    if height > c.height && overflow != "visible" && !c.is_alt_screen() {
+        let rows = text.split("\n",false,true)
+        rows.lines.truncate(c.height)
+        if overflow == "ellipsis" && c.height != 0 {
+            let dots = rich.text.Text.new("...","live.ellipsis")
+            dots.align("center",c.width," ")
+            rows.lines[c.height-1] = move dots
+        }
+        text = rich.text.Text.new("\n").join(rows.lines)
+        text.end = ""
+        height = c.height
+    }
+    LiveFrame { text, height, overflow }
 }
+
+pub fn Console.live_frame(mut c: Console, frame: rich.text.Text, height: u64, overflow: str) -> LiveFrame {
+    c.stage_frame(frame,height,overflow)
+    if c.live_stack.len() <= 1 { return LiveFrame { text: frame.clone(), height, overflow: overflow.clone() } }
+    c.combined_frame()
+}
+pub fn Console.nested_live(c: Console) -> bool { c.live_stack.len() > 1 }
 pub fn Console.clear_live(mut c: Console) fails { NotFound } {
     let _ = c.live_stack.pop()?
-    if c.live_stack.is_empty() { c.displayed_height = 0 }
+    if c.live_stack.is_empty() { c.displayed_height = 0; c.painted_frame = .None }
 }
 
 pub fn Console.from_environment() -> Console needs { std.sys.Stdio,std.sys.Env } {
