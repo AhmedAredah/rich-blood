@@ -242,9 +242,7 @@ pub fn Prompt.__call__(mut p: Prompt, r#default: Option<str> = .None, stream: Op
     run_prompt(validation,mut p.console,prompt,hidden,r#default,stream)?
 }
 pub fn Prompt.get_input<T: rich.console.ConsoleRenderable>(mut console: rich.console.Console, prompt: T, password: bool = false, stream: Option<str> = .None) -> str needs { rich.console.InputState, std.sys.Stdio, std.sys.Tty } fails { std.sys.IoError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    console.print(prompt,end: "",markup: .Some(true),emoji: .Some(true))?
-    let cursor: u64 = 0
-    rich.console.read_response(mut console,password,stream,mut cursor)?
+    PromptBase.get_input(mut console,prompt,password,stream)?
 }
 pub fn Prompt.check_choice(p: Prompt, value: str) -> bool {
     choice(p.choices,p.case_sensitive,value).is_some()
@@ -323,9 +321,7 @@ pub fn IntPrompt.__call__(mut p: IntPrompt, r#default: Option<i64> = .None, stre
     run_prompt(validation,mut p.console,prompt,hidden,r#default,stream)?
 }
 pub fn IntPrompt.get_input<T: rich.console.ConsoleRenderable>(mut console: rich.console.Console, prompt: T, password: bool = false, stream: Option<str> = .None) -> str needs { rich.console.InputState, std.sys.Stdio, std.sys.Tty } fails { std.sys.IoError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    console.print(prompt,end: "",markup: .Some(true),emoji: .Some(true))?
-    let cursor: u64 = 0
-    rich.console.read_response(mut console,password,stream,mut cursor)?
+    PromptBase.get_input(mut console,prompt,password,stream)?
 }
 pub fn IntPrompt.check_choice(p: IntPrompt, value: str) -> bool {
     choice(p.choices,p.case_sensitive,value).is_some()
@@ -410,9 +406,7 @@ pub fn FloatPrompt.__call__(mut p: FloatPrompt, r#default: Option<f64> = .None, 
     run_prompt(validation,mut p.console,prompt,hidden,r#default,stream)?
 }
 pub fn FloatPrompt.get_input<T: rich.console.ConsoleRenderable>(mut console: rich.console.Console, prompt: T, password: bool = false, stream: Option<str> = .None) -> str needs { rich.console.InputState, std.sys.Stdio, std.sys.Tty } fails { std.sys.IoError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    console.print(prompt,end: "",markup: .Some(true),emoji: .Some(true))?
-    let cursor: u64 = 0
-    rich.console.read_response(mut console,password,stream,mut cursor)?
+    PromptBase.get_input(mut console,prompt,password,stream)?
 }
 pub fn FloatPrompt.check_choice(p: FloatPrompt, value: str) -> bool {
     choice(p.choices,p.case_sensitive,value).is_some()
@@ -506,9 +500,7 @@ pub fn Confirm.__call__(mut p: Confirm, r#default: Option<bool> = .None, stream:
     run_prompt(validation,mut p.console,prompt,hidden,r#default,stream)?
 }
 pub fn Confirm.get_input<T: rich.console.ConsoleRenderable>(mut console: rich.console.Console, prompt: T, password: bool = false, stream: Option<str> = .None) -> str needs { rich.console.InputState, std.sys.Stdio, std.sys.Tty } fails { std.sys.IoError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    console.print(prompt,end: "",markup: .Some(true),emoji: .Some(true))?
-    let cursor: u64 = 0
-    rich.console.read_response(mut console,password,stream,mut cursor)?
+    PromptBase.get_input(mut console,prompt,password,stream)?
 }
 pub fn Confirm.check_choice(p: Confirm, value: str) -> bool {
     choice(p.choices,p.case_sensitive,value).is_some()
@@ -600,6 +592,9 @@ test "input preserves stream line endings and respects disabled markup" {
         let c = Console.new()
         assert c.input("[green]Name[/] ",markup: false,stream: .Some("Sam\nignored"))? == "Sam\n"
         assert std.sys.Stdio.Capture.stdout_text()? == "[green]Name[/] "
+        let label = rich.text.Text.new("Next ","bold")
+        assert c.input_text(label,stream: .Some("Second\nignored"))? == "Second\n"
+        assert std.sys.Stdio.Capture.stdout_text()? == "[green]Name[/] Next "
     }
 }
 

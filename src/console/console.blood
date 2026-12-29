@@ -86,10 +86,9 @@ pub struct Console {
     pub no_color: bool = false
     priv themes: rich.theme.ThemeStack = rich.theme.ThemeStack.new(rich.themes.DEFAULT())
     priv last_log_time: Option<str> = .None
-    priv captures: Vec<str> = []
+    priv capture_depth: u64 = 0
     priv recorded_segments: Vec<rich.segment.Segment> = []
-    priv recorded: str = ""
-    priv styled: str = ""
+    priv pending_records: Vec<rich.segment.Segment> = []
     priv alt_screen: bool = false
 }
 
@@ -197,8 +196,13 @@ pub fn Console.options(c: Console) -> ConsoleOptions {
     ConsoleOptions { size: c.size(), encoding: c.encoding.clone(), max_width: c.width, max_height: c.height, legacy_windows: c.legacy_windows, is_terminal: c.force_terminal }
 }
 
-pub fn Console.begin_capture(mut c: Console) { c.captures.push("") }
-pub fn Console.end_capture(mut c: Console) -> str { c.captures.pop() ?? "" }
+pub fn Console.begin_capture(mut c: Console) { c.capture_depth += 1 }
+pub fn Console.end_capture(mut c: Console) -> str {
+    if c.capture_depth == 0 { return "" }
+    c.capture_depth -= 1
+    c.pending_records.clear()
+    std.mem.take(mut c.buffer)
+}
 pub fn Console.is_jupyter(c: Console) -> bool { c.settings.force_jupyter }
 pub fn Console.is_interactive(c: Console) -> bool {
     if c.legacy_windows && c.color_system.is_empty() { return false }
@@ -358,33 +362,34 @@ priv fn format_segments(c: Console, segments: Vec<rich.segment.Segment>) -> str 
     output
 }
 
-priv fn emit(mut c: Console, plain: str, styled: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+priv fn record_segment(mut c: Console, move segment: rich.segment.Segment) {
+    if c.buffer_index > 0 { c.pending_records.push(move segment) }
+    else { c.recorded_segments.push(move segment) }
+}
+
+priv fn emit(mut c: Console, styled: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
     if c.quiet { return }
-    let n = c.captures.len()
-    if n > 0 { c.captures[n-1].push(styled); return }
-    if c.record { c.recorded.push(plain); c.styled.push(styled); c.recorded_segments.push(rich.segment.Segment { text: plain.clone() }) }
-    if c.buffer_index > 0 { c.buffer.push(styled) } else { write_output(mut c,styled)? }
+    if c.capture_depth > 0 || c.buffer_index > 0 { c.buffer.push(styled) } else { write_output(mut c,styled)? }
 }
 
 pub fn Console.print_text(mut c: Console, text: rich.text.Text) needs { std.sys.Stdio } fails { std.sys.IoError } {
     if c.quiet { return }
-    let recording = c.record && c.captures.is_empty()
+    let recording = c.record && c.capture_depth == 0
     let segments: Vec<rich.segment.Segment> = if recording || !c.color_system.is_empty() { c.render_spans(text) } else { [] }
     let styled = if c.color_system.is_empty() { text.plain.clone() } else { format_segments(c,segments) }
-    emit(mut c, "${text.plain}${text.end}", "$styled${text.end}")?
+    emit(mut c, "$styled${text.end}")?
     if recording {
-        let _ = c.recorded_segments.pop() ?? rich.segment.Segment.line()
         let has_spans = !text.spans.is_empty()
         for seg in segments {
             let pieces = seg.text.split("\n")
             for i in 0..pieces.len() {
-                if i > 0 { c.recorded_segments.push(rich.segment.Segment.line()) }
+                if i > 0 { record_segment(mut c,rich.segment.Segment.line()) }
                 if !pieces[i].is_empty() {
-                    c.recorded_segments.push(rich.segment.Segment { text: pieces[i].clone(), style: seg.style.clone(), styled: has_spans, resolved: seg.resolved.clone(), explicit: seg.explicit, meta: seg.meta.clone() })
+                    record_segment(mut c,rich.segment.Segment { text: pieces[i].clone(), style: seg.style.clone(), styled: has_spans, resolved: seg.resolved.clone(), explicit: seg.explicit, meta: seg.meta.clone() })
                 }
             }
         }
-        if !text.end.is_empty() { c.recorded_segments.push(rich.segment.Segment { text: text.end.clone() }) }
+        if !text.end.is_empty() { record_segment(mut c,rich.segment.Segment { text: text.end.clone() }) }
     }
 }
 
@@ -583,17 +588,33 @@ test "out skips markup, emoji expansion and wrapping" {
 
 pub fn Console.line(mut c: Console, count: u64 = 1) needs { std.sys.Stdio } fails { std.sys.IoError } {
     let value = std.text.repeat("\n", count)
-    emit(mut c, value, value)?
+    if c.record && !c.quiet && c.capture_depth == 0 && count > 0 {
+        record_segment(mut c,rich.segment.Segment { text: value.clone() })
+    }
+    emit(mut c, value)?
 }
 
-pub fn Console.export_text(mut c: Console, clear: bool = true, styles: bool = false) -> str {
-    let output = if styles { c.styled.clone() } else { c.recorded.clone() }
-    if clear { c.styled = ""; c.recorded = ""; c.recorded_segments.clear() }
+priv fn require_record(c: Console) fails { rich.errors.ConsoleError } {
+    if !c.record {
+        fail rich.errors.ConsoleError { message: "To export console contents set record=True in the constructor or instance" }
+    }
+}
+
+pub fn Console.export_text(mut c: Console, clear: bool = true, styles: bool = false) -> str fails { rich.errors.ConsoleError } {
+    require_record(c)?
+    let output = ""
+    let system = if c.no_color || c.color_system.is_empty() { "truecolor" } else { c.color_system.clone() }
+    for segment in c.recorded_segments {
+        if styles && (!segment.style.is_empty() || segment.resolved.is_some()) {
+            output.push(segment.resolve_style(c).render(segment.text,system))
+        } else if styles || segment.control.is_empty() { output.push(segment.text) }
+    }
+    if clear { c.recorded_segments.clear() }
     output
 }
 
-pub fn Console.save_text(mut c: Console, path: str, clear: bool = true, styles: bool = false) needs { std.sys.Fs } fails { std.sys.IoError } {
-    std.sys.write_text(path, c.export_text(clear, styles))?
+pub fn Console.save_text(mut c: Console, path: str, clear: bool = true, styles: bool = false) needs { std.sys.Fs } fails { std.sys.IoError, rich.errors.ConsoleError } {
+    std.sys.write_text(path, c.export_text(clear, styles)?)?
 }
 
 test "capture styled text and nested tags" {
@@ -628,10 +649,9 @@ pub struct ConsoleSnapshot {
     priv quiet: bool
     priv no_color: bool
     priv themes: rich.theme.ThemeStack
-    priv captures: Vec<str>
+    priv capture_depth: u64
     priv recorded_segments: Vec<rich.segment.Segment>
-    priv recorded: str
-    priv styled: str
+    priv pending_records: Vec<rich.segment.Segment>
     priv alt_screen: bool
     priv force_jupyter: bool
     priv force_interactive: Option<bool>
@@ -671,10 +691,9 @@ pub fn Console.snapshot(c: Console) -> ConsoleSnapshot {
         quiet: c.quiet,
         no_color: c.no_color,
         themes: c.themes.clone(),
-        captures: c.captures.clone(),
+        capture_depth: c.capture_depth,
         recorded_segments: c.recorded_segments.clone(),
-        recorded: c.recorded.clone(),
-        styled: c.styled.clone(),
+        pending_records: c.pending_records.clone(),
         alt_screen: c.alt_screen,
         force_jupyter: c.settings.force_jupyter,
         force_interactive: c.settings.force_interactive,
@@ -714,10 +733,9 @@ pub fn ConsoleSnapshot.restore(state: ConsoleSnapshot) -> Console {
     c.quiet = state.quiet
     c.no_color = state.no_color
     c.themes = state.themes.clone()
-    c.captures = state.captures.clone()
+    c.capture_depth = state.capture_depth
     c.recorded_segments = state.recorded_segments.clone()
-    c.recorded = state.recorded.clone()
-    c.styled = state.styled.clone()
+    c.pending_records = state.pending_records.clone()
     c.alt_screen = state.alt_screen
     c.settings.force_jupyter = state.force_jupyter
     c.settings.force_interactive = state.force_interactive
@@ -845,7 +863,7 @@ test "notebook dimensions use the notebook environment and explicit overrides" {
 }
 
 pub fn Console.print_jupyter<T: ConsoleRenderable>(mut c: Console, objects: T, config: PrintOptions = PrintOptions {}) needs { rich.jupyter.Display, std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    if !c.is_jupyter() || !c.captures.is_empty() || c.quiet {
+    if !c.is_jupyter() || c.capture_depth > 0 || c.quiet {
         c.print(objects,config)?
         return
     }

@@ -33,6 +33,11 @@ pub fn Console.__enter__(mut c: Console) -> view Console from { c } { c.buffer_i
 pub fn Console.__exit__(mut c: Console, exc_type: Option<str> = .None, exc_value: Option<str> = .None, traceback: Option<rich.traceback.Trace> = .None) needs { std.sys.Stdio } fails { std.sys.IoError } {
     if c.buffer_index == 0 { return }
     c.buffer_index -= 1
+    if c.capture_depth > 0 { return }
+    if c.buffer_index == 0 && !c.pending_records.is_empty() {
+        let pending = std.mem.take(mut c.pending_records)
+        if c.record { c.recorded_segments.append_move(move pending) }
+    }
     if c.buffer_index == 0 && !c.buffer.is_empty() {
         let text = std.mem.take(mut c.buffer)
         write_output(mut c,text)?

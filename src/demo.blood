@@ -107,9 +107,20 @@ pub fn make_test_card() -> rich.table.Table {
     table
 }
 
-pub fn run() needs { std.sys.Stdio,std.sys.Env,std.sys.Tty } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    let console = rich.console.Console.from_environment()
+test "feature card covers nine sections and a five line color ramp" {
     let card = make_test_card()
+    assert card.row_count() == 9
+    let c = rich.console.Console.new(width: 3)
+    let sample = ColorBox {}
+    let rendered = sample.__rich_console__(c,c.options())?
+    assert rendered.plain == "▄▄▄\n▄▄▄\n▄▄▄\n▄▄▄\n▄▄▄"
+    assert rendered.spans.len() == 15
+}
+
+namespace rich.demo
+pub fn main() needs { std.sys.Stdio,std.sys.Env,std.sys.Tty } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    let console = rich.console.Console.from_environment()
+    let card = rich.__main__.make_test_card()
     let benchmark = rich.console.Console.new(width: console.width,force_terminal: .Some(true))
     let times: Vec<str> = []
     for i in 0..2 {
@@ -125,19 +136,4 @@ pub fn run() needs { std.sys.Stdio,std.sys.Env,std.sys.Tty } fails { std.sys.IoE
     console.print("[dim]rendered in [not dim]${times[1]}ms[/] (warm cache)")?
     console.line()?
     console.print(rich.panel.Panel.new("[b magenta]Hope you enjoy using Rich![/]\n\nConsider sponsoring to ensure this project is maintained.\n\n[cyan]https://github.com/sponsors/willmcgugan[/cyan]",border_style: "green",title: "Help ensure Rich is maintained",padding: [1,2]))?
-}
-
-test "feature card covers nine sections and a five line color ramp" {
-    let card = make_test_card()
-    assert card.row_count() == 9
-    let c = rich.console.Console.new(width: 3)
-    let sample = ColorBox {}
-    let rendered = sample.__rich_console__(c,c.options())?
-    assert rendered.plain == "▄▄▄\n▄▄▄\n▄▄▄\n▄▄▄\n▄▄▄"
-    assert rendered.spans.len() == 15
-}
-
-namespace rich.demo
-pub fn main() needs { std.sys.Stdio,std.sys.Env,std.sys.Tty } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    rich.__main__.run()?
 }

@@ -2,19 +2,7 @@
 
 Pinned source revision in UPSTREAM. The full module list is in MODULES.md and source signatures are in reference/api.json.
 
-- [x] Pin Rich, preserve its license, inventory source declarations and protocol hooks.
-- [x] Port cell measurement, color models, palettes, styles, themes, emoji, ANSI and markup.
-- [x] Port Text, Segment, Console, rendering protocols, measurement and recording.
-- [x] Port tables, panels, alignment, columns, rules, layout, trees and screens.
-- [x] Port status, spinners, progress, live updates, prompts, input and file wrappers.
-- [x] Port pretty printing, inspect, logging, traceback, JSON, Markdown and syntax.
-- [x] Verify Unix terminal, notebook, export, command-line and extension integrations.
-- [x] Exercise the platform-independent Windows adapter paths and inspect the cross-compiled Windows objects.
-- [x] Review 1. Compare public symbols, signatures, defaults, properties and protocols to the pinned release.
-- [x] Review 2. Compare output, errors, state and side effects against upstream fixtures and tests.
-- [x] Review 3. Test installation and consumer examples in a clean environment. Record differences in the interface mapping.
-
-The port milestones record native implementations. The separate module checklist tracks API and behavior review. Neither count guarantees identical behavior for arbitrary inputs. The [interface mapping](COMPATIBILITY.md) describes the remaining differences and typed alternatives.
+The [module checklist](MODULES.md) tracks the native implementations. The [interface mapping](COMPATIBILITY.md) records language differences. The checks below cover the public API, runtime behavior and installation.
 
 ## Verification milestones
 
@@ -28,10 +16,8 @@ The port milestones record native implementations. The separate module checklist
 - [x] Compare notebook MIME output and verify publication through a local IPython kernel.
 - [x] Cross-compile all ten Kernel32 bindings to Windows objects.
 - [ ] Run the Windows adapter on a native Windows console.
-- [x] Rebuild and repeat behavior and installation reviews after the remaining ports.
 - [x] Compare Python default arguments to native declarations and report required arguments, expressions and differing literal values.
 - [x] Review the remaining default values, including optional object arguments and the difference between unset and empty values.
-
 - [x] Resolve inherited Rich members and check concrete methods, including defaults provided by Blood traits.
 - [x] Compare prompt validation, retry output, typed defaults and choice spelling against the pinned Python implementation.
 

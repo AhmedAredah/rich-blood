@@ -10,7 +10,13 @@ Rich's MIT notice is included in LICENSE. Built-in inspection metadata comes fro
 
 ## Using the package
 
-Add this package to a Blood workspace as a member named `rich`. Declare `Dep { name: "rich" }` in the application package. For a fresh workspace, place this checkout under `rich/`, copy `rich/package.lock` to the workspace root and create these files.
+With Git access to the private repository, run this command in a Blood application. Blood records the resolved commit in `package.lock`. The `Stdio` grant permits console input and output.
+
+```sh
+blood pkg add github:AhmedAredah/rich-blood --name rich --branch main --caps Stdio
+```
+
+For local development, add this package to a Blood workspace as a member named `rich`. Declare `Dep { name: "rich" }` in the application package. For a fresh workspace, place this checkout under `rich/`, copy `rich/package.lock` to the workspace root and create these files.
 
 - `workspace.blood` contains `Workspace { members: ["app", "rich"] }`.
 - `app/package.blood` contains `Package { name: "app", entry: "app.main", deps: [Dep { name: "rich" }] }`.
@@ -32,9 +38,15 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.Marku
 
 ## Review workflow
 
+For a full local review, run `python tools/verify.py`. It regenerates data, reference output and API reports in a temporary directory, checks for drift, then runs the compiler, linter, native tests and isolated application builds. Use `--references-only` to check the generated files without compiling.
+
+The lint configuration allows `unwired_export` because library operations can be called exclusively by downstream applications. The public API inventory and consumer tests cover exports separately. All other lint rules retain their default settings.
+
+Run `python tools/unicode_tables.py` to compare the complete decoded Unicode data with Python. This builds a separate Blood package using the production decoder and the packed data, then checks every interval and variation selector in version order. It also compares every emoji lookup, spinner interval and frame, and default style, plus the 50 built-in syntax palettes.
+
 The API checks enforce the mappings in [tools/contract.py](tools/contract.py). A missing public or inherited declaration, reordered shared parameters, or a new required argument fails verification even after regenerating the reports. Document unavoidable language differences in [the interface mapping](docs/COMPATIBILITY.md) and test the corresponding Blood usage.
 
-Run `python tools/review.py` and `python tools/signatures.py` to update the [declared name](docs/reference/REVIEW.md), [inherited name](docs/reference/INHERITED.md) and [parameter](docs/reference/SIGNATURES.md) comparisons, including the [default-value review](docs/reference/DEFAULTS.md). Regenerate Python reference cases with `python tools/fixtures.py`, `python tools/renderer_fixtures.py` and `python tools/export_fixtures.py`. Run `blood test` to check native behavior against the committed fixtures. Run `python tools/consumer.py` to build and compare the sample application.
+Run `python tools/review.py` and `python tools/signatures.py` to update the [declared name](docs/reference/REVIEW.md), [inherited name](docs/reference/INHERITED.md) and [parameter](docs/reference/SIGNATURES.md) comparisons, including the [default-value review](docs/reference/DEFAULTS.md). Regenerate Python reference cases with `python tools/fixtures.py`, `python tools/renderer_fixtures.py` and `python tools/export_fixtures.py`. Run `python tools/consumer.py` to build and compare the sample application.
 
 ## Command-line tools
 
@@ -68,12 +80,6 @@ rich._windows_renderer.windows_render(segments,console)?
 ```
 
 Run `python tools/windows_adapter.py` to type-check the two packages in a separate workspace and exercise the adapter tests. On Linux these tests check coordinate packing and the unsupported-platform error. With Clang installed, add `--cross` to compile a consumer for x86-64 Windows, check all ten Kernel32 calls in the emitted IR and assemble the Windows object files. The cross-compilation probe is never executed. On Windows with an attached terminal, the same tool builds and runs a separate read-only probe of console mode, screen geometry and cursor information. Other platforms type-check that probe. The main test suite also checks rendering against a simulated 80-column console.
-
-For a full local review, run `python tools/verify.py`. It regenerates data, reference output and API reports in a temporary directory, checks for drift, then runs the compiler, linter, native tests and isolated application builds. Use `--references-only` to check the generated files without compiling.
-
-The lint configuration allows `unwired_export` because library operations can be called exclusively by downstream applications. The public API inventory and consumer tests cover exports separately. All other lint rules retain their default settings.
-
-Run `python tools/unicode_tables.py` to compare the complete decoded Unicode data with Python. This builds a separate Blood package using the production decoder and the packed data, then checks every interval and variation selector in version order. It also compares every emoji lookup, spinner interval and frame, and default style, plus the 50 built-in syntax palettes.
 
 ## Source layout
 

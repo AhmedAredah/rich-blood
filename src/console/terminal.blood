@@ -1,7 +1,9 @@
 namespace rich.console
 pub fn Console.control(mut c: Console, control: rich.control.Control) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if c.quiet || c.is_dumb_terminal() { return }
+    if c.record && c.capture_depth == 0 { record_segment(mut c,control.segment()) }
     if c.legacy_windows && c.color_system.is_empty() { return }
-    if c.is_terminal() && !c.is_dumb_terminal() { emit(mut c,"",control.text)? }
+    if c.is_terminal() { emit(mut c,control.text)? }
 }
 pub fn Console.bell(mut c: Console) needs { std.sys.Stdio } fails { std.sys.IoError } { c.control(rich.control.Control.bell())? }
 pub fn Console.clear(mut c: Console, home: bool = true) needs { std.sys.Stdio } fails { std.sys.IoError } {
@@ -50,9 +52,12 @@ pub fn Console.update_screen_lines(mut c: Console, lines: Vec<Vec<rich.segment.S
     for i in 0..lines.len() {
         c.control(rich.control.Control.move_to(x.to_i64(),(y+i).to_i64()))?
         for segment in lines[i] {
+            if c.quiet { continue }
+            if c.record && c.capture_depth == 0 { record_segment(mut c,segment.clone()) }
             let style = segment.resolve_style(c)
+            if c.no_color { style = style.without_color() }
             let styled = style.render(segment.text,c.color_system,c.legacy_windows)
-            emit(mut c,segment.text,styled)?
+            emit(mut c,styled)?
         }
     }
 }

@@ -73,7 +73,7 @@ priv fn output(width: Option<u64>, color: bool) -> rich.console.Console needs { 
     rich.console.Console.from_environment(if color { .Some(true) } else { .None },width)
 }
 
-priv fn styles(html: bool) needs { std.sys.Tty, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+priv fn styles(html: bool) needs { std.sys.Tty, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.ConsoleError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let console = if html { rich.console.Console.new(width: 70,record: true) } else { rich.console.Console.from_environment() }
     let table = rich.table.Table.new(["Name","Styling"])
     let defaults = rich.default_styles.DEFAULT_STYLES()
@@ -88,7 +88,7 @@ priv fn styles(html: bool) needs { std.sys.Tty, std.sys.Env, std.sys.Stdio } fai
     std.sys.Stdio.write_out("$document\n")?
 }
 
-priv fn emoji(path: Option<str>) needs { std.sys.Tty, std.sys.Env, std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+priv fn emoji(path: Option<str>) needs { std.sys.Tty, std.sys.Env, std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.ConsoleError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let console = rich.console.Console.from_environment()
     console.record = path.is_some()
     let codes = rich.emoji.all_codes()
@@ -104,7 +104,7 @@ priv fn emoji(path: Option<str>) needs { std.sys.Tty, std.sys.Env, std.sys.Stdio
     if path is .Some(file) { console.save_html(file)? }
 }
 
-priv fn run(module: str, args: Vec<str>) -> u8 needs { std.sys.Tty, std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle, cli.Usage } {
+priv fn run(module: str, args: Vec<str>) -> u8 needs { std.sys.Tty, std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.ConsoleError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle, cli.Usage } {
     if module == "json" {
         let options = cli.parse_versioned<JsonArgs>("json","",args)?
         let source = try { input(options.path)? } catch {
