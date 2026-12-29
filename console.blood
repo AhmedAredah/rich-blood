@@ -282,8 +282,40 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
     for item in items { c.print_text(item)? }
 }
 
-pub fn Console.out(mut c: Console, text: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
-    emit(mut c, "$text\n", "$text\n")?
+pub trait OutputObjects {
+    fn as_output(objects: Self, sep: str) -> str from {}
+}
+impl OutputObjects for str {
+    fn as_output(objects: Self, sep: str) -> str { objects.clone() }
+}
+impl OutputObjects for Vec<str> {
+    fn as_output(objects: Self, sep: str) -> str { std.text.join(objects,sep) }
+}
+impl OutputObjects for rich.text.Text {
+    fn as_output(objects: Self, sep: str) -> str { objects.plain.clone() }
+}
+pub struct OutOptions {
+    pub sep: str = " "
+    pub end: str = "\n"
+    pub style: str = ""
+    pub highlight: Option<bool> = .None
+}
+pub fn Console.out<T: OutputObjects>(mut c: Console, objects: T, options: OutOptions = OutOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let text = rich.text.Text { plain: objects.as_output(options.sep), style: options.style.clone(), end: options.end.clone(), no_wrap: true, overflow: "ignore" }
+    if options.highlight ?? c.highlight {
+        if c.settings.highlighter is .Some(custom) { custom(mut text) }
+        else { rich.highlighter.highlight_repr(mut text) }
+    }
+    c.print_text(text)?
+}
+
+test "out skips markup, emoji expansion and wrapping" {
+    provide { std.sys.Stdio.Capture } {
+        let console = Console.new(width: 3)
+        let parts: Vec<str> = ["[red]hello[/]",":rocket:"]
+        console.out(parts,sep: "|",end: "!",highlight: .Some(false))?
+        assert std.sys.Stdio.Capture.stdout_text()? == "[red]hello[/]|:rocket:!"
+    }
 }
 
 pub fn Console.line(mut c: Console, count: u64 = 1) needs { std.sys.Stdio } fails { std.sys.IoError } {
@@ -354,83 +386,83 @@ pub struct ConsoleSnapshot {
 
 pub fn Console.snapshot(c: Console) -> ConsoleSnapshot {
     ConsoleSnapshot {
-        file: c.file.clone(),
+        file: c.file,
         term: c.term.clone(),
         encoding: c.encoding.clone(),
         buffer: c.buffer.clone(),
-        buffer_index: c.buffer_index.clone(),
+        buffer_index: c.buffer_index,
         live_stack: c.live_stack.clone(),
-        width: c.width.clone(),
-        height: c.height.clone(),
+        width: c.width,
+        height: c.height,
         color_system: c.color_system.clone(),
-        force_terminal: c.force_terminal.clone(),
-        legacy_windows: c.legacy_windows.clone(),
-        markup: c.markup.clone(),
-        emoji: c.emoji.clone(),
-        highlight: c.highlight.clone(),
-        record: c.record.clone(),
-        quiet: c.quiet.clone(),
-        no_color: c.no_color.clone(),
+        force_terminal: c.force_terminal,
+        legacy_windows: c.legacy_windows,
+        markup: c.markup,
+        emoji: c.emoji,
+        highlight: c.highlight,
+        record: c.record,
+        quiet: c.quiet,
+        no_color: c.no_color,
         themes: c.themes.clone(),
         input_buffer: c.input_buffer.clone(),
         captures: c.captures.clone(),
         recorded_segments: c.recorded_segments.clone(),
         recorded: c.recorded.clone(),
         styled: c.styled.clone(),
-        alt_screen: c.alt_screen.clone(),
-        force_jupyter: c.settings.force_jupyter.clone(),
-        force_interactive: c.settings.force_interactive.clone(),
-        soft_wrap: c.settings.soft_wrap.clone(),
+        alt_screen: c.alt_screen,
+        force_jupyter: c.settings.force_jupyter,
+        force_interactive: c.settings.force_interactive,
+        soft_wrap: c.settings.soft_wrap,
         theme: c.settings.theme.clone(),
-        stderr: c.settings.stderr.clone(),
+        stderr: c.settings.stderr,
         style: c.settings.style.clone(),
-        tab_size: c.settings.tab_size.clone(),
+        tab_size: c.settings.tab_size,
         emoji_variant: c.settings.emoji_variant.clone(),
-        log_time: c.settings.log_time.clone(),
-        log_path: c.settings.log_path.clone(),
+        log_time: c.settings.log_time,
+        log_path: c.settings.log_path,
         log_time_format: c.settings.log_time_format.clone(),
-        safe_box: c.settings.safe_box.clone(),
+        safe_box: c.settings.safe_box,
         _environ: c.settings._environ.clone(),
     }
 }
 pub fn ConsoleSnapshot.restore(state: ConsoleSnapshot) -> Console {
     let c = Console.new()
-    c.file = state.file.clone()
+    c.file = state.file
     c.term = state.term.clone()
     c.encoding = state.encoding.clone()
     c.buffer = state.buffer.clone()
-    c.buffer_index = state.buffer_index.clone()
+    c.buffer_index = state.buffer_index
     c.live_stack = state.live_stack.clone()
-    c.width = state.width.clone()
-    c.height = state.height.clone()
+    c.width = state.width
+    c.height = state.height
     c.color_system = state.color_system.clone()
-    c.force_terminal = state.force_terminal.clone()
-    c.legacy_windows = state.legacy_windows.clone()
-    c.markup = state.markup.clone()
-    c.emoji = state.emoji.clone()
-    c.highlight = state.highlight.clone()
-    c.record = state.record.clone()
-    c.quiet = state.quiet.clone()
-    c.no_color = state.no_color.clone()
+    c.force_terminal = state.force_terminal
+    c.legacy_windows = state.legacy_windows
+    c.markup = state.markup
+    c.emoji = state.emoji
+    c.highlight = state.highlight
+    c.record = state.record
+    c.quiet = state.quiet
+    c.no_color = state.no_color
     c.themes = state.themes.clone()
     c.input_buffer = state.input_buffer.clone()
     c.captures = state.captures.clone()
     c.recorded_segments = state.recorded_segments.clone()
     c.recorded = state.recorded.clone()
     c.styled = state.styled.clone()
-    c.alt_screen = state.alt_screen.clone()
-    c.settings.force_jupyter = state.force_jupyter.clone()
-    c.settings.force_interactive = state.force_interactive.clone()
-    c.settings.soft_wrap = state.soft_wrap.clone()
+    c.alt_screen = state.alt_screen
+    c.settings.force_jupyter = state.force_jupyter
+    c.settings.force_interactive = state.force_interactive
+    c.settings.soft_wrap = state.soft_wrap
     c.settings.theme = state.theme.clone()
-    c.settings.stderr = state.stderr.clone()
+    c.settings.stderr = state.stderr
     c.settings.style = state.style.clone()
-    c.settings.tab_size = state.tab_size.clone()
+    c.settings.tab_size = state.tab_size
     c.settings.emoji_variant = state.emoji_variant.clone()
-    c.settings.log_time = state.log_time.clone()
-    c.settings.log_path = state.log_path.clone()
+    c.settings.log_time = state.log_time
+    c.settings.log_path = state.log_path
     c.settings.log_time_format = state.log_time_format.clone()
-    c.settings.safe_box = state.safe_box.clone()
+    c.settings.safe_box = state.safe_box
     c.settings._environ = state._environ.clone()
     c
 }
@@ -468,10 +500,31 @@ pub layer ConfiguredConsole: ConsoleState, ConsoleConfiguration {
 }
 pub fn reconfigure(console: rich.console.Console) needs { ConsoleConfiguration } { ConsoleConfiguration.replace(console) }
 pub fn get_console() -> rich.console.Console needs { ConsoleState } { ConsoleState.current() }
-pub fn print<T: rich.console.ConsoleRenderable>(objects: T, config: rich.console.PrintOptions = rich.console.PrintOptions {}) needs { std.sys.Stdio, ConsoleState } fails { std.sys.IoError, rich.errors.MarkupError } {
+pub struct PrintOptions {
+    pub sep: str = " "
+    pub end: str = "\n"
+    pub file: Option<i32> = .None
+    pub flush: bool = false
+}
+pub fn print<T: rich.console.ConsoleRenderable>(objects: T, config: PrintOptions = PrintOptions {}) needs { std.sys.Stdio, ConsoleState } fails { std.sys.IoError, rich.errors.MarkupError } {
+    if config.file is .Some(fd) {
+        let output = rich.console.Console.new(file: .Some(fd))
+        output.print(objects,sep: config.sep.clone(),end: config.end.clone())?
+        return
+    }
     let console = get_console()
-    console.print(objects,config)?
+    console.print(objects,sep: config.sep.clone(),end: config.end.clone())?
     ConsoleState.save(console)
+}
+
+test "top level print routes explicitly selected stderr separately" {
+    provide { std.sys.Stdio.Capture, ConfiguredConsole } {
+        let words: Vec<str> = ["one","two"]
+        rich.print(words,sep: ":",end: "!",file: .Some(2),flush: true)?
+        rich.print("normal")?
+        assert std.sys.Stdio.Capture.stderr_text()? == "one:two!"
+        assert std.sys.Stdio.Capture.stdout_text()? == "normal\n"
+    }
 }
 
 test "configured console persists captures across top level print calls" {

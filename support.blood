@@ -44,8 +44,16 @@ namespace rich.file_proxy
 pub struct FileProxy {
     pub console: rich.console.Console
     pub file: i64
+    pub attributes: Map<str,str> = Map.new()
     pub buffer: str = ""
     pub decoder: rich.ansi.AnsiDecoder = rich.ansi.AnsiDecoder {}
+}
+pub fn FileProxy.__getattr__(proxy: FileProxy, name: str) -> str fails { NotFound } {
+    if proxy.attributes.lookup(name) is .Some(value) { return value.clone() }
+    if name == "encoding" { return proxy.console.encoding.clone() }
+    if name == "name" && proxy.file == 1 { return "<stdout>" }
+    if name == "name" && proxy.file == 2 { return "<stderr>" }
+    fail NotFound {}
 }
 pub fn FileProxy.fileno(proxy: FileProxy) -> i64 { proxy.file }
 pub fn FileProxy.isatty(proxy: FileProxy) -> bool { proxy.console.is_terminal() }
@@ -57,7 +65,8 @@ pub fn FileProxy.write(mut proxy: FileProxy, text: str) -> u64 needs { std.sys.S
         proxy.console.print_text(line)?
     }
     proxy.buffer = lines[lines.len()-1].clone()
-    std.text.char_count(proxy.buffer)
+    // Rich returns the length of the unconsumed argument after partitioning.
+    0
 }
 pub fn FileProxy.flush(mut proxy: FileProxy) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
     if !proxy.buffer.is_empty() { proxy.console.print(proxy.buffer)?; proxy.buffer = "" }
@@ -67,8 +76,8 @@ test "buffered proxy writes complete lines and flushes the tail" {
     provide { std.sys.Host } {
         let proxy = FileProxy { console: rich.console.Console.new(), file: 1 }
         proxy.console.begin_capture()
-        let _ = proxy.write("a")?
-        let _ = proxy.write("b\nc")?
+        assert proxy.write("a")? == 0
+        assert proxy.write("b\nc")? == 0
         proxy.flush()?
         assert proxy.console.end_capture() == "ab\nc\n"
     }
@@ -108,7 +117,7 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Style
 
 namespace rich.protocol
 pub fn is_renderable<T: rich.console.ConsoleRenderable>(check_object: T) -> bool { true }
-pub fn rich_cast<T: rich.console.ConsoleRenderable + std.Clone>(renderable: T) -> T { renderable.clone() }
+pub fn rich_cast<R, T: rich.console.RichCast<R>>(renderable: T) -> R { renderable.__rich__() }
 
 namespace rich._fileno
 pub trait FileLike { fn fileno(file: Self) -> i64 fails { NotFound } }

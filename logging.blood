@@ -115,3 +115,69 @@ test "level formatting and repeated log times" {
     assert msg.spans[0].style == "repr.path"
     assert msg.spans[1].style == "logging.keyword"
 }
+
+namespace rich._log_render
+pub struct LogRender {
+    pub show_time: bool = true
+    pub show_level: bool = false
+    pub show_path: bool = true
+    pub time_format: str = "[%x %X]"
+    pub omit_repeated_times: bool = true
+    pub level_width: Option<u64> = .Some(8)
+    priv last_time: Option<str> = .None
+}
+pub fn LogRender.new(show_time: bool = true, show_level: bool = false, show_path: bool = true, time_format: str = "[%x %X]", omit_repeated_times: bool = true, level_width: Option<u64> = .Some(8)) -> LogRender {
+    LogRender { show_time, show_level, show_path, time_format: time_format.clone(), omit_repeated_times, level_width }
+}
+pub fn LogRender.__call__<T: rich.console.ConsoleRenderable>(mut log: LogRender, console: rich.console.Console, renderables: Vec<T>, log_time: Option<std.time.Timestamp> = .None, time_format: str = "", level: str = "", path: str = "", line_no: Option<u64> = .None, link_path: str = "") -> rich.table.Table needs { std.sys.Clock } fails { std.sys.IoError,rich.errors.MarkupError } {
+    let table = rich.table.Table.grid([],[0,1])
+    table.expand = true
+    let cells: Vec<str> = []
+    if log.show_time {
+        let instant = log_time ?? std.sys.Clock.wall()
+        let pattern = if time_format.is_empty() { log.time_format.clone() } else { time_format.clone() }
+        let shown = std.time.format_civil(std.time.local(instant)?,pattern)
+        table.add_column("",style: "log.time")
+        if log.omit_repeated_times && log.last_time == .Some(shown.clone()) {
+            cells.push(std.text.repeat(" ",std.text.char_count(shown)))
+        } else {
+            cells.push(rich.markup.escape(shown))
+            log.last_time = .Some(shown.clone())
+        }
+    }
+    if log.show_level {
+        table.add_column("",style: "log.level",width: log.level_width)
+        cells.push(level.clone())
+    }
+    table.add_column("",ratio: .Some(1),style: "log.message",overflow: "fold")
+    let messages: Vec<str> = []
+    for renderable in renderables {
+        messages.push(renderable.__rich_console__(console,console.options())?.markup())
+    }
+    cells.push(std.text.join(messages,"\n"))
+    if log.show_path && !path.is_empty() {
+        table.add_column("",style: "log.path")
+        let source = rich.text.Text.new(path,if link_path.is_empty() { "" } else { "link file://$link_path" })
+        if line_no is .Some(n) {
+            if n != 0 {
+                source.append(":")
+                source.append("$n",if link_path.is_empty() { "" } else { "link file://$link_path#$n" })
+            }
+        }
+        cells.push(source.markup())
+    }
+    table.add_row(cells)
+    table
+}
+
+test "log grid places a level, a message group and source location in separate cells" {
+    provide { std.sys.Host } {
+        let renderer = LogRender.new(false,true)
+        let console = rich.console.Console.new()
+        let items: Vec<str> = ["first","second"]
+        let table = renderer.__call__(console,items,.None,"","INFO","demo.py",.Some(12))?
+        assert table.columns[0].cells[0] == "INFO"
+        assert table.columns[1].cells[0] == "first\nsecond"
+        assert table.columns[2].cells[0] == "demo.py:12"
+    }
+}

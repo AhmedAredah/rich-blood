@@ -17,7 +17,7 @@ for source in root.glob('*.blood'):
             if match[1] in ('struct','enum','trait','service'):
                 owner, kind = name, match[1]
                 line = line.partition('{')[2]
-        elif match := re.match(r'impl(?:<.*?>)? [\w.]+ for ([\w.]+)', line):
+        elif match := re.match(r'impl(?:<.*?>)? [\w.]+(?:<.+?>)? for ([\w.]+)', line):
             owner = match[1]
             if '.' not in owner:
                 owner = namespace + '.' + owner

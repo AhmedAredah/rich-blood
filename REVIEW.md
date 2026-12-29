@@ -14,7 +14,7 @@ Source declarations matched by spelling only. Properties, inheritance, construct
 | rich.color | 38 |  |
 | rich.color_triplet | 7 |  |
 | rich.columns | 4 |  |
-| rich.console | 132 | `HighlighterType`, `ConsoleOptions.copy`, `RichCast`, `RichCast.__rich__`, `RenderableType`, `RenderResult` |
+| rich.console | 134 | `HighlighterType`, `ConsoleOptions.copy`, `RenderableType`, `RenderResult` |
 | rich.constrain | 4 |  |
 | rich.containers | 20 | `T` |
 | rich.control | 18 |  |
@@ -22,7 +22,7 @@ Source declarations matched by spelling only. Properties, inheritance, construct
 | rich.diagnose | 1 |  |
 | rich.emoji | 9 |  |
 | rich.errors | 9 |  |
-| rich.file_proxy | 7 | `FileProxy.__getattr__` |
+| rich.file_proxy | 8 |  |
 | rich.filesize | 2 |  |
 | rich.highlighter | 21 |  |
 | rich.json | 4 |  |

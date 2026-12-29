@@ -1,11 +1,20 @@
 namespace rich.control
 
-pub fn strip_control_codes(text: str) -> str {
-    text.replace("\x07", "").replace("\x08", "").replace("\x0b", "").replace("\x0c", "").replace("\r", "")
+pub fn strip_control_codes(text: str, _translate_table: Vec<u32> = STRIP_CONTROL_CODES()) -> str {
+    let output = ""
+    for item in std.text.char_indices(text) {
+        if !_translate_table.contains(item.1) { std.text.push_scalar(mut output,item.1) }
+    }
+    output
 }
 
-pub fn escape_control_codes(text: str) -> str {
-    text.replace("\x07", "\\a").replace("\x08", "\\b").replace("\x0b", "\\v").replace("\x0c", "\\f").replace("\r", "\\r")
+pub fn escape_control_codes(text: str, _translate_table: Map<u32,str> = CONTROL_ESCAPE()) -> str {
+    let output = ""
+    for item in std.text.char_indices(text) {
+        if _translate_table.lookup(item.1) is .Some(escape) { output.push(escape) }
+        else { std.text.push_scalar(mut output,item.1) }
+    }
+    output
 }
 
 pub struct Control { pub text: str, pub codes: Vec<rich.segment.ControlCode> = [] }

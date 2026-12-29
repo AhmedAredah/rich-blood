@@ -67,21 +67,21 @@ pub struct TracebackOptions {
 pub fn Traceback.new(trace: Trace, options: TracebackOptions = TracebackOptions {}) -> Traceback {
     Traceback {
         trace: trace.clone(),
-        width: options.width.clone(),
-        code_width: options.code_width.clone(),
-        extra_lines: options.extra_lines.clone(),
+        width: options.width,
+        code_width: options.code_width,
+        extra_lines: options.extra_lines,
         theme: options.theme.clone(),
-        word_wrap: options.word_wrap.clone(),
-        show_locals: options.show_locals.clone(),
-        locals_max_length: options.locals_max_length.clone(),
-        locals_max_string: options.locals_max_string.clone(),
-        locals_max_depth: options.locals_max_depth.clone(),
+        word_wrap: options.word_wrap,
+        show_locals: options.show_locals,
+        locals_max_length: options.locals_max_length,
+        locals_max_string: options.locals_max_string,
+        locals_max_depth: options.locals_max_depth,
         locals_overlow: options.locals_overlow.clone(),
-        locals_hide_dunder: options.locals_hide_dunder.clone(),
-        locals_hide_sunder: options.locals_hide_sunder.clone(),
-        indent_guides: options.indent_guides.clone(),
+        locals_hide_dunder: options.locals_hide_dunder,
+        locals_hide_sunder: options.locals_hide_sunder,
+        indent_guides: options.indent_guides,
         suppress: options.suppress.clone(),
-        max_frames: options.max_frames.clone(),
+        max_frames: options.max_frames,
     }
 }
 pub struct PathHighlighter { pub highlights: Vec<str> = ["(?P<dim>.*/)(?P<bold>.+)"] }

@@ -34,7 +34,7 @@ for path in sorted(root.glob("*.blood")):
             owner = None
         if line.startswith("}"):
             owner = None
-        if match := re.match(r"impl(?:<.*?>)? [\w.]+ for ([\w.]+)",line):
+        if match := re.match(r"impl(?:<.*?>)? [\w.]+(?:<.+?>)? for ([\w.]+)",line):
             owner = match[1] if "." in match[1] else f"{namespace}.{match[1]}"
         elif match := re.match(r"pub (?:trait|service) (\w+)",line):
             owner = f"{namespace}.{match[1]}"

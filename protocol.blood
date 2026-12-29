@@ -67,3 +67,23 @@ test "separated objects, custom endings and named style overrides" {
         assert styled.style == "bold" && styled.justify == "center"
     }
 }
+
+namespace rich.console
+pub trait RichCast<R> {
+    fn __rich__(value: Self) -> R from {}
+}
+impl RichCast<str> for str {
+    fn __rich__(value: Self) -> str { value.clone() }
+}
+impl RichCast<rich.text.Text> for rich.text.Text {
+    fn __rich__(value: Self) -> rich.text.Text { value.clone() }
+}
+
+test "rich_cast resolves native representations using the declared return type" {
+    assert rich.protocol.rich_cast("text") == "text"
+    let json = rich.json.JSON.new("42")?
+    let output = rich.protocol.rich_cast(json)
+    assert output.plain == "42"
+    let color = rich.color.Color.parse("red")?
+    assert rich.protocol.rich_cast(color).plain == color.__rich__().plain
+}

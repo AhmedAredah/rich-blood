@@ -33,7 +33,7 @@ pub fn replace_variant(text: str, default_variant: str) -> str {
                 if name.ends_with("-emoji") { variant = "emoji" }
                 else if name.ends_with("-text") { variant = "text" }
                 if !variant.is_empty() { name = name[0..name.len() - variant.len() - 1].clone() }
-                let code = try Emoji.new(name, "none", if variant.is_empty() { default_variant.clone() } else { variant.clone() })
+                let code = if variant.is_empty() { try Emoji.new(name,"none",default_variant) } else { try Emoji.new(name,"none",variant) }
                 match code {
                     .Ok(e) => out.push(e.char)
                     .Err(_) => out.push(text[start..i + 1].clone())

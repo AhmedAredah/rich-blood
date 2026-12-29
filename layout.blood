@@ -30,10 +30,10 @@ pub fn Layout.new(renderable: str = "", options: LayoutOptions = LayoutOptions {
     Layout {
         renderable: renderable.clone(),
         name: options.name.clone(),
-        size: options.size.clone(),
-        minimum_size: options.minimum_size.clone(),
-        ratio: options.ratio.clone(),
-        visible: options.visible.clone(),
+        size: options.size,
+        minimum_size: options.minimum_size,
+        ratio: options.ratio,
+        visible: options.visible,
     }
 }
 pub fn Layout.get(l: Layout, name: str) -> Option<Layout> {

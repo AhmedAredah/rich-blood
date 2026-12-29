@@ -15,10 +15,14 @@ pub struct Task {
     pub start_time: Option<f64> = .None
     pub stop_time: Option<f64> = .None
     pub finished_speed: Option<f64> = .None
+    pub clock: Option<fn() -> f64> = .None
     pub samples: Vec<ProgressSample> = []
 }
 
-pub fn Task.get_time(t: Task) -> f64 { std.perf.now_ns().to_f64() / 1000000000.0 }
+pub fn Task.get_time(t: Task) -> f64 {
+    if t.clock is .Some(get_time) { return get_time() }
+    std.perf.now_ns().to_f64() / 1000000000.0
+}
 pub fn Task.started(t: Task) -> bool { t.start_time.is_some() }
 pub fn Task.finished(t: Task) -> bool { t.finished_time.is_some() }
 pub fn Task.remaining(t: Task) -> Option<f64> {
@@ -55,7 +59,26 @@ pub fn Task.time_remaining(t: Task) -> Option<f64> {
     .None
 }
 
+pub enum ColumnSpec {
+    Format(str), Text(TextColumn), Progress(TaskProgressColumn), Bar(BarColumn),
+    Elapsed(TimeElapsedColumn), Remaining(TimeRemainingColumn), Spinner(SpinnerColumn),
+    Size(FileSizeColumn), Total(TotalFileSizeColumn), Speed(TransferSpeedColumn),
+    Count(MofNCompleteColumn), Download(DownloadColumn), Custom(ProgressColumn)
+}
+pub struct ProgressOptions {
+    pub console: rich.console.Console = rich.console.default_console()
+    pub auto_refresh: bool = true
+    pub refresh_per_second: f64 = 10.0
+    pub speed_estimate_period: f64 = 30.0
+    pub transient: bool = false
+    pub redirect_stdout: bool = true
+    pub redirect_stderr: bool = true
+    pub get_time: Option<fn() -> f64> = .None
+    pub disable: bool = false
+    pub expand: bool = false
+}
 pub struct Progress {
+    pub columns: Vec<ColumnSpec> = []
     pub console: rich.console.Console = rich.console.default_console()
     pub tasks: Vec<Task> = []
     pub speed_estimate_period: f64 = 30.0
@@ -64,11 +87,27 @@ pub struct Progress {
     pub expand: bool = false
     pub auto_refresh: bool = true
     pub refresh_per_second: f64 = 10.0
+    pub redirect_stdout: bool = true
+    pub redirect_stderr: bool = true
+    pub get_time: Option<fn() -> f64> = .None
     pub is_started: bool = false
     priv next_id: u64 = 0
 }
 
-pub fn Progress.new() -> Progress { Progress {} }
+pub fn Progress.new(columns: Vec<ColumnSpec> = [], options: ProgressOptions = ProgressOptions {}) -> Progress {
+    let specs = columns.clone()
+    if specs.is_empty() {
+        let defaults = Progress.get_default_columns()
+        specs = [.Text(defaults.0.clone()),.Bar(defaults.1.clone()),.Progress(defaults.2.clone()),.Remaining(defaults.3.clone())]
+    }
+    Progress {
+        columns: specs, console: options.console.clone(), auto_refresh: options.auto_refresh,
+        refresh_per_second: options.refresh_per_second, speed_estimate_period: options.speed_estimate_period,
+        redirect_stdout: options.redirect_stdout, redirect_stderr: options.redirect_stderr, transient: options.transient,
+        get_time: options.get_time,
+        disable: options.disable, expand: options.expand
+    }
+}
 pub fn Progress.start(mut p: Progress) { p.is_started = !p.disable }
 pub fn Progress.stop(mut p: Progress) { p.is_started = false }
 pub fn Progress.finished(p: Progress) -> bool {
@@ -84,10 +123,10 @@ priv fn find_task(p: Progress, id: TaskID) -> u64 fails { NotFound } {
     for i in 0..p.tasks.len() { if p.tasks[i].id == id { return i } }
     fail NotFound {}
 }
-pub fn Progress.add_task(mut p: Progress, description: str, start: bool = true, total: Option<f64> = .Some(100.0), completed: f64 = 0.0, visible: bool = true) -> TaskID {
+pub fn Progress.add_task(mut p: Progress, description: str, start: bool = true, total: Option<f64> = .Some(100.0), completed: f64 = 0.0, visible: bool = true, fields: Map<str,str> = Map.new()) -> TaskID {
     let id = TaskID { value: p.next_id }
     p.next_id += 1
-    let task = Task { id, description: description.clone(), total, completed, visible }
+    let task = Task { id, description: description.clone(), total, completed, visible, fields: fields.clone(), clock: p.get_time }
     if start { task.start_time = .Some(task.get_time()) }
     p.tasks.push(move task)
     id
@@ -142,7 +181,7 @@ priv fn apply(mut task: Task, changes: Update, period: f64) {
     }
 }
 
-pub fn Progress.update(mut p: Progress, task_id: TaskID, changes: Update) fails { NotFound } {
+pub fn Progress.update(mut p: Progress, task_id: TaskID, changes: Update = Update {}) fails { NotFound } {
     let i = find_task(p,task_id)?
     let period = p.speed_estimate_period
     apply(mut p.tasks[i],changes,period)
@@ -150,7 +189,7 @@ pub fn Progress.update(mut p: Progress, task_id: TaskID, changes: Update) fails 
 pub fn Progress.advance(mut p: Progress, task_id: TaskID, advance: f64 = 1.0) fails { NotFound } {
     p.update(task_id,Update { advance: .Some(advance) })?
 }
-pub fn Progress.reset(mut p: Progress, task_id: TaskID, start: bool, changes: Update) fails { NotFound } {
+pub fn Progress.reset(mut p: Progress, task_id: TaskID, start: bool = true, changes: Update = Update {}) fails { NotFound } {
     let i = find_task(p,task_id)?
     let task = p.tasks[i].clone()
     task.samples.clear()
@@ -178,4 +217,18 @@ test "task lifecycle, stable IDs and speed sampling" {
     let task = Task { id: a, description: "test", start_time: .Some(0.0), completed: 10.0, samples: [ProgressSample { timestamp: 1.0, completed: 6.0 }, ProgressSample { timestamp: 3.0, completed: 4.0 }] }
     assert (task.speed() ?? 0.0) == 2.0
     assert (task.time_remaining() ?? 0.0) == 45.0
+}
+
+priv fn sample_time() -> f64 { 27.0 }
+test "custom columns, task fields and a supplied clock" {
+    let progress = Progress.new([.Format("{task.description} {task.fields[unit]}"),.Count(MofNCompleteColumn {})],get_time: .Some(sample_time))
+    let fields: Map<str,str> = Map.new()
+    fields.insert("unit","files")
+    let id = progress.add_task("Copy",true,.Some(10.0),2.0,true,fields)
+    assert progress.tasks[0].get_time() == 27.0
+    progress.update(id,advance: .Some(3.0))?
+    let table = progress.get_renderable()?
+    assert table.columns.len() == 2
+    assert table.columns[0].cells[0].contains("Copy files")
+    assert table.columns[1].cells[0].contains("5/10")
 }

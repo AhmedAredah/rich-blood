@@ -66,7 +66,9 @@ pub fn JSON.new(json: str, options: JSONOptions = JSONOptions {}) -> JSON fails 
 pub fn JSON.from_data<T: std.Json>(data: T, options: JSONOptions = JSONOptions {}) -> JSON fails { std.json.Bad } {
     JSON.new(std.json.encode(data),options)?
 }
-pub fn JSON.__rich__(json: JSON) -> rich.text.Text { json.text.clone() }
+impl rich.console.RichCast<rich.text.Text> for JSON {
+    fn __rich__(json: Self) -> rich.text.Text { json.text.clone() }
+}
 impl rich.console.ConsoleRenderable for JSON {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         value.text.clone()

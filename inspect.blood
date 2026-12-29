@@ -33,8 +33,27 @@ pub struct Inspect<T> {
     pub attributes: Map<str,str> = Map.new()
     pub doc: str = ""
 }
-impl<T: std.Show> rich.console.ConsoleRenderable for Inspect<T> {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+pub struct InspectOptions {
+    pub title: str = ""
+    pub help: bool = false
+    pub methods: bool = false
+    pub docs: bool = true
+    pub private: bool = false
+    pub dunder: bool = false
+    pub sort: bool = true
+    pub all: bool = true
+    pub value: bool = true
+}
+pub fn Inspect.new<T: std.Clone>(obj: T, options: InspectOptions = InspectOptions {}) -> Inspect<T> {
+    Inspect<T> {
+        obj: obj.clone(), title: options.title.clone(), help: options.help,
+        methods: options.methods || options.all, docs: options.docs || options.help,
+        private: options.private || options.dunder || options.all, dunder: options.dunder || options.all,
+        sort: options.sort, all: options.all, value: options.value
+    }
+}
+impl<T: std.Show> rich.console.RichCast<rich.panel.Panel<rich.text.Text>> for Inspect<T> {
+    fn __rich__(value: Self) -> rich.panel.Panel<rich.text.Text> {
         let lines: Vec<str> = []
         if value.docs && !value.doc.is_empty() {
             if value.help { lines.push(value.doc.clone()) }
@@ -50,15 +69,44 @@ impl<T: std.Show> rich.console.ConsoleRenderable for Inspect<T> {
             lines.push("$name = $detail")
         }
         let content = rich.text.Text.new(std.text.join(lines,"\n"))
-        let panel = rich.panel.Panel.fit(content)
-        panel.title = value.title.clone()
-        panel.__rich_console__(console,options)?
+        rich.panel.Panel.fit(content,title: value.title.clone(),border_style: "scope.border")
+    }
+}
+impl<T: std.Show> rich.console.ConsoleRenderable for Inspect<T> {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        value.__rich__().__rich_console__(console,options)?
     }
 }
 
 namespace rich
-pub fn inspect<T: std.Show + std.Clone>(obj: T) needs { std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, rich.errors.MarkupError } {
-    rich.print(rich._inspect.Inspect<T> { obj: obj.clone() })?
+pub struct InspectOptions {
+    pub console: Option<rich.console.Console> = .None
+    pub title: str = ""
+    pub help: bool = false
+    pub methods: bool = false
+    pub docs: bool = true
+    pub private: bool = false
+    pub dunder: bool = false
+    pub sort: bool = true
+    pub all: bool = false
+    pub value: bool = true
+}
+pub fn inspect<T: std.Show + std.Clone>(obj: T, options: InspectOptions = InspectOptions {}) needs { std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, rich.errors.MarkupError } {
+    let item = rich._inspect.Inspect.new(obj,title: options.title.clone(),help: options.help,methods: options.methods,
+        docs: options.docs,private: options.private,dunder: options.dunder,sort: options.sort,all: options.all,value: options.value)
+    if options.console is .Some(selected) {
+        let output = selected.clone()
+        output.print(item)?
+    } else { rich.print(item)? }
+}
+test "inspect flags select public, private and special attributes" {
+    let item = rich._inspect.Inspect.new("sample",all: false,value: false)
+    item.attributes.insert("shown","1")
+    item.attributes.insert("_hidden","2")
+    item.attributes.insert("__special__","3")
+    assert item.__rich__().renderable.plain == "shown = 1"
+    item.all = true
+    assert item.__rich__().renderable.plain.contains("__special__ = 3")
 }
 
 namespace rich.abc

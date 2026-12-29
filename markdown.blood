@@ -23,7 +23,7 @@ pub fn Markdown.new(markup: str, options: MarkdownOptions = MarkdownOptions {}) 
         code_theme: options.code_theme.clone(),
         justify: options.justify.clone(),
         style: options.style.clone(),
-        hyperlinks: options.hyperlinks.clone(),
+        hyperlinks: options.hyperlinks,
         inline_code_lexer: options.inline_code_lexer.clone(),
         inline_code_theme: options.inline_code_theme.clone(),
     }
@@ -120,8 +120,11 @@ impl rich.console.ConsoleRenderable for Markdown {
             for i in 0..lines.len() {
                 if block.quote > 0 { result.append(std.text.repeat("▌ ",block.quote),"markdown.block_quote") }
                 if block.nested {
-                    let prefix = if i == 0 { block.prefix.clone() } else { std.text.repeat(" ",std.text.char_count(block.prefix)) }
-                    result.append(prefix,if prefix.contains("•") { "markdown.item.bullet" } else { "markdown.item.number" })
+                    if i == 0 {
+                        result.append(block.prefix,if block.prefix.contains("•") { "markdown.item.bullet" } else { "markdown.item.number" })
+                    } else {
+                        result.append(std.text.repeat(" ",std.text.char_count(block.prefix)),"markdown.item.number")
+                    }
                 }
                 result.append_text(lines.lines[i])
                 result.append("\n","")

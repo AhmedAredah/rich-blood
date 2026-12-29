@@ -40,14 +40,14 @@ pub fn Panel.new<T: std.Clone>(renderable: T, options: PanelOptions = PanelOptio
         title_align: options.title_align.clone(),
         subtitle: options.subtitle.clone(),
         subtitle_align: options.subtitle_align.clone(),
-        safe_box: options.safe_box.clone(),
-        expand: options.expand.clone(),
+        safe_box: options.safe_box,
+        expand: options.expand,
         style: options.style.clone(),
         border_style: options.border_style.clone(),
-        width: options.width.clone(),
-        height: options.height.clone(),
+        width: options.width,
+        height: options.height,
         padding: options.padding.clone(),
-        highlight: options.highlight.clone(),
+        highlight: options.highlight,
     }
 }
 pub fn Panel.fit<T: std.Clone>(renderable: T, options: PanelOptions = PanelOptions {}) -> Panel<T> {
@@ -58,14 +58,14 @@ pub fn Panel.fit<T: std.Clone>(renderable: T, options: PanelOptions = PanelOptio
         title_align: options.title_align.clone(),
         subtitle: options.subtitle.clone(),
         subtitle_align: options.subtitle_align.clone(),
-        safe_box: options.safe_box.clone(),
+        safe_box: options.safe_box,
         expand: false,
         style: options.style.clone(),
         border_style: options.border_style.clone(),
-        width: options.width.clone(),
-        height: options.height.clone(),
+        width: options.width,
+        height: options.height,
         padding: options.padding.clone(),
-        highlight: options.highlight.clone(),
+        highlight: options.highlight,
     }
 }
 

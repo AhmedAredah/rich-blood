@@ -24,10 +24,10 @@ pub fn Live.new<T: std.Clone>(renderable: T, options: LiveOptions = LiveOptions 
     Live<T> {
         renderable: renderable.clone(),
         console: options.console.clone(),
-        screen: options.screen.clone(),
-        auto_refresh: options.auto_refresh.clone(),
-        refresh_per_second: options.refresh_per_second.clone(),
-        transient: options.transient.clone(),
+        screen: options.screen,
+        auto_refresh: options.auto_refresh,
+        refresh_per_second: options.refresh_per_second,
+        transient: options.transient,
         vertical_overflow: options.vertical_overflow.clone(),
     }
 }
@@ -131,7 +131,9 @@ pub fn Live.__exit__<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Li
 
 namespace rich.status
 pub fn Status.console(s: Status) -> rich.console.Console { s.live.console.clone() }
-pub fn Status.__rich__(s: Status) -> rich.spinner.Spinner { s.renderable.clone() }
+impl rich.console.RichCast<rich.spinner.Spinner> for Status {
+    fn __rich__(s: Self) -> rich.spinner.Spinner { s.renderable.clone() }
+}
 pub fn Status.__enter__(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } { s.start()? }
 pub fn Status.__exit__(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } { s.stop()? }
 

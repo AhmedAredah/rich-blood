@@ -22,9 +22,9 @@ pub fn Tree.new(label: str, options: TreeOptions = TreeOptions {}) -> Tree {
         label: label.clone(),
         style: options.style.clone(),
         guide_style: options.guide_style.clone(),
-        expanded: options.expanded.clone(),
-        highlight: options.highlight.clone(),
-        hide_root: options.hide_root.clone(),
+        expanded: options.expanded,
+        highlight: options.highlight,
+        hide_root: options.hide_root,
     }
 }
 

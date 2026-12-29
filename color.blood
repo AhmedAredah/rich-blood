@@ -111,13 +111,15 @@ pub fn ColorType.__repr__(kind: ColorType) -> str {
         .EIGHT_BIT => "ColorType.EIGHT_BIT", .TRUECOLOR => "ColorType.TRUECOLOR", .WINDOWS => "ColorType.WINDOWS"
     }
 }
-pub fn Color.__rich__(color: Color) -> rich.text.Text {
-    let kind = std.text.ascii_lower_str(color.r#type.__repr__().replace("ColorType.",""))
-    let label = rich.pretty.traverse(color.name).value_repr.clone()
-    let result = rich.text.Text.new("<color $label ($kind)")
-    result.append("⬤",color.name)
-    result.append(" >","")
-    result
+impl rich.console.RichCast<rich.text.Text> for Color {
+    fn __rich__(color: Self) -> rich.text.Text {
+        let kind = std.text.ascii_lower_str(color.r#type.__repr__().replace("ColorType.",""))
+        let label = rich.pretty.traverse(color.name).value_repr.clone()
+        let result = rich.text.Text.new("<color $label ($kind)")
+        result.append("⬤",color.name)
+        result.append(" >","")
+        result
+    }
 }
 impl rich.console.ConsoleRenderable for Color {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {

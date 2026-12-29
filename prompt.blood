@@ -188,7 +188,9 @@ priv fn read_answer(mut console: rich.console.Console, question: rich.text.Text,
 }
 
 pub fn InvalidResponse.new(message: str) -> InvalidResponse { InvalidResponse { message: message.clone() } }
-pub fn InvalidResponse.__rich__(error: InvalidResponse) -> str { error.message.clone() }
+impl rich.console.RichCast<str> for InvalidResponse {
+    fn __rich__(error: Self) -> str { error.message.clone() }
+}
 pub fn PromptBase.new(prompt: str = "", console: rich.console.Console = rich.console.default_console(), password: bool = false, choices: Vec<str> = [], case_sensitive: bool = true, show_default: bool = true, show_choices: bool = true) -> PromptBase {
     PromptBase { prompt: prompt.clone(), console: console.clone(), password, choices: choices.clone(), case_sensitive, show_default, show_choices }
 }
@@ -268,9 +270,9 @@ pub fn IntPrompt.ask(prompt: str = "", options: IntAskOptions = IntAskOptions {}
     let question = base.make_prompt(display)?
     loop {
         let raw = read_answer(mut base.console,question,options.password,mut stream)?
-        if raw.is_empty() { if options.r#default is .Some(value) { return value.clone() } }
+        if raw.is_empty() { if options.r#default is .Some(value) { return value } }
         match try instance.process_response(raw) {
-            .Ok(value) => { return value.clone() }
+            .Ok(value) => { return value }
             .Err(error) => { base.on_validate_error(raw,error)? }
         }
     }
@@ -284,9 +286,9 @@ pub fn FloatPrompt.ask(prompt: str = "", options: FloatAskOptions = FloatAskOpti
     let question = base.make_prompt(display)?
     loop {
         let raw = read_answer(mut base.console,question,options.password,mut stream)?
-        if raw.is_empty() { if options.r#default is .Some(value) { return value.clone() } }
+        if raw.is_empty() { if options.r#default is .Some(value) { return value } }
         match try instance.process_response(raw) {
-            .Ok(value) => { return value.clone() }
+            .Ok(value) => { return value }
             .Err(error) => { base.on_validate_error(raw,error)? }
         }
     }
@@ -301,9 +303,9 @@ pub fn Confirm.ask(prompt: str = "", options: ConfirmAskOptions = ConfirmAskOpti
     let question = base.make_prompt(display)?
     loop {
         let raw = read_answer(mut base.console,question,options.password,mut stream)?
-        if raw.is_empty() { if options.r#default is .Some(value) { return value.clone() } }
+        if raw.is_empty() { if options.r#default is .Some(value) { return value } }
         match try instance.process_response(raw) {
-            .Ok(value) => { return value.clone() }
+            .Ok(value) => { return value }
             .Err(error) => { base.on_validate_error(raw,error)? }
         }
     }

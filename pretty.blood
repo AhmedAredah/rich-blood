@@ -180,16 +180,16 @@ pub struct PrettyOptions {
 pub fn Pretty.new<T: std.Clone>(object: T, options: PrettyOptions = PrettyOptions {}) -> Pretty<T> {
     Pretty<T> {
         object: object.clone(),
-        indent_size: options.indent_size.clone(),
+        indent_size: options.indent_size,
         justify: options.justify.clone(),
         overflow: options.overflow.clone(),
-        no_wrap: options.no_wrap.clone(),
-        indent_guides: options.indent_guides.clone(),
-        max_length: options.max_length.clone(),
-        max_string: options.max_string.clone(),
-        max_depth: options.max_depth.clone(),
-        expand_all: options.expand_all.clone(),
-        margin: options.margin.clone(),
+        no_wrap: options.no_wrap,
+        indent_guides: options.indent_guides,
+        max_length: options.max_length,
+        max_string: options.max_string,
+        max_depth: options.max_depth,
+        expand_all: options.expand_all,
+        margin: options.margin,
     }
 }
 impl<T: Represent> rich.console.ConsoleRenderable for Pretty<T> {

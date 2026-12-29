@@ -2,19 +2,19 @@
 
 This comparison removes receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.
 
-- Different count — 70
+- Different count — 63
 - Different names or order — 3
 - Field access — 32
-- No function — 7
-- Same names — 523
-- Same names with labeled options — 21
+- No function — 5
+- Same names — 528
+- Same names with labeled options — 25
 
 | Callable | Python parameters | Blood parameters | Review |
 |---|---|---|---|
 | `rich.reconfigure` | `args`, `kwargs` | `console` | Different count |
-| `rich.print` | `objects`, `sep`, `end`, `file`, `flush` | `objects`, `sep`, `end`, `style`, `justify`, `overflow`, `no_wrap`, `emoji`, `markup`, `highlight`, `width`, `height`, `crop`, `soft_wrap`, `new_line_start` | Different count |
+| `rich.print` | `objects`, `sep`, `end`, `file`, `flush` | `objects`, `sep`, `end`, `file`, `flush` | Same names with labeled options |
 | `rich.print_json` | `json`, `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | `json`, `data`, `indent`, `highlight`, `ensure_ascii`, `sort_keys` | Different count |
-| `rich.inspect` | `obj`, `console`, `title`, `help`, `methods`, `docs`, `private`, `dunder`, `sort`, `all`, `value` | `obj` | Different count |
+| `rich.inspect` | `obj`, `console`, `title`, `help`, `methods`, `docs`, `private`, `dunder`, `sort`, `all`, `value` | `obj`, `console`, `title`, `help`, `methods`, `docs`, `private`, `dunder`, `sort`, `all`, `value` | Same names with labeled options |
 | `rich.abc.RichRenderable.__subclasshook__` | `other` | — | No function |
 | `rich.align.Align.left` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | Same names with labeled options |
 | `rich.align.Align.center` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | Same names with labeled options |
@@ -22,7 +22,6 @@ This comparison removes receivers and maps Python initializers to Blood companio
 | `rich.columns.Columns.__init__` | `renderables`, `padding`, `width`, `expand`, `equal`, `column_first`, `right_to_left`, `align`, `title` | `renderables`, `renderables`, `padding`, `width`, `expand`, `equal`, `column_first`, `right_to_left`, `align`, `title` | Different count |
 | `rich.console.ConsoleOptions.copy` | — | — | No function |
 | `rich.console.ConsoleOptions.update` | `width`, `min_width`, `max_width`, `justify`, `overflow`, `no_wrap`, `highlight`, `markup`, `height` | `width`, `min_width`, `max_width`, `justify`, `overflow`, `no_wrap`, `highlight`, `markup`, `height` | Same names with labeled options |
-| `rich.console.RichCast.__rich__` | — | — | No function |
 | `rich.console.Capture.__exit__` | `exc_type`, `exc_val`, `exc_tb` | — | Different count |
 | `rich.console.ThemeContext.__exit__` | `exc_type`, `exc_val`, `exc_tb` | — | Different count |
 | `rich.console.PagerContext.__exit__` | `exc_type`, `exc_val`, `exc_tb` | — | Different count |
@@ -43,16 +42,13 @@ This comparison removes receivers and maps Python initializers to Blood companio
 | `rich.console.Console.status` | `status`, `spinner`, `spinner_style`, `speed`, `refresh_per_second` | `status`, `console`, `spinner`, `spinner_style`, `speed`, `refresh_per_second` | Different count |
 | `rich.console.Console.render_str` | `text`, `style`, `justify`, `overflow`, `emoji`, `markup`, `highlight`, `highlighter` | `text`, `style`, `justify`, `overflow`, `emoji`, `markup`, `highlight`, `highlighter` | Same names with labeled options |
 | `rich.console.Console.rule` | `title`, `characters`, `style`, `align` | `title`, `characters`, `style`, `align` | Same names with labeled options |
-| `rich.console.Console.out` | `objects`, `sep`, `end`, `style`, `highlight` | `text` | Different count |
+| `rich.console.Console.out` | `objects`, `sep`, `end`, `style`, `highlight` | `objects`, `sep`, `end`, `style`, `highlight` | Same names with labeled options |
 | `rich.console.Console.print` | `objects`, `sep`, `end`, `style`, `justify`, `overflow`, `no_wrap`, `emoji`, `markup`, `highlight`, `width`, `height`, `crop`, `soft_wrap`, `new_line_start` | `objects`, `sep`, `end`, `style`, `justify`, `overflow`, `no_wrap`, `emoji`, `markup`, `highlight`, `width`, `height`, `crop`, `soft_wrap`, `new_line_start` | Same names with labeled options |
 | `rich.console.Console.print_json` | `json`, `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | `json`, `data`, `indent`, `highlight`, `ensure_ascii`, `sort_keys` | Different count |
 | `rich.console.Console.update_screen` | `renderable`, `region`, `options` | `renderable`, `region` | Different count |
 | `rich.console.Console.print_exception` | `width`, `extra_lines`, `theme`, `word_wrap`, `show_locals`, `suppress`, `max_frames` | `traceback` | Different count |
 | `rich.console.Console.log` | `objects`, `sep`, `end`, `style`, `justify`, `emoji`, `markup`, `highlight`, `log_locals`, `_stack_offset` | `message` | Different count |
 | `rich.console.Console.input` | `prompt`, `markup`, `emoji`, `password`, `stream` | `prompt` | Different count |
-| `rich.control.strip_control_codes` | `text`, `_translate_table` | `text` | Different count |
-| `rich.control.escape_control_codes` | `text`, `_translate_table` | `text` | Different count |
-| `rich.file_proxy.FileProxy.__getattr__` | `name` | — | No function |
 | `rich.json.JSON.__init__` | `json`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | `json`, `indent`, `highlight`, `ensure_ascii`, `sort_keys` | Different count |
 | `rich.json.JSON.from_data` | `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | `data`, `indent`, `highlight`, `ensure_ascii`, `sort_keys` | Different count |
 | `rich.jupyter.print` | `args`, `kwargs` | `value` | Different count |
@@ -81,7 +77,7 @@ This comparison removes receivers and maps Python initializers to Blood companio
 | `rich.progress.open` | `file`, `mode`, `buffering`, `encoding`, `errors`, `newline`, `total`, `description`, `auto_refresh`, `console`, `transient`, `get_time`, `refresh_per_second`, `style`, `complete_style`, `finished_style`, `pulse_style`, `disable` | `file`, `mode`, `description` | Different count |
 | `rich.progress.open` | `file`, `mode`, `buffering`, `encoding`, `errors`, `newline`, `total`, `description`, `auto_refresh`, `console`, `transient`, `get_time`, `refresh_per_second`, `style`, `complete_style`, `finished_style`, `pulse_style`, `disable` | `file`, `mode`, `description` | Different count |
 | `rich.progress.open` | `file`, `mode`, `buffering`, `encoding`, `errors`, `newline`, `total`, `description`, `auto_refresh`, `console`, `transient`, `get_time`, `refresh_per_second`, `style`, `complete_style`, `finished_style`, `pulse_style`, `disable` | `file`, `mode`, `description` | Different count |
-| `rich.progress.Progress.__init__` | `columns`, `console`, `auto_refresh`, `refresh_per_second`, `speed_estimate_period`, `transient`, `redirect_stdout`, `redirect_stderr`, `get_time`, `disable`, `expand` | — | Different count |
+| `rich.progress.Progress.__init__` | `columns`, `console`, `auto_refresh`, `refresh_per_second`, `speed_estimate_period`, `transient`, `redirect_stdout`, `redirect_stderr`, `get_time`, `disable`, `expand` | `columns`, `console`, `auto_refresh`, `refresh_per_second`, `speed_estimate_period`, `transient`, `redirect_stdout`, `redirect_stderr`, `get_time`, `disable`, `expand` | Same names with labeled options |
 | `rich.progress.Progress.console` | — | — | Field access |
 | `rich.progress.Progress.tasks` | — | — | Field access |
 | `rich.progress.Progress.__exit__` | `exc_type`, `exc_val`, `exc_tb` | — | Different count |
@@ -92,7 +88,6 @@ This comparison removes receivers and maps Python initializers to Blood companio
 | `rich.progress.Progress.open` | `file`, `mode`, `buffering`, `encoding`, `errors`, `newline`, `total`, `task_id`, `description` | `file`, `mode`, `description` | Different count |
 | `rich.progress.Progress.update` | `task_id`, `total`, `completed`, `advance`, `description`, `visible`, `refresh`, `fields` | `task_id`, `total`, `completed`, `advance`, `description`, `visible`, `fields` | Different count |
 | `rich.progress.Progress.reset` | `task_id`, `start`, `total`, `completed`, `visible`, `description`, `fields` | `task_id`, `start`, `total`, `completed`, `advance`, `description`, `visible`, `fields` | Different count |
-| `rich.progress.Progress.add_task` | `description`, `start`, `total`, `completed`, `visible`, `fields` | `description`, `start`, `total`, `completed`, `visible` | Different count |
 | `rich.prompt.PromptBase.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Same names with labeled options |
 | `rich.prompt.PromptBase.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Different count |
 | `rich.prompt.PromptBase.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Same names with labeled options |
