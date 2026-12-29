@@ -57,6 +57,7 @@ REQUIRED = {
     ("rich.traceback.Traceback.__init__", "trace"),
 }
 EXTRA = {
+    "rich.columns.Columns.__init__": {"styled_title"},
     "rich.inspect": {"attributes", "method_names", "doc"},
     "rich.console.group": {"renderables"},
     "rich.console.Console.print_exception": {"traceback"},

@@ -24,7 +24,7 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.color.Color.get_truecolor` | `theme` | `None` | `rich.terminal_theme.DEFAULT_TERMINAL_THEME()` | `Expression` |
 | `rich.columns.Columns.__init__` | `padding` | `(0, 1)` | `[0,1]` | `Different literal` |
 | `rich.columns.Columns.__init__` | `renderables` | `None` | `[]` | `Different literal` |
-| `rich.columns.Columns.__init__` | `align` | `None` | `"left"` | `Different literal` |
+| `rich.columns.Columns.__init__` | `align` | `None` | `""` | `Different literal` |
 | `rich.columns.Columns.__init__` | `title` | `None` | `""` | `Different literal` |
 | `rich.console.ConsoleOptions.__init__` | `overflow` | `None` | `""` | `Different literal` |
 | `rich.console.ConsoleOptions.__init__` | `justify` | `None` | `""` | `Different literal` |

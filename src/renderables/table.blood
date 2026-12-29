@@ -3,6 +3,8 @@ namespace rich.table
 /// Mixed rows use a tagged cell. Uniform rows accept a vector of the underlying type.
 pub enum Cell {
     Raw(str),
+    Aligned(std.Box<rich.align.Align<Cell>>),
+    Constrained(std.Box<rich.constrain.Constrain<Cell>>),
     Text(rich.text.Text),
     Grid(Table),
     Panel(rich.panel.Panel<str>),
@@ -58,6 +60,8 @@ impl rich.console.ConsoleRenderable for Cell {
             .Markdown(item) => item.__rich_measure__(console,options)?
             .Tree(item) => item.__rich_measure__(console,options)?
             .Layout(item) => item.view().__rich_measure__(console,options)?
+            .Aligned(item) => item.view().__rich_measure__(console,options)?
+            .Constrained(item) => item.view().__rich_measure__(console,options)?
             .Rule(item) => item.__rich_measure__(console,options)?
             .Bar(item) => item.__rich_measure__(console,options)?
             .Emoji(item) => item.__rich_measure__(console,options)?
@@ -78,6 +82,8 @@ impl rich.console.ConsoleRenderable for Cell {
             .Markdown(item) => item.__rich_console__(console,options)?
             .Tree(item) => item.__rich_console__(console,options)?
             .Layout(item) => item.view().__rich_console__(console,options)?
+            .Aligned(item) => item.view().__rich_console__(console,options)?
+            .Constrained(item) => item.view().__rich_console__(console,options)?
             .Rule(item) => item.__rich_console__(console,options)?
             .Bar(item) => item.__rich_console__(console,options)?
             .Emoji(item) => item.__rich_console__(console,options)?
@@ -313,16 +319,20 @@ pub fn Column.from_text(header: rich.text.Text, config: ColumnOptions = ColumnOp
     column.styled_header = .Some(header.clone())
     column
 }
+pub fn Column._append_cell(mut column: Column, move item: Cell) {
+    if item is .Raw(text) { column.cells.push(text.clone()) }
+    else {
+        let index = column.cells.len()
+        column.renderables.insert(index,move item)
+        column.cells.push("")
+    }
+}
+
 pub fn Table.add_row<T: CellContent>(mut t: Table, renderables: [T], options: Row = Row {}) {
     while t.columns.len() < renderables.len() { t.add_column("") }
     for i in 0..t.columns.len() {
         let item: Cell = if i < renderables.len() { renderables[i].as_cell() } else { .Raw("") }
-        if item is .Raw(text) { t.columns[i].cells.push(text.clone()) }
-        else {
-            let index = t.rows.len()
-            t.columns[i].renderables.insert(index,move item)
-            t.columns[i].cells.push("")
-        }
+        t.columns[i]._append_cell(move item)
     }
     t.rows.push(options.clone())
 }
@@ -494,12 +504,12 @@ priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> V
     widths
 }
 
-priv fn row_lines(t: Table, console: rich.console.Console, widths: Vec<u64>, row: u64, level: str) -> Vec<rich.text.Text> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+priv fn row_lines(t: Table, border: Option<rich.box.Box>, console: rich.console.Console, widths: Vec<u64>, row: u64, level: str) -> Vec<rich.text.Text> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let first = level == "head" || (!t.show_header && (level == "row" && row == 0 || t.rows.is_empty()))
     let last = level == "foot" || (!t.show_footer && (level == "row" && row + 1 == t.rows.len() || t.rows.is_empty()))
     let layer = if level == "row" { row_style(t,console,row,row.to_i64())? } else { rich.style.Style.null() }
     let mut_parts: Vec<str> = ["","","",""]
-    if t.box is .Some(b) { mut_parts = b.parts(if first { 1 } else if last { 6 } else { 3 }) }
+    if border is .Some(b) { mut_parts = b.parts(if first { 1 } else if last { 6 } else { 3 }) }
     let columns: Vec<Vec<rich.text.Text>> = []
     let height: u64 = 1
     let p = rich.padding.Padding.unpack(t.padding) ?? (0,0,0,0)
@@ -510,7 +520,17 @@ priv fn row_lines(t: Table, console: rich.console.Console, widths: Vec<u64>, row
         let parsed = if level == "head" { header_text(col,console)? }
         else if level == "foot" { footer_text(col,console)? }
         else if col.renderables.lookup(row) is .Some(cell) {
-            if cell is .Text(text) { text.clone() } else { cell.__rich_console__(console,console.options().update_width(available))? }
+            if cell is .Text(text) { text.clone() } else {
+                let child = console.options().update_width(available)
+                // Wrappers lay out their content before the grid aligns the block.
+                if (cell is .Aligned(_)) || (cell is .Constrained(_)) {
+                    child.justify = col.justify.clone()
+                    child.overflow = col.overflow.clone()
+                    child.no_wrap = .Some(col.no_wrap)
+                    child.highlight = .Some(col.highlight)
+                }
+                cell.__rich_console__(console,child)?
+            }
         } else { console.render_str(col.cells[row],highlight: .Some(col.highlight))? }
         let simple = !parsed.plain.contains("\n") && !parsed.plain.contains("\t") && parsed.justify.is_empty() && parsed.cell_len() <= available
         let parts: Vec<rich.text.Text> = if simple { [parsed.clone()] } else {
@@ -607,26 +627,25 @@ impl rich.console.ConsoleRenderable for Table {
         let minimum = value.min_width ?? 0
         rich.measure.Measurement { minimum: std.num.max(minimum,low).to_i64(), maximum: std.num.max(minimum.to_i64(),value.width ?? high.to_i64()) }
     }
-    fn __rich_console__(original: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        let value = original.clone()
-        if original.box is .Some(border) {
-            let selected = border.substitute(options,original.safe_box ?? console.safe_box)
-            value.box = if original.show_header { .Some(selected.clone()) } else { .Some(selected.get_plain_headed_box()) }
-        }
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let border: Option<rich.box.Box> = if value.box is .Some(box) {
+            let selected = box.substitute(options,value.safe_box ?? console.safe_box)
+            if value.show_header { .Some(move selected) } else { .Some(selected.get_plain_headed_box()) }
+        } else { .None }
         if value.columns.is_empty() { return rich.text.Text {} }
         let widths = widths_for(value,console,options.max_width)?
         if !value.style.is_empty() { let _ = console.get_style(value.style)? }
         if !value.border_style.is_empty() { let _ = console.get_style(value.border_style)? }
         let lines: Vec<rich.text.Text> = []
-        if value.box is .Some(b) { if value.show_edge { lines.push(rich.text.Text { plain: b.get_top(widths), style: value.border_style.clone() }) } }
+        if border is .Some(b) { if value.show_edge { lines.push(rich.text.Text { plain: b.get_top(widths), style: value.border_style.clone() }) } }
         if value.show_header {
-            for line in row_lines(value,console,widths,0,"head")? { lines.push(line.clone()) }
-            if value.box is .Some(b) { lines.push(rich.text.Text { plain: (b.get_row(widths,"head",value.show_edge) ?? ""), style: value.border_style.clone() }) }
+            for line in row_lines(value,border,console,widths,0,"head")? { lines.push(line.clone()) }
+            if border is .Some(b) { lines.push(rich.text.Text { plain: (b.get_row(widths,"head",value.show_edge) ?? ""), style: value.border_style.clone() }) }
         }
         for i in 0..value.rows.len() {
-            for line in row_lines(value,console,widths,i,"row")? { lines.push(line.clone()) }
+            for line in row_lines(value,border,console,widths,i,"row")? { lines.push(line.clone()) }
             if i + 1 < value.rows.len() {
-                if value.box is .Some(b) {
+                if border is .Some(b) {
                     if value.leading > 0 {
                         for k in 0..value.leading { lines.push(rich.text.Text { plain: (b.get_row(widths,"mid",value.show_edge) ?? ""), style: value.border_style.clone() }) }
                     } else if value.show_lines || value.rows[i].end_section { lines.push(rich.text.Text { plain: (b.get_row(widths,"row",value.show_edge) ?? ""), style: value.border_style.clone() }) }
@@ -634,10 +653,10 @@ impl rich.console.ConsoleRenderable for Table {
             }
         }
         if value.show_footer {
-            if value.box is .Some(b) { lines.push(rich.text.Text { plain: (b.get_row(widths,"foot",value.show_edge) ?? ""), style: value.border_style.clone() }) }
-            for line in row_lines(value,console,widths,0,"foot")? { lines.push(line.clone()) }
+            if border is .Some(b) { lines.push(rich.text.Text { plain: (b.get_row(widths,"foot",value.show_edge) ?? ""), style: value.border_style.clone() }) }
+            for line in row_lines(value,border,console,widths,0,"foot")? { lines.push(line.clone()) }
         }
-        if value.box is .Some(b) { if value.show_edge { lines.push(rich.text.Text { plain: b.get_bottom(widths), style: value.border_style.clone() }) } }
+        if border is .Some(b) { if value.show_edge { lines.push(rich.text.Text { plain: b.get_bottom(widths), style: value.border_style.clone() }) } }
         let width = if lines.is_empty() { 0 } else { lines[0].cell_len() }
         let result = rich.text.Text { style: if value.style == "none" { "" } else { value.style.clone() } }
         if has_label(value.title,value.styled_title) { result.append_text(label(console,value.title,value.styled_title,width,value.title_justify,value.title_style)?); result.append("\n","") }

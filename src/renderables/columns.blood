@@ -8,8 +8,9 @@ pub struct Columns {
     pub equal: bool = false
     pub column_first: bool = false
     pub right_to_left: bool = false
-    pub align: str = "left"
+    pub align: str = ""
     pub title: str = ""
+    pub styled_title: Option<rich.text.Text> = .None
 }
 
 pub struct ColumnsOptions {
@@ -19,8 +20,9 @@ pub struct ColumnsOptions {
     pub equal: bool = false
     pub column_first: bool = false
     pub right_to_left: bool = false
-    pub align: str = "left"
+    pub align: str = ""
     pub title: str = ""
+    pub styled_title: Option<rich.text.Text> = .None
 }
 pub fn Columns.new(renderables: Vec<str> = [], options: ColumnsOptions = ColumnsOptions {}) -> Columns {
     let columns = Columns {
@@ -32,6 +34,7 @@ pub fn Columns.new(renderables: Vec<str> = [], options: ColumnsOptions = Columns
         right_to_left: options.right_to_left,
         align: options.align.clone(),
         title: options.title.clone(),
+        styled_title: options.styled_title.clone(),
     }
     columns.renderables = renderables.clone()
     columns
@@ -72,7 +75,7 @@ impl rich.console.ConsoleRenderable for Columns {
         for i in 0..n {
             let w: u64 = 0
             if value.content.lookup(i) is .Some(item) {
-                w = item.__rich_measure__(console,options)?.maximum.to_u64()
+                w = rich.measure.Measurement.get(console,options,item)?.maximum.to_u64()
                 items.push(item.clone())
             } else {
                 let text = console.render_str(value.renderables[i],highlight: if patterns.is_empty() { .None } else { .Some(false) })?
@@ -84,11 +87,15 @@ impl rich.console.ConsoleRenderable for Columns {
                     highlighted.copy_styles(text)
                     text = move highlighted
                 }
-                w = text.measure_content(console,options).maximum.to_u64()
+                w = std.num.min(options.max_width,text.measure_content(console,options).maximum.to_u64())
                 items.push(.Text(move text))
             }
             largest = std.num.max(largest,w)
             widths.push(w)
+        }
+        if !value.align.is_empty() && value.align != "left" && value.align != "center" && value.align != "right" {
+            let name = rich.pretty.pretty_repr(value.align)
+            fail rich.errors.NotRenderableError { message: "invalid value for align, expected \"left\", \"center\", or \"right\" (not $name)" }
         }
         let count = n
         if value.width is .Some(w) { count = std.num.max(1, options.max_width / std.num.max(1,w + gap)) }
@@ -111,20 +118,34 @@ impl rich.console.ConsoleRenderable for Columns {
         }
         let table = rich.table.Table.grid([],value.padding)
         table.title = value.title.clone()
+        table.styled_title = value.styled_title.clone()
         table.expand = value.expand
         for col in 0..count {
             table.add_column("")
-            table.columns[col].justify = value.align.clone()
             table.columns[col].width = value.width
         }
         for row in 0..((n + count - 1) / count) {
-            let cells: Vec<rich.table.Cell> = []
             for j in 0..count {
                 let col = if value.right_to_left { count - 1 - j } else { j }
                 let i = position(n,count,row,col,value.column_first)
-                if i < n { cells.push(items[i].clone()) } else { cells.push(.Raw("")) }
+                if i >= n { table.columns[j]._append_cell(.Raw("")); continue }
+                // Each source index occurs once. Keep the remaining positions stable.
+                items.push(.Raw(""))
+                items.swap(i,n)
+                let item = items.pop() ?? rich.table.Cell.Raw("")
+                let constrained = if value.equal {
+                    rich.table.Cell.Constrained(std.Box.new(rich.constrain.Constrain<rich.table.Cell> {
+                        renderable: move item, width: .Some(largest)
+                    }))
+                } else { move item }
+                let cell = if value.align.is_empty() { move constrained } else {
+                    rich.table.Cell.Aligned(std.Box.new(rich.align.Align<rich.table.Cell> {
+                        renderable: move constrained, align: value.align.clone()
+                    }))
+                }
+                table.columns[j]._append_cell(move cell)
             }
-            table.add_row(cells)
+            table.rows.push(rich.table.Row {})
         }
         table.__rich_console__(console, options)?
     }
@@ -150,4 +171,24 @@ test "columns retain nested styled renderables" {
     let text = columns.__rich_console__(c,c.options())?
     assert text.plain == "Left Right"
     assert !text.spans.is_empty()
+}
+
+test "invalid column alignment fails when a nonempty collection renders" {
+    let c = rich.console.Console.new()
+    let columns = Columns.new([],align: "bad")
+    assert columns.__rich_console__(c,c.options())?.plain.is_empty()
+    columns.add_renderable("a")
+    let problem = try { let _ = columns.__rich_console__(c,c.options())?; "" } catch {
+        rich.errors.NotRenderableError { message } => message,
+        rich.errors.MarkupError { .. } => "unexpected markup error",
+        rich.errors.MissingStyle { .. } => "unexpected missing style",
+    }
+    assert problem == "invalid value for align, expected \"left\", \"center\", or \"right\" (not 'bad')"
+    columns.add_renderable("[/]")
+    let malformed = try { let _ = columns.__rich_console__(c,c.options())?; false } catch {
+        rich.errors.MarkupError { .. } => true,
+        rich.errors.NotRenderableError { .. } => false,
+        rich.errors.MissingStyle { .. } => false,
+    }
+    assert malformed
 }

@@ -2,13 +2,13 @@
 
 This comparison includes inherited Rich callables. It maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. An omitted-default prompt overload requires an optional default in Blood and the same remaining parameter names in order. For positional __call__ arguments, supply .None before an explicit stream. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.
 
-- Different count — 18
+- Different count — 19
 - Field access — 31
 - No function — 4
 - Overload covered by optional default — 5
 - Positional default before stream — 5
 - Same names — 731
-- Same names with labeled options — 63
+- Same names with labeled options — 62
 
 | Callable | Python parameters | Blood parameters | Review |
 |---|---|---|---|
@@ -19,7 +19,7 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.align.Align.left` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | Same names with labeled options |
 | `rich.align.Align.center` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | Same names with labeled options |
 | `rich.align.Align.right` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | Same names with labeled options |
-| `rich.columns.Columns.__init__` | `renderables`, `padding`, `width`, `expand`, `equal`, `column_first`, `right_to_left`, `align`, `title` | `renderables`, `padding`, `width`, `expand`, `equal`, `column_first`, `right_to_left`, `align`, `title` | Same names with labeled options |
+| `rich.columns.Columns.__init__` | `renderables`, `padding`, `width`, `expand`, `equal`, `column_first`, `right_to_left`, `align`, `title` | `renderables`, `padding`, `width`, `expand`, `equal`, `column_first`, `right_to_left`, `align`, `title`, `styled_title` | Different count |
 | `rich.console.ConsoleOptions.copy` | — | — | No function |
 | `rich.console.ConsoleOptions.update` | `width`, `min_width`, `max_width`, `justify`, `overflow`, `no_wrap`, `highlight`, `markup`, `height` | `width`, `min_width`, `max_width`, `justify`, `overflow`, `no_wrap`, `highlight`, `markup`, `height` | Same names with labeled options |
 | `rich.console.Group.renderables` | — | — | Field access |

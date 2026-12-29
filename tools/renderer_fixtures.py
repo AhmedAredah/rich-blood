@@ -315,6 +315,83 @@ from rich.panel import Panel
 from rich.progress_bar import ProgressBar
 from rich.rule import Rule
 
+column_tree = ast.parse((ref / "tests/test_columns.py").read_text(encoding="utf-8"))
+animals = next(
+    ast.literal_eval(node.value)
+    for node in column_tree.body
+    if isinstance(node, ast.Assign) and node.targets[0].id == "COLUMN_DATA"
+)
+added = next(
+    ast.literal_eval(node.args[0])
+    for node in ast.walk(column_tree)
+    if isinstance(node, ast.Call)
+    and isinstance(node.func, ast.Attribute)
+    and node.func.attr == "add_renderable"
+)
+columns = Columns(animals)
+columns.add_renderable(added)
+console = Console(width=100, force_terminal=False, color_system=None)
+setup = [
+    f"        let columns = rich.columns.Columns.new({quote(animals)})",
+    f"        columns.add_renderable({quote(added)})",
+]
+for name, changes in [
+    ("optimal", {}),
+    ("expanded", {"expand": True}),
+    ("column first", {"column_first": True, "expand": False}),
+    ("right to left", {"right_to_left": True}),
+    ("equal and expanded", {"equal": True, "expand": True}),
+    ("fixed width", {"width": 16, "expand": False}),
+]:
+    for field, setting in changes.items():
+        setattr(columns, field, setting)
+        literal = f".Some({setting})" if field == "width" else quote(setting)
+        setup.append(f"        columns.{field} = {literal}")
+    with console.capture() as capture:
+        console.print(columns)
+    lines.extend(
+        [
+            "",
+            f'test "reference animal columns {name}" {{',
+            "    provide { std.sys.Host } {",
+            "        let c = rich.console.Console.new(width: 100)",
+            *setup,
+            "        c.begin_capture()",
+            "        c.print(columns)?",
+            f"        assert c.end_capture() == {quote(capture.get())}",
+            "    }",
+            "}",
+        ]
+    )
+
+for equal, align in [(True, None), (False, "right"), (True, "center")]:
+    values = ["abcdef", "x"]
+    alignment = f", align: {quote(align)}" if align else ""
+    check(
+        f"block columns narrow equal {equal} align {align}",
+        8,
+        [
+            (
+                f"rich.columns.Columns.new({quote(values)}, width: .Some(3), equal: {quote(equal)}{alignment})",
+                Columns(values, width=3, equal=equal, align=align),
+            )
+        ],
+    )
+
+for align in ("left", "center", "right"):
+    for expand in (False, True):
+        values = ["a\nbbb", "c"]
+        check(
+            f"block columns {align} expand {expand}",
+            19,
+            [
+                (
+                    f"rich.columns.Columns.new({quote(values)}, align: {quote(align)}, expand: {quote(expand)})",
+                    Columns(values, align=align, expand=expand),
+                )
+            ],
+        )
+
 for width in (8, 19):
     for align in ("left", "center", "right"):
         check(
@@ -501,6 +578,19 @@ check(
 from rich.screen import Screen
 from rich.styled import Styled
 from rich.text import Text
+
+check(
+    "block columns styled title",
+    19,
+    [
+        (
+            'rich.columns.Columns.new(["a","b"], expand: true, styled_title: .Some(rich.text.Text.new("[ok]","red")))',
+            Columns(["a", "b"], expand=True, title=Text("[ok]", "red")),
+        )
+    ],
+    ansi=True,
+)
+
 
 check(
     "panel titles and content highlighting",

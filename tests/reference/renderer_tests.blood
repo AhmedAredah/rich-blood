@@ -337,6 +337,184 @@ test "reference syntax wrapping with padding" {
     }
 }
 
+test "reference animal columns optimal" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 100)
+        let columns = rich.columns.Columns.new(["Ursus americanus", "American buffalo", "Bison bison", "American crow", "Corvus brachyrhynchos", "American marten", "Martes americana", "American racer", "Coluber constrictor", "American woodcock", "Scolopax minor", "Anaconda (unidentified)", "Eunectes sp.", "Andean goose", "Chloephaga melanoptera", "Ant", "Anteater, australian spiny", "Tachyglossus aculeatus", "Anteater, giant"])
+        columns.add_renderable("Myrmecophaga tridactyla")
+        c.begin_capture()
+        c.print(columns)?
+        assert c.end_capture() == "Ursus americanus           American buffalo       Bison bison            American crow          \nCorvus brachyrhynchos      American marten        Martes americana       American racer         \nColuber constrictor        American woodcock      Scolopax minor         Anaconda (unidentified)\nEunectes sp.               Andean goose           Chloephaga melanoptera Ant                    \nAnteater, australian spiny Tachyglossus aculeatus Anteater, giant        Myrmecophaga tridactyla\n"
+    }
+}
+
+test "reference animal columns expanded" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 100)
+        let columns = rich.columns.Columns.new(["Ursus americanus", "American buffalo", "Bison bison", "American crow", "Corvus brachyrhynchos", "American marten", "Martes americana", "American racer", "Coluber constrictor", "American woodcock", "Scolopax minor", "Anaconda (unidentified)", "Eunectes sp.", "Andean goose", "Chloephaga melanoptera", "Ant", "Anteater, australian spiny", "Tachyglossus aculeatus", "Anteater, giant"])
+        columns.add_renderable("Myrmecophaga tridactyla")
+        columns.expand = true
+        c.begin_capture()
+        c.print(columns)?
+        assert c.end_capture() == "Ursus americanus             American buffalo        Bison bison             American crow          \nCorvus brachyrhynchos        American marten         Martes americana        American racer         \nColuber constrictor          American woodcock       Scolopax minor          Anaconda (unidentified)\nEunectes sp.                 Andean goose            Chloephaga melanoptera  Ant                    \nAnteater, australian spiny   Tachyglossus aculeatus  Anteater, giant         Myrmecophaga tridactyla\n"
+    }
+}
+
+test "reference animal columns column first" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 100)
+        let columns = rich.columns.Columns.new(["Ursus americanus", "American buffalo", "Bison bison", "American crow", "Corvus brachyrhynchos", "American marten", "Martes americana", "American racer", "Coluber constrictor", "American woodcock", "Scolopax minor", "Anaconda (unidentified)", "Eunectes sp.", "Andean goose", "Chloephaga melanoptera", "Ant", "Anteater, australian spiny", "Tachyglossus aculeatus", "Anteater, giant"])
+        columns.add_renderable("Myrmecophaga tridactyla")
+        columns.expand = true
+        columns.column_first = true
+        columns.expand = false
+        c.begin_capture()
+        c.print(columns)?
+        assert c.end_capture() == "Ursus americanus      American marten     Scolopax minor          Ant                       \nAmerican buffalo      Martes americana    Anaconda (unidentified) Anteater, australian spiny\nBison bison           American racer      Eunectes sp.            Tachyglossus aculeatus    \nAmerican crow         Coluber constrictor Andean goose            Anteater, giant           \nCorvus brachyrhynchos American woodcock   Chloephaga melanoptera  Myrmecophaga tridactyla   \n"
+    }
+}
+
+test "reference animal columns right to left" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 100)
+        let columns = rich.columns.Columns.new(["Ursus americanus", "American buffalo", "Bison bison", "American crow", "Corvus brachyrhynchos", "American marten", "Martes americana", "American racer", "Coluber constrictor", "American woodcock", "Scolopax minor", "Anaconda (unidentified)", "Eunectes sp.", "Andean goose", "Chloephaga melanoptera", "Ant", "Anteater, australian spiny", "Tachyglossus aculeatus", "Anteater, giant"])
+        columns.add_renderable("Myrmecophaga tridactyla")
+        columns.expand = true
+        columns.column_first = true
+        columns.expand = false
+        columns.right_to_left = true
+        c.begin_capture()
+        c.print(columns)?
+        assert c.end_capture() == "Ant                        Scolopax minor          American marten     Ursus americanus     \nAnteater, australian spiny Anaconda (unidentified) Martes americana    American buffalo     \nTachyglossus aculeatus     Eunectes sp.            American racer      Bison bison          \nAnteater, giant            Andean goose            Coluber constrictor American crow        \nMyrmecophaga tridactyla    Chloephaga melanoptera  American woodcock   Corvus brachyrhynchos\n"
+    }
+}
+
+test "reference animal columns equal and expanded" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 100)
+        let columns = rich.columns.Columns.new(["Ursus americanus", "American buffalo", "Bison bison", "American crow", "Corvus brachyrhynchos", "American marten", "Martes americana", "American racer", "Coluber constrictor", "American woodcock", "Scolopax minor", "Anaconda (unidentified)", "Eunectes sp.", "Andean goose", "Chloephaga melanoptera", "Ant", "Anteater, australian spiny", "Tachyglossus aculeatus", "Anteater, giant"])
+        columns.add_renderable("Myrmecophaga tridactyla")
+        columns.expand = true
+        columns.column_first = true
+        columns.expand = false
+        columns.right_to_left = true
+        columns.equal = true
+        columns.expand = true
+        c.begin_capture()
+        c.print(columns)?
+        assert c.end_capture() == "Chloephaga melanoptera                American racer                    Ursus americanus            \nAnt                                   Coluber constrictor               American buffalo            \nAnteater, australian spiny            American woodcock                 Bison bison                 \nTachyglossus aculeatus                Scolopax minor                    American crow               \nAnteater, giant                       Anaconda (unidentified)           Corvus brachyrhynchos       \nMyrmecophaga tridactyla               Eunectes sp.                      American marten             \n                                      Andean goose                      Martes americana            \n"
+    }
+}
+
+test "reference animal columns fixed width" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 100)
+        let columns = rich.columns.Columns.new(["Ursus americanus", "American buffalo", "Bison bison", "American crow", "Corvus brachyrhynchos", "American marten", "Martes americana", "American racer", "Coluber constrictor", "American woodcock", "Scolopax minor", "Anaconda (unidentified)", "Eunectes sp.", "Andean goose", "Chloephaga melanoptera", "Ant", "Anteater, australian spiny", "Tachyglossus aculeatus", "Anteater, giant"])
+        columns.add_renderable("Myrmecophaga tridactyla")
+        columns.expand = true
+        columns.column_first = true
+        columns.expand = false
+        columns.right_to_left = true
+        columns.equal = true
+        columns.expand = true
+        columns.width = .Some(16)
+        columns.expand = false
+        c.begin_capture()
+        c.print(columns)?
+        assert c.end_capture() == "Anteater,        Eunectes sp.     Coluber          Corvus           Ursus americanus\naustralian spiny                  constrictor      brachyrhynchos                   \nTachyglossus     Andean goose     American         American marten  American buffalo\naculeatus                         woodcock                                          \nAnteater, giant  Chloephaga       Scolopax minor   Martes americana Bison bison     \n                 melanoptera                                                        \nMyrmecophaga     Ant              Anaconda         American racer   American crow   \ntridactyla                        (unidentified)                                    \n"
+    }
+}
+
+test "reference block columns narrow equal True align None" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 8
+        c.begin_capture()
+        c.print(rich.columns.Columns.new(["abcdef", "x"], width: .Some(3), equal: true))?
+        assert c.end_capture() == "ab… x  \n"
+    }
+}
+
+test "reference block columns narrow equal False align right" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 8
+        c.begin_capture()
+        c.print(rich.columns.Columns.new(["abcdef", "x"], width: .Some(3), equal: false, align: "right"))?
+        assert c.end_capture() == "ab…   x\n"
+    }
+}
+
+test "reference block columns narrow equal True align center" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 8
+        c.begin_capture()
+        c.print(rich.columns.Columns.new(["abcdef", "x"], width: .Some(3), equal: true, align: "center"))?
+        assert c.end_capture() == "ab…  x \n"
+    }
+}
+
+test "reference block columns left expand False" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 19
+        c.begin_capture()
+        c.print(rich.columns.Columns.new(["a\nbbb", "c"], align: "left", expand: false))?
+        assert c.end_capture() == "a   c\nbbb  \n"
+    }
+}
+
+test "reference block columns left expand True" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 19
+        c.begin_capture()
+        c.print(rich.columns.Columns.new(["a\nbbb", "c"], align: "left", expand: true))?
+        assert c.end_capture() == "a               c  \nbbb                \n"
+    }
+}
+
+test "reference block columns center expand False" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 19
+        c.begin_capture()
+        c.print(rich.columns.Columns.new(["a\nbbb", "c"], align: "center", expand: false))?
+        assert c.end_capture() == "a   c\nbbb  \n"
+    }
+}
+
+test "reference block columns center expand True" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 19
+        c.begin_capture()
+        c.print(rich.columns.Columns.new(["a\nbbb", "c"], align: "center", expand: true))?
+        assert c.end_capture() == "      a          c \n      bbb          \n"
+    }
+}
+
+test "reference block columns right expand False" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 19
+        c.begin_capture()
+        c.print(rich.columns.Columns.new(["a\nbbb", "c"], align: "right", expand: false))?
+        assert c.end_capture() == "a   c\nbbb  \n"
+    }
+}
+
+test "reference block columns right expand True" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 19
+        c.begin_capture()
+        c.print(rich.columns.Columns.new(["a\nbbb", "c"], align: "right", expand: true))?
+        assert c.end_capture() == "            a     c\n            bbb    \n"
+    }
+}
+
 test "reference align left at 8" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new()
@@ -920,6 +1098,16 @@ test "reference styled rule alignment" {
         c.begin_capture()
         c.print(rich.rule.Rule.new("[bold]R[/]", "─", "rule.line", "\n", "right")?)?
         assert c.end_capture() == "\x1b[92m─────────────\x1b[0m \x1b[1mR\x1b[0m\n"
+    }
+}
+
+test "reference block columns styled title" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(force_terminal: .Some(true), color_system: "standard", highlight: false)
+        c.width = 19
+        c.begin_capture()
+        c.print(rich.columns.Columns.new(["a","b"], expand: true, styled_title: .Some(rich.text.Text.new("[ok]","red"))))?
+        assert c.end_capture() == "\x1b[31m       [ok]        \x1b[0m\na            b     \n"
     }
 }
 
