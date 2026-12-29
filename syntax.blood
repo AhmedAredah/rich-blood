@@ -105,28 +105,69 @@ pub fn Syntax.highlight(s: Syntax, code: str) -> rich.text.Text {
     result
 }
 
+pub fn Syntax.default_lexer(s: Syntax) -> str { "text" }
+pub fn ANSISyntaxTheme.new(style_map: Map<str,str>) -> ANSISyntaxTheme { ANSISyntaxTheme { style_map: style_map.clone() } }
+pub fn PygmentsSyntaxTheme.new(theme: str) -> PygmentsSyntaxTheme { PygmentsSyntaxTheme { theme: theme.clone() } }
+
+priv fn number_width(value: Syntax) -> u64 {
+    if !value.line_numbers { return 0 }
+    let last = value.start_line + value.code.split("\n").len()-1
+    "$last".len() + NUMBERS_COLUMN_DEFAULT_PADDING
+}
+
 impl rich.console.ConsoleRenderable for Syntax {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+        let pad = rich.padding.Padding.unpack(value.padding) ?? (0,0,0,0)
+        let numbers = number_width(value)
+        let width = numbers + pad.1 + pad.3
+        if value.code_width is .Some(fixed) { width += fixed+1 }
+        else {
+            let natural: u64 = 0
+            for line in value.code.split("\n") { natural = std.num.max(natural,rich.cells.cell_len(line,"auto")) }
+            width += natural
+            if value.line_numbers { width += 1 }
+        }
+        rich.measure.Measurement { minimum: numbers.to_i64(), maximum: width.to_i64() }
+    }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let text = value.highlight(value.code)
+        if value.indent_guides { text = text.with_indent_guides(.Some(value.tab_size),"│","dim") }
         let lines = text.split("\n",false,false)
-        let out = text.blank_copy("")
         let bounds = value.line_range ?? (.None,.None)
-        let digits = "${value.start_line+lines.len()}".len()
+        let pad = rich.padding.Padding.unpack(value.padding) ?? (0,0,0,0)
+        let numbers = number_width(value)
+        let gutter = if value.line_numbers { numbers+1 } else { 0 }
+        let margin = pad.1+pad.3+gutter
+        let available = options.max_width-std.num.min(options.max_width,margin)
+        let width = std.num.min(available,value.code_width ?? available)
+        let fill = !text.style.is_empty() || pad.1+pad.3 > 0
+        let result: Vec<rich.text.Text> = []
+        let blank = rich.text.Text.new(std.text.repeat(" ",options.max_width))
+        for y in 0..pad.0 { result.push(blank.clone()) }
         for i in 0..lines.len() {
             if i+1 < (bounds.0 ?? 1) || i+1 > (bounds.1 ?? lines.len()) { continue }
-            if !out.plain.is_empty() { out.append("\n","") }
             let n = i+value.start_line
-            if value.line_numbers {
-                let prefix = if value.highlight_lines.contains(n) { "❱ " } else { "  " }
-                std.text.push_u64_pad_start(mut prefix,n,digits,std.text.Char(' '))
-                out.append("$prefix ","dim")
-            }
             let line = lines.lines[i].clone()
-            let width = value.code_width ?? options.max_width
-            if !value.word_wrap { line.truncate(width,"crop",false) }
-            out.append_text(line)
+            let parts = line.wrap(console,width,"","fold",value.tab_size,!value.word_wrap)
+            for j in 0..parts.len() {
+                let row = rich.text.Text.new(std.text.repeat(" ",pad.3))
+                if value.line_numbers && j == 0 {
+                    let prefix = if value.highlight_lines.contains(n) { "❱ " } else { "  " }
+                    std.text.push_u64_pad_start(mut prefix,n,numbers-2,std.text.Char(' '))
+                    row.append("$prefix ","dim")
+                } else if gutter > 0 { row.pad_right(gutter," ") }
+                let piece = parts.lines[j].clone()
+                piece.truncate(width,"crop",fill)
+                row.append_text(piece)
+                row.pad_right(pad.1," ")
+                row.truncate(options.max_width,"crop",pad.1+pad.3 > 0)
+                result.push(move row)
+            }
         }
-        out
+        for y in 0..pad.2 { result.push(blank.clone()) }
+        let output = rich.text.Text.new("\n").join(result)
+        output.style = text.style.clone()
+        output
     }
 }
 

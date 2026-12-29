@@ -216,3 +216,64 @@ test "canonical style attributes, links and metadata composition" {
     assert !(styled.bold() ?? true)
     assert styled.dim().is_none()
 }
+
+pub fn Style.new(color: Option<rich.color.Color>, bgcolor: Option<rich.color.Color>, bold: Option<bool>, dim: Option<bool>, italic: Option<bool>, underline: Option<bool>, blink: Option<bool>, blink2: Option<bool>, reverse: Option<bool>, conceal: Option<bool>, strike: Option<bool>, underline2: Option<bool>, frame: Option<bool>, encircle: Option<bool>, overline: Option<bool>, link: str, meta: Map<str,str>) -> Style {
+    let s = Style { color: color.clone(), bgcolor: bgcolor.clone(), link: link.clone(), meta: meta.clone() }
+    let values: Vec<Option<bool>> = [bold,dim,italic,underline,blink,blink2,reverse,conceal,strike,underline2,frame,encircle,overline]
+    let names = keys()
+    for i in 0..names.len() { if values[i] is .Some(enabled) { s.attributes.insert(names[i].clone(),enabled) } }
+    s
+}
+
+pub fn Style.__eq__(s: Style, other: Style) -> bool {
+    if s.color != other.color || s.bgcolor != other.bgcolor || s.link != other.link { return false }
+    if s.attributes.len() != other.attributes.len() || s.meta.len() != other.meta.len() { return false }
+    for key in s.attributes.keys() { if s.attributes.lookup(key) != other.attributes.lookup(key) { return false } }
+    for key in s.meta.keys() { if s.meta.lookup(key) != other.meta.lookup(key) { return false } }
+    true
+}
+pub fn Style.__ne__(s: Style, other: Style) -> bool { !s.__eq__(other) }
+pub fn Style.__hash__(s: Style) -> u64 {
+    let serialized = s.__str__()
+    let names = s.meta.keys()
+    names.sort()
+    for key in names {
+        let value = s.meta.lookup(key) ?? ""
+        serialized.push("|${key.len()}:$key${value.len()}:$value")
+    }
+    std.hash.xxh64(std.bytes.of_str(serialized),0)
+}
+pub fn Style.link_id(s: Style) -> str {
+    if s.link.is_empty() && s.meta.is_empty() { return "" }
+    "${s.__hash__()}"
+}
+impl rich.repr.RichReprResult for Style {
+    fn __rich_repr__(value: Self) -> Vec<rich.repr.Argument> {
+        let args: Vec<rich.repr.Argument> = []
+        if value.color is .Some(fg) { args.push(rich.repr.Argument { name: "color", value: rich.repr.auto("Color",fg,false) }) }
+        if value.bgcolor is .Some(bg) { args.push(rich.repr.Argument { name: "bgcolor", value: rich.repr.auto("Color",bg,false) }) }
+        for attr in keys() {
+            if value.attributes.lookup(attr) is .Some(flag) {
+                args.push(rich.repr.Argument { name: attr.clone(), value: if flag { "True" } else { "False" } })
+            }
+        }
+        if !value.link.is_empty() { args.push(rich.repr.Argument { name: "link", value: rich.pretty.traverse(value.link).value_repr.clone() }) }
+        if !value.meta.is_empty() { args.push(rich.repr.Argument { name: "meta", value: rich.pretty.pretty_repr(value.meta,80,4,false) }) }
+        args
+    }
+}
+pub fn StyleStack.__repr__(stack: StyleStack) -> str {
+    let values: Vec<str> = []
+    for entry in stack.stack { values.push(rich.repr.auto("Style",entry,false)) }
+    let listing = std.text.join(values,", ")
+    "<stylestack [$listing]>"
+}
+
+test "equivalent spellings share equality and a hash" {
+    let a = Style.parse("red bold")?
+    let b = Style.parse("b red")?
+    assert a.__eq__(b)
+    assert a.__hash__() == b.__hash__()
+    assert a.__ne__(Style.parse("not bold red")?)
+    assert a.link_id().is_empty()
+}

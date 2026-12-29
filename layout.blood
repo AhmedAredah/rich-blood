@@ -6,8 +6,6 @@ pub struct RenderMap { pub entries: Vec<(str,LayoutRender)> = [] }
 pub struct RegionMap { pub entries: Vec<(str,rich.region.Region)> = [] }
 pub struct RowSplitter { pub name: str = "row" }
 pub struct ColumnSplitter { pub name: str = "column" }
-pub fn RowSplitter.get_tree_icon(s: RowSplitter) -> str { "[layout.tree.row]⬌" }
-pub fn ColumnSplitter.get_tree_icon(s: ColumnSplitter) -> str { "[layout.tree.column]⬍" }
 
 pub struct Layout {
     pub renderable: str = ""
@@ -61,12 +59,6 @@ priv fn divide(children: Vec<Layout>, area: rich.region.Region, horizontal: bool
     result
 }
 
-pub fn RowSplitter.divide(s: RowSplitter, children: Vec<Layout>, r#region: rich.region.Region) -> Vec<(Layout,rich.region.Region)> {
-    divide(children,r#region,true)
-}
-pub fn ColumnSplitter.divide(s: ColumnSplitter, children: Vec<Layout>, r#region: rich.region.Region) -> Vec<(Layout,rich.region.Region)> {
-    divide(children,r#region,false)
-}
 priv fn collect(l: Layout, c: rich.console.Console, area: rich.region.Region, mut map: RenderMap) fails { rich.errors.MarkupError } {
     let parts = divide(l.children,area,l.splitter == "row")
     if parts.is_empty() {
@@ -127,5 +119,40 @@ test "layout combines fixed and flexible leaves and skips hidden children" {
         c.print(root)?
         assert c.end_capture() == "L  R    \n        \n"
         assert root.render(c,c.options())?.entries[1].1.r#region.width == 5
+    }
+}
+
+pub trait Splitter {
+    fn name(s: Self) -> str from {}
+    fn get_tree_icon(s: Self) -> str from {}
+    fn divide(s: Self, children: Vec<Layout>, r#region: rich.region.Region) -> Vec<(Layout,rich.region.Region)> from {}
+}
+pub fn Layout.splitters() -> Vec<str> { ["row","column"] }
+pub fn Layout.__getitem__(l: Layout, name: str) -> Layout fails { LayoutError } {
+    if l.get(name) is .Some(found) { return found.clone() }
+    fail LayoutError { message: "No layout with name '$name'" }
+}
+impl rich.repr.RichReprResult for Layout {
+    fn __rich_repr__(value: Self) -> Vec<rich.repr.Argument> {
+        let args: Vec<rich.repr.Argument> = []
+        if !value.name.is_empty() { args.push(rich.repr.Argument { name: "name", value: rich.pretty.traverse(value.name).value_repr.clone() }) }
+        if value.size is .Some(n) { args.push(rich.repr.Argument { name: "size", value: "$n" }) }
+        if value.minimum_size != 1 { args.push(rich.repr.Argument { name: "minimum_size", value: "${value.minimum_size}" }) }
+        if value.ratio != 1 { args.push(rich.repr.Argument { name: "ratio", value: "${value.ratio}" }) }
+        args
+    }
+}
+impl Splitter for RowSplitter {
+    fn name(s: Self) -> str { s.name.clone() }
+    fn get_tree_icon(s: Self) -> str { "[layout.tree.row]⬌" }
+    fn divide(s: Self, children: Vec<Layout>, r#region: rich.region.Region) -> Vec<(Layout,rich.region.Region)> {
+        divide(children,r#region,true)
+    }
+}
+impl Splitter for ColumnSplitter {
+    fn name(s: Self) -> str { s.name.clone() }
+    fn get_tree_icon(s: Self) -> str { "[layout.tree.column]⬍" }
+    fn divide(s: Self, children: Vec<Layout>, r#region: rich.region.Region) -> Vec<(Layout,rich.region.Region)> {
+        divide(children,r#region,false)
     }
 }

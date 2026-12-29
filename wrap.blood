@@ -112,7 +112,7 @@ pub fn Text.divide(t: Text, offsets: Vec<u64>) -> rich.containers.Lines {
         for span in t.spans {
             let a = std.num.max(span.start,start.to_i64())
             let b = std.num.min(span.end,end.to_i64())
-            if a < b { part.spans.push(Span { start: a - start.to_i64(), end: b - start.to_i64(), style: span.style.clone() }) }
+            if a < b { part.spans.push(Span { start: a - start.to_i64(), end: b - start.to_i64(), style: span.style.clone(), meta: span.meta.clone() }) }
         }
         result.lines.push(move part)
         start = end

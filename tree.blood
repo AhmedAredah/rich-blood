@@ -53,6 +53,9 @@ priv fn visit(t: Tree, prefix: str, root: bool, last: bool, ascii: bool, width: 
 }
 
 impl rich.console.ConsoleRenderable for Tree {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+        tree_size(value,console,options,0)?
+    }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let lines: Vec<str> = []
         visit(value,"",true,true,options.ascii_only(),options.max_width,mut lines)?
@@ -71,4 +74,21 @@ test "tree guides continue across descendants" {
         c.print(tree)?
         assert c.end_capture() == "root\n├── A\n│   └── child\n└── B\n"
     }
+}
+
+pub fn Tree.ASCII_GUIDES() -> Vec<str> { ["    ","|   ","+-- ","`-- "] }
+pub fn Tree.TREE_GUIDES() -> Vec<Vec<str>> {
+    [["    ","│   ","├── ","└── "],["    ","┃   ","┣━━ ","┗━━ "],["    ","║   ","╠══ ","╚══ "]]
+}
+priv fn tree_size(node: Tree, console: rich.console.Console, options: rich.console.ConsoleOptions, indent: i64) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+    let label = rich.measure.Measurement.get(console,options,node.label)?
+    let size = rich.measure.Measurement { minimum: label.minimum+indent, maximum: label.maximum+indent }
+    if node.expanded {
+        for child in node.children {
+            let sub = tree_size(child,console,options,indent+4)?
+            size.minimum = std.num.max(size.minimum,sub.minimum)
+            size.maximum = std.num.max(size.maximum,sub.maximum)
+        }
+    }
+    size
 }

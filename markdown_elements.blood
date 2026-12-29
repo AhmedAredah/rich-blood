@@ -1,0 +1,143 @@
+namespace rich.markdown
+
+pub struct Token {
+    pub r#type: str
+    pub tag: str = ""
+    pub info: str = ""
+    pub content: str = ""
+    pub attrs: Map<str,str> = Map.new()
+}
+pub fn MarkdownContext.new(console: rich.console.Console, options: rich.console.ConsoleOptions, style: str, inline_code_lexer: str, inline_code_theme: str) -> MarkdownContext {
+    MarkdownContext { console: console.clone(), options: options.clone(), style_stack: [style.clone()], inline_code_lexer: inline_code_lexer.clone(), inline_code_theme: inline_code_theme.clone() }
+}
+pub fn MarkdownContext.current_style(c: MarkdownContext) -> rich.style.Style {
+    let layers: Vec<rich.style.Style> = []
+    for name in c.style_stack { layers.push(c.console.get_style(name) ?? rich.style.Style.null()) }
+    rich.style.Style.combine(layers)
+}
+pub fn Markdown.elements() -> Map<str,str> {
+    let result: Map<str,str> = Map.new()
+    let entries: Vec<(str,str)> = [
+        ("paragraph_open","Paragraph"),("heading_open","Heading"),("fence","CodeBlock"),("code_block","CodeBlock"),
+        ("blockquote_open","BlockQuote"),("hr","HorizontalRule"),("bullet_list_open","ListElement"),("ordered_list_open","ListElement"),
+        ("list_item_open","ListItem"),("image","ImageItem"),("table_open","TableElement"),("tbody_open","TableBodyElement"),
+        ("thead_open","TableHeaderElement"),("tr_open","TableRowElement"),("th_open","TableDataElement"),("td_open","TableDataElement")
+    ]
+    for entry in entries { result.insert(entry.0.clone(),entry.1.clone()) }
+    result
+}
+pub fn Markdown.inlines() -> Vec<str> { ["em","strong","code","s"] }
+
+pub struct MarkdownElement { pub new_line: bool = true, pub text: rich.text.Text = rich.text.Text {} }
+pub struct UnknownElement { pub token: Token }
+pub fn MarkdownElement.create(markdown: Markdown, token: Token) -> MarkdownElement { MarkdownElement {} }
+pub fn MarkdownElement.on_enter(mut element: MarkdownElement, mut context: MarkdownContext) {}
+pub fn MarkdownElement.on_text(mut element: MarkdownElement, mut context: MarkdownContext, text: str) {}
+pub fn MarkdownElement.on_leave(mut element: MarkdownElement, mut context: MarkdownContext) {}
+pub fn MarkdownElement.on_child_close(mut element: MarkdownElement, mut context: MarkdownContext, child: MarkdownElement) -> bool { true }
+impl rich.console.ConsoleRenderable for MarkdownElement {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        rich.text.Text { end: "" }
+    }
+}
+pub struct TextElement { pub style_name: str = "none", pub text: rich.text.Text = rich.text.Text {} }
+pub fn TextElement.on_enter(mut element: TextElement, mut context: MarkdownContext) {
+    context.enter_style(element.style_name)
+    element.text = rich.text.Text { justify: "left" }
+}
+pub fn TextElement.on_text(mut element: TextElement, context: MarkdownContext, text: str) {
+    element.text.append(text,context.current_style().__str__())
+}
+pub fn TextElement.on_leave(mut element: TextElement, mut context: MarkdownContext) { let _ = context.leave_style() }
+
+pub fn Paragraph.new(justify: str) -> Paragraph { Paragraph { text: rich.text.Text {}, justify: justify.clone() } }
+pub fn Paragraph.create(markdown: Markdown, token: Token) -> Paragraph { Paragraph.new(markdown.justify) }
+pub struct HeadingFormat { pub justify: str = "left", pub style: str = "" }
+pub fn Heading.LEVEL_ALIGN() -> Map<str,str> {
+    let result: Map<str,str> = Map.new()
+    for i in 1..7 { result.insert("h$i",if i == 1 { "center" } else { "left" }) }
+    result
+}
+pub fn Heading.new(tag: str) -> Heading { Heading { tag: tag.clone(), text: rich.text.Text {} } }
+pub fn Heading.create(markdown: Markdown, token: Token) -> Heading { Heading.new(token.tag) }
+pub fn Heading.on_enter(mut h: Heading, mut context: MarkdownContext) {
+    h.text = rich.text.Text { justify: Heading.LEVEL_ALIGN().lookup(h.tag) ?? "left" }
+    context.enter_style("markdown.${h.tag}")
+}
+pub fn CodeBlock.new(lexer_name: str, theme: str) -> CodeBlock { CodeBlock { lexer_name: lexer_name.clone(), theme: theme.clone(), text: rich.text.Text {} } }
+pub fn CodeBlock.create(markdown: Markdown, token: Token) -> CodeBlock {
+    let language = token.info.split(" ")[0].clone()
+    CodeBlock.new(if language.is_empty() { "text" } else { language.clone() },markdown.code_theme)
+}
+pub fn BlockQuote.new() -> BlockQuote { BlockQuote {} }
+pub fn BlockQuote.on_child_close(mut quote: BlockQuote, context: MarkdownContext, child: rich.text.Text) -> bool {
+    quote.elements.push(child.clone())
+    false
+}
+impl rich.console.ConsoleRenderable for BlockQuote {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let result = rich.text.Text { end: "" }
+        let width = options.max_width - std.num.min(options.max_width,4)
+        for child in value.elements {
+            let lines = child.wrap(console,width,"left","fold",4,false)
+            for line in lines.lines { result.append("▌ ","markdown.block_quote"); result.append_text(line); result.append("\n","") }
+        }
+        result
+    }
+}
+impl rich.console.ConsoleRenderable for HorizontalRule {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        rich.text.Text { plain: std.text.repeat("-",options.max_width), style: "markdown.hr" }
+    }
+}
+pub fn ListElement.new(list_type: str, list_start: Option<u64>) -> ListElement { ListElement { list_type: list_type.clone(), list_start: list_start ?? 1 } }
+pub fn ListElement.create(markdown: Markdown, token: Token) -> ListElement {
+    let start: Option<u64> = try std.num.parse_u64(token.attrs.lookup("start") ?? "1")
+    ListElement.new(token.r#type,start)
+}
+pub fn ListElement.on_child_close(mut list: ListElement, context: MarkdownContext, child: ListItem) -> bool { list.items.push(child.clone()); false }
+pub fn ListItem.new() -> ListItem { ListItem { text: rich.text.Text {} } }
+pub fn ListItem.on_child_close(mut item: ListItem, context: MarkdownContext, child: rich.text.Text) -> bool {
+    if !item.text.plain.is_empty() { item.text.append("\n","") }
+    item.text.append_text(child)
+    false
+}
+impl rich.console.ConsoleRenderable for ListElement {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let result = rich.text.Text { end: "" }
+        for i in 0..value.items.len() {
+            let item = value.items[i]
+            let line = if value.list_type == "bullet_list_open" { item.render_bullet(console,options) }
+                else { item.render_number(console,options,value.list_start+i,value.list_start+value.items.len()) }
+            result.append_text(line)
+            result.append("\n","")
+        }
+        result
+    }
+}
+pub fn Link.new(text: str, href: str) -> Link { Link { text: rich.text.Text.new(text), href: href.clone() } }
+pub fn Link.create(markdown: Markdown, token: Token) -> Link { Link.new(token.content,token.attrs.lookup("href") ?? "") }
+pub fn ImageItem.new(destination: str, hyperlinks: bool) -> ImageItem { ImageItem { text: rich.text.Text {}, destination: destination.clone(), hyperlinks } }
+pub fn ImageItem.create(markdown: Markdown, token: Token) -> ImageItem {
+    let image = ImageItem.new(token.attrs.lookup("src") ?? "",markdown.hyperlinks)
+    image.text = rich.text.Text.new(token.content)
+    image
+}
+pub fn ImageItem.on_enter(mut image: ImageItem, context: MarkdownContext) {
+    image.link = context.current_style().link.clone()
+    image.text = rich.text.Text { justify: "left" }
+}
+impl rich.console.ConsoleRenderable for ImageItem {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let title = value.text.clone()
+        if title.plain.is_empty() {
+            for part in value.destination.split("/") { if !part.is_empty() { title.plain = part.clone() } }
+        }
+        let target = if value.link.is_empty() { value.destination.clone() } else { value.link.clone() }
+        if value.hyperlinks && !target.is_empty() { title.stylize("link $target",0,.None) }
+        let text = rich.text.Text { plain: "🌆 ", end: "" }
+        text.append_text(title)
+        text.append(" ","")
+        text
+    }
+}

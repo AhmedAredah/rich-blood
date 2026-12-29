@@ -1,0 +1,65 @@
+namespace rich.markdown
+
+pub struct TableDataElement { pub content: rich.text.Text, pub justify: str }
+pub fn TableDataElement.new(justify: str) -> TableDataElement {
+    TableDataElement { content: rich.text.Text { justify: justify.clone() }, justify: justify.clone() }
+}
+pub fn TableDataElement.create(markdown: Markdown, token: Token) -> TableDataElement {
+    let css = token.attrs.lookup("style") ?? ""
+    let justify = if css.contains("text-align:right") { "right" }
+        else if css.contains("text-align:center") { "center" }
+        else if css.contains("text-align:left") { "left" } else { "default" }
+    TableDataElement.new(justify)
+}
+pub fn TableDataElement.on_text(mut cell: TableDataElement, context: MarkdownContext, text: str) {
+    cell.content.append(text,context.current_style().__str__())
+}
+pub struct TableRowElement { pub cells: Vec<TableDataElement> = [] }
+pub struct TableHeaderElement { pub row: Option<TableRowElement> = .None }
+pub struct TableBodyElement { pub rows: Vec<TableRowElement> = [] }
+pub struct TableElement { pub header: Option<TableHeaderElement> = .None, pub body: Option<TableBodyElement> = .None }
+pub enum TableChild { Header(TableHeaderElement), Body(TableBodyElement) }
+pub fn TableRowElement.new() -> TableRowElement { TableRowElement {} }
+pub fn TableHeaderElement.new() -> TableHeaderElement { TableHeaderElement {} }
+pub fn TableBodyElement.new() -> TableBodyElement { TableBodyElement {} }
+pub fn TableElement.new() -> TableElement { TableElement {} }
+pub fn TableRowElement.on_child_close(mut row: TableRowElement, context: MarkdownContext, child: TableDataElement) -> bool {
+    row.cells.push(child.clone())
+    false
+}
+pub fn TableHeaderElement.on_child_close(mut header: TableHeaderElement, context: MarkdownContext, child: TableRowElement) -> bool {
+    header.row = .Some(child.clone())
+    false
+}
+pub fn TableBodyElement.on_child_close(mut body: TableBodyElement, context: MarkdownContext, child: TableRowElement) -> bool {
+    body.rows.push(child.clone())
+    false
+}
+pub fn TableElement.on_child_close(mut table: TableElement, context: MarkdownContext, child: TableChild) -> bool {
+    match child {
+        .Header(h) => { table.header = .Some(h.clone()) }
+        .Body(b) => { table.body = .Some(b.clone()) }
+    }
+    false
+}
+impl rich.console.ConsoleRenderable for TableElement {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let table = rich.table.Table { box: .Some(rich.box.SIMPLE()), pad_edge: false, collapse_padding: true, style: "markdown.table.border", header_style: "markdown.table.header" }
+        if value.header is .Some(header) {
+            if header.row is .Some(row) {
+                for cell in row.cells {
+                    let col = rich.table.Column { header: cell.content.markup(), justify: if cell.justify == "default" { "left" } else { cell.justify.clone() } }
+                    table.columns.push(move col)
+                }
+            }
+        }
+        if value.body is .Some(body) {
+            for row in body.rows {
+                let values: Vec<str> = []
+                for cell in row.cells { values.push(cell.content.markup()) }
+                table.add_row(values)
+            }
+        }
+        table.__rich_console__(console,options)?
+    }
+}

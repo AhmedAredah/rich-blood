@@ -1,23 +1,25 @@
 namespace rich.text
 
 @derive(Eq)
-pub struct Span { pub start: i64, pub end: i64, pub style: str }
+pub struct MetaEntry { pub key: str, pub value: str }
+@derive(Eq)
+pub struct Span { pub start: i64, pub end: i64, pub style: str, pub meta: Vec<MetaEntry> = [] }
 
 pub fn Span.split(s: Span, offset: i64) -> (Span, Option<Span>) {
     if offset < s.start || offset >= s.end { return (s.clone(), .None) }
-    (s.right_crop(offset), .Some(Span { start: offset, end: s.end, style: s.style.clone() }))
+    (s.right_crop(offset), .Some(Span { start: offset, end: s.end, style: s.style.clone(), meta: s.meta.clone() }))
 }
 
 pub fn Span.r#move(s: Span, offset: i64) -> Span {
-    Span { start: s.start + offset, end: s.end + offset, style: s.style.clone() }
+    Span { start: s.start + offset, end: s.end + offset, style: s.style.clone(), meta: s.meta.clone() }
 }
 
 pub fn Span.right_crop(s: Span, offset: i64) -> Span {
-    Span { start: s.start, end: std.num.min(s.end, offset), style: s.style.clone() }
+    Span { start: s.start, end: std.num.min(s.end, offset), style: s.style.clone(), meta: s.meta.clone() }
 }
 
 pub fn Span.extend(s: Span, cells: i64) -> Span {
-    Span { start: s.start, end: s.end + cells, style: s.style.clone() }
+    Span { start: s.start, end: s.end + cells, style: s.style.clone(), meta: s.meta.clone() }
 }
 
 pub struct Text {
@@ -179,7 +181,11 @@ pub fn Text.get_style_at_offset(t: Text, console: rich.console.Console, offset: 
     let pos = if offset < 0 { t.len() + offset } else { offset }
     let styles: Vec<rich.style.Style> = [console.get_style(t.style) ?? rich.style.Style.null()]
     for span in t.spans {
-        if span.start <= pos && pos < span.end { styles.push(console.get_style(span.style) ?? rich.style.Style.null()) }
+        if span.start <= pos && pos < span.end {
+            let layer = console.get_style(span.style) ?? rich.style.Style.null()
+            for field in span.meta { layer.meta.insert(field.key.clone(),field.value.clone()) }
+            styles.push(move layer)
+        }
     }
     rich.style.Style.combine(styles)
 }
@@ -313,4 +319,36 @@ test "text indexing, representation and measurement use character offsets" {
     let c = rich.console.Console.new()
     let m = t.__rich_measure__(c,c.options())?
     assert m.minimum == 2 && m.maximum == 4
+}
+
+pub fn Text.apply_meta(mut text: Text, meta: Map<str,str>, start: i64, end: Option<i64>) {
+    let length = text.len()
+    let first = if start < 0 { start+length } else { start }
+    let last = end ?? length
+    if last < 0 { last += length }
+    if first >= length || last <= first { return }
+    let entries: Vec<MetaEntry> = []
+    let keys = meta.keys()
+    keys.sort()
+    for key in keys { entries.push(MetaEntry { key: key.clone(), value: meta.lookup(key) ?? "" }) }
+    text.spans.push(Span { start: first, end: std.num.min(length,last), style: "", meta: entries })
+}
+pub fn Text.on(mut text: Text, meta: Map<str,str>, handlers: Map<str,str>) -> Text {
+    let style = rich.style.Style.on(meta,handlers)
+    text.apply_meta(style.meta,0,.None)
+    text.clone()
+}
+test "metadata survives Unicode slicing and joining" {
+    let text = Text.new("a世界")
+    let meta: Map<str,str> = Map.new()
+    meta.insert("id","row-3")
+    text.apply_meta(meta,-2,.None)
+    let c = rich.console.Console.new()
+    assert text.get_style_at_offset(c,0).meta.is_empty()
+    let item = text.__getitem__(1)?
+    assert (item.get_style_at_offset(c,0).meta.lookup("id") ?? "") == "row-3"
+    let handlers: Map<str,str> = Map.new()
+    handlers.insert("click","open")
+    let _ = text.on(Map.new(),handlers)
+    assert (text.get_style_at_offset(c,-1).meta.lookup("@click") ?? "") == "open"
 }

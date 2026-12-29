@@ -193,6 +193,31 @@ priv fn label(text: str, width: u64, justify: str) -> str {
 }
 
 impl rich.console.ConsoleRenderable for Table {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+        if value.columns.is_empty() { return rich.measure.Measurement { minimum: 0, maximum: 0 } }
+        let widths = widths_for(value,value.width ?? options.max_width)
+        let edges: u64 = if value.show_edge { 2 } else { 0 }
+        let extra = if value.box.is_none() { 0 } else { edges + value.columns.len()-1 }
+        let low = extra
+        let high = extra
+        for i in 0..value.columns.len() {
+            let col = value.columns[i]
+            let pad = margins(value,i)
+            let words: u64 = 0
+            let values = col.cells.clone()
+            if value.show_header { values.push(col.header.clone()) }
+            if value.show_footer { values.push(col.footer.clone()) }
+            for content in values {
+                let text = console.render_str(content)?
+                let m = text.measure_content(console,options)
+                words = std.num.max(words,m.minimum.to_u64())
+            }
+            low += std.num.min(widths[i],(col.width ?? std.num.max(words,col.min_width ?? 0))+pad.0+pad.1)
+            high += widths[i]
+        }
+        let minimum = value.min_width ?? 0
+        rich.measure.Measurement { minimum: std.num.max(minimum,low).to_i64(), maximum: std.num.max(minimum,value.width ?? high).to_i64() }
+    }
     fn __rich_console__(original: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let value = original.clone()
         if original.box is .Some(border) {

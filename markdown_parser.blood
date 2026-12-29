@@ -1,0 +1,157 @@
+namespace rich.markdown
+
+priv struct InlineState {
+    text: rich.text.Text = rich.text.Text {}
+    stack: Vec<str> = []
+    links: Vec<str> = []
+    images: Vec<(i64,str)> = []
+    hyperlinks: bool
+}
+
+priv fn utf8(bytes: [u8]) -> str { std.bytes.to_str(bytes) ?? "" }
+priv fn token_text(mut s: InlineState, content: str, style: str) {
+    let start = s.text.len()
+    s.text.append(content,style)
+    for name in s.stack { s.text.stylize(name,start,.None) }
+}
+priv fn parse_inline(mut s: InlineState, event: md.Inline) {
+    match event {
+        .Text { text } => { token_text(mut s,utf8(text),"") }
+        .Html { text } => { token_text(mut s,utf8(text),"") }
+        .Code { text } => { token_text(mut s,utf8(text),"markdown.code") }
+        .Break { kind } => { token_text(mut s,if kind is .Hard { "\n" } else { " " },"") }
+        .Open { tag } => {
+            s.stack.push(match tag { .Em => "markdown.em", .Strong => "markdown.strong", .Del => "markdown.s" })
+        }
+        .Close { .. } => { let _ = s.stack.pop() ?? "" }
+        .Autolink { text, safe, .. } => {
+            let address = utf8(text)
+            let style = if safe && s.hyperlinks { "link $address" } else { "markdown.link_url" }
+            token_text(mut s,address,style)
+        }
+        .Link { dest, safe, .. } => {
+            let address = utf8(dest)
+            s.links.push(address.clone())
+            s.stack.push(if safe && s.hyperlinks { "link $address" } else { "markdown.link" })
+        }
+        .EndLink => {
+            let _ = s.stack.pop() ?? ""
+            let address = s.links.pop() ?? ""
+            if !s.hyperlinks && !address.is_empty() { token_text(mut s," ($address)","markdown.link_url") }
+        }
+        .Image { dest, safe, .. } => {
+            let address = utf8(dest)
+            token_text(mut s,"🌆 ","")
+            let start = s.text.len()
+            s.images.push((start,address.clone()))
+            s.stack.push(if safe && s.hyperlinks { "link $address" } else { "" })
+        }
+        .EndImage => {
+            let image = s.images.pop() ?? (0,"")
+            if s.text.len() == image.0 {
+                let name = ""
+                for part in image.1.split("/") { if !part.is_empty() { name = part.clone() } }
+                token_text(mut s,name,"")
+            }
+            let _ = s.stack.pop() ?? ""
+            token_text(mut s," ","")
+        }
+    }
+}
+priv fn inlines_for(mut inlines: md.Inlines, source: [u8], hyperlinks: bool, cell: bool) -> rich.text.Text {
+    let state = InlineState { hyperlinks }
+    if cell { inlines.parse_cell(source, |ev| { parse_inline(mut state,ev) }) }
+    else { inlines.parse(source, |ev| { parse_inline(mut state,ev) }) }
+    state.text.clone()
+}
+
+priv fn parse_table(batch: md.Batch, mut inlines: md.Inlines, raw: [u8], layout: md.TableLayout, hyperlinks: bool) -> TableElement {
+    let header = TableRowElement.new()
+    let body = TableBodyElement.new()
+    for column in layout.start..layout.end {
+        let spec = batch.columns[column]
+        let justify = match spec.align { .Right => "right", .Center => "center", .Left => "left", .None => "default" }
+        let content = inlines_for(mut inlines,spec.cell.slice(raw),hyperlinks,true)
+        header.cells.push(TableDataElement { content, justify })
+    }
+    let at = layout.body
+    let spans: Vec<md.Span> = []
+    while at < raw.len() {
+        let end = std.bytes.find_byte(raw,at,raw.len(),10u8)
+        let source = raw[at..end]
+        md.split_table_row(source,mut spans)
+        let row = TableRowElement.new()
+        for i in 0..header.cells.len() {
+            let content = if i < spans.len() { inlines_for(mut inlines,spans[i].slice(source),hyperlinks,true) } else { rich.text.Text {} }
+            row.cells.push(TableDataElement { content, justify: header.cells[i].justify.clone() })
+        }
+        body.rows.push(move row)
+        at = end+1
+    }
+    TableElement { header: .Some(TableHeaderElement { row: .Some(move header) }), body: .Some(move body) }
+}
+
+priv struct Block {
+    kind: str
+    text: rich.text.Text = rich.text.Text {}
+    info: str = ""
+    prefix: str = ""
+    quote: u64 = 0
+    table: Option<TableElement> = .None
+    nested: bool = false
+}
+priv struct ListState { number: Option<u64> = .None, prefix: str = "" }
+priv fn blocks_for(value: Markdown) -> Vec<Block> {
+    let blocks: Vec<Block> = []
+    let lists: Vec<ListState> = []
+    let quote: u64 = 0
+    md.parse_events(value.markup,.Gfm) { batch, mut inlines =>
+        for event in batch.events {
+            match event {
+                .Quote { count } => { quote += count }
+                .EndQuote { count } => { quote -= std.num.min(quote,count) }
+                .EndList { count, .. } => {
+                    for i in 0..count { let _ = lists.pop() ?? ListState {} }
+                }
+                .Item { kind, position, .. } => {
+                    if position is .First { .. } {
+                        let n: Option<u64> = if kind is .Ordered { start } { .Some(start) } else { .None }
+                        lists.push(ListState { number: n })
+                    }
+                    if !lists.is_empty() {
+                        let idx = lists.len()-1
+                        if lists[idx].number is .Some(n) {
+                            lists[idx].prefix = " $n "
+                            lists[idx].number = .Some(n+1)
+                        } else { lists[idx].prefix = " • " }
+                    }
+                }
+                .EndItem => ()
+                .Para { text, .. } => {
+                    let prefix = ""
+                    for i in 0..lists.len() {
+                        prefix.push(lists[i].prefix)
+                        lists[i].prefix = std.text.repeat(" ",std.text.char_count(lists[i].prefix))
+                    }
+                    let content = inlines_for(mut inlines,text.slice(batch.text),value.hyperlinks,false)
+                    blocks.push(Block { kind: "p", text: content, prefix, quote, nested: !lists.is_empty() })
+                }
+                .Heading { level, text } => {
+                    let content = inlines_for(mut inlines,text.slice(batch.text),value.hyperlinks,false)
+                    blocks.push(Block { kind: "heading", info: "h$level", text: content, quote })
+                }
+                .Code { info, text } => {
+                    let content = utf8(text.slice(batch.text))
+                    blocks.push(Block { kind: "code", info: utf8(info.slice(batch.text)).trim(), text: rich.text.Text.new(std.text.trim_end(content)), quote })
+                }
+                .Rule => { blocks.push(Block { kind: "rule", quote }) }
+                .Raw { text } => { blocks.push(Block { kind: "p", text: rich.text.Text.new(utf8(text.slice(batch.text)).trim()), quote }) }
+                .Table { text, layout } => {
+                    let table = parse_table(batch,mut inlines,text.slice(batch.text),layout,value.hyperlinks)
+                    blocks.push(Block { kind: "table", table: .Some(move table), quote })
+                }
+            }
+        }
+    }
+    blocks
+}
