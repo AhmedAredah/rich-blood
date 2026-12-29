@@ -307,7 +307,7 @@ priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> V
             } else { fixed += widths[i] }
         }
         if active {
-            let shares = rich._ratio.ratio_distribute(target.to_i64()-fixed.to_i64(),ratios,.Some(minimums))
+            let shares = rich._ratio.ratio_distribute(target.to_i64()-fixed.to_i64(),ratios,.Some(minimums)) ?? Vec.filled(flexible.len(),1)
             total = fixed
             for i in 0..flexible.len() {
                 let share = std.num.max(0,shares[i]).to_u64()
@@ -347,8 +347,8 @@ priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> V
     let minimum = if t.expand || t.width.is_some() { target } else { std.num.min(target,t.min_width ?? 0) }
     if minimum > total {
         let weights: Vec<i64> = []
-        for i in 0..widths.len() { weights.push(widths[i].to_i64()) }
-        let shares = rich._ratio.ratio_distribute((minimum - total).to_i64(), weights, .None)
+        for i in 0..widths.len() { weights.push(std.num.max(1,widths[i].to_i64())) }
+        let shares = rich._ratio.ratio_distribute((minimum - total).to_i64(), weights, .None) ?? Vec.filled(weights.len(),0)
         for i in 0..widths.len() { widths[i] = widths[i] + shares[i].to_u64() }
     }
     widths

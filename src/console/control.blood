@@ -80,7 +80,7 @@ pub fn CONTROL_CODES_FORMAT(code: rich.segment.ControlCode) -> str {
         .SET_WINDOW_TITLE => "\x1b]0;$arg\x07"
     }
 }
-pub fn Control.new(codes: Vec<rich.segment.ControlCode>) -> Control {
+pub fn Control.new(codes: Vec<rich.segment.ControlCode> = []) -> Control {
     let out = ""
     for code in codes { out.push(CONTROL_CODES_FORMAT(code)) }
     Control { text: out, codes: codes.clone() }

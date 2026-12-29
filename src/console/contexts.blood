@@ -48,23 +48,23 @@ pub fn Console.use_theme(c: Console, theme: rich.theme.Theme, inherit: bool = tr
 pub fn ThemeContext.__enter__(mut ctx: ThemeContext) -> view ThemeContext from { ctx } { ctx.console.push_theme(ctx.theme,ctx.inherit); ctx }
 pub fn ThemeContext.__exit__(mut ctx: ThemeContext, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) fails { rich.theme.ThemeStackError } { ctx.console.pop_theme()? }
 
-pub struct ScreenContext { pub console: Console, pub hide_cursor: bool = true, pub style: str = "" }
+pub struct ScreenContext { priv changed: bool = false, pub console: Console, pub hide_cursor: bool = true, pub style: str = "" }
 pub fn Console.screen(c: Console, hide_cursor: bool = true, style: str = "") -> ScreenContext { ScreenContext { console: c.clone(), hide_cursor, style: style.clone() } }
 pub fn ScreenContext.__enter__(mut ctx: ScreenContext) -> view ScreenContext from { ctx } needs { std.sys.Stdio } fails { std.sys.IoError } {
-    let _ = ctx.console.set_alt_screen(true)?
-    if ctx.hide_cursor { let _ = ctx.console.show_cursor(false)? }
+    ctx.changed = ctx.console.set_alt_screen(true)?
+    if ctx.changed && ctx.hide_cursor { let _ = ctx.console.show_cursor(false)? }
     ctx
 }
 pub fn ScreenContext.__exit__(mut ctx: ScreenContext, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if !ctx.changed { return }
     let _ = ctx.console.set_alt_screen(false)?
+    ctx.changed = false
     if ctx.hide_cursor { let _ = ctx.console.show_cursor(true)? }
 }
-pub fn ScreenContext.update<T: ConsoleRenderable>(mut ctx: ScreenContext, renderables: T, style: str = "") needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.NoAltScreen, rich.errors.MarkupError } {
-    let area = rich.region.Region { x: 0, y: 0, width: ctx.console.width.to_i64(), height: ctx.console.height.to_i64() }
-    let active = if style.is_empty() { ctx.style.clone() } else { style.clone() }
-    let options = ctx.console.options().update_dimensions(area.width.to_u64(),area.height.to_u64())
-    let lines = ctx.console.render_lines(renderables,.Some(options),active)?
-    ctx.console.update_screen_lines(lines)?
+pub fn ScreenContext.update<T: ConsoleRenderable + std.Clone>(mut ctx: ScreenContext, renderables: T, style: str = "") needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+    if !style.is_empty() { ctx.style = style.clone() }
+    let screen = rich.screen.Screen<T> { renderable: renderables.clone(), style: ctx.style.clone() }
+    ctx.console.print(screen,end: "")?
 }
 
 pub struct PagerContext { pub console: Console, pub pager: rich.pager.SystemPager, pub styles: bool = false, pub links: bool = false }
@@ -72,7 +72,7 @@ pub fn Console.pager(c: Console, pager: rich.pager.SystemPager = rich.pager.Syst
     PagerContext { console: c.clone(), pager: pager.clone(), styles, links }
 }
 pub fn PagerContext.__enter__(mut ctx: PagerContext) -> view PagerContext from { ctx } { ctx.console.begin_capture(); ctx }
-pub fn PagerContext.__exit__(mut ctx: PagerContext, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+pub fn PagerContext.__exit__(mut ctx: PagerContext, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) needs { std.sys.Process, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
     let captured = ctx.console.end_capture()
     if exc_type.is_some() {
         ctx.console.print_text(rich.text.Text { plain: captured, end: "" })?
@@ -156,7 +156,7 @@ priv fn pager_text(captured: str, styles: bool, links: bool) -> str {
     while i + 1 < captured.len() {
         if captured.byte(i) != 27 { i += 1; continue }
         let kind = captured.byte(i+1)
-        if !links && kind == 93 && i+3 < captured.len() && captured.byte(i+2) == 56 && captured.byte(i+3) == 59 {
+        if (!styles || !links) && kind == 93 && i+3 < captured.len() && captured.byte(i+2) == 56 && captured.byte(i+3) == 59 {
             output.push(captured[start..i])
             i += 4
             while i < captured.len() {
@@ -179,14 +179,14 @@ priv fn pager_text(captured: str, styles: bool, links: bool) -> str {
     output
 }
 
-test "pager links and SGR are independent" {
+test "pager strips links with styles and optionally preserves links" {
     let start = "\x1b]8;id=1;https://example.org\x1b\\"
     let end = "\x1b]8;;\x07"
     let colored = "\x1b[31m界\x1b[0m"
     let line = "$start$colored$end"
     assert pager_text(line,true,false) == colored
     assert pager_text(line,false,false) == "界"
-    assert pager_text(line,false,true) == "${start}界$end"
+    assert pager_text(line,false,true) == "界"
     assert pager_text(line,true,true) == line
 }
 

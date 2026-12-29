@@ -110,16 +110,16 @@ test "reference align left at 8" {
         let c = rich.console.Console.new()
         c.width = 8
         c.begin_capture()
-        c.print(rich.align.Align.left("ok"))?
+        c.print(rich.align.Align.left("ok")?)?
         assert c.end_capture() == "ok      \n"
         c.begin_capture()
-        c.print(rich.align.Align.left("界"))?
+        c.print(rich.align.Align.left("界")?)?
         assert c.end_capture() == "界      \n"
         c.begin_capture()
-        c.print(rich.align.Align.left("first\nx"))?
+        c.print(rich.align.Align.left("first\nx")?)?
         assert c.end_capture() == "first   \nx       \n"
         c.begin_capture()
-        c.print(rich.align.Align.left("longer than eight"))?
+        c.print(rich.align.Align.left("longer than eight")?)?
         assert c.end_capture() == "longer  \nthan    \neight   \n"
     }
 }
@@ -148,16 +148,16 @@ test "reference align center at 8" {
         let c = rich.console.Console.new()
         c.width = 8
         c.begin_capture()
-        c.print(rich.align.Align.center("ok"))?
+        c.print(rich.align.Align.center("ok")?)?
         assert c.end_capture() == "   ok   \n"
         c.begin_capture()
-        c.print(rich.align.Align.center("界"))?
+        c.print(rich.align.Align.center("界")?)?
         assert c.end_capture() == "   界   \n"
         c.begin_capture()
-        c.print(rich.align.Align.center("first\nx"))?
+        c.print(rich.align.Align.center("first\nx")?)?
         assert c.end_capture() == " first  \n x      \n"
         c.begin_capture()
-        c.print(rich.align.Align.center("longer than eight"))?
+        c.print(rich.align.Align.center("longer than eight")?)?
         assert c.end_capture() == "longer  \nthan    \neight   \n"
     }
 }
@@ -186,16 +186,16 @@ test "reference align right at 8" {
         let c = rich.console.Console.new()
         c.width = 8
         c.begin_capture()
-        c.print(rich.align.Align.right("ok"))?
+        c.print(rich.align.Align.right("ok")?)?
         assert c.end_capture() == "      ok\n"
         c.begin_capture()
-        c.print(rich.align.Align.right("界"))?
+        c.print(rich.align.Align.right("界")?)?
         assert c.end_capture() == "      界\n"
         c.begin_capture()
-        c.print(rich.align.Align.right("first\nx"))?
+        c.print(rich.align.Align.right("first\nx")?)?
         assert c.end_capture() == "   first\n   x    \n"
         c.begin_capture()
-        c.print(rich.align.Align.right("longer than eight"))?
+        c.print(rich.align.Align.right("longer than eight")?)?
         assert c.end_capture() == " longer \n than   \n eight  \n"
     }
 }
@@ -331,16 +331,16 @@ test "reference align left at 19" {
         let c = rich.console.Console.new()
         c.width = 19
         c.begin_capture()
-        c.print(rich.align.Align.left("ok"))?
+        c.print(rich.align.Align.left("ok")?)?
         assert c.end_capture() == "ok                 \n"
         c.begin_capture()
-        c.print(rich.align.Align.left("界"))?
+        c.print(rich.align.Align.left("界")?)?
         assert c.end_capture() == "界                 \n"
         c.begin_capture()
-        c.print(rich.align.Align.left("first\nx"))?
+        c.print(rich.align.Align.left("first\nx")?)?
         assert c.end_capture() == "first              \nx                  \n"
         c.begin_capture()
-        c.print(rich.align.Align.left("longer than eight"))?
+        c.print(rich.align.Align.left("longer than eight")?)?
         assert c.end_capture() == "longer than eight  \n"
     }
 }
@@ -369,16 +369,16 @@ test "reference align center at 19" {
         let c = rich.console.Console.new()
         c.width = 19
         c.begin_capture()
-        c.print(rich.align.Align.center("ok"))?
+        c.print(rich.align.Align.center("ok")?)?
         assert c.end_capture() == "        ok         \n"
         c.begin_capture()
-        c.print(rich.align.Align.center("界"))?
+        c.print(rich.align.Align.center("界")?)?
         assert c.end_capture() == "        界         \n"
         c.begin_capture()
-        c.print(rich.align.Align.center("first\nx"))?
+        c.print(rich.align.Align.center("first\nx")?)?
         assert c.end_capture() == "       first       \n       x           \n"
         c.begin_capture()
-        c.print(rich.align.Align.center("longer than eight"))?
+        c.print(rich.align.Align.center("longer than eight")?)?
         assert c.end_capture() == " longer than eight \n"
     }
 }
@@ -407,16 +407,16 @@ test "reference align right at 19" {
         let c = rich.console.Console.new()
         c.width = 19
         c.begin_capture()
-        c.print(rich.align.Align.right("ok"))?
+        c.print(rich.align.Align.right("ok")?)?
         assert c.end_capture() == "                 ok\n"
         c.begin_capture()
-        c.print(rich.align.Align.right("界"))?
+        c.print(rich.align.Align.right("界")?)?
         assert c.end_capture() == "                 界\n"
         c.begin_capture()
-        c.print(rich.align.Align.right("first\nx"))?
+        c.print(rich.align.Align.right("first\nx")?)?
         assert c.end_capture() == "              first\n              x    \n"
         c.begin_capture()
-        c.print(rich.align.Align.right("longer than eight"))?
+        c.print(rich.align.Align.right("longer than eight")?)?
         assert c.end_capture() == "  longer than eight\n"
     }
 }
@@ -850,5 +850,43 @@ test "reference table balanced at 41" {
         c.begin_capture()
         c.print(table)?
         assert c.end_capture() == "┏━━━━━━━━━┳━━━━━━━┓\n┃ first   ┃ other ┃\n┡━━━━━━━━━╇━━━━━━━┩\n│ apple   │ berry │\n│ oranges │ plums │\n└─────────┴───────┘\n"
+    }
+}
+
+test "reference constrained alignment" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 8
+        c.begin_capture()
+        c.print(rich.align.Align.center("abcdef",width: .Some(3))?)?
+        assert c.end_capture() == "  abc   \n  def   \n"
+        c.begin_capture()
+        c.print(rich.align.Align.center("x",width: .Some(3),height: .Some(3),vertical: "middle")?)?
+        assert c.end_capture() == "   \n   x    \n   \n"
+        c.begin_capture()
+        c.print(rich.align.Align.left("a b c d",width: .Some(4),pad: false)?)?
+        assert c.end_capture() == "a b \nc d \n"
+        c.begin_capture()
+        c.print(rich.align.Align.right("abc",width: .Some(2))?)?
+        assert c.end_capture() == "      ab\n      c \n"
+    }
+}
+
+test "reference patterns and endings" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 8
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("","=","rule.line","!")?)?
+        assert c.end_capture() == "========\n"
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("x","ab","rule.line","\n","right")?)?
+        assert c.end_capture() == "abababab\n"
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("x","ab","rule.line","\n","left")?)?
+        assert c.end_capture() == "x ababab\n"
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("x","ab","rule.line","!")?)?
+        assert c.end_capture() == "ab x aba"
     }
 }

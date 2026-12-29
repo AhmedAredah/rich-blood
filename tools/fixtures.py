@@ -3,6 +3,7 @@
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 root = Path(__file__).resolve().parents[1]
 from project import pinned_reference
@@ -10,15 +11,26 @@ from project import pinned_reference
 ref = pinned_reference()
 sys.path.insert(0, str(ref))
 from rich import box, cells, filesize
+from rich._ratio import ratio_reduce, ratio_resolve
 from rich.color import Color
 from rich.console import Console
+from rich.control import Control, escape_control_codes, strip_control_codes
 from rich.emoji import Emoji
 from rich.markup import escape, render
 
 
 def q(s):
+    if not isinstance(s, str):
+        return json.dumps(s)
     return (
-        json.dumps(s, ensure_ascii=False).replace("$", "$$").replace("\\u001b", "\\x1b")
+        '"'
+        + "".join(
+            f"\\x{ord(ch):02x}"
+            if ord(ch) < 32 and ch not in "\t\r\n"
+            else json.dumps(ch, ensure_ascii=False)[1:-1].replace("$", "$$")
+            for ch in s
+        )
+        + '"'
     )
 
 
@@ -40,6 +52,128 @@ def eq(expr, expected):
 def end():
     lines.append("}")
 
+
+group("control text and segment metadata")
+for n, (method, args) in enumerate(
+    [
+        ("bell", ()),
+        ("home", ()),
+        ("clear", ()),
+        ("title", ("Hello 界",)),
+        ("show_cursor", (True,)),
+        ("show_cursor", (False,)),
+        ("alt_screen", (True,)),
+        ("alt_screen", (False,)),
+        ("move_to", (5, 10)),
+        ("move", (0, 0)),
+        ("move", (3, 4)),
+        ("move", (-3, -4)),
+        ("move_to_column", (10, 20)),
+        ("move_to_column", (10, -20)),
+    ]
+):
+    control = getattr(Control, method)(*args)
+    call = "r#move" if method == "move" else method
+    arguments = ",".join(q(arg) for arg in args)
+    var = f"control{n}"
+    lines.append(f"    let {var} = rich.control.Control.{call}({arguments}).segment()")
+    eq(f"{var}.text", control.segment.text)
+    eq(f"{var}.control.len()", len(control.segment.control))
+    for index, (code, *params) in enumerate(control.segment.control):
+        ref_code = f"{var}.control[{index}]"
+        lines.append(f"    assert {ref_code}.code is .{code.name}")
+        eq(f"{ref_code}.parameters.len()", len(params))
+        for position, value in enumerate(params):
+            eq(f"{ref_code}.parameters[{position}]", str(value))
+for sample in ("", "foo\rbar", "\a\b\v\f\r\t\n", "Fear is the mind killer"):
+    eq(f"rich.control.strip_control_codes({q(sample)})", strip_control_codes(sample))
+    eq(f"rich.control.escape_control_codes({q(sample)})", escape_control_codes(sample))
+end()
+
+group("ratio resolution with fixed, flexible and minimum sizes")
+for idx, (total, specs) in enumerate(
+    [
+        (100, []),
+        (100, [(100, 1, 1), (None, 1, 1)]),
+        (100, [(None, 1, 1)]),
+        (100, [(None, 1, 1)] * 2),
+        (100, [(20, 1, 1), (None, 1, 1), (None, 1, 1)]),
+        (100, [(40, 1, 1), (None, 2, 1), (None, 1, 1)]),
+        (100, [(40, 1, 1), (None, 2, 1), (None, 1, 25)]),
+        (100, [(None, 1, 1)] * 3),
+        (110, [(None, 1, 1)] * 3),
+        (50, [(30, 1, 1), (None, 1, 10), (30, 1, 1)]),
+        (10, [(None, -1, -1), (None, 2, 1)]),
+        (10, [(-1, 1, 1), (None, 1, 1)]),
+    ]
+):
+    edges = [SimpleNamespace(size=s, ratio=r, minimum_size=m) for s, r, m in specs]
+    expected = ratio_resolve(total, edges)
+    values = ",".join(
+        "rich._ratio.Edge { size: "
+        + (".None" if s is None else f".Some({s})")
+        + f", ratio: {r}, minimum_size: {m} }}"
+        for s, r, m in specs
+    )
+    lines.append(
+        f"    let widths{idx} = rich._ratio.ratio_resolve({total},[{values}])?"
+    )
+    eq(f"widths{idx}.len()", len(expected))
+    for i, value in enumerate(expected):
+        eq(f"widths{idx}[{i}]", value)
+end()
+
+group("ratio reduction rounding, zero weights and limits")
+for i, (total, weights, maximums, values) in enumerate(
+    [
+        (20, [2, 4], [20, 20], [5, 5]),
+        (20, [2, 4], [1, 1], [5, 5]),
+        (20, [2, 4], [1, 1], [2, 2]),
+        (3, [2, 4], [3, 3], [2, 2]),
+        (3, [2, 4], [3, 3], [0, 0]),
+        (3, [0, 0], [3, 3], [4, 4]),
+        (-3, [1, 1], [3, 3], [4, 4]),
+        (2, [1, 2, 3], [3, 3], [1, 2, 3]),
+    ]
+):
+    expected = ratio_reduce(total, weights, maximums, values)
+    lines.append(
+        f"    let reduced{i} = rich._ratio.ratio_reduce({total},{weights},{maximums},{values})"
+    )
+    eq(f"reduced{i}.len()", len(expected))
+    for j, value in enumerate(expected):
+        eq(f"reduced{i}[{j}]", value)
+end()
+
+
+for terminal, legacy in ((False, False), (True, True), (True, False)):
+    group(f"screen context terminal {terminal} legacy {legacy}")
+    screen_console = Console(
+        width=4,
+        height=1,
+        force_terminal=terminal,
+        legacy_windows=legacy,
+        color_system="standard",
+        _environ={},
+    )
+    with screen_console.capture() as result, screen_console.screen() as screen:
+        screen.update("X", style="red")
+        screen.update("Y")
+    lines.extend(
+        [
+            "    provide { std.sys.Stdio.Capture } {",
+            f'        let c = rich.console.Console.new(width: 4,height: 1,force_terminal: .Some({q(terminal)}),legacy_windows: {q(legacy)},color_system: "standard")',
+            "        let ctx = c.screen()",
+            "        ctx.console.begin_capture()",
+            "        ctx.__enter__()?",
+            '        ctx.update("X","red")?',
+            '        ctx.update("Y")?',
+            "        ctx.__exit__()?",
+            f"        assert ctx.console.end_capture() == {q(result.get())}",
+            "    }",
+        ]
+    )
+    end()
 
 group("cell width and clipping")
 for s in [

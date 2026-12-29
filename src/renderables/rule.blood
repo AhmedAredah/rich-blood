@@ -20,10 +20,11 @@ impl rich.console.ConsoleRenderable for Rule {
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let width = options.max_width
-        let chars = if options.ascii_only() { "-" } else { value.characters.clone() }
+        let chars = if options.ascii_only() && value.characters.len() != std.text.char_count(value.characters) { "-" } else { value.characters.clone() }
         let required: u64 = if value.align == "center" { 4 } else { 2 }
         let result = rich.text.Text { end: value.end.clone() }
         if value.title.is_empty() || width <= required {
+            result.end = "\n"
             result.append(fill(chars, width), value.style)
             return result
         }
@@ -33,7 +34,7 @@ impl rich.console.ConsoleRenderable for Rule {
         let extra = width - title.cell_len()
         let left: u64 = match value.align { "left" => 0, "right" => extra, _ => extra / 2 }
         if left > 0 {
-            let line = fill(chars,left-1)
+            let line = if value.align == "right" { std.text.repeat(chars,left-1) } else { fill(chars,left-1) }
             if value.align == "center" { result.append("$line ",value.style) }
             else { result.append(line,value.style); result.append(" ") }
         }
@@ -43,6 +44,7 @@ impl rich.console.ConsoleRenderable for Rule {
             if value.align == "center" { result.append(" $line",value.style) }
             else { result.append(" "); result.append(line,value.style) }
         }
+        result.truncate(width,"crop",true)
         result
     }
 }

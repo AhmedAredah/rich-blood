@@ -120,7 +120,7 @@ for width in (8, 19):
             f"align {align} at {width}",
             width,
             [
-                (f"rich.align.Align.{align}({quote(s)})", getattr(Align, align)(s))
+                (f"rich.align.Align.{align}({quote(s)})?", getattr(Align, align)(s))
                 for s in ("ok", "界", "first\nx", "longer than eight")
             ],
         )
@@ -420,6 +420,48 @@ for width in (13, 24, 41):
                 "}",
             ]
         )
+
+check(
+    "constrained alignment",
+    8,
+    [
+        (
+            'rich.align.Align.center("abcdef",width: .Some(3))?',
+            Align.center("abcdef", width=3),
+        ),
+        (
+            'rich.align.Align.center("x",width: .Some(3),height: .Some(3),vertical: "middle")?',
+            Align.center("x", width=3, height=3, vertical="middle"),
+        ),
+        (
+            'rich.align.Align.left("a b c d",width: .Some(4),pad: false)?',
+            Align.left("a b c d", width=4, pad=False),
+        ),
+        ('rich.align.Align.right("abc",width: .Some(2))?', Align.right("abc", width=2)),
+    ],
+)
+check(
+    "patterns and endings",
+    8,
+    [
+        (
+            'rich.rule.Rule.new("","=","rule.line","!")?',
+            Rule("", characters="=", end="!"),
+        ),
+        (
+            'rich.rule.Rule.new("x","ab","rule.line","\\n","right")?',
+            Rule("x", characters="ab", align="right"),
+        ),
+        (
+            'rich.rule.Rule.new("x","ab","rule.line","\\n","left")?',
+            Rule("x", characters="ab", align="left"),
+        ),
+        (
+            'rich.rule.Rule.new("x","ab","rule.line","!")?',
+            Rule("x", characters="ab", end="!"),
+        ),
+    ],
+)
 
 (root / "tests/reference/renderer_tests.blood").write_text(
     "\n".join(lines) + "\n", encoding="utf-8", newline="\n"

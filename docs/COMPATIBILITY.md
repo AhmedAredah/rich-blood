@@ -101,3 +101,11 @@ The ISO 8601 highlighter uses a lookahead to enforce consistent separators becau
 ## Terminal settings
 
 The `force_terminal`, `no_color` and `force_interactive` options take `Option<bool>` to distinguish a missing override from an explicit false. Use `.Some(false)` to override an environment setting. `Console.new` uses the supplied `_environ` map. Use `Console.from_environment()` with the I/O and environment services to read the host environment and inspect standard output. `is_interactive()` also checks `TTY_INTERACTIVE`, independently of color support.
+
+## Layout, palettes and pagers
+
+Use a vector of one, two or four unsigned dimensions for padding. For example, Python's `Padding("x", 2)` is `rich.padding.Padding.new("x",[2])?`. A single dimension applies to all four sides. A vector of screen children is stacked vertically. A mixed collection can use a common renderable type or an explicit group.
+
+Handle `InvalidAlignment` from the alignment constructors, `EmptyPalette` from matching an empty palette and `InvalidRatio` from a zero denominator or a nonpositive distribution weight. The layout renderer clips negative region dimensions to zero before allocating display lines. Ratio arithmetic uses signed 64-bit integers.
+
+The default system pager reads `MANPAGER` and then `PAGER` for an interactive stream. It accepts an executable and space-separated arguments without shell expansion. A redirected stream receives plain output by default. For a custom pager, pass `rich.pager.SystemPager { handler: .Some(show_page) }`, where `show_page` accepts the captured string. The context needs the environment, process and standard I/O services when exiting.

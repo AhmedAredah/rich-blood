@@ -79,12 +79,12 @@ priv fn divide(children: Vec<Layout>, area: rich.region.Region, horizontal: bool
     for child in children {
         if child.visible { edges.push(rich._ratio.Edge { size: child.size, ratio: child.ratio, minimum_size: child.minimum_size }) }
     }
-    let sizes = rich._ratio.ratio_resolve(if horizontal { area.width } else { area.height },edges)
+    let sizes = rich._ratio.ratio_resolve(if horizontal { area.width } else { area.height },edges) ?? Vec.filled(edges.len(),0)
     let result: Vec<(Layout,rich.region.Region)> = []
     let offset: i64 = 0
     for child in children {
         if !child.visible { continue }
-        let n = sizes[result.len()]
+        let n = std.num.max(0,sizes[result.len()])
         let part = area
         if horizontal { part.x += offset; part.width = n }
         else { part.y += offset; part.height = n }
@@ -104,7 +104,7 @@ priv fn collect(l: Layout, c: rich.console.Console, area: rich.region.Region, mu
                 let title = if l.name.is_empty() { dimensions.clone() } else { "${rich.pretty.traverse(l.name).value_repr} $dimensions" }
                 let inner = std.num.max(0,area.height-2).to_u64()
                 let label = rich.text.Text.new(rich.repr.auto("Layout",l))
-                let centered = rich.align.Align.center(label,vertical: "middle",height: .Some(inner))
+                let centered = rich.align.Align<rich.text.Text> { renderable: label, align: "center", vertical: "middle", height: .Some(inner) }
                 let panel = rich.panel.Panel.new(centered,title: title,border_style: "blue",height: .Some(area.height.to_u64()))
                 c.render_lines(panel,.Some(opts))?
             } else { c.render_lines(l.renderable,.Some(opts))? }

@@ -43,8 +43,8 @@ test "unconstrained measurements and emoji rendering" {
 
 test "alignment respects omission of vertical alignment" {
     let c = rich.console.Console.new(width: 3)
-    let row = rich.align.Align.center("x",height: .Some(3))
-    let padded = rich.align.Align.center("x",vertical: "top",height: .Some(3))
+    let row = rich.align.Align.center("x",height: .Some(3))?
+    let padded = rich.align.Align.center("x",vertical: "top",height: .Some(3))?
     assert row.__rich_console__(c,c.options())?.plain == " x "
     assert padded.__rich_console__(c,c.options())?.plain == " x \n   \n   "
 }
@@ -95,4 +95,48 @@ test "print endings follow the input type" {
         c.print("end",end: ".")?
         assert c.end_capture() == "🚀text\nend."
     }
+}
+
+namespace rich.screen
+test "a screen stacks its children and applies terminal dimensions" {
+    let console = rich.console.Console.new(width: 4,height: 2)
+    let children: Vec<str> = ["a","b"]
+    let screen = Screen.new(children)
+    assert screen.__rich_console__(console,console.options())?.plain == "a   \nb   "
+}
+
+namespace rich.align
+test "alignment constructors validate vertical options" {
+    assert (try Align.center("abc",vertical: "invalid")).is_err()
+    assert (try Align.left("abc",vertical: "invalid")).is_err()
+    assert (try Align.right("abc",vertical: "invalid")).is_err()
+}
+
+namespace rich.palette
+test "palette casts retain highlighting and swatches without markup" {
+    let c = rich.console.Console.new(width: 60,markup: false)
+    let colors = rich._palettes.STANDARD_PALETTE()
+    let table = colors.__rich__()
+    assert table.row_count() == 16 && table.highlight
+    assert !table.__rich_console__(c,c.options())?.plain.contains("[on #")
+    assert (try Palette.new([]).r#match(colors.__getitem__(0)?)).is_err()
+    assert colors.__getitem__(-1)? == colors.__getitem__(15)?
+}
+
+namespace rich.measure
+test "measurement constraints, empty inputs and zero width" {
+    let m = Measurement { minimum: 20, maximum: 100 }
+    assert m.span() == 80
+    assert m.clamp(.Some(10),.Some(50)) == Measurement { minimum: 20, maximum: 50 }
+    assert m.clamp(.Some(30),.Some(50)) == Measurement { minimum: 30, maximum: 50 }
+    assert m.clamp(.None,.Some(50)) == Measurement { minimum: 20, maximum: 50 }
+    assert m.clamp(.Some(30)) == Measurement { minimum: 30, maximum: 100 }
+    assert m.clamp() == m
+    let c = rich.console.Console.new()
+    let empty: Vec<str> = []
+    assert measure_renderables(c,c.options(),empty)?.maximum == 0
+    let word: Vec<str> = ["hello"]
+    assert measure_renderables(c,c.options().update_width(0),word)?.maximum == 0
+    let styled = rich.styled.Styled.new("foo","on red")
+    assert c.measure(styled)? == Measurement { minimum: 3, maximum: 3 }
 }

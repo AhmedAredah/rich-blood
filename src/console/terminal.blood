@@ -90,6 +90,7 @@ pub struct Screen<T> { pub renderable: T, pub style: str = "", pub application_m
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Screen<T> {
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError } {
         let opts = options.update_dimensions(options.size.width,options.size.height)
+        opts.sep = "\n"
         let lines = console.render_lines(value.renderable,.Some(opts),value.style,true,false)?
         let result: Vec<rich.segment.Segment> = []
         for i in 0..lines.len() {

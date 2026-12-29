@@ -9,7 +9,9 @@ pub fn Palette.from_hex(data: str) -> Palette {
     Palette { colors }
 }
 
-pub fn Palette.r#match(p: Palette, color: rich.color_triplet.ColorTriplet) -> u64 {
+pub struct EmptyPalette {}
+pub fn Palette.r#match(p: Palette, color: rich.color_triplet.ColorTriplet) -> u64 fails { EmptyPalette } {
+    if p.colors.is_empty() { fail EmptyPalette {} }
     let best: i64 = std.i64.MAX
     let index: u64 = 0
     for i in 0..p.colors.len() {
@@ -66,10 +68,10 @@ pub fn Color.downgrade(c: Color, system: ColorSystem) -> Color {
     if system == .EIGHT_BIT && c.system() != .TRUECOLOR { return c.clone() }
     let rgb = c.get_truecolor(rich.terminal_theme.DEFAULT_TERMINAL_THEME(),true)
     if system == .STANDARD {
-        return Color { name: c.name.clone(), r#type: .STANDARD, number: .Some(rich._palettes.STANDARD_PALETTE().r#match(rgb)) }
+        return Color { name: c.name.clone(), r#type: .STANDARD, number: .Some(rich._palettes.STANDARD_PALETTE().r#match(rgb) ?? 0) }
     }
     if system == .WINDOWS {
-        return Color { name: c.name.clone(), r#type: .WINDOWS, number: .Some(rich._palettes.WINDOWS_PALETTE().r#match(rgb)) }
+        return Color { name: c.name.clone(), r#type: .WINDOWS, number: .Some(rich._palettes.WINDOWS_PALETTE().r#match(rgb) ?? 0) }
     }
     let high = std.num.max(rgb.red,std.num.max(rgb.green,rgb.blue)).to_u64()
     let low = std.num.min(rgb.red,std.num.min(rgb.green,rgb.blue)).to_u64()
@@ -106,14 +108,18 @@ pub fn Palette.__getitem__(palette: Palette, number: i64) -> rich.color_triplet.
 }
 impl rich.console.RichCast<rich.table.Table> for Palette {
     fn __rich__(palette: Self) -> rich.table.Table {
-        let table = rich.table.Table.new(["index","RGB","Color"])
+        let table = rich.table.Table.new(["index","RGB","Color"],highlight: true)
         table.title = "Palette"
         table.caption = "${palette.colors.len()} colors"
         table.caption_justify = "right"
         for i in 0..palette.colors.len() {
             let rgb = palette.colors[i]
             let hex = rgb.hex()
-            table.add_row(["$i","(${rgb.red}, ${rgb.green}, ${rgb.blue})","[on $hex]                [/]"])
+            let row: Vec<rich.table.Cell> = [
+                .Raw("$i"),.Raw("(${rgb.red}, ${rgb.green}, ${rgb.blue})"),
+                .Text(rich.text.Text.new("                ","on $hex"))
+            ]
+            table.add_row(row)
         }
         table
     }

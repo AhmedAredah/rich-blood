@@ -2,10 +2,35 @@ namespace rich.pager
 pub service Pager {
     fn show(content: str) fails { std.sys.IoError }
 }
-pub struct SystemPager { pub program: str = "less" }
+pub struct SystemPager {
+    pub program: str = ""
+    pub handler: Option<fn(str) -> ()> = .None
+}
 
-pub fn SystemPager.show(pager: SystemPager, content: str) needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
-    let command = std.sys.command(pager.program)
+priv fn select_program(manpager: str, pager: str, term: str, interactive: bool) -> str {
+    if !interactive { return "" }
+    if !manpager.is_empty() { return manpager.clone() }
+    if !pager.is_empty() { return pager.clone() }
+    if term == "dumb" || term == "emacs" { return "" }
+    if std.os.target() is .Windows { return "more" }
+    "less"
+}
+
+pub fn SystemPager.show(pager: SystemPager, content: str) needs { std.sys.Process, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    if pager.handler is .Some(callback) { callback(content); return }
+    let command = if pager.program.is_empty() {
+        let selected = select_program(std.sys.Env.var("MANPAGER") ?? "",std.sys.Env.var("PAGER") ?? "",
+            std.sys.Env.var("TERM") ?? "",std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1))
+        if selected.is_empty() { std.sys.Stdio.write_out(content)?; return }
+        let words = selected.trim().split(" ")
+        let cmd = std.sys.command(words[0])
+        for i in 1..words.len() {
+            if !words[i].is_empty() { std.sys.arg(mut cmd,words[i]) }
+        }
+        cmd
+    } else { std.sys.command(pager.program) }
+    command.stdout = .Inherit
+    command.stderr = .Inherit
     let child = try std.sys.spawn_stdin(command)
     match move child {
         .Ok(pipe) => {
@@ -15,5 +40,23 @@ pub fn SystemPager.show(pager: SystemPager, content: str) needs { std.sys.Proces
             let _ = std.sys.PipeChild.close_exit(move p)?
         }
         .Err(_) => { std.sys.Stdio.write_out(content)? }
+    }
+}
+
+test "pager selection respects redirection and program overrides" {
+    assert select_program("first","second","xterm",true) == "first"
+    assert select_program("","second -R","xterm",true) == "second -R"
+    assert select_program("first","second","xterm",false) == ""
+    assert select_program("","","dumb",true) == ""
+}
+
+priv fn check_page(content: str) { assert content == "sample" }
+test "custom pager receives captured output without a process" {
+    provide { std.sys.Host } {
+        let console = rich.console.Console.new()
+        let ctx = console.pager(SystemPager { handler: .Some(check_page) })
+        ctx.__enter__()
+        ctx.console.print("sample",end: "")?
+        ctx.__exit__()?
     }
 }

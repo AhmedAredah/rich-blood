@@ -3,38 +3,46 @@ namespace rich._ratio
 @derive(Copy)
 pub struct Edge { pub size: Option<i64> = .None, pub ratio: i64 = 1, pub minimum_size: i64 = 1 }
 
-pub fn ratio_resolve(total: i64, edges: Vec<Edge>) -> Vec<i64> {
+pub struct InvalidRatio {}
+
+pub fn ratio_resolve(total: i64, edges: Vec<Edge>) -> Vec<i64> fails { InvalidRatio } {
     let sizes: Vec<i64> = []
+    let pending: Vec<bool> = []
     for edge in edges {
-        let n = edge.size ?? 0
-        sizes.push(if n == 0 { -1 } else { n })
+        let size = edge.size ?? 0
+        sizes.push(size)
+        pending.push(size == 0)
     }
-    while sizes.contains(-1) {
+    while pending.contains(true) {
         let space = total
         let ratio: i64 = 0
         for i in 0..edges.len() {
-            if sizes[i] == -1 { ratio += std.num.max(edges[i].ratio, 1) }
+            if pending[i] { ratio += if edges[i].ratio == 0 { 1 } else { edges[i].ratio } }
             else { space -= sizes[i] }
         }
         if space <= 0 {
             for i in 0..edges.len() {
-                if sizes[i] == -1 { sizes[i] = std.num.max(edges[i].minimum_size, 1) }
+                if pending[i] { sizes[i] = if edges[i].minimum_size == 0 { 1 } else { edges[i].minimum_size } }
             }
             break
         }
+        if ratio == 0 { fail InvalidRatio {} }
+        if ratio < 0 { ratio = -ratio; space = -space }
         let fixed = for i in 0..edges.len() {
-            if sizes[i] == -1 && space * edges[i].ratio <= edges[i].minimum_size * ratio {
+            if pending[i] && space * edges[i].ratio <= edges[i].minimum_size * ratio {
                 sizes[i] = edges[i].minimum_size
+                pending[i] = false
                 break true
             }
         } else { false }
         if fixed { continue }
         let carry: i64 = 0
         for i in 0..edges.len() {
-            if sizes[i] == -1 {
+            if pending[i] {
                 let share = space * edges[i].ratio + carry
                 sizes[i] = share / ratio
                 carry = share % ratio
+                if carry < 0 { carry += ratio; sizes[i] -= 1 }
             }
         }
         break
@@ -44,15 +52,21 @@ pub fn ratio_resolve(total: i64, edges: Vec<Edge>) -> Vec<i64> {
 
 pub fn ratio_reduce(total: i64, ratios: Vec<i64>, maximums: Vec<i64>, values: Vec<i64>) -> Vec<i64> {
     let sum: i64 = 0
-    for i in 0..ratios.len() { if maximums[i] != 0 { sum += ratios[i] } }
+    let count = std.num.min(ratios.len(),maximums.len())
+    for i in 0..count { if maximums[i] != 0 { sum += ratios[i] } }
+    if sum == 0 { return values.clone() }
     let result = values.clone()
+    result.truncate(std.num.min(count,values.len()))
     let remaining = total
-    for i in 0..ratios.len() {
+    for i in 0..result.len() {
         if maximums[i] == 0 || ratios[i] == 0 || sum <= 0 { continue }
         let product = ratios[i] * remaining
         let share = product / sum
-        let twice = (product % sum) * 2
-        if twice > sum || (twice == sum && share % 2 != 0) { share += 1 }
+        let remainder = product % sum
+        let magnitude = if remainder < 0 { -remainder } else { remainder }
+        if magnitude > sum-magnitude || (magnitude == sum-magnitude && share % 2 != 0) {
+            share += if product < 0 { -1 } else { 1 }
+        }
         share = std.num.min(share, maximums[i])
         result[i] = values[i] - share
         remaining -= share
@@ -61,15 +75,18 @@ pub fn ratio_reduce(total: i64, ratios: Vec<i64>, maximums: Vec<i64>, values: Ve
     result
 }
 
-pub fn ratio_distribute(total: i64, ratios: Vec<i64>, minimums: Option<Vec<i64>> = .None) -> Vec<i64> {
+pub fn ratio_distribute(total: i64, ratios: Vec<i64>, minimums: Option<Vec<i64>> = .None) -> Vec<i64> fails { InvalidRatio } {
     let weights = ratios.clone()
     let mins = minimums.clone() ?? Vec.filled(ratios.len(), 0)
     let sum: i64 = 0
-    for i in 0..ratios.len() {
-        if minimums.is_some() && mins[i] == 0 { weights[i] = 0 }
+    if !mins.is_empty() && mins.len() < weights.len() { weights.truncate(mins.len()) }
+    for i in 0..weights.len() {
+        if !mins.is_empty() && minimums.is_some() && mins[i] == 0 { weights[i] = 0 }
         sum += weights[i]
     }
+    if sum <= 0 { fail InvalidRatio {} }
     let result: Vec<i64> = []
+    if mins.is_empty() { return result }
     let remaining = total
     for i in 0..weights.len() {
         let share = remaining
@@ -85,11 +102,19 @@ pub fn ratio_distribute(total: i64, ratios: Vec<i64>, minimums: Option<Vec<i64>>
 }
 
 test "ratio allocation carries fractions and honors constraints" {
-    let thirds = ratio_resolve(110, [Edge {}, Edge {}, Edge {}])
+    let thirds = ratio_resolve(110, [Edge {}, Edge {}, Edge {}])?
     assert thirds[0] == 36 && thirds[1] == 37 && thirds[2] == 37
-    let sizes = ratio_resolve(100, [Edge { size: .Some(40) }, Edge { ratio: 2 }, Edge { minimum_size: 25 }])
+    let sizes = ratio_resolve(100, [Edge { size: .Some(40) }, Edge { ratio: 2 }, Edge { minimum_size: 25 }])?
     assert sizes[1] == 35 && sizes[2] == 25
     let reduced = ratio_reduce(20, [2,4], [20,20], [5,5])
     assert reduced[0] == -2 && reduced[1] == -8
-    assert ratio_distribute(10, [1,1,1], .None)[0] == 4
+    assert ratio_distribute(10, [1,1,1], .None)?[0] == 4
+}
+
+test "invalid weights and explicit empty minimums" {
+    assert (try ratio_distribute(10,[0,0])).is_err()
+    assert (try ratio_resolve(10,[Edge { ratio: -1 }, Edge {}])).is_err()
+    assert ratio_distribute(10,[1,1],.Some([]))?.is_empty()
+    let short = ratio_distribute(10,[1,1],.Some([1]))?
+    assert short.len() == 1 && short[0] == 10
 }

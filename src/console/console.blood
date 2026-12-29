@@ -132,6 +132,7 @@ priv fn resolve_console(settings: ConsoleSettings, tty: bool) -> Console {
     let rows = settings._environ.lookup(if settings.force_jupyter { "JUPYTER_LINES" } else { "LINES" }) ?? ""
     c.width = if settings.width > 0 { settings.width } else { std.num.parse_u64(cols) ?? (if settings.force_jupyter { 115 } else { 80 }) }
     c.height = if settings.height > 0 { settings.height } else { std.num.parse_u64(rows) ?? (if settings.force_jupyter { 100 } else { 25 }) }
+    if c.legacy_windows && c.width > 0 && (settings.width == 0 || settings.height > 0) { c.width -= 1 }
     if settings.color_system != "auto" { c.color_system = settings.color_system.clone() }
     else if settings.force_jupyter { c.color_system = "truecolor" }
     else if c.force_terminal && !c.is_dumb_terminal() {
