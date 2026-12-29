@@ -1,5 +1,6 @@
 """Generate deterministic Blood assertions by executing the pinned reference."""
 
+import ast
 import json
 import struct
 import sys
@@ -322,6 +323,49 @@ for version in (
             f"rich.cells.cell_len({q(sample)}, {q(version)})",
             cells.cell_len(sample, version),
         )
+end()
+group("single cells, selector spans and slicing")
+source = ast.parse((ref / "tests/test_cells.py").read_text(encoding="utf-8"))
+span_test = next(
+    node
+    for node in source.body
+    if isinstance(node, ast.FunctionDef) and node.name == "test_split_graphemes"
+)
+for i, (sample, spans, total) in enumerate(
+    ast.literal_eval(span_test.decorator_list[0].args[1])
+):
+    lines.append(f"    let split{i} = rich.cells.split_graphemes({q(sample)})")
+    eq(f"split{i}.1", total)
+    eq(f"split{i}.0.len()", len(spans))
+    eq(f"rich.cells.cached_cell_len({q(sample)})", total)
+    for j, (start, stop, width) in enumerate(spans):
+        eq(f"split{i}.0[{j}].start", start)
+        eq(f"split{i}.0[{j}].end", stop)
+        eq(f"split{i}.0[{j}].width", width)
+for char in ["\0", "\u200d", "a", "💩", chr(918000), "\U000f024d", "界", "\u00ad", "─"]:
+    eq(
+        f"rich.cells.get_character_cell_size({q(char)})?",
+        cells.get_character_cell_size(char),
+    )
+for sample in ["abcd", "ΩéÆ─⠿", "x💩y", "a👩‍🔧b", "a\u0301b", ""]:
+    for offset in range(-5, cells.cell_len(sample) + 1):
+        left, right = cells.split_text(sample, offset)
+        expr = f"rich.cells.split_text({q(sample)},{offset})"
+        eq(expr + ".0", left)
+        eq(expr + ".1", right)
+for i, sample in enumerate(
+    ["abcdefghijk", "ΩéÆ─⠿", "あ1り234が5と6う78", "ありがとう", "", "\x1b" * 4]
+):
+    pieces = cells.chop_cells(sample, 3)
+    lines.append(f"    let pieces{i} = rich.cells.chop_cells({q(sample)},3)?")
+    eq(f"pieces{i}.len()", len(pieces))
+    for j, piece in enumerate(pieces):
+        eq(f"pieces{i}[{j}]", piece)
+for version in VERSIONS:
+    eq(
+        f'rich.cells.set_cell_size("😀",2,{q(version)})',
+        cells.set_cell_size("😀", 2, version),
+    )
 end()
 group("emoji")
 for s in [

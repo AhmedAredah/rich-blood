@@ -24,7 +24,7 @@ from rich.syntax import Syntax
 palettes = sorted((name for _, name, _ in STYLES.values()))
 driver = r"""
 namespace rich.audit
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, rich.cells.InvalidCharacter } {
     for version in rich.cells.unicode_versions() {
         let table = rich.cells.cell_table(version)
         let output = "${table.unicode_version}\n"
@@ -32,11 +32,21 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
             let first = item.0
             let last = item.1
             let size = item.2
+            for point in [first,last] {
+                if point >= 0xd800 && point <= 0xdfff { continue }
+                let character = ""
+                std.text.push_scalar(mut character,point.to_u32())
+                assert rich.cells.get_character_cell_size(character,version)? == size
+            }
             output.push("$first $last $size\n")
         }
         output.push("selectors")
         for c in table.narrow_to_wide.chars() {
             let n = c.to_u64()
+            let base = ""
+            std.text.push_scalar(mut base,n.to_u32())
+            let with_selector = "$base️"
+            assert rich.cells.cell_len(with_selector,version) == rich.cells.cell_len(base,version)+1
             output.push(" $n")
         }
         output.push("\n")

@@ -33,10 +33,11 @@ pub fn divide_line(text: str, width: u64, fold: bool = true) -> Vec<u64> {
         let n = rich.cells.cell_len(std.text.trim_end(item.2),"auto")
         if used + n <= width { used += rich.cells.cell_len(item.2,"auto") }
         else if n > width && fold && width > 0 {
-            for piece in rich.cells.chop_cells(item.2,width,"auto") {
+            let pieces = rich.cells.chop_cells(item.2,width,"auto") ?? []
+            for i in 0..pieces.len() {
                 if start > 0 { breaks.push(start) }
-                used = rich.cells.cell_len(piece,"auto")
-                start += std.text.char_count(piece)
+                if i+1 == pieces.len() { used = rich.cells.cell_len(pieces[i],"auto") }
+                else { start += std.text.char_count(pieces[i]) }
             }
         } else {
             if start > 0 { breaks.push(start) }

@@ -6,7 +6,9 @@ Blood 0.0.26 uses dotted namespaces, companion functions and explicit borrowing.
 
 ## Outstanding differences
 
-The checklist tracks unfinished behavior. The inventory is a source reference, not a compatibility claim. The package currently targets native Blood callers. No Python import bridge has been implemented. Numeric values are bounded by Blood field types. Pure width helpers use the latest table for auto. The environment-aware `rich._unicode_data.load()` reads UNICODE_VERSION. Numeric versions select the nearest supported version at or below the request, bounded by the oldest table. Cell length caching, complete exception parity and platform-specific behavior require review.
+The checklist tracks unfinished behavior. The inventory is a source reference, not a compatibility claim. The package currently targets native Blood callers. No Python import bridge has been implemented. Numeric values are bounded by Blood field types. Pure width helpers use the latest table for auto. The environment-aware `rich._unicode_data.load()` reads UNICODE_VERSION. Numeric versions select the nearest supported version at or below the request, bounded by the oldest table. Complete exception parity and platform-specific behavior require review.
+
+The pure `cached_cell_len` and `cell_len` functions share immutable Unicode tables and fast paths for common single-cell ranges. Each measurement caches the last two width intervals it looked up. They have no persistent least-recently-used cache because mutable shared storage would add a service requirement to every caller. `get_character_cell_size` fails with `InvalidCharacter` for input other than one scalar. `chop_cells` fails with `InvalidCellWidth` for the zero-step slice that raises a Python ValueError. Propagate these failures with `?`.
 
 Blood reserves the method names `copy` and `clone`, including escaped spellings. The four affected methods have these equivalents.
 

@@ -11,6 +11,23 @@ PROGRAM = r"""namespace bench
 
 pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
     let c = rich.console.Console.new()
+    for base in ["abcdefgh","─┼─┼─┼─┼","αβγδηθ","a界b😀","©️❤️"] {
+        let text = std.text.repeat(base,1024)
+        let size = rich.cells.cell_len(text)
+        let half = std.text.repeat(base,512)
+        let times: Vec<u64> = []
+        for trial in 0..21 {
+            let begin = std.perf.now_ns()
+            let split = rich.cells.split_text(text,(size/2).to_i64())
+            let count = rich.cells.cell_len(text)
+            let elapsed = std.perf.now_ns()-begin
+            if trial > 0 { times.push(elapsed) }
+            assert count == size && split.0 == half && split.1 == half
+        }
+        times.sort()
+        let ns = times[10]
+        std.sys.Stdio.write_out("1024 groups of $base, median split and measure $ns ns\n")?
+    }
     let sizes: Vec<u64> = [128,512,2048]
     for count in sizes {
         for overlap in [false,true] {

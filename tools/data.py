@@ -50,6 +50,12 @@ with (root / "src/generated/data.blood").open("w", encoding="utf-8", newline="\n
         + ", ".join(map(lit, VERSIONS))
         + "] }"
     )
+    emit("priv fn exact_version(version: str) -> bool {")
+    emit("    match version {")
+    emit("        " + " | ".join(map(lit, VERSIONS)) + " => true")
+    emit("        _ => false")
+    emit("    }")
+    emit("}")
     for name, fn in [
         (
             "widths",

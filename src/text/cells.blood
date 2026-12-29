@@ -25,24 +25,95 @@ pub fn is_printable(cp: u64) -> bool {
     lo%2 == 0
 }
 
-priv fn width(data: str, cp: u64) -> u64 {
+// Remember the two most recently resolved intervals within one measurement.
+// Alternating ASCII, CJK and emoji text then avoids repeat table searches.
+@derive(Copy)
+priv struct WidthCache {
+    recent: (u64,u64,u64) = empty_interval()
+    prior: (u64,u64,u64) = empty_interval()
+}
+
+priv fn empty_interval() -> (u64,u64,u64) { (0,0,0) }
+
+priv fn width(mut cache: WidthCache, data: str, cp: u64) -> u64 {
     if cp < 32 || (cp >= 127 && cp < 160) { return 0 }
-    if cp < 127 { return 1 }
+    if cp < 127 || single_non_ascii(cp) { return 1 }
     let lo: u64 = 0
+    if cache.recent.0 <= cp && cp <= cache.recent.1 { return cache.recent.2 }
+    if cache.prior.0 <= cp && cp <= cache.prior.1 { return cache.prior.2 }
+    cache.prior = cache.recent
     let hi = data.len() / 13
     while lo < hi {
         let mid = (lo + hi) / 2
         let pos = mid * 13
-        if cp < number(data, pos) { hi = mid }
-        else if cp > number(data, pos + 6) { lo = mid + 1 }
-        else { return data.byte(pos + 12).to_u64() - 48 }
+        let first = number(data,pos)
+        if cp < first { hi = mid; continue }
+        let last = number(data,pos+6)
+        if cp > last { lo = mid+1; continue }
+        let cells = data.byte(pos+12).to_u64()-48
+        cache.recent = (first,last,cells)
+        return cells
     }
+    cache.recent = (cp,cp,1)
     1
 }
 
-pub fn get_character_cell_size(character: str, unicode_version: str = "auto") -> u64 {
-    for c in character.chars() { return width(widths(resolve_version(unicode_version)), c.to_u64()) }
-    0
+@derive(Copy)
+pub struct InvalidCharacter { pub length: u64 }
+@derive(Copy)
+pub struct InvalidCellWidth {}
+
+pub fn get_character_cell_size(character: str, unicode_version: str = "auto") -> u64 fails { InvalidCharacter } {
+    let length = std.text.char_count(character)
+    if length != 1 { fail InvalidCharacter { length } }
+    let cache = WidthCache {}
+    for c in character.chars() { return width(mut cache,widths(resolve_version(unicode_version)),c.to_u64()) }
+    fail InvalidCharacter { length }
+}
+
+// These intervals have width one in every supported version. Rich uses them
+// to choose character slicing, including Python's negative slice positions.
+priv fn single_count(text: str) -> Option<u64> {
+    let n: u64 = 0
+    for c in text.chars() {
+        let cp = c.to_u64()
+        if cp < 32 || (cp > 126 && !single_non_ascii(cp)) { return .None }
+        n += 1
+    }
+    .Some(n)
+}
+
+priv fn single_non_ascii(cp: u64) -> bool {
+    (cp >= 160 && cp <= 172) || (cp >= 174 && cp <= 767) ||
+    (cp >= 880 && cp <= 1154) || (cp >= 9472 && cp <= 9724) ||
+    (cp >= 10240 && cp <= 10495)
+}
+
+priv fn single_offset(text: str, count: u64, limit: u64) -> u64 {
+    if limit >= count { return text.len() }
+    if text.len() == count { return limit }
+    let n: u64 = 0
+    for item in std.text.char_indices(text) {
+        if n == limit { return item.0 }
+        n += 1
+    }
+    text.len()
+}
+
+// The generated selector string is sorted by scalar value. Search it in
+// place, rounding each midpoint back to the start of its UTF-8 sequence.
+priv fn widens(wide: str, previous: u64) -> bool {
+    let lo: u64 = 0
+    let hi = wide.len()
+    while lo < hi {
+        let mid = std.text.floor_char_boundary(wide,(lo+hi)/2)
+        let end = mid+std.text.scalar_len(wide.byte(mid))
+        for c in wide[mid..end].chars() {
+            if previous == c.to_u64() { return true }
+            if previous < c.to_u64() { hi = mid } else { lo = end }
+        }
+    }
+    false
 }
 
 priv fn offsets(text: str) -> Vec<u64> {
@@ -55,6 +126,7 @@ priv fn offsets(text: str) -> Vec<u64> {
 pub fn split_graphemes(text: str, unicode_version: str = "auto") -> (Vec<CellSpan>, u64) {
     let version = resolve_version(unicode_version)
     let data = widths(version)
+    let cache = WidthCache {}
     let wide = selectors(version)
     let spans: Vec<CellSpan> = []
     let total: u64 = 0
@@ -63,16 +135,14 @@ pub fn split_graphemes(text: str, unicode_version: str = "auto") -> (Vec<CellSpa
     let index: u64 = 0
     for char in text.chars() {
         let cp = char.to_u64()
-        let w = width(data, cp)
+        let w = width(mut cache,data,cp)
         let end = index + 1
         if (skip || cp == 8205 || cp == 65039 || w == 0) && spans.len() > 0 {
             let last = spans.len() - 1
             let span = spans[last]
             let extra: u64 = 0
             if !skip && cp == 65039 && previous != 0 {
-                for candidate in wide.chars() {
-                    if candidate.to_u64() == previous { extra = 1; previous = 0; break }
-                }
+                if widens(wide,previous) { extra = 1; previous = 0 }
             }
             skip = !skip && cp == 8205
             spans[last] = CellSpan { start: span.start, end, width: span.width + extra }
@@ -88,11 +158,13 @@ pub fn split_graphemes(text: str, unicode_version: str = "auto") -> (Vec<CellSpa
 }
 
 pub fn cell_len(text: str, unicode_version: str = "auto") -> u64 {
+    if single_count(text) is .Some(n) { return n }
     let version = resolve_version(unicode_version)
     let data = widths(version)
+    let cache = WidthCache {}
     let total: u64 = 0
     if !text.contains("‍") && !text.contains("️") {
-        for c in text.chars() { total += width(data,c.to_u64()) }
+        for c in text.chars() { total += width(mut cache,data,c.to_u64()) }
         return total
     }
     // Width calculation skips the scalar following a joiner, even a leading one.
@@ -105,14 +177,12 @@ pub fn cell_len(text: str, unicode_version: str = "auto") -> u64 {
         if cp == 8205 { skip = true; continue }
         if cp == 65039 {
             if previous != 0 {
-                for candidate in wide.chars() {
-                    if candidate.to_u64() == previous { total += 1; break }
-                }
+                if widens(wide,previous) { total += 1 }
                 previous = 0
             }
             continue
         }
-        let cells = width(data,cp)
+        let cells = width(mut cache,data,cp)
         if cells > 0 { previous = cp; total += cells }
     }
     total
@@ -121,6 +191,11 @@ pub fn cell_len(text: str, unicode_version: str = "auto") -> u64 {
 pub fn cached_cell_len(text: str, unicode_version: str = "auto") -> u64 { cell_len(text, unicode_version) }
 
 pub fn split_text(text: str, cell_position: i64, unicode_version: str = "auto") -> (str, str) {
+    if single_count(text) is .Some(count) {
+        let index = if cell_position < 0 { std.num.max(0,count.to_i64()+cell_position) } else { cell_position }
+        let cut = single_offset(text,count,index.to_u64())
+        return (text[0..cut].clone(),text[cut..text.len()].clone())
+    }
     if cell_position <= 0 { return ("", text.clone()) }
     let limit = cell_position.to_u64()
     let indices = offsets(text)
@@ -141,15 +216,35 @@ pub fn split_text(text: str, cell_position: i64, unicode_version: str = "auto") 
 
 pub fn set_cell_size(text: str, total: u64, unicode_version: str = "auto") -> str {
     if total == 0 { return "" }
-    let size = cell_len(text, unicode_version)
+    // Rich measures with the default table and uses the requested version for clipping.
+    let size = cell_len(text)
     if size > total { return split_text(text, total.to_i64(), unicode_version).0 }
     let out = text.clone()
     out.push(std.text.repeat(" ", total - size))
     out
 }
 
-pub fn chop_cells(text: str, width: u64, unicode_version: str = "auto") -> Vec<str> {
+pub fn chop_cells(text: str, width: u64, unicode_version: str = "auto") -> Vec<str> fails { InvalidCellWidth } {
     let out: Vec<str> = []
+    if single_count(text) is .Some(count) {
+        if width == 0 { fail InvalidCellWidth {} }
+        let at: u64 = 0
+        if count == text.len() {
+            while at < count {
+                let next = at+std.num.min(count-at,width)
+                out.push(text[at..next].clone())
+                at = next
+            }
+        } else {
+            let n: u64 = 0
+            for item in std.text.char_indices(text) {
+                if n == width { out.push(text[at..item.0].clone()); at = item.0; n = 0 }
+                n += 1
+            }
+            if at < text.len() { out.push(text[at..text.len()].clone()) }
+        }
+        return out
+    }
     let indices = offsets(text)
     let result = split_graphemes(text, unicode_version)
     let used: u64 = 0
@@ -167,13 +262,19 @@ pub fn chop_cells(text: str, width: u64, unicode_version: str = "auto") -> Vec<s
     out
 }
 
+test "invalid character lengths and zero step fail explicitly" {
+    assert (try get_character_cell_size("")).is_err()
+    assert (try get_character_cell_size("ab")).is_err()
+    assert (try chop_cells("abc",0)).is_err()
+}
+
 test "grapheme widths, selectors, joiners and half cells" {
     assert cell_len("👩‍🔧", "auto") == 2
     assert cell_len("❤️", "auto") == 2
     assert cell_len("é", "auto") == 1
     assert set_cell_size("😽😽", 3, "auto") == "😽 "
     assert split_text("a中b", 2, "auto").1 == " b"
-    assert chop_cells("a中b", 2, "auto").len() == 3
+    assert chop_cells("a中b", 2, "auto")?.len() == 3
 }
 
 priv fn version_numbers(version: str) -> Option<(i64,i64,i64)> {
@@ -189,6 +290,7 @@ priv fn version_numbers(version: str) -> Option<(i64,i64,i64)> {
 
 pub fn resolve_version(version: str) -> str {
     if version == "auto" || version == "latest" { return "17.0.0" }
+    if exact_version(version) { return version.clone() }
     let .Some(v) = version_numbers(version) else { return "17.0.0" }
     let result = "4.1.0"
     for candidate in unicode_versions() {
