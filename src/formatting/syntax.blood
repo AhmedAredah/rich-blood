@@ -356,6 +356,7 @@ impl rich.console.ConsoleRenderable for Syntax {
         let uncropped = (options.no_wrap ?? false) && !value.word_wrap && (value.line_numbers || value.line_range is .Some(_))
         let width = if uncropped { available } else { std.num.min(available,value.code_width ?? available) }
         let padded = pad.0+pad.1+pad.2+pad.3 > 0
+        let soft = uncropped && !padded && options.overflow == "ignore"
         let fill = !text.style.is_empty()
         let result: Vec<rich.text.Text> = []
         let blank = rich.text.Text.new(std.text.repeat(" ",options.max_width),text.style)
@@ -364,7 +365,8 @@ impl rich.console.ConsoleRenderable for Syntax {
             if i+1 < (bounds.0 ?? 1) || i+1 > (bounds.1 ?? lines.len()) { continue }
             let n = i+value.start_line
             let line = lines.lines[i].clone()
-            let parts = line.wrap(console,width,"","fold",value.tab_size,.Some(!value.word_wrap || (options.no_wrap ?? false)))
+            let parts = if soft { rich.containers.Lines { lines: [line.clone()] } }
+                else { line.wrap(console,width,"","fold",value.tab_size,.Some(!value.word_wrap || (options.no_wrap ?? false))) }
             for j in 0..parts.len() {
                 let row = rich.text.Text.new()
                 if pad.3 > 0 { row.append(std.text.repeat(" ",pad.3),text.style) }
@@ -379,10 +381,10 @@ impl rich.console.ConsoleRenderable for Syntax {
                 } else if gutter > 0 { row.append(std.text.repeat(" ",gutter),text.style) }
                 let piece = parts.lines[j].clone()
                 piece.style = text.style.clone()
-                piece.truncate(width,"crop",fill && !uncropped)
+                if !soft { piece.truncate(width,"crop",fill && !uncropped) }
                 row.append_text(piece)
                 if pad.1 > 0 { row.append(std.text.repeat(" ",pad.1),text.style) }
-                row.truncate(options.max_width,"crop",false)
+                if !soft { row.truncate(options.max_width,"crop",false) }
                 if padded {
                     let used = row.cell_len()
                     if used < options.max_width { row.append(std.text.repeat(" ",options.max_width-used),text.style) }

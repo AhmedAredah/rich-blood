@@ -1,0 +1,225 @@
+namespace rich.commands
+
+@derive(cli.Command)
+pub struct JsonArgs {
+    @cli.Command(positional: true, help: "Path to file, or - for stdin")
+    path: str
+    @cli.Command(short: "i", default: "2", help: "Number of spaces in an indent")
+    indent: i64
+}
+@derive(cli.Command)
+pub struct MarkdownArgs {
+    @cli.Command(positional: true, help: "Path to Markdown file, or - for stdin")
+    path: str
+    @cli.Command(short: "c", help: "Force color for non-terminals")
+    force_color: bool
+    @cli.Command(short: "t", default: "monokai", help: "Pygments code theme")
+    code_theme: str
+    @cli.Command(short: "i", help: "Inline code lexer")
+    inline_code_lexer: Option<str>
+    @cli.Command(short: "y", help: "Enable hyperlinks")
+    hyperlinks: bool
+    @cli.Command(short: "w", help: "Width of output")
+    width: Option<u64>
+    @cli.Command(short: "j", help: "Enable full text justification")
+    justify: bool
+    @cli.Command(short: "p", help: "Use a pager to scroll output")
+    page: bool
+}
+@derive(cli.Command)
+pub struct SyntaxArgs {
+    @cli.Command(positional: true, help: "Path to file, or - for stdin")
+    path: str
+    @cli.Command(short: "c", help: "Force color for non-terminals")
+    force_color: bool
+    @cli.Command(short: "i", help: "Display indent guides")
+    indent_guides: bool
+    @cli.Command(short: "l", help: "Render line numbers")
+    line_numbers: bool
+    @cli.Command(short: "w", help: "Width of output")
+    width: Option<u64>
+    @cli.Command(short: "r", help: "Word wrap long lines")
+    wrap: bool
+    @cli.Command(short: "s", help: "Enable soft wrapping mode")
+    soft_wrap: bool
+    @cli.Command(short: "t", default: "monokai", help: "Pygments theme")
+    theme: str
+    @cli.Command(short: "b", help: "Override background color")
+    background_color: Option<str>
+    @cli.Command(short: "x", help: "Lexer name")
+    lexer: Option<str>
+    @cli.Command(short: "p", default: "0", help: "Padding")
+    padding: u64
+    @cli.Command(help: "Line number to highlight")
+    highlight_line: Option<i64>
+}
+@derive(Copy,cli.Command)
+pub struct StylesArgs {
+    @cli.Command(help: "Export as HTML table")
+    html: bool
+}
+@derive(cli.Command)
+pub struct EmojiArgs {
+    @cli.Command(positional: true, help: "Optional HTML output path")
+    path: Option<str>
+}
+
+priv fn input(path: str) -> str needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let text = if path == "-" { std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()? } else { std.sys.Fs.read_text(path)? }
+    text.replace("\r\n","\n").replace("\r","\n")
+}
+
+priv fn output(width: Option<u64>, color: bool) -> rich.console.Console needs { std.sys.Env, std.sys.Stdio } {
+    let console = rich.console.Console.from_environment(if color { .Some(true) } else { .None })
+    if width is .Some(n) { console.width = n }
+    console
+}
+
+priv fn styles(html: bool) needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    let console = if html { rich.console.Console.new(width: 70,record: true) } else { rich.console.Console.from_environment() }
+    let table = rich.table.Table.new(["Name","Styling"])
+    let defaults = rich.default_styles.DEFAULT_STYLES()
+    for name in rich.default_styles.ordered_names() {
+        let style = defaults.get(name)?.clone()
+        let row: Vec<rich.table.Cell> = [.Text(rich.text.Text.new(name,style)),.Raw(style.clone())]
+        table.add_row(row)
+    }
+    if !html { console.print(table)?; return }
+    provide { std.sys.Stdio.Capture } { console.print(table)? }
+    let document = console.export_html(rich.terminal_theme.DEFAULT_TERMINAL_THEME(),true,rich._export_format.CONSOLE_HTML_FORMAT,true)?
+    std.sys.Stdio.write_out("$document\n")?
+}
+
+priv fn emoji(path: Option<str>) needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    let console = rich.console.Console.from_environment()
+    console.record = path.is_some()
+    let codes = rich.emoji.all_codes()
+    let names: Vec<str> = []
+    for name in codes.keys() { if !name.contains("‍") { names.push(name.clone()) } }
+    names.sort()
+    let entries: Vec<str> = []
+    for name in names {
+        let symbol = codes.get(name)?.clone()
+        entries.push("$symbol $name")
+    }
+    console.print(rich.columns.Columns.new(entries,column_first: true))?
+    if path is .Some(file) { console.save_html(file)? }
+}
+
+priv fn run(module: str, args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, cli.Usage } {
+    if module == "json" {
+        let options = cli.parse_versioned<JsonArgs>("json","",args)?
+        let source = try { input(options.path)? } catch {
+            std.sys.IoError { kind, .. } => {
+                let path = rich.pretty.pretty_repr(options.path)
+                let reason = kind.message()
+                std.sys.Stdio.write_err_bytes("Unable to read $path; $reason\n")?
+                return 255
+            }
+            std.Malformed { .. } => {
+                let path = rich.pretty.pretty_repr(options.path)
+                std.sys.Stdio.write_err_bytes("Unable to read $path; invalid UTF-8\n")?
+                return 255
+            }
+        }
+        let indent: u64 = if options.indent < 0 { 0 } else { options.indent.to_u64() }
+        if indent > rich.console.MAX_FORMAT_EXPANSION { fail std.Malformed { at: 0 } }
+        let document = try { rich.json.JSON.new(source,indent: .Some(indent))? } catch {
+            std.json.Bad { at, expected, .. } => {
+                let line: u64 = 1
+                let column: u64 = 1
+                let position: u64 = 0
+                for item in std.text.char_indices(source) {
+                    if item.0 >= at { break }
+                    position += 1
+                    if item.1 == 10 { line += 1; column = 1 }
+                    else { column += 1 }
+                }
+                std.sys.Stdio.write_err_bytes("JSONDecodeError: expected $expected at line $line column $column (char $position)\n")?
+                return 1
+            }
+        }
+        let console = rich.console.Console.from_environment()
+        console.print(document,soft_wrap: .Some(true))?
+    } else if module == "markdown" {
+        let options = cli.parse_versioned<MarkdownArgs>("markdown","",args)?
+        let text = input(options.path)?
+        let document = rich.markdown.Markdown.new(text, justify: if options.justify { "full" } else { "left" },
+            code_theme: options.code_theme.clone(), hyperlinks: options.hyperlinks, inline_code_lexer: options.inline_code_lexer ?? "")
+        let console = output(options.width,options.force_color)
+        if options.page { console.begin_capture() }
+        console.print(document)?
+        if options.page { rich.pager.SystemPager {}.show(console.end_capture())? }
+    } else if module == "syntax" {
+        let options = cli.parse_versioned<SyntaxArgs>("syntax","",args)?
+        let text = input(options.path)?
+        let lexer = options.lexer ?? (if options.path == "-" { "text" } else { rich.syntax.Syntax.guess_lexer(options.path,text) })
+        let highlights: Vec<u64> = []
+        if options.highlight_line is .Some(line) { if line > 0 { highlights.push(line.to_u64()) } }
+        let syntax = rich.syntax.Syntax.new(text,lexer,theme: options.theme.clone(),line_numbers: options.line_numbers,
+            word_wrap: options.wrap, background_color: options.background_color ?? "", indent_guides: options.indent_guides,
+            padding: [options.padding], highlight_lines: highlights)
+        let console = output(options.width,options.force_color)
+        console.print(syntax,soft_wrap: .Some(options.soft_wrap))?
+    } else if module == "default_styles" {
+        let options = cli.parse_versioned<StylesArgs>("default_styles","",args)?
+        styles(options.html)?
+    } else if module == "emoji" {
+        let options = cli.parse_versioned<EmojiArgs>("emoji","",args)?
+        emoji(options.path)?
+    } else if module == "diagnose" { rich.diagnose.report()? }
+    else {
+        let help = "Usage: rich <json|markdown|syntax|default_styles|emoji|diagnose> [options]\n"
+        if module == "--help" || module == "-h" { std.sys.Stdio.write_out(help)?; return 0 }
+        std.sys.Stdio.write_err_bytes(help)?
+        return 2
+    }
+    0
+}
+
+pub fn launch(module: str) needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let name = module.clone()
+    if name.is_empty() && !args.is_empty() {
+        name = args[0].clone()
+        args = args[1..args.len()].to_vec()
+    }
+    let code = try { run(name,args)? } catch {
+        cli.Usage { message, code, .. } => {
+            if code == 0 { std.sys.Stdio.write_out(message)? }
+            else { std.sys.Stdio.write_err_bytes(message)? }
+            code
+        }
+        std.sys.IoError { kind, path } => {
+            let reason = kind.message()
+            std.sys.Stdio.write_err_bytes("Unable to read or write '$path': $reason\n")?
+            1
+        }
+        _ => {
+            std.sys.Stdio.write_err_bytes("Unable to read or render input for $name\n")?
+            1
+        }
+    }
+    if code != 0 { std.sys.Process.exit(code) }
+}
+
+namespace rich.commands
+pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } { rich.commands.launch("")? }
+
+namespace rich.json
+pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } { rich.commands.launch("json")? }
+
+namespace rich.markdown
+pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } { rich.commands.launch("markdown")? }
+
+namespace rich.syntax
+pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } { rich.commands.launch("syntax")? }
+
+namespace rich.emoji
+pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } { rich.commands.launch("emoji")? }
+
+namespace rich.default_styles
+pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } { rich.commands.launch("default_styles")? }
+
+namespace rich.diagnose
+pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } { rich.commands.launch("diagnose")? }

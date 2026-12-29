@@ -184,3 +184,7 @@ Pass `Greeting { name: "Ada" }` directly to `console.print` or `rich.panel.Panel
 The three internal method resolution order helpers use `rich._inspect.TypeInfo` for a class and its ordered ancestors. Strings, 64-bit numbers, booleans, vectors and string-keyed maps expose their built-in equivalents. For a custom value, implement `TypeHierarchy.class_info` and supply the linearized ancestors, excluding the class itself. The helper adds `builtins.object` when absent.
 
 The 21 version-specific Python data modules share the native `rich.cells.cell_table(version)` decoder. The optional Kernel32 service replaces the Python `windll` object. The remaining unmatched internal declarations are generic variables and a callback type.
+
+## Command-line entry points
+
+Blood uses compiled executables in place of Python's module launcher. Build `rich.commands.main` for the dispatcher, or use the `main` function in `rich.json`, `rich.markdown`, `rich.syntax`, `rich.default_styles`, `rich.emoji` or `rich.diagnose` directly. The feature card remains available through `rich.demo.main`. Blood's command parser supplies usage text and diagnostic wording. Invalid JSON reports its line and column. File errors use the platform's I/O description. The Markdown pager respects the native system pager settings described above.

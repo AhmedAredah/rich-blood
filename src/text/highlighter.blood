@@ -15,8 +15,12 @@ priv fn highlight_span(mut text: Text, span: regex.Span, style: str, mut offset:
 }
 
 pub fn Text.highlight_regex(mut text: Text, re_highlight: str, style: str = "", style_prefix: str = "") -> u64 fails { regex.Refused } {
-    let offset = Offset {}
     let matcher = regex.compile_pcre(re_highlight)?
+    text.highlight_matcher(matcher,style,style_prefix)
+}
+
+pub fn Text.highlight_matcher(mut text: Text, matcher: regex.PcreMatcher, style: str, style_prefix: str) -> u64 {
+    let offset = Offset {}
     let names = matcher.capture_names()
     let input = std.bytes.of_str(text.plain)
     let count: u64 = 0
@@ -198,4 +202,13 @@ test "string inputs and independent JSON key detection" {
     let text = h.__call__("{\"a\":1}")?
     assert text.spans.len() == 1 && text.spans[0].style == "json.key"
     assert text.spans[0].start == 1 && text.spans[0].end == 4
+}
+
+namespace rich.highlighter
+test "repr numbers stop before presentation selectors" {
+    let text = rich.text.Text.new("8️⃣ eight")
+    highlight_repr(mut text)
+    assert text.spans.len() == 1
+    assert text.spans[0].style == "repr.number"
+    assert text.spans[0].start == 0 && text.spans[0].end == 1
 }

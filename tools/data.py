@@ -167,14 +167,22 @@ with (root / "src/generated/data.blood").open("w", encoding="utf-8", newline="\n
     emit(
         "namespace rich.default_styles\npub fn DEFAULT_STYLES() -> Map<str,str> {\n    let result: Map<str,str> = Map.new()"
     )
-    for k, v in sorted(DEFAULT_STYLES.items()):
+    for k, v in DEFAULT_STYLES.items():
         emit("    result.insert(" + lit(k) + ", " + lit(str(v)) + ")")
     emit("    result\n}")
+    emit(
+        "pub fn ordered_names() -> Vec<str> { ["
+        + ", ".join(map(lit, DEFAULT_STYLES))
+        + "] }"
+    )
     from rich.highlighter import ISO8601Highlighter, JSONHighlighter, ReprHighlighter
 
     emit("namespace rich.highlighter")
 
     def native_pattern(pattern):
+        # The Blood regex engine treats variation selectors as word characters.
+        # In Python a number can end just before an emoji presentation selector.
+        pattern = pattern.replace(r"\b|0x[0-9a-fA-F]*", r"(?:\b|(?=[︎️]))|0x[0-9a-fA-F]*")
         # Blood supports lookaheads but not conditional subpatterns. Validate
         # separator consistency without changing the named capture positions.
         if "(?(hyphen)" in pattern:

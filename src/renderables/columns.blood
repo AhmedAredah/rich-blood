@@ -66,11 +66,20 @@ impl rich.console.ConsoleRenderable for Columns {
         let p = rich.padding.Padding.unpack(value.padding) ?? (0,1,0,1)
         let gap = std.num.max(p.1,p.3)
         let widths: Vec<u64> = []
+        let items: Vec<rich.table.Cell> = []
+        let patterns = if value.content.len() < n { console.column_matchers() } else { [] }
         let largest: u64 = 0
         for i in 0..n {
-            let w = if value.content.lookup(i) is .Some(item) {
-                item.__rich_measure__(console,options)?.maximum.to_u64()
-            } else { console.render_str(value.renderables[i])?.measure_content(console,options).maximum.to_u64() }
+            let w: u64 = 0
+            if value.content.lookup(i) is .Some(item) {
+                w = item.__rich_measure__(console,options)?.maximum.to_u64()
+                items.push(item.clone())
+            } else {
+                let text = console.render_str(value.renderables[i],highlight: if patterns.is_empty() { .None } else { .Some(false) })?
+                for pattern in patterns { let _ = text.highlight_matcher(pattern,"","repr.") }
+                w = text.measure_content(console,options).maximum.to_u64()
+                items.push(.Text(move text))
+            }
             largest = std.num.max(largest,w)
             widths.push(w)
         }
@@ -106,7 +115,7 @@ impl rich.console.ConsoleRenderable for Columns {
             for j in 0..count {
                 let col = if value.right_to_left { count - 1 - j } else { j }
                 let i = position(n,count,row,col,value.column_first)
-                if i < n { cells.push(value.content.lookup(i) ?? rich.table.Cell.Raw(value.renderables[i].clone())) } else { cells.push(.Raw("")) }
+                if i < n { cells.push(items[i].clone()) } else { cells.push(.Raw("")) }
             }
             table.add_row(cells)
         }

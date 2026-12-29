@@ -34,6 +34,21 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.Marku
 
 Run `python tools/review.py` and `python tools/signatures.py` to update the [declared name](docs/reference/REVIEW.md), [inherited name](docs/reference/INHERITED.md) and [parameter](docs/reference/SIGNATURES.md) comparisons, including the [default-value review](docs/reference/DEFAULTS.md). Regenerate Python reference cases with `python tools/fixtures.py`, `python tools/renderer_fixtures.py` and `python tools/export_fixtures.py`. Run `blood test` to check native behavior against the committed fixtures. Run `python tools/consumer.py` to build and compare the sample application.
 
+## Command-line tools
+
+Build the command dispatcher with `blood build rich.commands.main -o ./rich-cli`. It takes a module name followed by that module's arguments. You can also build an individual command, for example `blood build rich.syntax.main -o ./rich-syntax`.
+
+```sh
+printf '%s\n' '{"name":"Rich"}' | ./rich-cli json - --indent 4
+./rich-cli markdown README.md --width 80 --hyperlinks
+./rich-cli syntax tools/data.py --line-numbers --highlight-line 12
+./rich-cli default_styles --html > styles.html
+./rich-cli emoji emoji.html
+./rich-cli diagnose
+```
+
+Use `-` for standard input with JSON, Markdown or syntax. Run a command with `--help` to see the flags supported by the Blood argument parser. Diagnostics report the current environment. Run `python tools/commands.py` to build and compare the native commands against the pinned checkout. Add `--standalone` to build each entry point separately.
+
 ## Terminal demo
 
 Build the feature card with `blood build rich.demo.main -o ./rich-demo` and run `./rich-demo`. The demo combines nested tables, styled Unicode text, a color gradient, Markdown, syntax and pretty printing. The public card constructor is `rich.__main__.make_test_card()`.

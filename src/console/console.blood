@@ -177,6 +177,19 @@ pub struct RenderStrOptions {
     pub highlight: Option<bool> = .None
     pub highlighter: Option<fn(mut rich.text.Text) -> ()> = .None
 }
+// Compile the built-in patterns once for a batch of column labels.
+pub fn Console.column_matchers(c: Console) -> Vec<regex.PcreMatcher> {
+    let patterns: Vec<regex.PcreMatcher> = []
+    if !c.highlight || c.settings.highlighter.is_some() { return patterns }
+    let highlighter = rich.highlighter.ReprHighlighter {}
+    for pattern in highlighter.highlights {
+        let compiled: Option<regex.PcreMatcher> = try regex.compile_pcre(pattern)
+        let .Some(matcher) = compiled else { return [] }
+        patterns.push(move matcher)
+    }
+    patterns
+}
+
 pub fn Console.render_str(c: Console, text: str, config: RenderStrOptions = RenderStrOptions {}) -> rich.text.Text fails { rich.errors.MarkupError } {
     let use_emoji = config.emoji ?? c.emoji
     let parsed = if config.markup ?? c.markup {
@@ -324,14 +337,21 @@ pub struct PrintOptions {
     pub new_line_start: bool = false
 }
 
-priv fn crop_output(mut text: rich.text.Text, width: u64) {
+priv fn crop_output(c: Console, mut text: rich.text.Text, width: u64) {
     let lines = text.plain.split("\n")
     let changed = for line in lines {
         if rich.cells.cell_len(line,"auto") > width { break true }
     } else { false }
     if changed {
         let parts = text.split("\n",false,true)
-        for i in 0..parts.lines.len() { parts.lines[i].truncate(width,"crop") }
+        for i in 0..parts.lines.len() {
+            if !parts.lines[i].spans.is_empty() && (parts.lines[i].plain.contains("️") || parts.lines[i].plain.contains("‍")) {
+                let segments = c.render_spans(parts.lines[i])
+                if rich.segment.Segment.get_line_length(segments) > width {
+                    parts.lines[i] = rich.text.from_segments(rich.segment.Segment.adjust_line_length(segments,width,"",false))
+                }
+            } else { parts.lines[i].truncate(width,"crop") }
+        }
         let cropped = rich.text.Text.new("\n").join(parts.lines)
         cropped.end = text.end.clone()
         text = move cropped
@@ -408,7 +428,7 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
         let body = output.strip_suffix("\n") ?? output.clone()
         if body.contains("\n") { c.line(1)? }
     }
-    if config.crop && !soft_wrap { crop_output(mut rendered,c.width) }
+    if config.crop && !soft_wrap { crop_output(c,mut rendered,c.width) }
     if c.hooks.is_empty() { c.print_text(rendered)?; return }
     let items: Vec<rich.text.Text> = [move rendered]
     for hook in c.hooks { items = hook.process_renderables(items) }

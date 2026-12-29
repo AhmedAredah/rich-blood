@@ -102,8 +102,8 @@ pub fn Console.clear_live(mut c: Console) fails { NotFound } {
     if c.live_stack.is_empty() { c.displayed_height = 0; c.painted_frame = .None }
 }
 
-pub fn Console.from_environment() -> Console needs { std.sys.Stdio,std.sys.Env } {
-    let settings = ConsoleSettings {}
+pub fn Console.from_environment(force_terminal: Option<bool> = .None) -> Console needs { std.sys.Stdio,std.sys.Env } {
+    let settings = ConsoleSettings { force_terminal }
     let names: Vec<str> = ["TERM","COLORTERM","FORCE_COLOR","NO_COLOR","COLUMNS","LINES","TTY_COMPATIBLE","TTY_INTERACTIVE"]
     for name in names {
         if std.sys.Env.var(name) is .Some(value) { settings._environ.insert(name.clone(),value.clone()) }

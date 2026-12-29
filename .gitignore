@@ -13,3 +13,6 @@ __pycache__/
 /rich-demo
 
 .ruff_cache/
+
+/rich-cli
+/rich-syntax

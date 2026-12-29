@@ -379,7 +379,8 @@ priv fn row_lines(t: Table, console: rich.console.Console, widths: Vec<u64>, row
         else if col.renderables.lookup(row) is .Some(cell) {
             if cell is .Text(text) { text.clone() } else { cell.__rich_console__(console,console.options().update_width(available))? }
         } else { console.render_str(col.cells[row],highlight: .Some(col.highlight))? }
-        let parts = parsed.wrap(console,available,"",col.overflow,parsed.tab_size,.Some(col.no_wrap)).lines.clone()
+        let simple = !parsed.plain.contains("\n") && !parsed.plain.contains("\t") && parsed.justify.is_empty() && parsed.cell_len() <= available
+        let parts: Vec<rich.text.Text> = if simple { [parsed.clone()] } else { parsed.wrap(console,available,"",col.overflow,parsed.tab_size,.Some(col.no_wrap)).lines.clone() }
         height = std.num.max(height,parts.len())
         columns.push(move parts)
     }
@@ -402,8 +403,20 @@ priv fn row_lines(t: Table, console: rich.console.Console, widths: Vec<u64>, row
             if y >= offset && y - offset < columns[i].len() { cell = columns[i][y - offset].clone() }
             cell.truncate(available, col.overflow, false)
             cell.align(col.justify, available, " ")
+            // The cell style covers alignment space, but excludes table padding.
+            if !cell.style.is_empty() && pad.0+pad.1 > 0 {
+                let style = cell.style.clone()
+                cell.style = ""
+                cell.stylize_before(style)
+            }
             cell.pad_left(pad.0, " ")
             cell.truncate(widths[i],"crop",true)
+            // A style boundary can split a variation selector from its base.
+            // Rich measures rendered segments separately at this stage.
+            if !cell.spans.is_empty() && cell.plain.contains("️") {
+                let rendered = rich.segment.Segment.get_line_length(console.render_spans(cell))
+                if rendered < widths[i] { cell.pad_right(widths[i]-rendered) }
+            }
             let base = match level {
                 "head" => "${t.header_style} ${col.header_style}",
                 "foot" => "${t.footer_style} ${col.footer_style}",
@@ -562,4 +575,18 @@ test "duplicating a column copies configuration without row contents" {
     assert column.header == "title"
     assert column.cells.is_empty() && column.renderables.is_empty()
     assert table.columns[0].cells.len() == 2
+}
+
+namespace rich.table
+test "a styled keycap occupies one cell across the presentation selector" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 8,highlight: false)
+        let table = Table.new([],show_header: false,width: .Some(8))
+        let label = rich.text.Text.new("8️⃣")
+        label.stylize("red",0,.Some(1))
+        table.add_row([label])
+        c.begin_capture()
+        c.print(table)?
+        assert c.end_capture() == "┌──────┐\n│ 8️⃣    │\n└──────┘\n"
+    }
 }
