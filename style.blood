@@ -35,7 +35,7 @@ pub fn Style.__bool__(s: Style) -> bool {
 }
 pub fn Style.__add__(s: Style, style: Style) -> Style { Style.combine([s.clone(),style.clone()]) }
 pub fn Style.from_meta(meta: Map<str,str>) -> Style { Style { meta: meta.clone() } }
-pub fn Style.on(meta: Map<str,str>, handlers: Map<str,str>) -> Style {
+pub fn Style.on(meta: Map<str,str> = Map.new(), handlers: Map<str,str> = Map.new()) -> Style {
     let s = Style.from_meta(meta)
     for key in handlers.keys() { s.meta.insert("@$key", handlers.lookup(key) ?? "") }
     s
@@ -119,7 +119,7 @@ pub fn Style.combine(styles: Vec<Style>) -> Style {
     result
 }
 
-pub fn Style.render(s: Style, text: str, color_system: str, legacy_windows: bool = false) -> str {
+pub fn Style.render(s: Style, text: str = "", color_system: str = "truecolor", legacy_windows: bool = false) -> str {
     if text.is_empty() || color_system.is_empty() { return text.clone() }
     let codes: Vec<str> = []
     let system: rich.color.ColorSystem = match color_system { "standard" => .STANDARD, "256" => .EIGHT_BIT, "windows" => .WINDOWS, _ => .TRUECOLOR }
@@ -161,7 +161,7 @@ pub fn Style.pick_first(values: Vec<Option<Style>>) -> Style fails { NotFound } 
     fail NotFound {}
 }
 
-pub fn Style.get_html_style(s: Style, theme: rich.terminal_theme.TerminalTheme) -> str {
+pub fn Style.get_html_style(s: Style, theme: rich.terminal_theme.TerminalTheme = rich.terminal_theme.DEFAULT_TERMINAL_THEME()) -> str {
     let parts: Vec<str> = []
     let reverse = s.attributes.lookup("reverse") ?? false
     let fg = if reverse { s.bgcolor.clone() } else { s.color.clone() }

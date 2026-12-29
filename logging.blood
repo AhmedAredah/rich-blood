@@ -38,7 +38,54 @@ pub struct RichHandler {
 
 pub fn RichHandler.KEYWORDS() -> Vec<str> { ["GET","POST","HEAD","PUT","DELETE","OPTIONS","TRACE","PATCH"] }
 pub fn RichHandler.HIGHLIGHTER_CLASS() -> rich.highlighter.ReprHighlighter { rich.highlighter.ReprHighlighter {} }
-pub fn RichHandler.new(options: RichHandler = RichHandler {}) -> RichHandler { options.clone() }
+pub struct HandlerOptions {
+    pub level: u64 = 0
+    pub console: rich.console.Console = rich.console.default_console()
+    pub show_time: bool = true
+    pub omit_repeated_times: bool = true
+    pub show_level: bool = true
+    pub show_path: bool = true
+    pub enable_link_path: bool = true
+    pub highlighter: Option<fn(mut rich.text.Text) -> ()> = .None
+    pub markup: bool = false
+    pub rich_tracebacks: bool = false
+    pub tracebacks_width: Option<u64> = .None
+    pub tracebacks_code_width: Option<u64> = .Some(88)
+    pub tracebacks_extra_lines: u64 = 3
+    pub tracebacks_theme: str = "ansi_dark"
+    pub tracebacks_word_wrap: bool = true
+    pub tracebacks_show_locals: bool = false
+    pub tracebacks_suppress: Vec<str> = []
+    pub tracebacks_max_frames: u64 = 100
+    pub locals_max_length: u64 = 10
+    pub locals_max_string: u64 = 80
+    pub log_time_format: str = "[%x %X]"
+    pub keywords: Vec<str> = ["GET","POST","HEAD","PUT","DELETE","OPTIONS","TRACE","PATCH"]
+}
+pub fn RichHandler.new(options: HandlerOptions = HandlerOptions {}) -> RichHandler { RichHandler {
+        level: options.level,
+        console: options.console.clone(),
+        show_time: options.show_time,
+        omit_repeated_times: options.omit_repeated_times,
+        show_level: options.show_level,
+        show_path: options.show_path,
+        enable_link_path: options.enable_link_path,
+        highlighter: options.highlighter,
+        markup: options.markup,
+        rich_tracebacks: options.rich_tracebacks,
+        tracebacks_width: options.tracebacks_width,
+        tracebacks_code_width: options.tracebacks_code_width,
+        tracebacks_extra_lines: options.tracebacks_extra_lines,
+        tracebacks_theme: options.tracebacks_theme.clone(),
+        tracebacks_word_wrap: options.tracebacks_word_wrap,
+        tracebacks_show_locals: options.tracebacks_show_locals,
+        tracebacks_suppress: options.tracebacks_suppress.clone(),
+        tracebacks_max_frames: options.tracebacks_max_frames,
+        locals_max_length: options.locals_max_length,
+        locals_max_string: options.locals_max_string,
+        log_time_format: options.log_time_format.clone(),
+        keywords: options.keywords.clone(),
+    } }
 
 pub fn RichHandler.get_level_text(h: RichHandler, record: LogRecord) -> rich.text.Text {
     let name = std.text.ascii_lower_str(record.levelname)
@@ -55,7 +102,7 @@ pub fn RichHandler.render_message(h: RichHandler, record: LogRecord, message: st
     result
 }
 
-pub fn RichHandler.render(mut h: RichHandler, record: LogRecord, message_renderable: rich.text.Text) -> rich.text.Text {
+pub fn RichHandler.render(mut h: RichHandler, record: LogRecord, traceback: Option<rich.traceback.Traceback>, message_renderable: rich.text.Text) -> rich.text.Text fails { rich.errors.MarkupError } {
     let output = rich.text.Text {}
     if h.show_time {
         let time = if h.omit_repeated_times && h.last_time == record.time { std.text.repeat(" ",record.time.len()) } else { record.time.clone() }
@@ -71,6 +118,10 @@ pub fn RichHandler.render(mut h: RichHandler, record: LogRecord, message_rendera
         output.pad_right(if used < h.console.width { h.console.width-used } else { 1 }," ")
         output.append(tail,"log.path")
     }
+    if traceback is .Some(report) {
+        output.append("\n","")
+        output.append_text(report.__rich_console__(h.console,h.console.options())?)
+    }
     output
 }
 
@@ -81,8 +132,7 @@ pub fn RichHandler.emit(mut h: RichHandler, record: LogRecord) needs { std.sys.S
         item.time = std.time.format_civil(now,h.log_time_format)
     }
     let message = h.render_message(item,item.message)?
-    let output = h.render(item,message)
-    h.console.print_text(output)?
+    let exception: Option<rich.traceback.Traceback> = .None
     if h.rich_tracebacks {
         if item.traceback is .Some(trace) {
             let report = rich.traceback.Traceback.new(trace.trace,
@@ -91,27 +141,76 @@ pub fn RichHandler.emit(mut h: RichHandler, record: LogRecord) needs { std.sys.S
                 word_wrap: h.tracebacks_word_wrap, show_locals: h.tracebacks_show_locals,
                 suppress: h.tracebacks_suppress.clone(), max_frames: h.tracebacks_max_frames,
                 locals_max_length: h.locals_max_length, locals_max_string: h.locals_max_string)
-            h.console.print_exception(report)?
+            exception = .Some(move report)
         }
     }
+    let output = h.render(item,exception,message)?
+    h.console.print_text(output)?
 }
 
 namespace rich.console
-pub fn Console.log(mut c: Console, message: str) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, rich.errors.MarkupError } {
-    let now = std.time.local(std.sys.Clock.wall())?
-    let timestamp = std.time.format_civil(now,"[%H:%M:%S]")
-    let output = rich.text.Text {}
-    output.append("$timestamp ","log.time")
-    output.append_text(c.render_str(message)?)
+pub struct LogOptions {
+    pub sep: str = " "
+    pub end: str = "\n"
+    pub style: str = ""
+    pub justify: str = ""
+    pub emoji: Option<bool> = .None
+    pub markup: Option<bool> = .None
+    pub highlight: Option<bool> = .None
+    pub log_locals: bool = false
+    pub _stack_offset: u64 = 1
+    pub frames: Vec<rich.traceback.Frame> = []
+}
+pub fn Console.log<T: ConsoleRenderable>(mut c: Console, objects: T, config: LogOptions = LogOptions {}) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, rich.errors.MarkupError } {
+    let target = c.clone()
+    target.markup = config.markup ?? c.markup
+    target.emoji = config.emoji ?? c.emoji
+    target.highlight = config.highlight ?? c.highlight
+    let options = target.options()
+    options.sep = config.sep.clone()
+    options.justify = config.justify.clone()
+    let output = rich.text.Text { end: config.end.clone() }
+    if c.settings.log_time {
+        let timestamp = if c.settings.get_datetime is .Some(clock) { clock().clone() }
+            else { std.time.format_civil(std.time.local(std.sys.Clock.wall())?,c.settings.log_time_format) }
+        output.append("$timestamp ","log.time")
+        options.max_width -= std.num.min(options.max_width,output.cell_len())
+    }
+    let content = objects.__rich_console__(target,options)?
+    if !config.style.is_empty() { content.stylize_before(config.style,0,.None) }
+    output.append_text(content)
+    if !config.frames.is_empty() && config._stack_offset <= config.frames.len() && config._stack_offset > 0 {
+        let frame = config.frames[config.frames.len()-config._stack_offset]
+        if c.settings.log_path {
+            let tail = "${frame.filename}:${frame.lineno}"
+            let total = output.cell_len()+rich.cells.cell_len(tail)
+            output.pad_right(if total < c.width { c.width-total } else { 1 }," ")
+            output.append(tail,"log.path")
+        }
+        if config.log_locals {
+            let scope = rich.scope.render_scope(frame.locals)
+            output.append("\n")
+            output.append_text(scope.__rich_console__(c,c.options())?)
+        }
+    }
     c.print_text(output)?
+}
+test "log honors print options and timestamp configuration" {
+    provide { std.sys.Host } {
+        let c = Console.new(log_time: false,log_path: false)
+        let parts: Vec<str> = ["[bold]one[/]","two"]
+        c.begin_capture()
+        c.log(parts,sep: "-",end: "!")?
+        assert c.end_capture() == "one-two!"
+    }
 }
 
 test "level formatting and repeated log times" {
     let h = rich.logging.RichHandler.new(show_path: false)
     let record = rich.logging.LogRecord { time: "[10:00]", message: "GET /" }
     let msg = h.render_message(record,record.message)?
-    assert h.render(record,msg).plain == "[10:00] INFO     GET /"
-    assert h.render(record,msg).plain == "        INFO     GET /"
+    assert h.render(record,.None,msg)?.plain == "[10:00] INFO     GET /"
+    assert h.render(record,.None,msg)?.plain == "        INFO     GET /"
     assert msg.spans[0].style == "repr.path"
     assert msg.spans[1].style == "logging.keyword"
 }

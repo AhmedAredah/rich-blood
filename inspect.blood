@@ -16,7 +16,7 @@ pub fn rich_repr(name: str, args: Vec<Argument>, angular: bool = false) -> str {
     let values = std.text.join(parts,", ")
     "$name($values)"
 }
-pub fn auto<T: RichReprResult>(name: str, object: T, angular: bool) -> str { rich_repr(name,object.__rich_repr__(),angular) }
+pub fn auto<T: RichReprResult>(name: str, object: T, angular: bool = false) -> str { rich_repr(name,object.__rich_repr__(),angular) }
 
 namespace rich._inspect
 pub struct Inspect<T> {

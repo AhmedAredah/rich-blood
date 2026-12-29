@@ -154,6 +154,7 @@ pub struct Update {
     pub advance: Option<f64> = .None
     pub description: Option<str> = .None
     pub visible: Option<bool> = .None
+    pub refresh: bool = false
     pub fields: Map<str,str> = Map.new()
 }
 
@@ -181,15 +182,29 @@ priv fn apply(mut task: Task, changes: Update, period: f64) {
     }
 }
 
-pub fn Progress.update(mut p: Progress, task_id: TaskID, changes: Update = Update {}) fails { NotFound } {
+pub fn Progress.update(mut p: Progress, task_id: TaskID, changes: Update = Update {}) needs { std.sys.Stdio } fails { NotFound,std.sys.IoError,rich.errors.MarkupError } {
+    apply_changes(mut p,task_id,changes)?
+    if changes.refresh { p.refresh()? }
+}
+priv fn apply_changes(mut p: Progress, task_id: TaskID, changes: Update) fails { NotFound } {
     let i = find_task(p,task_id)?
     let period = p.speed_estimate_period
     apply(mut p.tasks[i],changes,period)
 }
 pub fn Progress.advance(mut p: Progress, task_id: TaskID, advance: f64 = 1.0) fails { NotFound } {
-    p.update(task_id,Update { advance: .Some(advance) })?
+    apply_changes(mut p,task_id,Update { advance: .Some(advance) })?
 }
-pub fn Progress.reset(mut p: Progress, task_id: TaskID, start: bool = true, changes: Update = Update {}) fails { NotFound } {
+pub struct ResetOptions {
+    pub start: bool = true
+    pub total: Option<f64> = .None
+    pub completed: f64 = 0.0
+    pub visible: Option<bool> = .None
+    pub description: Option<str> = .None
+    pub fields: Map<str,str> = Map.new()
+}
+pub fn Progress.reset(mut p: Progress, task_id: TaskID, options: ResetOptions = ResetOptions {}) fails { NotFound } {
+    let start = options.start
+    let changes = Update { total: options.total, completed: .Some(options.completed), visible: options.visible, description: options.description.clone(), fields: options.fields.clone() }
     let i = find_task(p,task_id)?
     let task = p.tasks[i].clone()
     task.samples.clear()
@@ -212,7 +227,7 @@ test "task lifecycle, stable IDs and speed sampling" {
     assert progress.tasks[0].finished()
     progress.remove_task(b)?
     assert progress.finished()
-    progress.reset(a,true,Update {})?
+    progress.reset(a)?
     assert !progress.finished()
     let task = Task { id: a, description: "test", start_time: .Some(0.0), completed: 10.0, samples: [ProgressSample { timestamp: 1.0, completed: 6.0 }, ProgressSample { timestamp: 3.0, completed: 4.0 }] }
     assert (task.speed() ?? 0.0) == 2.0
@@ -226,7 +241,7 @@ test "custom columns, task fields and a supplied clock" {
     fields.insert("unit","files")
     let id = progress.add_task("Copy",true,.Some(10.0),2.0,true,fields)
     assert progress.tasks[0].get_time() == 27.0
-    progress.update(id,advance: .Some(3.0))?
+    provide { std.sys.Stdio.Capture } { progress.update(id,advance: .Some(3.0))? }
     let table = progress.get_renderable()?
     assert table.columns.len() == 2
     assert table.columns[0].cells[0].contains("Copy files")

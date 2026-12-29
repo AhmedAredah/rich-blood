@@ -154,6 +154,7 @@ pub fn pretty_repr<T: Represent>(_object: T, max_width: u64 = 80, indent_size: u
 }
 pub struct Pretty<T> {
     pub object: T
+    pub highlighter: Option<fn(mut rich.text.Text) -> ()> = .None
     pub indent_size: u64 = 4
     pub justify: str = ""
     pub overflow: str = "crop"
@@ -164,8 +165,10 @@ pub struct Pretty<T> {
     pub max_depth: Option<u64> = .None
     pub expand_all: bool = false
     pub margin: u64 = 0
+    pub insert_line: bool = false
 }
 pub struct PrettyOptions {
+    pub highlighter: Option<fn(mut rich.text.Text) -> ()> = .None
     pub indent_size: u64 = 4
     pub justify: str = ""
     pub overflow: str = "crop"
@@ -176,10 +179,13 @@ pub struct PrettyOptions {
     pub max_depth: Option<u64> = .None
     pub expand_all: bool = false
     pub margin: u64 = 0
+    pub insert_line: bool = false
 }
-pub fn Pretty.new<T: std.Clone>(object: T, options: PrettyOptions = PrettyOptions {}) -> Pretty<T> {
+pub fn Pretty.new<T: std.Clone>(_object: T, options: PrettyOptions = PrettyOptions {}) -> Pretty<T> {
     Pretty<T> {
-        object: object.clone(),
+        object: _object.clone(),
+        highlighter: options.highlighter,
+        insert_line: options.insert_line,
         indent_size: options.indent_size,
         justify: options.justify.clone(),
         overflow: options.overflow.clone(),
@@ -202,13 +208,36 @@ impl<T: Represent> rich.console.ConsoleRenderable for Pretty<T> {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let width = options.max_width - std.num.min(options.max_width,value.margin)
         let plain = pretty_repr(value.object,width,value.indent_size,value.max_length,value.max_string,value.max_depth,value.expand_all)
-        let result = rich.text.Text { plain, justify: value.justify.clone(), overflow: value.overflow.clone(), no_wrap: value.no_wrap }
-        if value.indent_guides { return result.with_indent_guides(.Some(value.indent_size)) }
+        let justify = if value.justify.is_empty() { options.justify.clone() } else { value.justify.clone() }
+        let overflow = if value.overflow.is_empty() { options.overflow.clone() } else { value.overflow.clone() }
+        let result = rich.text.Text.from_ansi(plain,"pretty",justify,overflow,value.no_wrap)
+        if value.highlighter is .Some(highlight) { highlight(mut result) }
+        else { rich.highlighter.highlight_repr(mut result) }
+        if value.indent_guides && !options.ascii_only() {
+            result = result.with_indent_guides(.Some(value.indent_size),"│","repr.indent")
+        }
+        if value.insert_line && result.plain.contains("\n") {
+            let output = rich.text.Text.new("\n")
+            output.append_text(result)
+            return output
+        }
         result
     }
 }
-pub fn pprint<T: Represent + std.Clone>(object: T) needs { std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, rich.errors.MarkupError } {
-    rich.print(Pretty.new(object))?
+pub struct PPrintOptions {
+    pub console: Option<rich.console.Console> = .None
+    pub indent_guides: bool = true
+    pub max_length: Option<u64> = .None
+    pub max_string: Option<u64> = .None
+    pub max_depth: Option<u64> = .None
+    pub expand_all: bool = false
+}
+pub fn pprint<T: Represent + std.Clone>(_object: T, options: PPrintOptions = PPrintOptions {}) needs { std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, rich.errors.MarkupError } {
+    let item = Pretty.new(_object,indent_guides: options.indent_guides,max_length: options.max_length,max_string: options.max_string,max_depth: options.max_depth,expand_all: options.expand_all)
+    if options.console is .Some(selected) {
+        let console = selected.clone()
+        console.print(item)?
+    } else { rich.print(item)? }
 }
 
 test "pretty lists, tuples and mapping keys" {
@@ -229,20 +258,44 @@ test "pretty limits count Unicode characters and nested containers" {
 }
 
 namespace rich.scope
-pub fn render_scope<T: rich.pretty.Represent + std.Clone>(scope: Map<str,T>, title: str = "", sort_keys: bool = true) -> rich.panel.Panel<rich.table.Table> {
+pub struct ScopeOptions {
+    pub title: str = ""
+    pub sort_keys: bool = true
+    pub indent_guides: bool = false
+    pub max_length: Option<u64> = .None
+    pub max_string: Option<u64> = .None
+    pub max_depth: Option<u64> = .None
+    pub overflow: str = ""
+}
+priv fn sort_key(key: str) -> str {
+    let prefix = if key.starts_with("__") { "0" } else { "1" }
+    "$prefix${std.text.ascii_lower_str(key)}"
+}
+pub fn render_scope<T: rich.pretty.Represent + std.Clone>(scope: Map<str,T>, options: ScopeOptions = ScopeOptions {}) -> rich.panel.Panel<rich.table.Table> {
     let keys = scope.keys()
-    if sort_keys { keys.sort() }
-    let table = rich.table.Table.grid([],[0,1])
-    table.add_column("")
-    table.columns[0].justify = "right"
-    for key in keys {
-        if scope.lookup(key) is .Some(value) {
-            table.add_row(["$key =",rich.markup.escape(rich.pretty.pretty_repr(value,80,4))])
+    if options.sort_keys {
+        for i in 1..keys.len() {
+            let j = i
+            while j > 0 && sort_key(keys[j]) < sort_key(keys[j-1]) {
+                let swap = keys[j].clone()
+                keys[j] = keys[j-1].clone()
+                keys[j-1] = move swap
+                j -= 1
+            }
         }
     }
-    let panel = rich.panel.Panel.fit(table)
-    panel.title = title.clone()
-    panel
+    let table = rich.table.Table.grid([],[0,1])
+    table.add_column("",justify: "right")
+    for key in keys {
+        if scope.lookup(key) is .Some(value) {
+            let name = rich.text.Text.new(key,if key.starts_with("__") { "scope.key.special" } else { "scope.key" })
+            name.append(" =","scope.equals")
+            let item = rich.pretty.Pretty.new(value.to_node(),indent_guides: options.indent_guides,max_length: options.max_length,max_string: options.max_string,max_depth: options.max_depth,overflow: options.overflow.clone())
+            let row: Vec<rich.table.Cell> = [.Text(name),.Pretty(item)]
+            table.add_row(row)
+        }
+    }
+    rich.panel.Panel.fit(table,title: options.title.clone(),border_style: "scope.border")
 }
 
 namespace rich.pretty

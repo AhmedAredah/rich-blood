@@ -28,7 +28,15 @@ priv fn closing(text: str, i: u64) -> u64 {
     0
 }
 
-pub fn escape(markup: str) -> str {
+priv fn escape_backslashes(backslashes: str, text: str) -> str {
+    "$backslashes$backslashes\\$text"
+}
+pub fn escape(markup: str, _escape: Option<fn(fn(str,str) -> str,str) -> str> = .None) -> str {
+    if _escape is .Some(substitute) {
+        let escaped = substitute(escape_backslashes,markup).clone()
+        if escaped.ends_with("\\") && !escaped.ends_with("\\\\") { escaped.push("\\") }
+        return escaped
+    }
     let result = ""
     let start: u64 = 0
     let slashes: u64 = 0

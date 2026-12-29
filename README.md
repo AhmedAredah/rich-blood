@@ -39,3 +39,5 @@ The optional package in [adapters/win32](adapters/win32) binds the legacy Window
 Run `python tools/windows_adapter.py` to type-check the two packages in a separate workspace and exercise the adapter tests. On Linux these tests check coordinate packing and the unsupported-platform error. A Windows run is still required for the Kernel32 calls.
 
 For a full local review, run `python tools/verify.py`. It regenerates data, reference output and API reports in a temporary directory, checks for drift, then runs the compiler, linter, native tests and isolated application builds. Use `--references-only` to check the generated files without compiling.
+
+The lint configuration allows `unwired_export` because library operations can be called exclusively by downstream applications. The public API inventory and consumer tests cover exports separately. All other lint rules retain their default settings.

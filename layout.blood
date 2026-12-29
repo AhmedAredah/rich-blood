@@ -79,7 +79,7 @@ priv fn collect(l: Layout, c: rich.console.Console, area: rich.region.Region, mu
     let parts = divide(l.children,area,l.splitter == "row")
     if parts.is_empty() {
         let opts = c.options().update_dimensions(area.width.to_u64(),area.height.to_u64())
-        let lines = c.render_lines(l.renderable,opts,"",true,false)?
+        let lines = c.render_lines(l.renderable,.Some(opts),"",true,false)?
         map.entries.push((l.name.clone(),LayoutRender { r#region: area, render: lines }))
     } else {
         for part in parts { collect(part.0,c,part.1,mut map)? }

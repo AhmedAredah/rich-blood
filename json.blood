@@ -4,6 +4,7 @@ pub struct JSONOptions {
     pub indent: Option<u64> = .Some(2)
     pub highlight: bool = true
     pub ensure_ascii: bool = false
+    pub allow_nan: bool = true
     pub sort_keys: bool = false
 }
 
@@ -24,11 +25,47 @@ priv fn collection(start: str, finish: str, parts: Vec<str>, depth: u64, options
     "$start$contents$finish"
 }
 
-priv fn format_value(value: std.json.Value, depth: u64, options: JSONOptions) -> str fails { std.json.Bad } {
+// Python's JSON reader accepts three extra number tokens. Replace only complete
+// tokens outside strings, then restore them while visiting the numeric nodes.
+priv fn extended_numbers(raw: str, mut numbers: Map<str,str>) -> str {
+    let prefix = "9100000000000000000"
+    while raw.contains(prefix) { prefix.push("0") }
+    let output = ""
+    let quoted = false
+    let start: u64 = 0
+    let i: u64 = 0
+    while i < raw.len() {
+        let c = raw.byte(i)
+        if quoted && c == 92 { i += 2; continue }
+        if c == 34 { quoted = !quoted; i += 1; continue }
+        if !quoted && (c == 78 || c == 73 || c == 45) {
+            let token = if c == 78 { "NaN" } else if c == 73 { "Infinity" } else { "-Infinity" }
+            let end = i+token.len()
+            if raw[i..raw.len()].starts_with(token) {
+                let before = if i == 0 { 32u8 } else { raw.byte(i-1) }
+                let after = if end == raw.len() { 32u8 } else { raw.byte(end) }
+                if (before <= 32 || before == 91 || before == 58 || before == 44) && (after <= 32 || after == 93 || after == 125 || after == 44) {
+                    let number = "$prefix$i"
+                    numbers.insert(number.clone(),token.clone())
+                    output.push(raw[start..i])
+                    output.push(number)
+                    i = end
+                    start = end
+                    continue
+                }
+            }
+        }
+        i += 1
+    }
+    output.push(raw[start..raw.len()])
+    output
+}
+
+priv fn format_value(value: std.json.Value, depth: u64, options: JSONOptions, numbers: Map<str,str>) -> str fails { std.json.Bad } {
     let parts: Vec<str> = []
     match value {
         .List { items } => {
-            for i in 0..items.len() { parts.push(format_value(items.get(i),depth+1,options)?) }
+            for i in 0..items.len() { parts.push(format_value(items.get(i),depth+1,options,numbers)?) }
             collection("[","]",parts,depth,options)
         }
         .Object { keys, values } => {
@@ -43,18 +80,21 @@ priv fn format_value(value: std.json.Value, depth: u64, options: JSONOptions) ->
             for name in order {
                 let i = positions.lookup(name) ?? 0
                 let key = scalar(std.json.encode(name),options)?
-                let item = format_value(values.get(i),depth+1,options)?
+                let item = format_value(values.get(i),depth+1,options,numbers)?
                 parts.push("$key: $item")
             }
             collection("{","}",parts,depth,options)
         }
+        .Number { value } => numbers.lookup(value.text) ?? value.text.clone()
         _ => scalar(value.encode(),options)?
     }
 }
 
 pub fn JSON.new(json: str, options: JSONOptions = JSONOptions {}) -> JSON fails { std.json.Bad } {
-    let data = std.json.Value.parse(json)?
-    let formatted = format_value(data,0,options)?
+    let numbers: Map<str,str> = Map.new()
+    let source = if options.allow_nan && (json.contains("NaN") || json.contains("Infinity")) { extended_numbers(json,mut numbers) } else { json.clone() }
+    let data = std.json.Value.parse(source)?
+    let formatted = format_value(data,0,options,numbers)?
     let text = rich.text.Text { plain: formatted, no_wrap: true }
     if options.highlight {
         let highlighter = rich.highlighter.JSONHighlighter {}
@@ -86,16 +126,27 @@ test "JSON sorting, duplicate keys, compact layout and ASCII escaping" {
     assert value.text.plain == "{\"a\": [{\"b\": 2, \"c\": 1}], \"z\": \"\\u4f60\"}"
 }
 
+test "extended JSON numbers do not alter strings, keys or valid numbers" {
+    let raw = "[NaN, Infinity, -Infinity, \"NaN\", {\"Infinity\": 91000000000000000000}]"
+    let result = JSON.new(raw,indent: .None,highlight: false)?
+    assert result.text.plain == raw
+    assert (try JSON.new(raw,allow_nan: false)).is_err()
+    assert (try JSON.new("[1NaN]")).is_err()
+    assert (try JSON.new("[-NaN]")).is_err()
+    assert (try JSON.new("[Infinity3]")).is_err()
+}
+
 namespace rich.console
 pub struct PrintJSONOptions {
     pub data: std.json.Value = .Null
     pub indent: Option<u64> = .Some(2)
     pub highlight: bool = true
     pub ensure_ascii: bool = false
+    pub allow_nan: bool = true
     pub sort_keys: bool = false
 }
 pub fn Console.print_json(mut c: Console, json: str = "", options: PrintJSONOptions = PrintJSONOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, std.json.Bad } {
-    let config = rich.json.JSONOptions { indent: options.indent, highlight: options.highlight, ensure_ascii: options.ensure_ascii, sort_keys: options.sort_keys }
+    let config = rich.json.JSONOptions { indent: options.indent, highlight: options.highlight, ensure_ascii: options.ensure_ascii, allow_nan: options.allow_nan, sort_keys: options.sort_keys }
     let raw = if json.is_empty() { options.data.encode() } else { json.clone() }
     let value = rich.json.JSON.new(raw,config)?
     c.print_text(value.text)?

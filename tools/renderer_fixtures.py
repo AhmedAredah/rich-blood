@@ -34,5 +34,64 @@ for name,values in {
 code = "x=1\ny = 234567890123"
 check("syntax layout",14,[(f'rich.syntax.Syntax {{ code: {quote(code)}, lexer: "python"{extra} }}',Syntax(code,"python",**opts)) for extra,opts in [
     ("",{}),(", line_numbers: true",dict(line_numbers=True)),(", padding: [1]",dict(padding=1)),(", word_wrap: true",dict(word_wrap=True)),(', theme: "ansi_dark"',dict(theme="ansi_dark"))]])
+from rich.align import Align
+from rich.bar import Bar
+from rich.columns import Columns
+from rich.padding import Padding
+from rich.panel import Panel
+from rich.progress_bar import ProgressBar
+from rich.rule import Rule
+
+for width in (8, 19):
+    for align in ("left", "center", "right"):
+        check(f"align {align} at {width}",width,[
+            (f'rich.align.Align.{align}({quote(s)})',getattr(Align,align)(s))
+            for s in ("ok","界","first\nx","longer than eight")])
+        check(f"rule {align} at {width}",width,[
+            (f'rich.rule.Rule.new({quote(s)}, {quote(chars)}, "rule.line", "\\n", "{align}")?',Rule(s,characters=chars,align=align))
+            for s,chars in (("","─"),("title","-"),("界","─"),("two words","="))])
+    check(f"panel at {width}",width,[
+        (f'rich.panel.Panel.{method}({quote(s)}, title: {quote(title)})', (Panel.fit if method=="fit" else Panel)(s,title=title or None))
+        for method,s,title in (("new","x",""),("fit","ok",""),("new","a\nb","box"),("new","abc def gh",""),("fit","界","wide"))])
+    check(f"padding at {width}",width,[
+        (f'rich.padding.Padding.new("test", {list(pad)})?',Padding("test",pad))
+        for pad in ((0,1),(1,2),(1,1,0,2))])
+    values = ["aa","bbbb","cc","d","e"]
+    check(f"columns at {width}",width,[
+        (f'rich.columns.Columns.new({quote(values)}, {key}: true)',Columns(values,**{key:True}))
+        for key in ("equal","column_first","right_to_left","expand")])
+    check(f"progress bar at {width}",width,[
+        (f'rich.progress_bar.ProgressBar.new(.Some(100.0), {n}.0)',ProgressBar(total=100,completed=n))
+        for n in (0,10,33,50,99,100,110)])
+    check(f"bar at {width}",width,[
+        (f'rich.bar.Bar.new(100.0, {a}.0, {b}.0)',Bar(100,a,b))
+        for a,b in ((0,0),(0,50),(10,33),(25,100),(0,110))])
+
+from rich.table import Table
+for width in (13, 24, 41):
+    for case, columns in {
+        "ratio": ({"ratio": 1}, {"ratio": 2}),
+        "fixed": ({"width": 4}, {"ratio": 1}),
+        "nowrap": ({"no_wrap": True}, {}),
+        "balanced": ({}, {}),
+    }.items():
+        expand = case in ("ratio", "fixed")
+        table = Table(expand=expand)
+        lines.extend(["",f'test "reference table {case} at {width}" {{',"    provide { std.sys.Host } {",
+                      f"        let c = rich.console.Console.new(width: {width}, highlight: false)",
+                      f"        let table = rich.table.Table.new([], expand: {str(expand).lower()})"])
+        for name, config in zip(("first", "other"), columns):
+            table.add_column(name, **config)
+            labels = "".join(f", {k}: " + ("true" if v is True else f".Some({v})") for k,v in config.items())
+            lines.append(f"        table.add_column({quote(name)}{labels})")
+        for index, row in enumerate((["apple","berry"], ["oranges","plums"])):
+            table.add_row(*row)
+            lines.extend([f"        let row{index}: Vec<str> = {quote(row)}", f"        table.add_row(row{index})"])
+        console = Console(width=width,force_terminal=False,highlight=False,color_system=None)
+        with console.capture() as capture:
+            console.print(table)
+        lines.extend(["        c.begin_capture()", "        c.print(table)?",
+                      f"        assert c.end_capture() == {quote(capture.get())}", "    }", "}"])
+
 (root/"renderer_tests.blood").write_text("\n".join(lines)+"\n")
 print(sum("assert " in line for line in lines),"renderer assertions")

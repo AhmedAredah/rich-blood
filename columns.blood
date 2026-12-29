@@ -11,8 +11,27 @@ pub struct Columns {
     pub title: str = ""
 }
 
-pub fn Columns.new(renderables: Vec<str> = [], options: Columns = Columns {}) -> Columns {
-    let columns = options.clone()
+pub struct ColumnsOptions {
+    pub padding: Vec<u64> = [0,1]
+    pub width: Option<u64> = .None
+    pub expand: bool = false
+    pub equal: bool = false
+    pub column_first: bool = false
+    pub right_to_left: bool = false
+    pub align: str = "left"
+    pub title: str = ""
+}
+pub fn Columns.new(renderables: Vec<str> = [], options: ColumnsOptions = ColumnsOptions {}) -> Columns {
+    let columns = Columns {
+        padding: options.padding.clone(),
+        width: options.width,
+        expand: options.expand,
+        equal: options.equal,
+        column_first: options.column_first,
+        right_to_left: options.right_to_left,
+        align: options.align.clone(),
+        title: options.title.clone(),
+    }
     columns.renderables = renderables.clone()
     columns
 }
@@ -65,7 +84,7 @@ impl rich.console.ConsoleRenderable for Columns {
         for col in 0..count {
             table.add_column("")
             table.columns[col].justify = value.align.clone()
-            table.columns[col].width = if value.equal { .Some(largest) } else { value.width }
+            table.columns[col].width = value.width
         }
         for row in 0..((n + count - 1) / count) {
             let cells: Vec<str> = []

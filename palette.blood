@@ -41,7 +41,7 @@ pub fn Color.system(c: Color) -> ColorSystem {
 }
 pub fn Color.is_system_defined(c: Color) -> bool { c.system() == .STANDARD || c.system() == .WINDOWS }
 
-pub fn Color.get_truecolor(c: Color, theme: rich.terminal_theme.TerminalTheme, foreground: bool = true) -> rich.color_triplet.ColorTriplet {
+pub fn Color.get_truecolor(c: Color, theme: rich.terminal_theme.TerminalTheme = rich.terminal_theme.DEFAULT_TERMINAL_THEME(), foreground: bool = true) -> rich.color_triplet.ColorTriplet {
     if c.triplet is .Some(rgb) { return rgb }
     if c.number is .Some(i) {
         if c.r#type == .EIGHT_BIT { return rich._palettes.EIGHT_BIT_PALETTE().colors[i] }

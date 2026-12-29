@@ -26,7 +26,7 @@ pub fn Console.is_dumb_terminal(c: Console) -> bool {
 }
 pub fn Console.on_broken_pipe(mut c: Console) { c.quiet = true }
 pub fn Console.__enter__(mut c: Console) { c.buffer_index += 1 }
-pub fn Console.__exit__(mut c: Console) needs { std.sys.Stdio } fails { std.sys.IoError } {
+pub fn Console.__exit__(mut c: Console, exc_type: Option<str> = .None, exc_value: Option<str> = .None, traceback: Option<rich.traceback.Trace> = .None) needs { std.sys.Stdio } fails { std.sys.IoError } {
     if c.buffer_index == 0 { return }
     c.buffer_index -= 1
     if c.buffer_index == 0 && !c.buffer.is_empty() {
@@ -122,14 +122,14 @@ namespace rich.live
 pub fn Live.process_renderables<T: rich.console.ConsoleRenderable + std.Clone>(live: Live<T>, renderables: Vec<rich.text.Text>) -> Vec<rich.text.Text> fails { rich.errors.MarkupError } {
     let out: Vec<rich.text.Text> = []
     if live.console.is_terminal() {
-        let display = rich.live_render.LiveRender<T> { renderable: live.renderable.clone(), last_render_height: live.last_render_height, vertical_overflow: live.vertical_overflow.clone() }
+        let display = rich.live_render.LiveRender<T> { renderable: live.get_renderable(), last_render_height: live.last_render_height, vertical_overflow: live.vertical_overflow.clone() }
         let cursor = if live.console.is_alt_screen() { rich.control.Control.home() } else { display.position_cursor() }
         out.push(rich.text.Text { plain: cursor.text.clone(), end: "" })
         for text in renderables { out.push(text.clone()) }
         out.push(display.render(live.console)?)
     } else {
         for text in renderables { out.push(text.clone()) }
-        if !live.is_started && !live.transient { out.push(live.renderable.__rich_console__(live.console,live.console.options())?) }
+        if !live.is_started && !live.transient { out.push(live.get_renderable().__rich_console__(live.console,live.console.options())?) }
     }
     out
 }

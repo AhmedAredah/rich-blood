@@ -24,14 +24,15 @@ pub fn Console.set_window_title(mut c: Console, title: str) -> bool needs { std.
     true
 }
 
-pub fn Console.render_lines<T: ConsoleRenderable>(c: Console, renderable: T, options: ConsoleOptions, style: str = "", pad: bool = true, new_lines: bool = false) -> Vec<Vec<rich.segment.Segment>> fails { rich.errors.MarkupError } {
-    let text = renderable.__rich_console__(c,options)?
+pub fn Console.render_lines<T: ConsoleRenderable>(c: Console, renderable: T, options: Option<ConsoleOptions> = .None, style: str = "", pad: bool = true, new_lines: bool = false) -> Vec<Vec<rich.segment.Segment>> fails { rich.errors.MarkupError } {
+    let active = options ?? c.options()
+    let text = renderable.__rich_console__(c,active)?
     let lines: Vec<Vec<rich.segment.Segment>> = []
-    let wrapped = text.wrap(c,options.max_width,options.justify,options.overflow,text.tab_size,options.no_wrap)
-    let height = options.height ?? wrapped.len()
+    let wrapped = text.wrap(c,active.max_width,active.justify,active.overflow,text.tab_size,active.no_wrap)
+    let height = active.height ?? wrapped.len()
     for i in 0..height {
         let segments: Vec<rich.segment.Segment> = if i < wrapped.len() { c.render_spans(wrapped.lines[i]) } else { [] }
-        let line = rich.segment.Segment.adjust_line_length(segments,options.max_width,style,pad)
+        let line = rich.segment.Segment.adjust_line_length(segments,active.max_width,style,pad)
         if new_lines { line.push(rich.segment.Segment.line()) }
         lines.push(move line)
     }
@@ -50,10 +51,12 @@ pub fn Console.update_screen_lines(mut c: Console, lines: Vec<Vec<rich.segment.S
     }
 }
 
-pub fn Console.update_screen<T: ConsoleRenderable>(mut c: Console, renderable: T, r#region: rich.region.Region) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.NoAltScreen, rich.errors.MarkupError } {
-    let options = c.options().update_dimensions(r#region.width.to_u64(),r#region.height.to_u64())
-    let lines = c.render_lines(renderable,options,"",true,false)?
-    c.update_screen_lines(lines,r#region.x.to_u64(),r#region.y.to_u64())?
+pub fn Console.update_screen<T: ConsoleRenderable>(mut c: Console, renderable: T, r#region: Option<rich.region.Region> = .None, options: Option<ConsoleOptions> = .None) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.NoAltScreen, rich.errors.MarkupError } {
+    let base = options ?? c.options()
+    let area = r#region ?? rich.region.Region { x: 0, y: 0, width: base.max_width.to_i64(), height: (base.height ?? c.height).to_i64() }
+    let opts = base.update_dimensions(area.width.to_u64(),area.height.to_u64())
+    let lines = c.render_lines(renderable,.Some(opts))?
+    c.update_screen_lines(lines,area.x.to_u64(),area.y.to_u64())?
 }
 
 pub struct Group<T> { pub renderables: Vec<T>, pub fit: bool = true }
@@ -79,7 +82,7 @@ pub struct Screen<T> { pub renderable: T, pub style: str = "", pub application_m
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Screen<T> {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let opts = options.update_dimensions(options.size.width,options.size.height)
-        let lines = console.render_lines(value.renderable,opts,value.style,true,false)?
+        let lines = console.render_lines(value.renderable,.Some(opts),value.style,true,false)?
         let text = rich.text.Text { end: "" }
         for i in 0..lines.len() {
             if i > 0 { text.plain.push(if value.application_mode { "\n\r" } else { "\n" }) }
@@ -110,7 +113,7 @@ pub fn LiveRender.restore_cursor<T>(live: LiveRender<T>) -> rich.control.Control
 }
 
 pub fn LiveRender.render<T: rich.console.ConsoleRenderable>(mut live: LiveRender<T>, console: rich.console.Console) -> rich.text.Text fails { rich.errors.MarkupError } {
-    let lines = console.render_lines(live.renderable,console.options(),live.style,false,false)?
+    let lines = console.render_lines(live.renderable,.Some(console.options()),live.style,false,false)?
     let text = rich.text.Text { end: "" }
     let limit = if live.vertical_overflow == "visible" { lines.len() } else { std.num.min(lines.len(),console.height) }
     for i in 0..limit {
@@ -145,7 +148,7 @@ pub fn ScreenUpdate.new(lines: Vec<Vec<rich.segment.Segment>>, x: u64, y: u64) -
 pub fn Capture.new(console: Console) -> Capture { console.capture() }
 pub fn ThemeContext.new(console: Console, theme: rich.theme.Theme, inherit: bool = true) -> ThemeContext { console.use_theme(theme,inherit) }
 pub fn ScreenContext.new(console: Console, hide_cursor: bool = true, style: str = "") -> ScreenContext { console.screen(hide_cursor,style) }
-pub fn PagerContext.new(console: Console, pager: rich.pager.SystemPager, styles: bool = false, links: bool = false) -> PagerContext {
+pub fn PagerContext.new(console: Console, pager: rich.pager.SystemPager = rich.pager.SystemPager {}, styles: bool = false, links: bool = false) -> PagerContext {
     console.pager(pager,styles,links)
 }
 

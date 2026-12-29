@@ -9,8 +9,8 @@ pub struct Panel<T> {
     pub subtitle_align: str = "center"
     pub safe_box: bool = true
     pub expand: bool = true
-    pub style: str = ""
-    pub border_style: str = ""
+    pub style: str = "none"
+    pub border_style: str = "none"
     pub width: Option<u64> = .None
     pub height: Option<u64> = .None
     pub padding: Vec<u64> = [0, 1]
@@ -25,8 +25,8 @@ pub struct PanelOptions {
     pub subtitle_align: str = "center"
     pub safe_box: bool = true
     pub expand: bool = true
-    pub style: str = ""
-    pub border_style: str = ""
+    pub style: str = "none"
+    pub border_style: str = "none"
     pub width: Option<u64> = .None
     pub height: Option<u64> = .None
     pub padding: Vec<u64> = [0, 1]
@@ -50,7 +50,21 @@ pub fn Panel.new<T: std.Clone>(renderable: T, options: PanelOptions = PanelOptio
         highlight: options.highlight,
     }
 }
-pub fn Panel.fit<T: std.Clone>(renderable: T, options: PanelOptions = PanelOptions {}) -> Panel<T> {
+pub struct FitOptions {
+    pub box: rich.box.Box = rich.box.ROUNDED()
+    pub title: str = ""
+    pub title_align: str = "center"
+    pub subtitle: str = ""
+    pub subtitle_align: str = "center"
+    pub safe_box: bool = true
+    pub style: str = "none"
+    pub border_style: str = "none"
+    pub width: Option<u64> = .None
+    pub height: Option<u64> = .None
+    pub padding: Vec<u64> = [0, 1]
+    pub highlight: bool = false
+}
+pub fn Panel.fit<T: std.Clone>(renderable: T, options: FitOptions = FitOptions {}) -> Panel<T> {
     Panel<T> {
         renderable: renderable.clone(),
         box: options.box.clone(),

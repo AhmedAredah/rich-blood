@@ -3,7 +3,7 @@ namespace rich.theme
 pub struct Theme { pub styles: Map<str,str> = Map.new() }
 pub struct ThemeStackError { pub message: str }
 
-pub fn Theme.new(styles: Map<str,str>, inherit: bool = true) -> Theme {
+pub fn Theme.new(styles: Map<str,str> = Map.new(), inherit: bool = true) -> Theme {
     let result: Map<str,str> = if inherit { rich.default_styles.DEFAULT_STYLES() } else { Map.new() }
     for name in styles.keys() { result.insert(name.clone(),styles.lookup(name) ?? "") }
     Theme { styles: result }
@@ -21,7 +21,7 @@ pub fn Theme.config(t: Theme) -> str {
     "[styles]\n$body"
 }
 
-pub fn Theme.from_file(config_file: str, inherit: bool = true) -> Theme fails { rich.errors.StyleSyntaxError } {
+pub fn Theme.from_file(config_file: str, source: str = "", inherit: bool = true) -> Theme fails { rich.errors.StyleSyntaxError } {
     let styles: Map<str,str> = Map.new()
     let active = false
     for line in config_file.split("\n") {
@@ -29,7 +29,7 @@ pub fn Theme.from_file(config_file: str, inherit: bool = true) -> Theme fails { 
         if row.starts_with("[") { active = row == "[styles]"; continue }
         if !active || row.is_empty() || row.starts_with("#") || row.starts_with(";") { continue }
         let pos = row.find("=") ?? (row.find(":") ?? row.len())
-        if pos == row.len() { fail rich.errors.StyleSyntaxError { message: row.clone() } }
+        if pos == row.len() { fail rich.errors.StyleSyntaxError { message: if source.is_empty() { row.clone() } else { "$source: $row" } } }
         let name = std.text.ascii_lower_str(row[0..pos].clone().trim())
         let value = row[pos+1..row.len()].clone().trim()
         let _ = rich.style.Style.parse(value)?
@@ -38,8 +38,8 @@ pub fn Theme.from_file(config_file: str, inherit: bool = true) -> Theme fails { 
     Theme.new(styles,inherit)
 }
 
-pub fn Theme.read(path: str, inherit: bool = true) -> Theme needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, rich.errors.StyleSyntaxError } {
-    Theme.from_file(std.sys.Fs.read_text(path)?,inherit)?
+pub fn Theme.read(path: str, inherit: bool = true, encoding: str = "utf-8") -> Theme needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, rich.errors.UnknownEncoding, rich.errors.StyleSyntaxError } {
+    Theme.from_file(rich.read_source(path,encoding)?,path,inherit)?
 }
 
 pub struct ThemeStack { pub entries: Vec<Theme> }
@@ -83,7 +83,7 @@ pub fn Console.push_theme(mut c: Console, theme: rich.theme.Theme, inherit: bool
 pub fn Console.pop_theme(mut c: Console) fails { rich.theme.ThemeStackError } { c.themes.pop_theme()? }
 
 test "theme configuration, inheritance and stack restoration" {
-    let theme = rich.theme.Theme.from_file("[styles]\nwarning = bold red\ninfo = cyan",false)?
+    let theme = rich.theme.Theme.from_file("[styles]\nwarning = bold red\ninfo = cyan","",false)?
     assert theme.config() == "[styles]\ninfo = cyan\nwarning = bold red"
     let c = Console.new()
     c.push_theme(theme,true)

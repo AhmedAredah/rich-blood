@@ -6,6 +6,8 @@ priv struct InlineState {
     links: Vec<str> = []
     images: Vec<(i64,str)> = []
     hyperlinks: bool
+    lexer: str
+    theme: str
 }
 
 priv fn utf8(bytes: [u8]) -> str { std.bytes.to_str(bytes) ?? "" }
@@ -18,7 +20,18 @@ priv fn parse_inline(mut s: InlineState, event: md.Inline) {
     match event {
         .Text { text } => { token_text(mut s,utf8(text),"") }
         .Html { text } => { token_text(mut s,utf8(text),"") }
-        .Code { text } => { token_text(mut s,utf8(text),"markdown.code") }
+        .Code { text } => {
+            if s.lexer.is_empty() { token_text(mut s,utf8(text),"markdown.code") }
+            else {
+                let content = utf8(text)
+                let syntax = rich.syntax.Syntax.new(content,s.lexer,theme: s.theme.clone())
+                let code = syntax.highlight(content)
+                code.rstrip()
+                code.stylize_before("markdown.code")
+                for style in s.stack { code.stylize_before(style) }
+                s.text.append_text(code)
+            }
+        }
         .Break { kind } => { token_text(mut s,if kind is .Hard { "\n" } else { " " },"") }
         .Open { tag } => {
             s.stack.push(match tag { .Em => "markdown.em", .Strong => "markdown.strong", .Del => "markdown.s" })
@@ -58,20 +71,21 @@ priv fn parse_inline(mut s: InlineState, event: md.Inline) {
         }
     }
 }
-priv fn inlines_for(mut inlines: md.Inlines, source: [u8], hyperlinks: bool, cell: bool) -> rich.text.Text {
-    let state = InlineState { hyperlinks }
+priv fn inlines_for(mut inlines: md.Inlines, source: [u8], value: Markdown, cell: bool) -> rich.text.Text {
+    let state = InlineState { hyperlinks: value.hyperlinks, lexer: value.inline_code_lexer.clone(),
+        theme: if value.inline_code_theme.is_empty() { value.code_theme.clone() } else { value.inline_code_theme.clone() } }
     if cell { inlines.parse_cell(source, |ev| { parse_inline(mut state,ev) }) }
     else { inlines.parse(source, |ev| { parse_inline(mut state,ev) }) }
     state.text.clone()
 }
 
-priv fn parse_table(batch: md.Batch, mut inlines: md.Inlines, raw: [u8], layout: md.TableLayout, hyperlinks: bool) -> TableElement {
+priv fn parse_table(batch: md.Batch, mut inlines: md.Inlines, raw: [u8], layout: md.TableLayout, value: Markdown) -> TableElement {
     let header = TableRowElement.new()
     let body = TableBodyElement.new()
     for column in layout.start..layout.end {
         let spec = batch.columns[column]
         let justify = match spec.align { .Right => "right", .Center => "center", .Left => "left", .None => "default" }
-        let content = inlines_for(mut inlines,spec.cell.slice(raw),hyperlinks,true)
+        let content = inlines_for(mut inlines,spec.cell.slice(raw),value,true)
         header.cells.push(TableDataElement { content, justify })
     }
     let at = layout.body
@@ -82,7 +96,7 @@ priv fn parse_table(batch: md.Batch, mut inlines: md.Inlines, raw: [u8], layout:
         md.split_table_row(source,mut spans)
         let row = TableRowElement.new()
         for i in 0..header.cells.len() {
-            let content = if i < spans.len() { inlines_for(mut inlines,spans[i].slice(source),hyperlinks,true) } else { rich.text.Text {} }
+            let content = if i < spans.len() { inlines_for(mut inlines,spans[i].slice(source),value,true) } else { rich.text.Text {} }
             row.cells.push(TableDataElement { content, justify: header.cells[i].justify.clone() })
         }
         body.rows.push(move row)
@@ -133,11 +147,11 @@ priv fn blocks_for(value: Markdown) -> Vec<Block> {
                         prefix.push(lists[i].prefix)
                         lists[i].prefix = std.text.repeat(" ",std.text.char_count(lists[i].prefix))
                     }
-                    let content = inlines_for(mut inlines,text.slice(batch.text),value.hyperlinks,false)
+                    let content = inlines_for(mut inlines,text.slice(batch.text),value,false)
                     blocks.push(Block { kind: "p", text: content, prefix, quote, nested: !lists.is_empty() })
                 }
                 .Heading { level, text } => {
-                    let content = inlines_for(mut inlines,text.slice(batch.text),value.hyperlinks,false)
+                    let content = inlines_for(mut inlines,text.slice(batch.text),value,false)
                     blocks.push(Block { kind: "heading", info: "h$level", text: content, quote })
                 }
                 .Code { info, text } => {
@@ -147,7 +161,7 @@ priv fn blocks_for(value: Markdown) -> Vec<Block> {
                 .Rule => { blocks.push(Block { kind: "rule", quote }) }
                 .Raw { text } => { blocks.push(Block { kind: "p", text: rich.text.Text.new(utf8(text.slice(batch.text)).trim()), quote }) }
                 .Table { text, layout } => {
-                    let table = parse_table(batch,mut inlines,text.slice(batch.text),layout,value.hyperlinks)
+                    let table = parse_table(batch,mut inlines,text.slice(batch.text),layout,value)
                     blocks.push(Block { kind: "table", table: .Some(move table), quote })
                 }
             }

@@ -38,8 +38,15 @@ pub struct MarkdownContext {
 }
 pub fn MarkdownContext.enter_style(mut context: MarkdownContext, style_name: str) { context.style_stack.push(style_name.clone()) }
 pub fn MarkdownContext.leave_style(mut context: MarkdownContext) -> str { context.style_stack.pop() ?? "" }
-pub fn MarkdownContext.on_text(mut context: MarkdownContext, text: str) {
-    context.text.append(text,std.text.join(context.style_stack," "))
+pub fn MarkdownContext.on_text(mut context: MarkdownContext, text: str, node_type: str) {
+    let style = std.text.join(context.style_stack," ")
+    if (node_type == "fence" || node_type == "code_inline") && !context.inline_code_lexer.is_empty() {
+        let syntax = rich.syntax.Syntax.new(text,context.inline_code_lexer,theme: context.inline_code_theme.clone())
+        let code = syntax.highlight(text)
+        code.rstrip()
+        code.stylize_before(style)
+        context.text.append_text(code)
+    } else { context.text.append(text,style) }
 }
 
 pub struct Paragraph { pub style_name: str = "markdown.paragraph", pub text: rich.text.Text, pub justify: str = "left" }

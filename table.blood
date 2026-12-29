@@ -14,6 +14,7 @@ pub enum Cell {
     Emoji(rich.emoji.Emoji),
     Json(rich.json.JSON),
     Colors(rich.__main__.ColorBox),
+    Pretty(rich.pretty.Pretty<rich.pretty.Node>),
 }
 pub trait CellContent { fn as_cell(value: Self) -> Cell from {} }
 impl CellContent for Cell { fn as_cell(value: Self) -> Cell { value.clone() } }
@@ -43,6 +44,7 @@ impl rich.console.ConsoleRenderable for Cell {
             .Bar(item) => item.__rich_measure__(console,options)?
             .Emoji(item) => item.__rich_measure__(console,options)?
             .Json(item) => item.__rich_measure__(console,options)?
+            .Pretty(item) => item.__rich_measure__(console,options)?
             .Colors(item) => item.__rich_measure__(console,options)?
         }
     }
@@ -59,6 +61,7 @@ impl rich.console.ConsoleRenderable for Cell {
             .Bar(item) => item.__rich_console__(console,options)?
             .Emoji(item) => item.__rich_console__(console,options)?
             .Json(item) => item.__rich_console__(console,options)?
+            .Pretty(item) => item.__rich_console__(console,options)?
             .Colors(item) => item.__rich_console__(console,options)?
         }
     }
@@ -116,8 +119,61 @@ pub struct Table {
     pub highlight: bool = false
 }
 
-pub fn Table.new(headers: Vec<str> = [], settings: Table = Table {}) -> Table {
-    let table = settings.clone()
+pub struct TableOptions {
+    pub title: str = ""
+    pub caption: str = ""
+    pub width: Option<u64> = .None
+    pub min_width: Option<u64> = .None
+    pub box: Option<rich.box.Box> = .Some(rich.box.HEAVY_HEAD())
+    pub safe_box: bool = true
+    pub padding: Vec<u64> = [0,1]
+    pub collapse_padding: bool = false
+    pub pad_edge: bool = true
+    pub expand: bool = false
+    pub show_header: bool = true
+    pub show_footer: bool = false
+    pub show_edge: bool = true
+    pub show_lines: bool = false
+    pub leading: u64 = 0
+    pub style: str = ""
+    pub row_styles: Vec<str> = []
+    pub header_style: str = "bold"
+    pub footer_style: str = "bold"
+    pub border_style: str = ""
+    pub title_style: str = "italic"
+    pub caption_style: str = "italic"
+    pub title_justify: str = "center"
+    pub caption_justify: str = "center"
+    pub highlight: bool = false
+}
+pub fn Table.new(headers: Vec<str> = [], settings: TableOptions = TableOptions {}) -> Table {
+    let table = Table {
+        title: settings.title.clone(),
+        caption: settings.caption.clone(),
+        width: settings.width,
+        min_width: settings.min_width,
+        box: settings.box.clone(),
+        safe_box: settings.safe_box,
+        padding: settings.padding.clone(),
+        collapse_padding: settings.collapse_padding,
+        pad_edge: settings.pad_edge,
+        expand: settings.expand,
+        show_header: settings.show_header,
+        show_footer: settings.show_footer,
+        show_edge: settings.show_edge,
+        show_lines: settings.show_lines,
+        leading: settings.leading,
+        style: settings.style.clone(),
+        row_styles: settings.row_styles.clone(),
+        header_style: settings.header_style.clone(),
+        footer_style: settings.footer_style.clone(),
+        border_style: settings.border_style.clone(),
+        title_style: settings.title_style.clone(),
+        caption_style: settings.caption_style.clone(),
+        title_justify: settings.title_justify.clone(),
+        caption_justify: settings.caption_justify.clone(),
+        highlight: settings.highlight,
+    }
     for header in headers { table.add_column(header) }
     table
 }
@@ -128,8 +184,37 @@ pub fn Table.grid(headers: Vec<str> = [], padding: Vec<u64> = [0], collapse_padd
     t
 }
 
-pub fn Table.add_column(mut t: Table, header: str = "", config: Column = Column {}) {
-    let column = config.clone()
+pub struct ColumnOptions {
+    pub footer: str = ""
+    pub header_style: str = ""
+    pub highlight: bool = false
+    pub footer_style: str = ""
+    pub style: str = ""
+    pub justify: str = "left"
+    pub vertical: str = "top"
+    pub overflow: str = "ellipsis"
+    pub width: Option<u64> = .None
+    pub min_width: Option<u64> = .None
+    pub max_width: Option<u64> = .None
+    pub ratio: Option<u64> = .None
+    pub no_wrap: bool = false
+}
+pub fn Table.add_column(mut t: Table, header: str = "", config: ColumnOptions = ColumnOptions {}) {
+    let column = Column {
+        footer: config.footer.clone(),
+        header_style: config.header_style.clone(),
+        highlight: config.highlight,
+        footer_style: config.footer_style.clone(),
+        style: config.style.clone(),
+        justify: config.justify.clone(),
+        vertical: config.vertical.clone(),
+        overflow: config.overflow.clone(),
+        width: config.width,
+        min_width: config.min_width,
+        max_width: config.max_width,
+        ratio: config.ratio,
+        no_wrap: config.no_wrap,
+    }
     column.header = header.clone()
     column.renderables = Map.new()
     column.cells = Vec.filled(t.rows.len(), "")
@@ -195,23 +280,63 @@ priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> V
         total += width
         widths.push(width)
     }
+    if t.expand || t.width.is_some() {
+        let fixed = extra
+        let ratios: Vec<i64> = []
+        let minimums: Vec<i64> = []
+        let flexible: Vec<u64> = []
+        let active = false
+        for i in 0..widths.len() {
+            if t.columns[i].ratio is .Some(ratio) {
+                if ratio > 0 { active = true }
+                let pad = margins(t,i)
+                ratios.push(ratio.to_i64())
+                minimums.push((std.num.max(1,t.columns[i].width ?? 1)+pad.0+pad.1).to_i64())
+                flexible.push(i)
+            } else { fixed += widths[i] }
+        }
+        if active {
+            let shares = rich._ratio.ratio_distribute(target.to_i64()-fixed.to_i64(),ratios,.Some(minimums))
+            total = fixed
+            for i in 0..flexible.len() {
+                let share = std.num.max(0,shares[i]).to_u64()
+                widths[flexible[i]] = share
+                total += share
+            }
+        }
+    }
     while total > target && total > extra {
         let largest: u64 = 0
-        let pos: u64 = 0
+        let second: u64 = 0
         for i in 0..widths.len() {
-            if !t.columns[i].no_wrap && widths[i] > largest { largest = widths[i]; pos = i }
+            if t.columns[i].no_wrap || t.columns[i].width.is_some() { continue }
+            if widths[i] > largest { second = largest; largest = widths[i] }
+            else if widths[i] < largest { second = std.num.max(second,widths[i]) }
         }
-        if largest == 0 {
-            for i in 0..widths.len() { if widths[i] > largest { largest = widths[i]; pos = i } }
+        let excess = total-target
+        let ratios: Vec<i64> = []
+        let maximums: Vec<i64> = []
+        let values: Vec<i64> = []
+        for i in 0..widths.len() {
+            let wrap = !t.columns[i].no_wrap && t.columns[i].width.is_none()
+            let shrink = largest == 0 || (wrap && widths[i] == largest)
+            ratios.push(if shrink { 1 } else { 0 })
+            maximums.push(if largest == 0 { widths[i].to_i64() } else { std.num.min(excess,largest-second).to_i64() })
+            values.push(widths[i].to_i64())
         }
-        if largest == 0 { break }
-        widths[pos] = largest - 1
-        total -= 1
+        let reduced = rich._ratio.ratio_reduce(excess.to_i64(),ratios,maximums,values)
+        let before = total
+        total = extra
+        for i in 0..widths.len() {
+            widths[i] = std.num.max(0,reduced[i]).to_u64()
+            total += widths[i]
+        }
+        if before == total { break }
     }
     let minimum = if t.expand || t.width.is_some() { target } else { std.num.min(target,t.min_width ?? 0) }
     if minimum > total {
         let weights: Vec<i64> = []
-        for i in 0..widths.len() { weights.push((t.columns[i].ratio ?? std.num.max(widths[i],1)).to_i64()) }
+        for i in 0..widths.len() { weights.push(widths[i].to_i64()) }
         let shares = rich._ratio.ratio_distribute((minimum - total).to_i64(), weights, .None)
         for i in 0..widths.len() { widths[i] = widths[i] + shares[i].to_u64() }
     }

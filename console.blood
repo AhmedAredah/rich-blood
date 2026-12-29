@@ -130,6 +130,7 @@ pub fn Console.new(settings: ConsoleSettings = ConsoleSettings {}) -> Console {
 }
 
 pub fn Console.size(c: Console) -> ConsoleDimensions { ConsoleDimensions { width: c.width, height: c.height } }
+pub fn Console.set_size(mut c: Console, new_size: ConsoleDimensions) { c.width = new_size.width; c.height = new_size.height }
 pub fn Console.options(c: Console) -> ConsoleOptions {
     ConsoleOptions { size: c.size(), encoding: c.encoding.clone(), max_width: c.width, max_height: c.height, legacy_windows: c.legacy_windows, is_terminal: c.force_terminal, markup: c.markup, highlight: c.highlight }
 }
@@ -498,7 +499,9 @@ pub layer ConfiguredConsole: ConsoleState, ConsoleConfiguration {
         std.sync.Shared.with_mutex<rich.console.ConsoleSnapshot, ()>(state, |mut c: rich.console.ConsoleSnapshot| { c = console.snapshot() })
     }
 }
-pub fn reconfigure(console: rich.console.Console) needs { ConsoleConfiguration } { ConsoleConfiguration.replace(console) }
+pub fn reconfigure(settings: rich.console.ConsoleSettings = rich.console.ConsoleSettings {}) needs { ConsoleConfiguration } {
+    ConsoleConfiguration.replace(rich.console.Console.new(settings))
+}
 pub fn get_console() -> rich.console.Console needs { ConsoleState } { ConsoleState.current() }
 pub struct PrintOptions {
     pub sep: str = " "
@@ -529,10 +532,11 @@ test "top level print routes explicitly selected stderr separately" {
 
 test "configured console persists captures across top level print calls" {
     provide { std.sys.Host, ConfiguredConsole } {
+        reconfigure(width: 5,highlight: false)
         let c = get_console()
-        c.width = 5
+        assert !c.highlight
         c.begin_capture()
-        reconfigure(c)
+        ConsoleConfiguration.replace(c)
         rich.print("hello world")?
         rich.print("again")?
         let saved = get_console()

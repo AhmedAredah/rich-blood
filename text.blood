@@ -224,7 +224,7 @@ pub fn Text.markup(t: Text) -> str {
         for s in t.spans { if s.end == i.to_i64() && !s.style.is_empty() { marker.push("[/${s.style}]") } }
         if i+1 == offsets.len() && !t.style.is_empty() { marker.push("[/${t.style}]") }
         if !marker.is_empty() || i+1 == offsets.len() {
-            result.push(rich.markup.escape(t.plain[prior..offsets[i]]))
+            result.push(rich.markup.escape(t.plain[prior..offsets[i]].clone()))
             result.push(marker)
             prior = offsets[i]
         }
@@ -341,7 +341,7 @@ pub fn Text.apply_meta(mut text: Text, meta: Map<str,str>, start: i64 = 0, end: 
     for key in keys { entries.push(MetaEntry { key: key.clone(), value: meta.lookup(key) ?? "" }) }
     text.spans.push(Span { start: first, end: std.num.min(length,last), style: "", meta: entries })
 }
-pub fn Text.on(mut text: Text, meta: Map<str,str>, handlers: Map<str,str>) -> Text {
+pub fn Text.on(mut text: Text, meta: Map<str,str> = Map.new(), handlers: Map<str,str> = Map.new()) -> Text {
     let style = rich.style.Style.on(meta,handlers)
     text.apply_meta(style.meta,0,.None)
     text.clone()

@@ -87,3 +87,48 @@ test "rich_cast resolves native representations using the declared return type" 
     let color = rich.color.Color.parse("red")?
     assert rich.protocol.rich_cast(color).plain == color.__rich__().plain
 }
+
+impl ConsoleRenderable for i64 {
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let literal = rich.pretty.traverse(value).value_repr
+        layout_text(console.render_str(literal)?,console,options)
+    }
+}
+
+impl ConsoleRenderable for u64 {
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let literal = rich.pretty.traverse(value).value_repr
+        layout_text(console.render_str(literal)?,console,options)
+    }
+}
+
+impl ConsoleRenderable for bool {
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let literal = rich.pretty.traverse(value).value_repr
+        layout_text(console.render_str(literal)?,console,options)
+    }
+}
+
+impl ConsoleRenderable for f64 {
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let literal = rich.pretty.traverse(value).value_repr
+        layout_text(console.render_str(literal)?,console,options)
+    }
+}
+
+test "primitive console objects and size assignment" {
+    provide { std.sys.Host } {
+        let console = Console.new()
+        console.set_size(ConsoleDimensions { width: 18, height: 4 })
+        assert console.options().max_width == 18
+        assert console.options().max_height == 4
+        let value: i64 = -32
+        let count: u64 = 42
+        console.begin_capture()
+        console.print(value)?
+        console.print(count)?
+        console.print(true)?
+        console.print(1.25f64)?
+        assert console.end_capture() == "-32\n42\nTrue\n1.25\n"
+    }
+}

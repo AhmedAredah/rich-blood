@@ -1,6 +1,24 @@
 namespace rich.console
 pub struct EndOfInput {}
-pub fn Console.input(mut c: Console, prompt: rich.text.Text) -> str needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, EndOfInput } {
+pub struct InputOptions {
+    pub markup: bool = true
+    pub emoji: bool = true
+    pub password: bool = false
+    pub stream: Option<str> = .None
+}
+pub fn Console.input(mut c: Console, prompt: str = "", options: InputOptions = InputOptions {}) -> str needs { std.sys.Stdio,std.sys.Tty } fails { std.sys.IoError,std.Malformed,EndOfInput,rich.errors.MarkupError } {
+    let text = c.render_str(prompt,markup: .Some(options.markup),emoji: .Some(options.emoji))?
+    text.end = ""
+    if !options.password {
+        if options.stream is .Some(source) {
+            if !prompt.is_empty() { c.print_text(text)? }
+            let end = source.find("\n") ?? source.len()
+            return source[0..std.num.min(end+1,source.len())].clone()
+        }
+    }
+    rich.prompt.PromptBase.get_input(mut c,text,options.password)?
+}
+pub fn Console.input_text(mut c: Console, prompt: rich.text.Text) -> str needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, EndOfInput } {
     let styled = c.format(prompt)
     emit(mut c,prompt.plain,styled)?
     let bytes = std.bytes.Bytes.new()
@@ -198,8 +216,14 @@ pub fn Confirm.render_default(p: Confirm, r#default: bool) -> rich.text.Text {
     let label = if r#default { p.choices[0].clone() } else { p.choices[1].clone() }
     rich.text.Text { plain: "($label)", style: "prompt.default" }
 }
-pub fn PromptBase.get_input(mut console: rich.console.Console, prompt: rich.text.Text, password: bool) -> str needs { std.sys.Stdio,std.sys.Tty } fails { std.sys.IoError,std.Malformed,rich.console.EndOfInput } {
-    if !password { return console.input(prompt)? }
+pub fn PromptBase.get_input(mut console: rich.console.Console, prompt: rich.text.Text, password: bool = false, stream: Option<str> = .None) -> str needs { std.sys.Stdio,std.sys.Tty } fails { std.sys.IoError,std.Malformed,rich.console.EndOfInput } {
+    if !password {
+        if stream is .Some(source) {
+            let input = stream.clone()
+            return read_answer(mut console,prompt,false,mut input)?
+        }
+        return console.input_text(prompt)?
+    }
     let bytes = std.sys.Tty.prompt_no_echo(console.format(prompt),65536)?
     defer bytes.zeroize()
     bytes.to_str()?
@@ -208,12 +232,13 @@ pub fn PromptBase.on_validate_error(mut p: PromptBase, value: str, error: Invali
     p.console.print(error.__rich__())?
 }
 pub fn PromptBase.pre_prompt(p: PromptBase) {}
-pub fn PromptBase.__call__(mut p: PromptBase, r#default: Option<str>) -> str needs { std.sys.Stdio,std.sys.Tty } fails { std.sys.IoError,std.Malformed,rich.console.EndOfInput,rich.errors.MarkupError } {
+pub fn PromptBase.__call__(mut p: PromptBase, r#default: Option<str> = .None, stream: Option<str> = .None) -> str needs { std.sys.Stdio,std.sys.Tty } fails { std.sys.IoError,std.Malformed,rich.console.EndOfInput,rich.errors.MarkupError } {
+    let source = stream.clone()
     loop {
         p.pre_prompt()
         let prompt = p.make_prompt(r#default)?
         let hidden = p.password
-        let raw = PromptBase.get_input(mut p.console,prompt,hidden)?
+        let raw = read_answer(mut p.console,prompt,hidden,mut source)?
         if raw.is_empty() { if r#default is .Some(value) { return value.clone() } }
         match try p.process_response(raw) {
             .Ok(answer) => { return answer.clone() }
@@ -331,3 +356,12 @@ pub fn FloatPrompt.response_type(value: str) -> f64 fails { InvalidResponse } {
     p.process_response(value)?
 }
 pub fn Confirm.response_type(value: str) -> bool { !value.is_empty() }
+
+namespace rich.console
+test "input preserves stream line endings and respects disabled markup" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live } {
+        let c = Console.new()
+        assert c.input("[green]Name[/] ",markup: false,stream: .Some("Sam\nignored"))? == "Sam\n"
+        assert std.sys.Stdio.Capture.stdout_text()? == "[green]Name[/] "
+    }
+}

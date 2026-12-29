@@ -171,7 +171,13 @@ priv fn column_layout(spec: ColumnSpec) -> rich.table.Column {
 pub fn Progress.make_tasks_table(p: Progress, tasks: Vec<Task>) -> rich.table.Table fails { rich.errors.MarkupError } {
     let table = rich.table.Table.grid([],[0,1])
     table.expand = p.expand
-    for spec in p.columns { table.add_column("",column_layout(spec)) }
+    for spec in p.columns {
+        let column = column_layout(spec)
+        column.header = ""
+        column.cells = []
+        column.renderables = Map.new()
+        table.columns.push(move column)
+    }
     for task in tasks {
         if !task.visible { continue }
         let cells: Vec<str> = []

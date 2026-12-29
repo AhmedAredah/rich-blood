@@ -19,7 +19,7 @@ Use a vector for multiple positional print objects of the same type. Blood gener
 - Blood runs without the Python interpreter. For interactive hosts, provide `rich._extension.Interactive`, call `rich.pretty.install()` and `rich.traceback.install()`, and obtain a shell through `rich._extension.InstalledHooks.current()`. The host passes results to `displayhook` and structured traces to `excepthook`. These handlers do not change CPython's global hooks.
 - A traceback takes explicit frame data. Python frame inspection and exception-chain discovery have no direct equivalent in this runtime.
 - Prompt streams currently take input text. The default input source is the provided standard input service. Hidden prompts require a TTY.
-- The JSON encoder accepts Blood values implementing `std.Json`. Use `.None` for compact output and `.Some(n)` for an indentation width. The current implementation accepts strict JSON and cannot encode non-finite numbers or arbitrary Python objects.
+- The JSON encoder accepts Blood values implementing `std.Json`. Use `.None` for compact output and `.Some(n)` for an indentation width. Text input accepts the extended numbers NaN, Infinity and -Infinity unless `allow_nan` is false. Values passed to `from_data` are encoded by `std.Json`, which serializes non-finite floats as null. Arbitrary object callbacks, invalid dictionary keys and circular object graphs require separate support.
 - Windows terminal detection uses environment hints and a TTY check. The optional Win32 package exposes the legacy console API. Windows runtime testing and automatic selection of the adapter remain open. SVG and HTML tests cover plain text, styled Unicode text and multiple lines. Other titles, fonts, themes and dimensions need further comparison.
 
 ## Protocol and type mappings
@@ -29,3 +29,15 @@ Python aliases such as `StyleType`, `RenderableType`, `TextType` and `PaddingDim
 For mixed table rows, pass a `Vec<rich.table.Cell>` with variants such as `.Raw("key")`, `.Text(value)`, `.Panel(panel)` and `.Grid(inner_table)`. Uniform rows accept a slice of the underlying type. The console evaluates these cells at the available width. The typed `RichCast<R>` protocol expresses a conversion to a statically known type. Automatic recursive lookup on arbitrary runtime objects is still limited.
 
 [Internal module coverage](INTERNAL.md) lists implementation modules separately. The generated Unicode tables are packed into lookup functions, one per version and data kind. The `windll` objects used by ctypes are replaced by an optional Blood service.
+
+## Input, tracking and exception data
+
+`Progress.open` and `wrap_file` return an owning reader. Inspect the task on `reader.progress`. Byte reads, line reads and seeks update the byte position. Use `read_text()` to decode the remaining bytes. The supported encodings are UTF-8, UTF-8 with a signature, ASCII and Latin-1. This reader reopens its path for positional reads, so replacing a file during a read can change the source. It does not implement the full Python codec registry or text stream buffering.
+
+`Console.print_exception` needs a structured traceback as its first argument. Supply frames to `Traceback.from_exception`, or construct a `Trace` for an exception chain or group. Local variables are explicit pretty-print nodes. The Python extractor's private set of visited exception objects has no counterpart in an owned tree of frames. Frame source context and themes still require output comparisons.
+
+## Live output and context managers
+
+`Live.new` accepts a typed `get_renderable` callback. `Live.update` checks the refresh interval, and a caller running an event loop can call `Live.tick()` while idle. There is no independent refresh thread. Send standard output or error through `Live.write` to apply the configured stream redirection. Native process-wide output streams are unchanged.
+
+Context exit methods accept optional exception type and value strings and an optional structured trace. Blood callers can omit them on success. `rich.reconfigure` accepts the same labeled settings as `Console.new`. To retain an already constructed console and its captures in a `ConfiguredConsole` scope, use `rich.ConsoleConfiguration.replace(console)`.

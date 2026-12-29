@@ -143,15 +143,16 @@ pub fn Text.fit(t: Text, width: u64) -> rich.containers.Lines {
     lines
 }
 
-pub fn Text.expand_tabs(mut t: Text, tab_size: u64) {
+pub fn Text.expand_tabs(mut t: Text, tab_size: u64 = 0) {
+    let size = if tab_size == 0 { t.tab_size } else { tab_size }
     if !t.plain.contains("\t") { return }
     let pieces = t.split("\t",false,true)
     let result = t.blank_copy("")
     for i in 0..pieces.len() {
-        if i > 0 && tab_size > 0 {
+        if i > 0 && size > 0 {
             let rows = result.plain.split("\n")
             let col = rich.cells.cell_len(rows[rows.len()-1],"auto")
-            result.pad_right(tab_size - col % tab_size," ")
+            result.pad_right(size - col % size," ")
         }
         result.append_text(pieces.lines[i])
     }
@@ -159,7 +160,7 @@ pub fn Text.expand_tabs(mut t: Text, tab_size: u64) {
     t.spans = result.spans.clone()
 }
 
-pub fn Text.wrap(t: Text, console: rich.console.Console, width: u64, justify: str, overflow: str, tab_size: u64, no_wrap: bool) -> rich.containers.Lines {
+pub fn Text.wrap(t: Text, console: rich.console.Console, width: u64, justify: str = "", overflow: str = "", tab_size: u64 = 8, no_wrap: bool = false) -> rich.containers.Lines {
     let out = rich.containers.Lines {}
     let mode = if overflow.is_empty() { if t.overflow.is_empty() { "fold" } else { t.overflow.clone() } } else { overflow.clone() }
     let align = if justify.is_empty() { t.justify.clone() } else { justify.clone() }
@@ -212,7 +213,7 @@ pub fn Lines.__setitem__(mut l: Lines, index: i64, value: rich.text.Text) fails 
     l.lines[i] = value.clone()
 }
 
-pub fn Renderables.new<T: std.Clone>(renderables: Vec<T>) -> Renderables<T> { Renderables<T> { renderables: renderables.clone() } }
+pub fn Renderables.new<T: std.Clone>(renderables: Vec<T> = []) -> Renderables<T> { Renderables<T> { renderables: renderables.clone() } }
 pub fn Renderables.__iter__<T: std.Clone>(r: Renderables<T>) -> Vec<T> { r.renderables.clone() }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Renderables<T> {
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {

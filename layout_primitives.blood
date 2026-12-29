@@ -190,7 +190,7 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Verti
         rich.measure.Measurement.get(console,options,value.renderable)?
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
-        let rows = console.render_lines(value.renderable,options.reset_height(),"",false,false)?
+        let rows = console.render_lines(value.renderable,.Some(options.reset_height()),"",false,false)?
         let shape = rich.segment.Segment.get_shape(rows)
         let height = options.height ?? options.size.height
         let gap = height - std.num.min(height,rows.len())

@@ -35,7 +35,7 @@ pub struct CaptureError { pub message: str }
 pub struct Capture { pub console: Console, priv result: Option<str> = .None }
 pub fn Console.capture(c: Console) -> Capture { Capture { console: c.clone() } }
 pub fn Capture.__enter__(mut capture: Capture) { capture.console.begin_capture() }
-pub fn Capture.__exit__(mut capture: Capture) { capture.result = .Some(capture.console.end_capture()) }
+pub fn Capture.__exit__(mut capture: Capture, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) { capture.result = .Some(capture.console.end_capture()) }
 pub fn Capture.get(capture: Capture) -> str fails { CaptureError } {
     if capture.result is .Some(text) { return text.clone() }
     fail CaptureError { message: "Capture result is not available until context manager exits." }
@@ -46,7 +46,7 @@ pub fn Console.use_theme(c: Console, theme: rich.theme.Theme, inherit: bool = tr
     ThemeContext { console: c.clone(), theme: theme.clone(), inherit }
 }
 pub fn ThemeContext.__enter__(mut ctx: ThemeContext) { ctx.console.push_theme(ctx.theme,ctx.inherit) }
-pub fn ThemeContext.__exit__(mut ctx: ThemeContext) fails { rich.theme.ThemeStackError } { ctx.console.pop_theme()? }
+pub fn ThemeContext.__exit__(mut ctx: ThemeContext, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) fails { rich.theme.ThemeStackError } { ctx.console.pop_theme()? }
 
 pub struct ScreenContext { pub console: Console, pub hide_cursor: bool = true, pub style: str = "" }
 pub fn Console.screen(c: Console, hide_cursor: bool = true, style: str = "") -> ScreenContext { ScreenContext { console: c.clone(), hide_cursor, style: style.clone() } }
@@ -54,7 +54,7 @@ pub fn ScreenContext.__enter__(mut ctx: ScreenContext) needs { std.sys.Stdio } f
     let _ = ctx.console.set_alt_screen(true)?
     if ctx.hide_cursor { let _ = ctx.console.show_cursor(false)? }
 }
-pub fn ScreenContext.__exit__(mut ctx: ScreenContext) needs { std.sys.Stdio } fails { std.sys.IoError } {
+pub fn ScreenContext.__exit__(mut ctx: ScreenContext, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) needs { std.sys.Stdio } fails { std.sys.IoError } {
     let _ = ctx.console.set_alt_screen(false)?
     if ctx.hide_cursor { let _ = ctx.console.show_cursor(true)? }
 }
@@ -62,17 +62,21 @@ pub fn ScreenContext.update<T: ConsoleRenderable>(mut ctx: ScreenContext, render
     let area = rich.region.Region { x: 0, y: 0, width: ctx.console.width.to_i64(), height: ctx.console.height.to_i64() }
     let active = if style.is_empty() { ctx.style.clone() } else { style.clone() }
     let options = ctx.console.options().update_dimensions(area.width.to_u64(),area.height.to_u64())
-    let lines = ctx.console.render_lines(renderables,options,active)?
+    let lines = ctx.console.render_lines(renderables,.Some(options),active)?
     ctx.console.update_screen_lines(lines)?
 }
 
 pub struct PagerContext { pub console: Console, pub pager: rich.pager.SystemPager, pub styles: bool = false, pub links: bool = false }
-pub fn Console.pager(c: Console, pager: rich.pager.SystemPager, styles: bool = false, links: bool = false) -> PagerContext {
+pub fn Console.pager(c: Console, pager: rich.pager.SystemPager = rich.pager.SystemPager {}, styles: bool = false, links: bool = false) -> PagerContext {
     PagerContext { console: c.clone(), pager: pager.clone(), styles, links }
 }
 pub fn PagerContext.__enter__(mut ctx: PagerContext) { ctx.console.begin_capture() }
-pub fn PagerContext.__exit__(mut ctx: PagerContext) needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+pub fn PagerContext.__exit__(mut ctx: PagerContext, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let captured = ctx.console.end_capture()
+    if exc_type.is_some() {
+        ctx.console.print_text(rich.text.Text { plain: captured, end: "" })?
+        return
+    }
     let value = if ctx.styles { captured.clone() } else { rich.text.Text.from_ansi(captured).plain.clone() }
     ctx.pager.show(value)?
 }
@@ -107,5 +111,16 @@ test "capture lifetime and immutable console option updates" {
         let opts = c.options().update(OptionsUpdate { width: .Some(20), height: .Some(.Some(10)) })
         assert opts.min_width == 20 && opts.max_width == 20 && opts.max_height == 10
         assert c.width == 80
+    }
+}
+test "a failing pager context releases its buffer without starting the pager" {
+    provide { std.sys.Host } {
+        let c = Console.new()
+        c.begin_capture()
+        let pager = c.pager()
+        pager.__enter__()
+        pager.console.print("partial")?
+        pager.__exit__(.Some("Error"),.Some("cancelled"),.None)?
+        assert pager.console.end_capture() == "partial\n"
     }
 }

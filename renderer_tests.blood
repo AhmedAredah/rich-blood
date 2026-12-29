@@ -104,3 +104,637 @@ test "reference syntax layout" {
         assert c.end_capture() == "x=1\ny = 2345678901\n"
     }
 }
+
+test "reference align left at 8" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 8
+        c.begin_capture()
+        c.print(rich.align.Align.left("ok"))?
+        assert c.end_capture() == "ok      \n"
+        c.begin_capture()
+        c.print(rich.align.Align.left("界"))?
+        assert c.end_capture() == "界      \n"
+        c.begin_capture()
+        c.print(rich.align.Align.left("first\nx"))?
+        assert c.end_capture() == "first   \nx       \n"
+        c.begin_capture()
+        c.print(rich.align.Align.left("longer than eight"))?
+        assert c.end_capture() == "longer  \nthan    \neight   \n"
+    }
+}
+
+test "reference rule left at 8" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 8
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("", "─", "rule.line", "\n", "left")?)?
+        assert c.end_capture() == "────────\n"
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("title", "-", "rule.line", "\n", "left")?)?
+        assert c.end_capture() == "title --\n"
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("界", "─", "rule.line", "\n", "left")?)?
+        assert c.end_capture() == "界 ─────\n"
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("two words", "=", "rule.line", "\n", "left")?)?
+        assert c.end_capture() == "two w… =\n"
+    }
+}
+
+test "reference align center at 8" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 8
+        c.begin_capture()
+        c.print(rich.align.Align.center("ok"))?
+        assert c.end_capture() == "   ok   \n"
+        c.begin_capture()
+        c.print(rich.align.Align.center("界"))?
+        assert c.end_capture() == "   界   \n"
+        c.begin_capture()
+        c.print(rich.align.Align.center("first\nx"))?
+        assert c.end_capture() == " first  \n x      \n"
+        c.begin_capture()
+        c.print(rich.align.Align.center("longer than eight"))?
+        assert c.end_capture() == "longer  \nthan    \neight   \n"
+    }
+}
+
+test "reference rule center at 8" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 8
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("", "─", "rule.line", "\n", "center")?)?
+        assert c.end_capture() == "────────\n"
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("title", "-", "rule.line", "\n", "center")?)?
+        assert c.end_capture() == "- tit… -\n"
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("界", "─", "rule.line", "\n", "center")?)?
+        assert c.end_capture() == "── 界 ──\n"
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("two words", "=", "rule.line", "\n", "center")?)?
+        assert c.end_capture() == "= two… =\n"
+    }
+}
+
+test "reference align right at 8" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 8
+        c.begin_capture()
+        c.print(rich.align.Align.right("ok"))?
+        assert c.end_capture() == "      ok\n"
+        c.begin_capture()
+        c.print(rich.align.Align.right("界"))?
+        assert c.end_capture() == "      界\n"
+        c.begin_capture()
+        c.print(rich.align.Align.right("first\nx"))?
+        assert c.end_capture() == "   first\n   x    \n"
+        c.begin_capture()
+        c.print(rich.align.Align.right("longer than eight"))?
+        assert c.end_capture() == " longer \n than   \n eight  \n"
+    }
+}
+
+test "reference rule right at 8" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 8
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("", "─", "rule.line", "\n", "right")?)?
+        assert c.end_capture() == "────────\n"
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("title", "-", "rule.line", "\n", "right")?)?
+        assert c.end_capture() == "-- title\n"
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("界", "─", "rule.line", "\n", "right")?)?
+        assert c.end_capture() == "───── 界\n"
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("two words", "=", "rule.line", "\n", "right")?)?
+        assert c.end_capture() == "= two w…\n"
+    }
+}
+
+test "reference panel at 8" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 8
+        c.begin_capture()
+        c.print(rich.panel.Panel.new("x", title: ""))?
+        assert c.end_capture() == "╭──────╮\n│ x    │\n╰──────╯\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.fit("ok", title: ""))?
+        assert c.end_capture() == "╭────╮\n│ ok │\n╰────╯\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.new("a\nb", title: "box"))?
+        assert c.end_capture() == "╭─ box─╮\n│ a    │\n│ b    │\n╰──────╯\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.new("abc def gh", title: ""))?
+        assert c.end_capture() == "╭──────╮\n│ abc  │\n│ def  │\n│ gh   │\n╰──────╯\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.fit("界", title: "wide"))?
+        assert c.end_capture() == "╭─ wid─╮\n│ 界   │\n╰──────╯\n"
+    }
+}
+
+test "reference padding at 8" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 8
+        c.begin_capture()
+        c.print(rich.padding.Padding.new("test", [0, 1])?)?
+        assert c.end_capture() == " test   \n"
+        c.begin_capture()
+        c.print(rich.padding.Padding.new("test", [1, 2])?)?
+        assert c.end_capture() == "        \n  test  \n        \n"
+        c.begin_capture()
+        c.print(rich.padding.Padding.new("test", [1, 1, 0, 2])?)?
+        assert c.end_capture() == "        \n  test  \n"
+    }
+}
+
+test "reference columns at 8" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 8
+        c.begin_capture()
+        c.print(rich.columns.Columns.new(["aa", "bbbb", "cc", "d", "e"], equal: true))?
+        assert c.end_capture() == "aa  \nbbbb\ncc  \nd   \ne   \n"
+        c.begin_capture()
+        c.print(rich.columns.Columns.new(["aa", "bbbb", "cc", "d", "e"], column_first: true))?
+        assert c.end_capture() == "aa   d\nbbbb e\ncc    \n"
+        c.begin_capture()
+        c.print(rich.columns.Columns.new(["aa", "bbbb", "cc", "d", "e"], right_to_left: true))?
+        assert c.end_capture() == "bbbb aa\nd    cc\n     e \n"
+        c.begin_capture()
+        c.print(rich.columns.Columns.new(["aa", "bbbb", "cc", "d", "e"], expand: true))?
+        assert c.end_capture() == "aa  bbbb\ncc  d   \ne       \n"
+    }
+}
+
+test "reference progress bar at 8" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 8
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0), 0.0))?
+        assert c.end_capture() == ""
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0), 10.0))?
+        assert c.end_capture() == "╸"
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0), 33.0))?
+        assert c.end_capture() == "━━╸"
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0), 50.0))?
+        assert c.end_capture() == "━━━━"
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0), 99.0))?
+        assert c.end_capture() == "━━━━━━━╸"
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0), 100.0))?
+        assert c.end_capture() == "━━━━━━━━"
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0), 110.0))?
+        assert c.end_capture() == "━━━━━━━━"
+    }
+}
+
+test "reference bar at 8" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 8
+        c.begin_capture()
+        c.print(rich.bar.Bar.new(100.0, 0.0, 0.0))?
+        assert c.end_capture() == "        \n"
+        c.begin_capture()
+        c.print(rich.bar.Bar.new(100.0, 0.0, 50.0))?
+        assert c.end_capture() == "████    \n"
+        c.begin_capture()
+        c.print(rich.bar.Bar.new(100.0, 10.0, 33.0))?
+        assert c.end_capture() == "▕█▋     \n"
+        c.begin_capture()
+        c.print(rich.bar.Bar.new(100.0, 25.0, 100.0))?
+        assert c.end_capture() == "  ██████\n"
+        c.begin_capture()
+        c.print(rich.bar.Bar.new(100.0, 0.0, 110.0))?
+        assert c.end_capture() == "████████\n"
+    }
+}
+
+test "reference align left at 19" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 19
+        c.begin_capture()
+        c.print(rich.align.Align.left("ok"))?
+        assert c.end_capture() == "ok                 \n"
+        c.begin_capture()
+        c.print(rich.align.Align.left("界"))?
+        assert c.end_capture() == "界                 \n"
+        c.begin_capture()
+        c.print(rich.align.Align.left("first\nx"))?
+        assert c.end_capture() == "first              \nx                  \n"
+        c.begin_capture()
+        c.print(rich.align.Align.left("longer than eight"))?
+        assert c.end_capture() == "longer than eight  \n"
+    }
+}
+
+test "reference rule left at 19" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 19
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("", "─", "rule.line", "\n", "left")?)?
+        assert c.end_capture() == "───────────────────\n"
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("title", "-", "rule.line", "\n", "left")?)?
+        assert c.end_capture() == "title -------------\n"
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("界", "─", "rule.line", "\n", "left")?)?
+        assert c.end_capture() == "界 ────────────────\n"
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("two words", "=", "rule.line", "\n", "left")?)?
+        assert c.end_capture() == "two words =========\n"
+    }
+}
+
+test "reference align center at 19" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 19
+        c.begin_capture()
+        c.print(rich.align.Align.center("ok"))?
+        assert c.end_capture() == "        ok         \n"
+        c.begin_capture()
+        c.print(rich.align.Align.center("界"))?
+        assert c.end_capture() == "        界         \n"
+        c.begin_capture()
+        c.print(rich.align.Align.center("first\nx"))?
+        assert c.end_capture() == "       first       \n       x           \n"
+        c.begin_capture()
+        c.print(rich.align.Align.center("longer than eight"))?
+        assert c.end_capture() == " longer than eight \n"
+    }
+}
+
+test "reference rule center at 19" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 19
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("", "─", "rule.line", "\n", "center")?)?
+        assert c.end_capture() == "───────────────────\n"
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("title", "-", "rule.line", "\n", "center")?)?
+        assert c.end_capture() == "------ title ------\n"
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("界", "─", "rule.line", "\n", "center")?)?
+        assert c.end_capture() == "─────── 界 ────────\n"
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("two words", "=", "rule.line", "\n", "center")?)?
+        assert c.end_capture() == "==== two words ====\n"
+    }
+}
+
+test "reference align right at 19" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 19
+        c.begin_capture()
+        c.print(rich.align.Align.right("ok"))?
+        assert c.end_capture() == "                 ok\n"
+        c.begin_capture()
+        c.print(rich.align.Align.right("界"))?
+        assert c.end_capture() == "                 界\n"
+        c.begin_capture()
+        c.print(rich.align.Align.right("first\nx"))?
+        assert c.end_capture() == "              first\n              x    \n"
+        c.begin_capture()
+        c.print(rich.align.Align.right("longer than eight"))?
+        assert c.end_capture() == "  longer than eight\n"
+    }
+}
+
+test "reference rule right at 19" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 19
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("", "─", "rule.line", "\n", "right")?)?
+        assert c.end_capture() == "───────────────────\n"
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("title", "-", "rule.line", "\n", "right")?)?
+        assert c.end_capture() == "------------- title\n"
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("界", "─", "rule.line", "\n", "right")?)?
+        assert c.end_capture() == "──────────────── 界\n"
+        c.begin_capture()
+        c.print(rich.rule.Rule.new("two words", "=", "rule.line", "\n", "right")?)?
+        assert c.end_capture() == "========= two words\n"
+    }
+}
+
+test "reference panel at 19" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 19
+        c.begin_capture()
+        c.print(rich.panel.Panel.new("x", title: ""))?
+        assert c.end_capture() == "╭─────────────────╮\n│ x               │\n╰─────────────────╯\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.fit("ok", title: ""))?
+        assert c.end_capture() == "╭────╮\n│ ok │\n╰────╯\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.new("a\nb", title: "box"))?
+        assert c.end_capture() == "╭────── box ──────╮\n│ a               │\n│ b               │\n╰─────────────────╯\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.new("abc def gh", title: ""))?
+        assert c.end_capture() == "╭─────────────────╮\n│ abc def gh      │\n╰─────────────────╯\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.fit("界", title: "wide"))?
+        assert c.end_capture() == "╭─ wide ─╮\n│ 界     │\n╰────────╯\n"
+    }
+}
+
+test "reference padding at 19" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 19
+        c.begin_capture()
+        c.print(rich.padding.Padding.new("test", [0, 1])?)?
+        assert c.end_capture() == " test              \n"
+        c.begin_capture()
+        c.print(rich.padding.Padding.new("test", [1, 2])?)?
+        assert c.end_capture() == "                   \n  test             \n                   \n"
+        c.begin_capture()
+        c.print(rich.padding.Padding.new("test", [1, 1, 0, 2])?)?
+        assert c.end_capture() == "                   \n  test             \n"
+    }
+}
+
+test "reference columns at 19" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 19
+        c.begin_capture()
+        c.print(rich.columns.Columns.new(["aa", "bbbb", "cc", "d", "e"], equal: true))?
+        assert c.end_capture() == "aa bbbb cc d\ne           \n"
+        c.begin_capture()
+        c.print(rich.columns.Columns.new(["aa", "bbbb", "cc", "d", "e"], column_first: true))?
+        assert c.end_capture() == "aa bbbb cc d e\n"
+        c.begin_capture()
+        c.print(rich.columns.Columns.new(["aa", "bbbb", "cc", "d", "e"], right_to_left: true))?
+        assert c.end_capture() == "e d cc bbbb aa\n"
+        c.begin_capture()
+        c.print(rich.columns.Columns.new(["aa", "bbbb", "cc", "d", "e"], expand: true))?
+        assert c.end_capture() == "aa   bbbb   cc  d e\n"
+    }
+}
+
+test "reference progress bar at 19" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 19
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0), 0.0))?
+        assert c.end_capture() == ""
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0), 10.0))?
+        assert c.end_capture() == "━╸"
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0), 33.0))?
+        assert c.end_capture() == "━━━━━━"
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0), 50.0))?
+        assert c.end_capture() == "━━━━━━━━━╸"
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0), 99.0))?
+        assert c.end_capture() == "━━━━━━━━━━━━━━━━━━╸"
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0), 100.0))?
+        assert c.end_capture() == "━━━━━━━━━━━━━━━━━━━"
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0), 110.0))?
+        assert c.end_capture() == "━━━━━━━━━━━━━━━━━━━"
+    }
+}
+
+test "reference bar at 19" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 19
+        c.begin_capture()
+        c.print(rich.bar.Bar.new(100.0, 0.0, 0.0))?
+        assert c.end_capture() == "                   \n"
+        c.begin_capture()
+        c.print(rich.bar.Bar.new(100.0, 0.0, 50.0))?
+        assert c.end_capture() == "█████████▌         \n"
+        c.begin_capture()
+        c.print(rich.bar.Bar.new(100.0, 10.0, 33.0))?
+        assert c.end_capture() == " ▕████▎            \n"
+        c.begin_capture()
+        c.print(rich.bar.Bar.new(100.0, 25.0, 100.0))?
+        assert c.end_capture() == "    ▕██████████████\n"
+        c.begin_capture()
+        c.print(rich.bar.Bar.new(100.0, 0.0, 110.0))?
+        assert c.end_capture() == "███████████████████\n"
+    }
+}
+
+test "reference table ratio at 13" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 13, highlight: false)
+        let table = rich.table.Table.new([], expand: true)
+        table.add_column("first", ratio: .Some(1))
+        table.add_column("other", ratio: .Some(2))
+        let row0: Vec<str> = ["apple", "berry"]
+        table.add_row(row0)
+        let row1: Vec<str> = ["oranges", "plums"]
+        table.add_row(row1)
+        c.begin_capture()
+        c.print(table)?
+        assert c.end_capture() == "┏━━━━┳━━━━━━┓\n┃ f… ┃ oth… ┃\n┡━━━━╇━━━━━━┩\n│ a… │ ber… │\n│ o… │ plu… │\n└────┴──────┘\n"
+    }
+}
+
+test "reference table fixed at 13" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 13, highlight: false)
+        let table = rich.table.Table.new([], expand: true)
+        table.add_column("first", width: .Some(4))
+        table.add_column("other", ratio: .Some(1))
+        let row0: Vec<str> = ["apple", "berry"]
+        table.add_row(row0)
+        let row1: Vec<str> = ["oranges", "plums"]
+        table.add_row(row1)
+        c.begin_capture()
+        c.print(table)?
+        assert c.end_capture() == "┏━━━━━━┳━━━━┓\n┃ fir… ┃ o… ┃\n┡━━━━━━╇━━━━┩\n│ app… │ b… │\n│ ora… │ p… │\n└──────┴────┘\n"
+    }
+}
+
+test "reference table nowrap at 13" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 13, highlight: false)
+        let table = rich.table.Table.new([], expand: false)
+        table.add_column("first", no_wrap: true)
+        table.add_column("other")
+        let row0: Vec<str> = ["apple", "berry"]
+        table.add_row(row0)
+        let row1: Vec<str> = ["oranges", "plums"]
+        table.add_row(row1)
+        c.begin_capture()
+        c.print(table)?
+        assert c.end_capture() == "┏━━━━━━━━━┳━┓\n┃ first   ┃ ┃\n┡━━━━━━━━━╇━┩\n│ apple   │ │\n│ oranges │ │\n└─────────┴─┘\n"
+    }
+}
+
+test "reference table balanced at 13" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 13, highlight: false)
+        let table = rich.table.Table.new([], expand: false)
+        table.add_column("first")
+        table.add_column("other")
+        let row0: Vec<str> = ["apple", "berry"]
+        table.add_row(row0)
+        let row1: Vec<str> = ["oranges", "plums"]
+        table.add_row(row1)
+        c.begin_capture()
+        c.print(table)?
+        assert c.end_capture() == "┏━━━━━┳━━━━━┓\n┃ fi… ┃ ot… ┃\n┡━━━━━╇━━━━━┩\n│ ap… │ be… │\n│ or… │ pl… │\n└─────┴─────┘\n"
+    }
+}
+
+test "reference table ratio at 24" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 24, highlight: false)
+        let table = rich.table.Table.new([], expand: true)
+        table.add_column("first", ratio: .Some(1))
+        table.add_column("other", ratio: .Some(2))
+        let row0: Vec<str> = ["apple", "berry"]
+        table.add_row(row0)
+        let row1: Vec<str> = ["oranges", "plums"]
+        table.add_row(row1)
+        c.begin_capture()
+        c.print(table)?
+        assert c.end_capture() == "┏━━━━━━━┳━━━━━━━━━━━━━━┓\n┃ first ┃ other        ┃\n┡━━━━━━━╇━━━━━━━━━━━━━━┩\n│ apple │ berry        │\n│ oran… │ plums        │\n└───────┴──────────────┘\n"
+    }
+}
+
+test "reference table fixed at 24" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 24, highlight: false)
+        let table = rich.table.Table.new([], expand: true)
+        table.add_column("first", width: .Some(4))
+        table.add_column("other", ratio: .Some(1))
+        let row0: Vec<str> = ["apple", "berry"]
+        table.add_row(row0)
+        let row1: Vec<str> = ["oranges", "plums"]
+        table.add_row(row1)
+        c.begin_capture()
+        c.print(table)?
+        assert c.end_capture() == "┏━━━━━━┳━━━━━━━━━━━━━━━┓\n┃ fir… ┃ other         ┃\n┡━━━━━━╇━━━━━━━━━━━━━━━┩\n│ app… │ berry         │\n│ ora… │ plums         │\n└──────┴───────────────┘\n"
+    }
+}
+
+test "reference table nowrap at 24" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 24, highlight: false)
+        let table = rich.table.Table.new([], expand: false)
+        table.add_column("first", no_wrap: true)
+        table.add_column("other")
+        let row0: Vec<str> = ["apple", "berry"]
+        table.add_row(row0)
+        let row1: Vec<str> = ["oranges", "plums"]
+        table.add_row(row1)
+        c.begin_capture()
+        c.print(table)?
+        assert c.end_capture() == "┏━━━━━━━━━┳━━━━━━━┓\n┃ first   ┃ other ┃\n┡━━━━━━━━━╇━━━━━━━┩\n│ apple   │ berry │\n│ oranges │ plums │\n└─────────┴───────┘\n"
+    }
+}
+
+test "reference table balanced at 24" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 24, highlight: false)
+        let table = rich.table.Table.new([], expand: false)
+        table.add_column("first")
+        table.add_column("other")
+        let row0: Vec<str> = ["apple", "berry"]
+        table.add_row(row0)
+        let row1: Vec<str> = ["oranges", "plums"]
+        table.add_row(row1)
+        c.begin_capture()
+        c.print(table)?
+        assert c.end_capture() == "┏━━━━━━━━━┳━━━━━━━┓\n┃ first   ┃ other ┃\n┡━━━━━━━━━╇━━━━━━━┩\n│ apple   │ berry │\n│ oranges │ plums │\n└─────────┴───────┘\n"
+    }
+}
+
+test "reference table ratio at 41" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 41, highlight: false)
+        let table = rich.table.Table.new([], expand: true)
+        table.add_column("first", ratio: .Some(1))
+        table.add_column("other", ratio: .Some(2))
+        let row0: Vec<str> = ["apple", "berry"]
+        table.add_row(row0)
+        let row1: Vec<str> = ["oranges", "plums"]
+        table.add_row(row1)
+        c.begin_capture()
+        c.print(table)?
+        assert c.end_capture() == "┏━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━┓\n┃ first       ┃ other                   ┃\n┡━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━┩\n│ apple       │ berry                   │\n│ oranges     │ plums                   │\n└─────────────┴─────────────────────────┘\n"
+    }
+}
+
+test "reference table fixed at 41" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 41, highlight: false)
+        let table = rich.table.Table.new([], expand: true)
+        table.add_column("first", width: .Some(4))
+        table.add_column("other", ratio: .Some(1))
+        let row0: Vec<str> = ["apple", "berry"]
+        table.add_row(row0)
+        let row1: Vec<str> = ["oranges", "plums"]
+        table.add_row(row1)
+        c.begin_capture()
+        c.print(table)?
+        assert c.end_capture() == "┏━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n┃ fir… ┃ other                          ┃\n┡━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩\n│ app… │ berry                          │\n│ ora… │ plums                          │\n└──────┴────────────────────────────────┘\n"
+    }
+}
+
+test "reference table nowrap at 41" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 41, highlight: false)
+        let table = rich.table.Table.new([], expand: false)
+        table.add_column("first", no_wrap: true)
+        table.add_column("other")
+        let row0: Vec<str> = ["apple", "berry"]
+        table.add_row(row0)
+        let row1: Vec<str> = ["oranges", "plums"]
+        table.add_row(row1)
+        c.begin_capture()
+        c.print(table)?
+        assert c.end_capture() == "┏━━━━━━━━━┳━━━━━━━┓\n┃ first   ┃ other ┃\n┡━━━━━━━━━╇━━━━━━━┩\n│ apple   │ berry │\n│ oranges │ plums │\n└─────────┴───────┘\n"
+    }
+}
+
+test "reference table balanced at 41" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 41, highlight: false)
+        let table = rich.table.Table.new([], expand: false)
+        table.add_column("first")
+        table.add_column("other")
+        let row0: Vec<str> = ["apple", "berry"]
+        table.add_row(row0)
+        let row1: Vec<str> = ["oranges", "plums"]
+        table.add_row(row1)
+        c.begin_capture()
+        c.print(table)?
+        assert c.end_capture() == "┏━━━━━━━━━┳━━━━━━━┓\n┃ first   ┃ other ┃\n┡━━━━━━━━━╇━━━━━━━┩\n│ apple   │ berry │\n│ oranges │ plums │\n└─────────┴───────┘\n"
+    }
+}
