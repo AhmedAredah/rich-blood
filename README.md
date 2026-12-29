@@ -42,4 +42,4 @@ For a full local review, run `python tools/verify.py`. It regenerates data, refe
 
 The lint configuration allows `unwired_export` because library operations can be called exclusively by downstream applications. The public API inventory and consumer tests cover exports separately. All other lint rules retain their default settings.
 
-Run `python tools/unicode_tables.py` to compare the complete decoded Unicode data with Python. This builds a separate Blood package using the production decoder and the packed data, then checks every interval and variation selector in version order.
+Run `python tools/unicode_tables.py` to compare the complete decoded Unicode data with Python. This builds a separate Blood package using the production decoder and the packed data, then checks every interval and variation selector in version order. It also compares every emoji lookup, spinner interval and frame, and default style.
