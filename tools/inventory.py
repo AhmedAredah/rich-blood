@@ -1,0 +1,51 @@
+"""Capture the source contract, including overloads, descriptors and protocol hooks."""
+import ast
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+root = Path(__file__).resolve().parents[1]
+source = root.parent / "rich-python"
+assert subprocess.check_output(["git","rev-parse","HEAD"],cwd=source,text=True).strip() == (root/"UPSTREAM").read_text().strip()
+
+def entries(nodes, prefix=""):
+    for node in nodes:
+        if isinstance(node, (ast.If, ast.Try)):
+            yield from entries(node.body + node.orelse, prefix)
+            if isinstance(node, ast.Try):
+                for handler in node.handlers:
+                    yield from entries(handler.body, prefix)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if node.name.startswith("_") and not node.name.endswith("__"):
+                continue
+            name = prefix + node.name
+            row = dict(name=name, kind=type(node).__name__, decorators=list(map(ast.unparse,node.decorator_list)))
+            if isinstance(node, ast.ClassDef):
+                yield dict(row, bases=list(map(ast.unparse,node.bases)))
+                yield from entries(node.body, name+".")
+            else:
+                yield dict(row, args=ast.unparse(node.args), returns=ast.unparse(node.returns) if node.returns else "")
+        elif isinstance(node, (ast.Assign,ast.AnnAssign)):
+            for target in node.targets if isinstance(node,ast.Assign) else [node.target]:
+                if isinstance(target,ast.Name) and not target.id.startswith("_"):
+                    yield dict(name=prefix+target.id,kind="field",declaration=ast.unparse(node))
+        elif isinstance(node,ast.ImportFrom):
+            for alias in node.names:
+                if alias.asname == alias.name or (node.module == "_extension" and node.level):
+                    yield dict(name=prefix+alias.name,kind="export",declaration=ast.unparse(node))
+
+inventory = {}
+tasks = ["# Conversion checklist", "", "Each module requires a public API review and output or behavior tests. Generated data belongs to the module that consumes it.", ""]
+for path in sorted((source/"rich").rglob("*.py")):
+    module = ".".join(path.relative_to(source).with_suffix("").parts).removesuffix(".__init__")
+    items = list(entries(ast.parse(path.read_text()).body))
+    inventory[module] = items
+    tasks.append(f"- [ ] `{module}` ({len(items)} declarations)")
+for file, data in [("api.json", json.dumps(inventory,indent=2,ensure_ascii=False)), ("MODULES.md","\n".join(tasks))]:
+    output = root/file
+    if "--check" in sys.argv:
+        assert output.read_text().replace("[x]", "[ ]") == data+"\n", file
+    else:
+        output.write_text(data+"\n")
+print(len(inventory),"modules,",sum(map(len,inventory.values())),"declarations")
