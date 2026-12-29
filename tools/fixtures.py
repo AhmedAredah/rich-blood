@@ -24,6 +24,7 @@ from rich.errors import MarkupError
 from rich.json import JSON
 from rich.markup import escape, render
 from rich.pretty import pretty_repr, traverse
+from rich.segment import Segment
 
 
 def q(s):
@@ -52,7 +53,7 @@ def group(name):
 
 
 def eq(expr, expected):
-    value = q(expected) if isinstance(expected, str) else str(expected)
+    value = q(expected) if isinstance(expected, (str, bool)) else str(expected)
     lines.append("    assert " + expr + " == " + value)
 
 
@@ -187,6 +188,44 @@ for source, indent in [
 lines.append("    }")
 end()
 
+from rich.style import Style
+
+group("segment styles in rich repr")
+for spec in ("", "bold red", "not italic on blue", "overline", "not overline"):
+    eq(
+        f'rich.repr.auto("Segment",rich.segment.Segment {{ text: "sample", styled: true, style: {q(spec)} }},false)',
+        repr(Segment("sample", Style.parse(spec))),
+    )
+end()
+
+group("empty control list retains presence but behaves as text")
+empty_control = Segment("ab\ncd", None, [])
+lines.extend(
+    [
+        '    let s = rich.segment.Segment { text: "ab\\ncd", control_present: true }',
+        "    let parts = rich.segment.Segment.split_lines([s.clone()])",
+        "    let cut = rich.segment.Segment.adjust_line_length([s.clone()],1)",
+        '    let painted = rich.segment.Segment.apply_style([s.clone()],"red")',
+        '    let joined = rich.segment.Segment.simplify([rich.segment.Segment { text: "a" },rich.control.Control.r#move().segment(),rich.segment.Segment { text: "b" }])',
+    ]
+)
+for i, line in enumerate(Segment.split_lines([empty_control])):
+    eq(f'rich.repr.auto("Segment",parts[{i}][0],false)', repr(line[0]))
+eq(
+    'rich.repr.auto("Segment",cut[0],false)',
+    repr(Segment.adjust_line_length([empty_control], 1)[0]),
+)
+eq(
+    'rich.repr.auto("Segment",painted[0],false)',
+    repr(next(iter(Segment.apply_style([empty_control], Style.parse("red"))))),
+)
+joined_segments = list(
+    Segment.simplify([Segment("a"), Control.move().segment, Segment("b")])
+)
+eq("joined.len()", len(joined_segments))
+eq('rich.repr.auto("Segment",joined[0],false)', repr(joined_segments[0]))
+end()
+
 group("control text and segment metadata")
 for n, (method, args) in enumerate(
     [
@@ -212,7 +251,13 @@ for n, (method, args) in enumerate(
     var = f"control{n}"
     lines.append(f"    let {var} = rich.control.Control.{call}({arguments}).segment()")
     eq(f"{var}.text", control.segment.text)
+    eq(f'rich.repr.auto("Segment",{var},false)', repr(control.segment))
     eq(f"{var}.control.len()", len(control.segment.control))
+    eq(f"{var}.is_control()", control.segment.is_control)
+    eq(
+        f"rich.segment.Segment.filter_control([{var}.clone()],true).len()",
+        len(list(Segment.filter_control([control.segment], True))),
+    )
     for index, (code, *params) in enumerate(control.segment.control):
         ref_code = f"{var}.control[{index}]"
         lines.append(f"    assert {ref_code}.code is .{code.name}")
@@ -668,8 +713,174 @@ import logging
 from unittest.mock import patch
 
 import rich.traceback as tb
+from rich import inspect as inspect_rich
 from rich.logging import RichHandler
 from rich.text import Text
+
+for case, obj, expression, width, kwargs in [
+    ("string", "abc", '"abc"', 80, {"docs": False}),
+    ("narrow", "abc", '"abc"', 40, {"docs": False}),
+    ("quoted", "a\nb", '"a\\nb"', 80, {}),
+    ("long", "a" * 70, 'std.text.repeat("a",70)', 42, {"docs": False}),
+    ("bool", False, "false", 80, {"docs": False}),
+    ("int", -17, "-17i64", 80, {}),
+    ("float", 3.5, "3.5f64", 80, {"docs": False}),
+    ("no value", 17, "17u64", 80, {"value": False, "title": "Count"}),
+]:
+    group("inspect " + case)
+    c = Console(width=width, color_system=None)
+    with c.capture() as captured:
+        inspect_rich(obj, console=c, **kwargs)
+    args = "".join(f", {key}: {q(value)}" for key, value in kwargs.items())
+    lines.extend(
+        [
+            "    provide { std.sys.Stdio.Capture, rich.ConfiguredConsole } {",
+            f'        rich.reconfigure(width: {width},color_system: "")',
+            f"        rich.inspect({expression}{args})?",
+            f"        assert std.sys.Stdio.Capture.stdout_text()? == {q(captured.get())}",
+            "    }",
+        ]
+    )
+    end()
+
+group("prepared nodes keep the original truncation count")
+limited = traverse([1, 2, 3, 4, 5], max_length=2)
+lines.extend(
+    [
+        "    let values: Vec<i64> = [1,2,3,4,5]",
+        "    let node = rich.pretty.traverse(values,.Some(2))",
+        '    let frame = rich.traceback.Frame { filename: "<stdin>", lineno: 1, name: "test" }',
+        '    frame.locals.insert("numbers",rich.pretty.traverse(values))',
+        '    let report = rich.traceback.Traceback.from_exception("ValueError","bad",[frame],show_locals: true,locals_max_length: 2)',
+        '    let c = rich.console.Console.new(width: 100,color_system: "")',
+        "    let output = report.__rich_console__(c,c.options())?",
+    ]
+)
+eq("rich.pretty.pretty_repr(node,80,4,.Some(2))", pretty_repr(limited, max_length=2))
+lines.append(f"    assert output.plain.contains({q(pretty_repr(limited))})")
+end()
+
+group("syntax error extraction with notes")
+syntax_exc = SyntaxError("bad", ("", 1, 2, "abc"))
+syntax_exc.add_note("check syntax")
+syntax_stack = tb.Traceback.extract(type(syntax_exc), syntax_exc, None).stacks[0]
+lines.extend(
+    [
+        '    let detail = rich.traceback._SyntaxError { filename: "", lineno: 1, offset: 2, line: "abc", msg: "bad" }',
+        f'    let error = rich.traceback.ExceptionValue {{ exc_type: "SyntaxError", message: {q(str(syntax_exc))}, notes: ["check syntax"], syntax_error: .Some(detail) }}',
+        '    let extracted = rich.traceback.Traceback.extract("SyntaxError",error,[])',
+        "    assert extracted.stacks[0].syntax_error.is_some()",
+        "    if extracted.stacks[0].syntax_error is .Some(syntax) {",
+    ]
+)
+for field in ("filename", "lineno", "offset", "line", "msg"):
+    eq("    syntax." + field, getattr(syntax_stack.syntax_error, field))
+eq("    syntax.notes[0]", syntax_stack.syntax_error.notes[0])
+lines.append("    }")
+end()
+
+group("structured exception extraction and identity")
+cause = LookupError("origin")
+context = ArithmeticError("earlier")
+outer = ValueError("bad")
+outer.add_note("check input")
+outer.__cause__ = cause
+outer.__context__ = context
+lines.extend(
+    [
+        '    let cause = rich.traceback.ExceptionValue { exc_type: "LookupError", message: "origin" }',
+        '    let context = rich.traceback.ExceptionValue { exc_type: "ArithmeticError", message: "earlier" }',
+        '    let outer = rich.traceback.ExceptionValue { exc_type: "ValueError", message: "bad", notes: ["check input"], cause: .Some(std.Box.new(cause)), context: .Some(std.Box.new(context)) }',
+    ]
+)
+for i, kind in enumerate(("cause", "context", "suppressed")):
+    if kind == "context":
+        outer.__cause__ = None
+        outer.__suppress_context__ = False
+        lines.append("    outer.cause = .None")
+    if kind == "suppressed":
+        outer.__suppress_context__ = True
+        lines.append("    outer.suppress_context = true")
+    reference = tb.Traceback.extract(type(outer), outer, None)
+    lines.append(
+        f'    let chain{i} = rich.traceback.Traceback.extract("ValueError",outer,[])'
+    )
+    eq(f"chain{i}.stacks.len()", len(reference.stacks))
+    for j, item in enumerate(reference.stacks):
+        expr = f"chain{i}.stacks[{j}]"
+        eq(expr + ".exc_type", item.exc_type)
+        eq(expr + ".exc_value", item.exc_value)
+        eq(expr + ".notes[0]", item.notes[0])
+        lines.append(f"    assert {expr}.is_cause == {str(item.is_cause).lower()}")
+
+shared = ValueError("same")
+distinct = ValueError("same")
+shared.__cause__ = cause
+inner = ExceptionGroup("inner", [shared, distinct])
+exc_group = ExceptionGroup("outer", [shared, inner, shared])
+lines.extend(
+    [
+        '    let child = rich.traceback.ExceptionValue { exc_type: "ValueError", message: "same", cause: .Some(std.Box.new(rich.traceback.ExceptionValue { exc_type: "LookupError", message: "origin" })) }',
+        '    let distinct = rich.traceback.ExceptionValue { exc_type: "ValueError", message: "same" }',
+        '    let inner = rich.traceback.ExceptionValue { exc_type: "ExceptionGroup", message: "inner (2 sub-exceptions)", exceptions: [child.clone(), distinct] }',
+        '    let grouped = rich.traceback.ExceptionValue { exc_type: "ExceptionGroup", message: "outer (3 sub-exceptions)", exceptions: [child.clone(),inner,child.clone()] }',
+    ]
+)
+for i, visited in enumerate((set(), {shared})):
+    extra = "" if not visited else ",_visited_exceptions: [child.id]"
+    reference = tb.Traceback.extract(
+        type(exc_group), exc_group, None, _visited_exceptions=visited
+    )
+    lines.append(
+        f'    let group{i} = rich.traceback.Traceback.extract("ExceptionGroup",grouped,[]{extra})'
+    )
+    children = reference.stacks[0].exceptions
+    expr = f"group{i}.stacks[0].exceptions"
+    eq(expr + ".len()", len(children))
+    for j, nested in enumerate(children):
+        eq(f"{expr}[{j}].stacks.len()", len(nested.stacks))
+        eq(f"{expr}[{j}].stacks[0].exc_value", nested.stacks[0].exc_value)
+        eq(f"{expr}[{j}].stacks[0].exceptions.len()", len(nested.stacks[0].exceptions))
+end()
+
+group("traceback guard and omit flags before locals filtering")
+
+
+def guarded_trace():
+    _rich_traceback_guard = True
+    omitted_frame()
+
+
+def omitted_frame():
+    _rich_traceback_omit = True
+    visible_frame()
+
+
+def visible_frame():
+    raise ValueError("bad")
+
+
+try:
+    guarded_trace()
+except ValueError as exc:
+    reference = tb.Traceback.extract(
+        type(exc), exc, exc.__traceback__, show_locals=False
+    )
+lines.extend(
+    [
+        '    let entry = rich.traceback.Frame { filename: "test", lineno: 1, name: "entry" }',
+        '    let guard = rich.traceback.Frame { filename: "test", lineno: 2, name: "guarded_trace" }',
+        '    guard.locals.insert("_rich_traceback_guard",rich.pretty.traverse(true))',
+        '    let omitted = rich.traceback.Frame { filename: "test", lineno: 3, name: "omitted_frame" }',
+        '    omitted.locals.insert("_rich_traceback_omit",rich.pretty.traverse(true))',
+        '    let visible = rich.traceback.Frame { filename: "test", lineno: 4, name: "visible_frame" }',
+        "    let frames: Vec<rich.traceback.Frame> = [entry,guard,omitted,visible]",
+        '    let report = rich.traceback.Traceback.from_exception("ValueError","bad",frames)',
+    ]
+)
+eq("report.trace.stacks[0].frames.len()", len(reference.stacks[0].frames))
+eq("report.trace.stacks[0].frames[0].name", reference.stacks[0].frames[0].name)
+end()
 
 for scenario in [
     "source",
@@ -683,6 +894,7 @@ for scenario in [
     "message",
     "cause",
     "group",
+    "group_chain",
 ]:
     group("traceback " + scenario)
     width = 22 if scenario == "message" else 52
@@ -698,7 +910,7 @@ for scenario in [
             '        let stack = rich.traceback.Stack { exc_type: "ValueError", exc_value: "bad", notes: ["check x"] }',
         ]
     )
-    if scenario not in ("syntax", "syntax_file", "message", "group"):
+    if scenario not in ("syntax", "syntax_file", "message", "group", "group_chain"):
         lines.append(
             f'        let frame = rich.traceback.Frame {{ filename: {q(filename)}, lineno: 2, name: "parse" }}'
         )
@@ -732,7 +944,7 @@ for scenario in [
         lines.append(
             '        stack.syntax_error = .Some(rich.traceback._SyntaxError { offset: 3, filename: "<stdin>", line: "x = ", lineno: 1, msg: "invalid syntax" })'
         )
-    elif scenario == "group":
+    elif scenario in ("group", "group_chain"):
         stack.is_group = True
         stack.exceptions = [
             tb.Trace(stacks=[tb.Stack(exc_type="KeyError", exc_value="x")])
@@ -741,6 +953,13 @@ for scenario in [
         lines.append(
             '        stack.exceptions.push(rich.traceback.Trace { stacks: [rich.traceback.Stack { exc_type: "KeyError", exc_value: "x" }] })'
         )
+        if scenario == "group_chain":
+            stack.exceptions[0].stacks.append(
+                tb.Stack(exc_type="TypeError", exc_value="y", is_cause=True)
+            )
+            lines.append(
+                '        stack.exceptions[0].stacks.push(rich.traceback.Stack { exc_type: "TypeError", exc_value: "y", is_cause: true })'
+            )
     else:
         count = 7 if scenario == "hidden" else 1
         stack.frames = [frame] * count
@@ -986,7 +1205,7 @@ for name in [
             ";".join(Color.parse(name).get_ansi_codes(fg)),
         )
 end()
-from rich.style import Style
+
 
 group("canonical styles")
 for value in [

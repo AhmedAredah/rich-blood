@@ -202,7 +202,7 @@ pub fn legacy_windows_render(buffer: Vec<rich.segment.Segment>, term: rich._win3
 
 priv fn write_legacy(buffer: Vec<rich.segment.Segment>, term: rich._win32_console.LegacyWindowsTerm, console: rich.console.Console, styled: bool) needs { rich._win32_console.Win32,std.sys.Stdio } fails { rich._win32_console.LegacyWindowsError,std.sys.IoError } {
     for segment in buffer {
-        if !segment.is_control() {
+        if segment.control.is_empty() {
             if !styled || segment.style.is_empty() { term.write_text(segment.text)? }
             else {
                 let style = segment.resolve_style(console)
@@ -279,8 +279,8 @@ pub fn windows_render(buffer: Vec<rich.segment.Segment>, console: rich.console.C
     let text = ""
     for segment in buffer {
         if mode == .Redirected {
-            if !segment.is_control() { text.push(segment.text) }
-        } else if segment.is_control() { text.push(segment.text) }
+            if segment.control.is_empty() { text.push(segment.text) }
+        } else if !segment.control.is_empty() { text.push(segment.text) }
         else {
             let style = segment.resolve_style(console)
             if console.no_color { style = style.without_color() }

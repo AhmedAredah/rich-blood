@@ -2,10 +2,10 @@
 
 Each Python default is compared with the Blood parameter or its labeled option. Overloads are counted separately. Matching literals have identical types and values after unwrapping an optional value. Expressions and alternative representations such as an empty style string for None need manual review. A required Blood argument can also indicate an overload or a typed context parameter.
 
-- Different literal — 176
+- Different literal — 177
 - Expression — 82
 - Matching literal — 768
-- No named parameter — 3
+- No named parameter — 2
 - Required in Blood — 3
 
 | Callable | Parameter | Python | Blood | Review |
@@ -271,6 +271,6 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.traceback.Traceback.from_exception` | `suppress` | `()` | `[]` | `Different literal` |
 | `rich.traceback.Traceback.extract` | `locals_max_length` | `LOCALS_MAX_LENGTH` | `10` | `Expression` |
 | `rich.traceback.Traceback.extract` | `locals_max_string` | `LOCALS_MAX_STRING` | `80` | `Expression` |
-| `rich.traceback.Traceback.extract` | `_visited_exceptions` | `None` | `—` | `No named parameter` |
+| `rich.traceback.Traceback.extract` | `_visited_exceptions` | `None` | `[]` | `Different literal` |
 | `rich.tree.Tree.add` | `style` | `None` | `""` | `Different literal` |
 | `rich.tree.Tree.add` | `guide_style` | `None` | `""` | `Different literal` |

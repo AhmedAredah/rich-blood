@@ -1,18 +1,31 @@
 namespace rich.segment
 
-@derive(Copy, Eq)
+@derive(Copy, Eq, std.Name, std.EnumTag)
 pub enum ControlType {
-    BELL, CARRIAGE_RETURN, HOME, CLEAR, SHOW_CURSOR, HIDE_CURSOR, ENABLE_ALT_SCREEN, DISABLE_ALT_SCREEN,
-    CURSOR_UP, CURSOR_DOWN, CURSOR_FORWARD, CURSOR_BACKWARD, CURSOR_MOVE_TO_COLUMN, CURSOR_MOVE_TO,
-    ERASE_IN_LINE, SET_WINDOW_TITLE
+    @std.Name(text: "BELL") BELL,
+    @std.Name(text: "CARRIAGE_RETURN") CARRIAGE_RETURN,
+    @std.Name(text: "HOME") HOME,
+    @std.Name(text: "CLEAR") CLEAR,
+    @std.Name(text: "SHOW_CURSOR") SHOW_CURSOR,
+    @std.Name(text: "HIDE_CURSOR") HIDE_CURSOR,
+    @std.Name(text: "ENABLE_ALT_SCREEN") ENABLE_ALT_SCREEN,
+    @std.Name(text: "DISABLE_ALT_SCREEN") DISABLE_ALT_SCREEN,
+    @std.Name(text: "CURSOR_UP") CURSOR_UP,
+    @std.Name(text: "CURSOR_DOWN") CURSOR_DOWN,
+    @std.Name(text: "CURSOR_FORWARD") CURSOR_FORWARD,
+    @std.Name(text: "CURSOR_BACKWARD") CURSOR_BACKWARD,
+    @std.Name(text: "CURSOR_MOVE_TO_COLUMN") CURSOR_MOVE_TO_COLUMN,
+    @std.Name(text: "CURSOR_MOVE_TO") CURSOR_MOVE_TO,
+    @std.Name(text: "ERASE_IN_LINE") ERASE_IN_LINE,
+    @std.Name(text: "SET_WINDOW_TITLE") SET_WINDOW_TITLE,
 }
 pub struct ControlCode { pub code: ControlType, pub parameters: Vec<str> = [] }
-pub struct Segment { pub styled: bool = false, pub text: str, pub style: str = "", pub control: Vec<ControlCode> = [], pub meta: Vec<rich.text.MetaEntry> = [], pub explicit: bool = false }
+pub struct Segment { pub styled: bool = false, pub text: str, pub style: str = "", pub control: Vec<ControlCode> = [], pub control_present: bool = false, pub meta: Vec<rich.text.MetaEntry> = [], pub explicit: bool = false }
 pub struct Segments { pub segments: Vec<Segment>, pub new_lines: bool = false }
 pub struct SegmentLines { pub lines: Vec<Vec<Segment>>, pub new_lines: bool = false }
 
-pub fn Segment.is_control(s: Segment) -> bool { !s.control.is_empty() }
-pub fn Segment.cell_length(s: Segment) -> u64 { if s.is_control() { 0 } else { rich.cells.cell_len(s.text, "auto") } }
+pub fn Segment.is_control(s: Segment) -> bool { s.control_present || !s.control.is_empty() }
+pub fn Segment.cell_length(s: Segment) -> u64 { if !s.control.is_empty() { 0 } else { rich.cells.cell_len(s.text, "auto") } }
 pub fn Segment.line() -> Segment { Segment { text: "\n" } }
 pub fn Segment.resolve_style(s: Segment, console: rich.console.Console) -> rich.style.Style {
     let layer = if s.explicit { rich.style.Style.parse(s.style) ?? rich.style.Style.null() }
@@ -21,7 +34,7 @@ pub fn Segment.resolve_style(s: Segment, console: rich.console.Console) -> rich.
     layer
 }
 priv fn with_text(s: Segment, move text: str) -> Segment {
-    Segment { text: move text, style: s.style.clone(), styled: s.styled, control: s.control.clone(), meta: s.meta.clone(), explicit: s.explicit }
+    Segment { text: move text, style: s.style.clone(), styled: s.styled, control: s.control.clone(), control_present: s.control_present, meta: s.meta.clone(), explicit: s.explicit }
 }
 pub fn Segment.split_cells(s: Segment, cut: i64) -> (Segment, Segment) {
     let parts = rich.cells.split_text(s.text, cut, "auto")
@@ -42,13 +55,13 @@ pub fn Segment.get_shape(lines: Vec<Vec<Segment>>) -> (u64, u64) {
 
 pub fn Segment.filter_control(segments: Vec<Segment>, is_control: bool = false) -> Vec<Segment> {
     let out: Vec<Segment> = []
-    for s in segments { if s.is_control() == is_control { out.push(s.clone()) } }
+    for s in segments { if s.control.is_empty() != is_control { out.push(s.clone()) } }
     out
 }
 
 pub fn Segment.strip_styles(segments: Vec<Segment>) -> Vec<Segment> {
     let out: Vec<Segment> = []
-    for s in segments { out.push(Segment { text: s.text.clone(), control: s.control.clone() }) }
+    for s in segments { out.push(Segment { text: s.text.clone(), control: s.control.clone(), control_present: s.control_present }) }
     out
 }
 
@@ -56,7 +69,8 @@ pub fn Segment.simplify(segments: Vec<Segment>) -> Vec<Segment> {
     let out: Vec<Segment> = []
     for s in segments {
         let n = out.len()
-        if n > 0 && !s.is_control() && !out[n-1].is_control() && out[n-1].style == s.style && out[n-1].explicit == s.explicit && out[n-1].meta == s.meta {
+        if n > 0 && s.control.is_empty() && out[n-1].control.is_empty() && out[n-1].style == s.style && out[n-1].explicit == s.explicit && out[n-1].meta == s.meta {
+            out[n-1].control_present = false
             out[n-1].text.push(s.text)
         } else { out.push(s.clone()) }
     }
@@ -67,11 +81,15 @@ pub fn Segment.split_lines_terminator(segments: Vec<Segment>) -> Vec<(Vec<Segmen
     let result: Vec<(Vec<Segment>,bool)> = []
     let line: Vec<Segment> = []
     for s in segments {
-        if s.is_control() || !s.text.contains("\n") { line.push(s.clone()); continue }
+        if !s.control.is_empty() || !s.text.contains("\n") { line.push(s.clone()); continue }
         let pieces = s.text.split("\n")
         for i in 0..pieces.len() {
             if i > 0 { result.push((std.mem.take(mut line), true)) }
-            if !pieces[i].is_empty() { line.push(with_text(s,pieces[i].clone())) }
+            if !pieces[i].is_empty() {
+                let part = with_text(s,pieces[i].clone())
+                part.control_present = false
+                line.push(move part)
+            }
         }
     }
     if !line.is_empty() { result.push((move line, false)) }
@@ -95,9 +113,11 @@ pub fn Segment.adjust_line_length(line: Vec<Segment>, length: u64, style: str = 
     let used: u64 = 0
     for s in line {
         let width = s.cell_length()
-        if used + width < length || s.is_control() { out.push(s.clone()); used += width }
+        if used + width < length || !s.control.is_empty() { out.push(s.clone()); used += width }
         else {
-            out.push(with_text(s,rich.cells.set_cell_size(s.text,length-used)))
+            let part = with_text(s,rich.cells.set_cell_size(s.text,length-used))
+            part.control_present = false
+            out.push(move part)
             break
         }
     }
@@ -131,7 +151,7 @@ pub fn apply_style_in(console: rich.console.Console, segments: Vec<Segment>, sty
     let result = segments.clone()
     if style.is_empty() && post_style.is_empty() { return result }
     for i in 0..result.len() {
-        if result[i].is_control() { continue }
+        if !result[i].control.is_empty() { continue }
         if result[i].explicit {
             let base = console.get_style(style) ?? rich.style.Style.null()
             let top = console.get_style(post_style) ?? rich.style.Style.null()
@@ -227,7 +247,7 @@ pub fn Segment.divide(segments: Vec<Segment>, cuts: Vec<u64>) -> Vec<Vec<Segment
 
 impl rich.console.ConsoleRenderable for Segments {
     fn has_controls(value: Self) -> bool {
-        for item in value.segments { if item.is_control() { return true } }
+        for item in value.segments { if !item.control.is_empty() { return true } }
         false
     }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
@@ -244,7 +264,7 @@ impl rich.console.ConsoleRenderable for Segments {
 }
 impl rich.console.ConsoleRenderable for SegmentLines {
     fn has_controls(value: Self) -> bool {
-        for row in value.lines { for item in row { if item.is_control() { return true } } }
+        for row in value.lines { for item in row { if !item.control.is_empty() { return true } } }
         false
     }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
@@ -277,13 +297,27 @@ pub fn SegmentLines.new(lines: Vec<Vec<Segment>>, new_lines: bool = false) -> Se
 impl rich.repr.RichReprResult for Segment {
     fn __rich_repr__(value: Self) -> Vec<rich.repr.Argument> {
         let args: Vec<rich.repr.Argument> = [rich.repr.Argument { value: rich.pretty.traverse(value.text).value_repr.clone() }]
-        if !value.style.is_empty() || value.is_control() {
-            let style = if value.style.is_empty() { "None" } else { rich.pretty.traverse(value.style).value_repr.clone() }
-            args.push(rich.repr.Argument { value: style })
+        if value.styled || !value.style.is_empty() || !value.meta.is_empty() {
+            let style = rich.style.Style.parse(value.style) ?? rich.style.Style.null()
+            for field in value.meta { style.meta.insert(field.key.clone(),field.value.clone()) }
+            args.push(rich.repr.Argument { value: rich.repr.auto("Style",style,false) })
+        } else if value.is_control() {
+            args.push(rich.repr.Argument { value: "None" })
         }
         if value.is_control() {
             let codes: Vec<str> = []
-            for code in value.control { codes.push(rich.pretty.traverse(rich.control.CONTROL_CODES_FORMAT(code)).value_repr.clone()) }
+            for code in value.control {
+                let name = code.code.name()
+                let ordinal = code.code.tag()+1
+                let item = "(<ControlType.$name: $ordinal>,"
+                for index in 0..code.parameters.len() {
+                    item.push(if index == 0 { " " } else { ", " })
+                    if code.code is .SET_WINDOW_TITLE { item.push(rich.pretty.traverse(code.parameters[index]).value_repr) }
+                    else { item.push(code.parameters[index]) }
+                }
+                item.push(")")
+                codes.push(move item)
+            }
             let values = std.text.join(codes,", ")
             args.push(rich.repr.Argument { value: "[$values]" })
         }

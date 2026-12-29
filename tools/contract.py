@@ -48,7 +48,6 @@ OMITTED = {
     "rich.repr.auto": {"cls"},
     "rich.repr.rich_repr": {"cls"},
     "rich.syntax.PaddingProperty.__get__": {"objtype"},
-    "rich.traceback.Traceback.extract": {"_visited_exceptions"},
 }
 REQUIRED = {
     ("rich.live.Live.__init__", "renderable"),

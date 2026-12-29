@@ -28,11 +28,10 @@ impl CellContent for rich.panel.Panel<rich.text.Text> { fn as_cell(value: Self) 
 impl CellContent for rich.panel.Panel<Table> { fn as_cell(value: Self) -> Cell { .TablePanel(value.clone()) } }
 impl<T: rich.pretty.Represent> CellContent for rich.pretty.Pretty<T> {
     fn as_cell(value: Self) -> Cell {
-        .Pretty(rich.pretty.Pretty.new(value.object.to_node(),
+        .Pretty(rich.pretty.Pretty.new(rich.pretty.prepare_node(value.object,value.max_length,value.max_string,value.max_depth),
             highlighter: value.highlighter, indent_size: value.indent_size,
             justify: value.justify.clone(), overflow: value.overflow.clone(),
             no_wrap: value.no_wrap, indent_guides: value.indent_guides,
-            max_length: value.max_length, max_string: value.max_string, max_depth: value.max_depth,
             expand_all: value.expand_all, margin: value.margin, insert_line: value.insert_line))
     }
 }

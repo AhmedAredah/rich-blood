@@ -101,12 +101,111 @@ impl<T: std.Show> rich.console.RichCast<rich.panel.Panel<rich.text.Text>> for In
         rich.panel.Panel.fit(content,title: value.title.clone(),border_style: "scope.border")
     }
 }
+// CPython 3.14 built-in documentation and hidden member count.
+// See PYTHON-LICENSE.txt for the Python Software Foundation license.
+priv const HIDDEN_STRING_ATTRIBUTES: u64 = 34
+priv fn scalar_doc(kind: str) -> str {
+    match kind {
+        "str" => "str(object='') -> str\nstr(bytes_or_buffer[, encoding[, errors]]) -> str\n\nCreate a new string object from the given object. If encoding or\nerrors is specified, then the object must expose a data buffer\nthat will be decoded using the given encoding and error handler.\nOtherwise, returns the result of object.__str__() (if defined)\nor repr(object).\nencoding defaults to 'utf-8'.\nerrors defaults to 'strict'."
+        "bool" => "Returns True when the argument is true, False otherwise.\nThe builtins True and False are the only two instances of the class bool.\nThe class bool is a subclass of the class int, and cannot be subclassed."
+        "int" => "int([x]) -> integer\nint(x, base=10) -> integer\n\nConvert a number or string to an integer, or return 0 if no arguments\nare given.  If x is a number, return x.__int__().  For floating-point\nnumbers, this truncates towards zero.\n\nIf x is not a number or if base is given, then x must be a string,\nbytes, or bytearray instance representing an integer literal in the\ngiven base.  The literal can be preceded by '+' or '-' and be surrounded\nby whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.\nBase 0 means to interpret the base from the string as an integer\niteral.\n>>> int('0b100', base=0)\n4"
+        "float" => "Convert a string or number to a floating-point number, if possible."
+        _ => ""
+    }
+}
+
+priv fn scalar_type<T: std.Show>(obj: T) -> str {
+    if std.mem.same_type<T,str>() { return "str" }
+    if std.mem.same_type<T,bool>() { return "bool" }
+    if std.mem.same_type<T,i8>() || std.mem.same_type<T,u8>() || std.mem.same_type<T,i16>() || std.mem.same_type<T,u16>() { return "int" }
+    if std.mem.same_type<T,i64>() || std.mem.same_type<T,u64>() || std.mem.same_type<T,i32>() || std.mem.same_type<T,u32>() { return "int" }
+    if std.mem.same_type<T,f64>() || std.mem.same_type<T,f32>() { return "float" }
+    ""
+}
+
+priv fn scalar_repr(kind: str, raw: str) -> str {
+    match kind {
+        "str" => rich.pretty.pretty_repr(raw,80,4,.None,.Some(60))
+        "bool" => if raw == "true" { "True" } else { "False" }
+        "float" => {
+            let parsed: Option<f64> = try std.num.parse_f64(raw)
+            if parsed is .Some(number) { return rich.pretty.float_repr(number) }
+            raw.clone()
+        }
+        _ => raw.clone()
+    }
+}
+
+priv fn scalar_attributes(kind: str, representation: str) -> rich.text.Text {
+    if kind == "str" {
+        let summary = rich.text.Text.new("${HIDDEN_STRING_ATTRIBUTES}","bold cyan")
+        summary.append(" attribute(s) not shown.","italic")
+        summary.append(" Run ")
+        summary.append("inspect","bold magenta")
+        summary.append("(","bold")
+        summary.append("inspect")
+        summary.append(")","bold")
+        summary.append(" for options.")
+        return summary
+    }
+    let integer = kind != "float"
+    let real = if kind == "bool" { if representation == "True" { "1" } else { "0" } } else { representation.clone() }
+    let labels: Vec<str> = if integer { ["denominator","imag","numerator","real"] } else { ["imag","real"] }
+    let rows = rich.text.Text {}
+    for label in labels {
+        if !rows.plain.is_empty() { rows.append("\n") }
+        let number = match label {
+            "denominator" => "1"
+            "imag" => if integer { "0" } else { "0.0" }
+            _ => real
+        }
+        rows.append(std.text.repeat(" ",labels[0].len()-label.len()))
+        rows.append(label,"inspect.attr")
+        rows.append(" =","inspect.equals")
+        rows.append(" ")
+        let detail = rich.text.Text.new(number)
+        rich.highlighter.highlight_repr(mut detail)
+        rows.append_text(detail)
+    }
+    rows
+}
+
+priv fn scalar_panel<T: std.Show>(value: Inspect<T>, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.panel.Panel<rich.text.Text> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    let kind = scalar_type(value.obj)
+    if kind.is_empty() || !value.attributes.is_empty() || value.methods || value.dunder { return value.__rich__().clone() }
+    let title = if value.title.is_empty() { "<class '$kind'>" } else { value.title.clone() }
+    let representation = if kind == "str" && !value.value { "" } else { scalar_repr(kind,std.text.show(value.obj)) }
+    let attrs = scalar_attributes(kind,representation)
+    let content = rich.text.Text {}
+    if value.docs {
+        let doc = if value.doc.is_empty() { scalar_doc(kind) } else { value.doc.clone() }
+        let shown = if value.help { doc.clone() } else { doc.split("\n\n")[0].clone() }
+        let description = rich.text.Text.new(shown,"inspect.help")
+        rich.highlighter.highlight_repr(mut description)
+        content.append_text(description)
+        content.append("\n\n")
+    }
+    if value.value {
+        let width = std.num.max(rich.cells.cell_len(title)+2,rich.cells.cell_len(representation)+4)
+        for text in [content.plain.clone(),attrs.plain.clone()] {
+            for line in text.split("\n") { width = std.num.max(width,rich.cells.cell_len(line)) }
+        }
+        width = std.num.min(width,options.max_width-std.num.min(options.max_width,4))
+        let detail = rich.pretty.Pretty.new(rich.pretty.Node { value_repr: representation },indent_guides: true)
+        let inner = rich.panel.Panel.new(detail,border_style: "inspect.value.border")
+        content.append_text(inner.__rich_console__(console,options.update_width(width))?)
+        content.append("\n\n")
+    }
+    content.append_text(attrs)
+    rich.panel.Panel.fit(content,title: title,border_style: "scope.border")
+}
+
 impl<T: std.Show> rich.console.ConsoleRenderable for Inspect<T> {
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
-        value.__rich__().__rich_measure__(console,options)?
+        scalar_panel(value,console,options)?.__rich_measure__(console,options)?
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
-        value.__rich__().__rich_console__(console,options)?
+        scalar_panel(value,console,options)?.__rich_console__(console,options)?
     }
 }
 

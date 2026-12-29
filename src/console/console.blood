@@ -431,7 +431,7 @@ priv fn print_control_segments(mut c: Console, segments: Vec<rich.segment.Segmen
     if c.quiet || options.max_width == 0 { return }
     let remaining = options.max_width
     for item in segments {
-        if item.is_control() {
+        if !item.control.is_empty() {
             c.control(rich.control.Control { text: item.text.clone(), codes: item.control.clone() })?
             continue
         }
@@ -817,7 +817,7 @@ pub fn Console.print_jupyter<T: ConsoleRenderable>(mut c: Console, objects: T, c
     let plain = ""
     for i in count..target.recorded_segments.len() {
         let segment = target.recorded_segments[i]
-        if !segment.is_control() { plain.push(segment.text) }
+        if segment.control.is_empty() { plain.push(segment.text) }
         segments.push(segment.clone())
     }
     if record { c = move target }

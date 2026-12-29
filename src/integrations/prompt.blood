@@ -2,9 +2,22 @@ namespace rich.prompt
 
 pub struct PromptError { pub message: str }
 pub struct InvalidResponse { pub message: str }
-pub fn InvalidResponse.new(message: str) -> InvalidResponse { InvalidResponse { message: message.clone() } }
+pub struct StyledResponse { pub message: rich.text.Text }
+pub trait ResponseMessage<R> {
+    fn to_response(message: Self) -> R from {}
+}
+impl ResponseMessage<InvalidResponse> for str {
+    fn to_response(message: Self) -> InvalidResponse { InvalidResponse { message: message.clone() } }
+}
+impl ResponseMessage<StyledResponse> for rich.text.Text {
+    fn to_response(message: Self) -> StyledResponse { StyledResponse { message: message.clone() } }
+}
+pub fn InvalidResponse.new<R, T: ResponseMessage<R>>(message: T) -> R { message.to_response() }
 impl rich.console.RichCast<str> for InvalidResponse {
     fn __rich__(error: Self) -> str { error.message.clone() }
+}
+impl rich.console.RichCast<rich.text.Text> for StyledResponse {
+    fn __rich__(error: Self) -> rich.text.Text { error.message.clone() }
 }
 
 priv fn choice(choices: Vec<str>, case_sensitive: bool, value: str) -> Option<str> {
@@ -72,7 +85,7 @@ pub trait PromptSession<T> {
     fn process_response(p: Self, value: str) -> T from {} fails { InvalidResponse }
 }
 
-priv fn validation_error(mut console: rich.console.Console, error: InvalidResponse) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+priv fn validation_error<R: rich.console.ConsoleRenderable, E: rich.console.RichCast<R>>(mut console: rich.console.Console, error: E) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     console.print(error.__rich__(),markup: .Some(true))?
 }
 
@@ -88,6 +101,7 @@ priv fn run_prompt<T: std.Clone,P: PromptSession<T>>(p: P, mut console: rich.con
                 // A finite stream cannot supply another answer after EOF.
                 if raw.is_empty() && stream.is_some() { fail rich.console.EndOfInput {} }
                 validation_error(mut console,error)?
+                continue
             }
         }
     }
@@ -174,7 +188,7 @@ pub fn PromptBase.make_prompt(p: PromptBase, r#default: Option<str>) -> rich.tex
     if p.show_default { if r#default is .Some(item) { label = .Some(p.render_default(item)) } }
     question(p.prompt,p.choices,p.show_choices,label,p.prompt_suffix)
 }
-pub fn PromptBase.on_validate_error(mut p: PromptBase, value: str, error: InvalidResponse) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn PromptBase.on_validate_error<R: rich.console.ConsoleRenderable, E: rich.console.RichCast<R>>(mut p: PromptBase, value: str, error: E) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     validation_error(mut p.console,error)?
 }
 impl PromptSession<str> for PromptBase {
@@ -244,7 +258,7 @@ pub fn Prompt.make_prompt(p: Prompt, r#default: Option<str>) -> rich.text.Text {
     if p.show_default { if r#default is .Some(item) { label = .Some(p.render_default(item)) } }
     question(p.prompt,p.choices,p.show_choices,label,p.prompt_suffix)
 }
-pub fn Prompt.on_validate_error(mut p: Prompt, value: str, error: InvalidResponse) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Prompt.on_validate_error<R: rich.console.ConsoleRenderable, E: rich.console.RichCast<R>>(mut p: Prompt, value: str, error: E) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     validation_error(mut p.console,error)?
 }
 impl PromptSession<str> for Prompt {
@@ -325,7 +339,7 @@ pub fn IntPrompt.make_prompt(p: IntPrompt, r#default: Option<i64>) -> rich.text.
     if p.show_default { if r#default is .Some(item) { label = .Some(p.render_default(item)) } }
     question(p.prompt,p.choices,p.show_choices,label,p.prompt_suffix)
 }
-pub fn IntPrompt.on_validate_error(mut p: IntPrompt, value: str, error: InvalidResponse) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn IntPrompt.on_validate_error<R: rich.console.ConsoleRenderable, E: rich.console.RichCast<R>>(mut p: IntPrompt, value: str, error: E) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     validation_error(mut p.console,error)?
 }
 impl PromptSession<i64> for IntPrompt {
@@ -412,7 +426,7 @@ pub fn FloatPrompt.make_prompt(p: FloatPrompt, r#default: Option<f64>) -> rich.t
     if p.show_default { if r#default is .Some(item) { label = .Some(p.render_default(item)) } }
     question(p.prompt,p.choices,p.show_choices,label,p.prompt_suffix)
 }
-pub fn FloatPrompt.on_validate_error(mut p: FloatPrompt, value: str, error: InvalidResponse) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn FloatPrompt.on_validate_error<R: rich.console.ConsoleRenderable, E: rich.console.RichCast<R>>(mut p: FloatPrompt, value: str, error: E) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     validation_error(mut p.console,error)?
 }
 impl PromptSession<f64> for FloatPrompt {
@@ -509,7 +523,7 @@ pub fn Confirm.make_prompt(p: Confirm, r#default: Option<bool>) -> rich.text.Tex
     if p.show_default { if r#default is .Some(item) { label = .Some(p.render_default(item)?) } }
     question(p.prompt,p.choices,p.show_choices,label,p.prompt_suffix)
 }
-pub fn Confirm.on_validate_error(mut p: Confirm, value: str, error: InvalidResponse) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Confirm.on_validate_error<R: rich.console.ConsoleRenderable, E: rich.console.RichCast<R>>(mut p: Confirm, value: str, error: E) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     validation_error(mut p.console,error)?
 }
 impl PromptSession<bool> for Confirm {
@@ -534,6 +548,15 @@ pub fn Confirm.response_type(value: str) -> bool { !value.is_empty() }
 
 namespace rich.prompt
 impl rich.console.ConsoleRenderable for InvalidResponse {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+        value.message.__rich_measure__(console,options)?
+    }
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+        value.message.__rich_console__(console,options)?
+    }
+}
+
+impl rich.console.ConsoleRenderable for StyledResponse {
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         value.message.__rich_measure__(console,options)?
     }
@@ -587,5 +610,17 @@ test "independent prompts consume one line at a time across console snapshots" {
         assert rich.prompt.IntPrompt.ask("Count")? == 123
         let missing: Option<str> = try rich.prompt.Prompt.ask("Next")
         assert missing.is_none()
+    }
+}
+
+namespace rich.prompt
+test "validation errors preserve literal styled messages" {
+    provide { std.sys.Host } {
+        let error = InvalidResponse.new(rich.text.Text.new("[X]","red"))
+        assert error.__rich__().style == "red"
+        let p = Prompt.new("Name")?
+        p.console.begin_capture()
+        p.on_validate_error("",error)?
+        assert p.console.end_capture() == "[X]\n"
     }
 }

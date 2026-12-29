@@ -165,63 +165,118 @@ test "reference printed JSON with ANSI, data input and unbroken long lines" {
     }
 }
 
+test "reference segment styles in rich repr" {
+    assert rich.repr.auto("Segment",rich.segment.Segment { text: "sample", styled: true, style: "" },false) == "Segment('sample', Style())"
+    assert rich.repr.auto("Segment",rich.segment.Segment { text: "sample", styled: true, style: "bold red" },false) == "Segment('sample', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True))"
+    assert rich.repr.auto("Segment",rich.segment.Segment { text: "sample", styled: true, style: "not italic on blue" },false) == "Segment('sample', Style(bgcolor=Color('blue', ColorType.STANDARD, number=4), italic=False))"
+    assert rich.repr.auto("Segment",rich.segment.Segment { text: "sample", styled: true, style: "overline" },false) == "Segment('sample', Style())"
+    assert rich.repr.auto("Segment",rich.segment.Segment { text: "sample", styled: true, style: "not overline" },false) == "Segment('sample', Style())"
+}
+
+test "reference empty control list retains presence but behaves as text" {
+    let s = rich.segment.Segment { text: "ab\ncd", control_present: true }
+    let parts = rich.segment.Segment.split_lines([s.clone()])
+    let cut = rich.segment.Segment.adjust_line_length([s.clone()],1)
+    let painted = rich.segment.Segment.apply_style([s.clone()],"red")
+    let joined = rich.segment.Segment.simplify([rich.segment.Segment { text: "a" },rich.control.Control.r#move().segment(),rich.segment.Segment { text: "b" }])
+    assert rich.repr.auto("Segment",parts[0][0],false) == "Segment('ab')"
+    assert rich.repr.auto("Segment",parts[1][0],false) == "Segment('cd')"
+    assert rich.repr.auto("Segment",cut[0],false) == "Segment('a')"
+    assert rich.repr.auto("Segment",painted[0],false) == "Segment('ab\\ncd', Style(color=Color('red', ColorType.STANDARD, number=1)), [])"
+    assert joined.len() == 1
+    assert rich.repr.auto("Segment",joined[0],false) == "Segment('ab')"
+}
+
 test "reference control text and segment metadata" {
     let control0 = rich.control.Control.bell().segment()
     assert control0.text == "\x07"
+    assert rich.repr.auto("Segment",control0,false) == "Segment('\\x07', None, [(<ControlType.BELL: 1>,)])"
     assert control0.control.len() == 1
+    assert control0.is_control() == true
+    assert rich.segment.Segment.filter_control([control0.clone()],true).len() == 1
     assert control0.control[0].code is .BELL
     assert control0.control[0].parameters.len() == 0
     let control1 = rich.control.Control.home().segment()
     assert control1.text == "\x1b[H"
+    assert rich.repr.auto("Segment",control1,false) == "Segment('\\x1b[H', None, [(<ControlType.HOME: 3>,)])"
     assert control1.control.len() == 1
+    assert control1.is_control() == true
+    assert rich.segment.Segment.filter_control([control1.clone()],true).len() == 1
     assert control1.control[0].code is .HOME
     assert control1.control[0].parameters.len() == 0
     let control2 = rich.control.Control.clear().segment()
     assert control2.text == "\x1b[2J"
+    assert rich.repr.auto("Segment",control2,false) == "Segment('\\x1b[2J', None, [(<ControlType.CLEAR: 4>,)])"
     assert control2.control.len() == 1
+    assert control2.is_control() == true
+    assert rich.segment.Segment.filter_control([control2.clone()],true).len() == 1
     assert control2.control[0].code is .CLEAR
     assert control2.control[0].parameters.len() == 0
     let control3 = rich.control.Control.title("Hello 界").segment()
     assert control3.text == "\x1b]0;Hello 界\x07"
+    assert rich.repr.auto("Segment",control3,false) == "Segment('\\x1b]0;Hello 界\\x07', None, [(<ControlType.SET_WINDOW_TITLE: 16>, 'Hello 界')])"
     assert control3.control.len() == 1
+    assert control3.is_control() == true
+    assert rich.segment.Segment.filter_control([control3.clone()],true).len() == 1
     assert control3.control[0].code is .SET_WINDOW_TITLE
     assert control3.control[0].parameters.len() == 1
     assert control3.control[0].parameters[0] == "Hello 界"
     let control4 = rich.control.Control.show_cursor(true).segment()
     assert control4.text == "\x1b[?25h"
+    assert rich.repr.auto("Segment",control4,false) == "Segment('\\x1b[?25h', None, [(<ControlType.SHOW_CURSOR: 5>,)])"
     assert control4.control.len() == 1
+    assert control4.is_control() == true
+    assert rich.segment.Segment.filter_control([control4.clone()],true).len() == 1
     assert control4.control[0].code is .SHOW_CURSOR
     assert control4.control[0].parameters.len() == 0
     let control5 = rich.control.Control.show_cursor(false).segment()
     assert control5.text == "\x1b[?25l"
+    assert rich.repr.auto("Segment",control5,false) == "Segment('\\x1b[?25l', None, [(<ControlType.HIDE_CURSOR: 6>,)])"
     assert control5.control.len() == 1
+    assert control5.is_control() == true
+    assert rich.segment.Segment.filter_control([control5.clone()],true).len() == 1
     assert control5.control[0].code is .HIDE_CURSOR
     assert control5.control[0].parameters.len() == 0
     let control6 = rich.control.Control.alt_screen(true).segment()
     assert control6.text == "\x1b[?1049h\x1b[H"
+    assert rich.repr.auto("Segment",control6,false) == "Segment('\\x1b[?1049h\\x1b[H', None, [(<ControlType.ENABLE_ALT_SCREEN: 7>,), (<ControlType.HOME: 3>,)])"
     assert control6.control.len() == 2
+    assert control6.is_control() == true
+    assert rich.segment.Segment.filter_control([control6.clone()],true).len() == 1
     assert control6.control[0].code is .ENABLE_ALT_SCREEN
     assert control6.control[0].parameters.len() == 0
     assert control6.control[1].code is .HOME
     assert control6.control[1].parameters.len() == 0
     let control7 = rich.control.Control.alt_screen(false).segment()
     assert control7.text == "\x1b[?1049l"
+    assert rich.repr.auto("Segment",control7,false) == "Segment('\\x1b[?1049l', None, [(<ControlType.DISABLE_ALT_SCREEN: 8>,)])"
     assert control7.control.len() == 1
+    assert control7.is_control() == true
+    assert rich.segment.Segment.filter_control([control7.clone()],true).len() == 1
     assert control7.control[0].code is .DISABLE_ALT_SCREEN
     assert control7.control[0].parameters.len() == 0
     let control8 = rich.control.Control.move_to(5,10).segment()
     assert control8.text == "\x1b[11;6H"
+    assert rich.repr.auto("Segment",control8,false) == "Segment('\\x1b[11;6H', None, [(<ControlType.CURSOR_MOVE_TO: 14>, 5, 10)])"
     assert control8.control.len() == 1
+    assert control8.is_control() == true
+    assert rich.segment.Segment.filter_control([control8.clone()],true).len() == 1
     assert control8.control[0].code is .CURSOR_MOVE_TO
     assert control8.control[0].parameters.len() == 2
     assert control8.control[0].parameters[0] == "5"
     assert control8.control[0].parameters[1] == "10"
     let control9 = rich.control.Control.r#move(0,0).segment()
     assert control9.text == ""
+    assert rich.repr.auto("Segment",control9,false) == "Segment('', None, [])"
     assert control9.control.len() == 0
+    assert control9.is_control() == true
+    assert rich.segment.Segment.filter_control([control9.clone()],true).len() == 0
     let control10 = rich.control.Control.r#move(3,4).segment()
     assert control10.text == "\x1b[3C\x1b[4B"
+    assert rich.repr.auto("Segment",control10,false) == "Segment('\\x1b[3C\\x1b[4B', None, [(<ControlType.CURSOR_FORWARD: 11>, 3), (<ControlType.CURSOR_DOWN: 10>, 4)])"
     assert control10.control.len() == 2
+    assert control10.is_control() == true
+    assert rich.segment.Segment.filter_control([control10.clone()],true).len() == 1
     assert control10.control[0].code is .CURSOR_FORWARD
     assert control10.control[0].parameters.len() == 1
     assert control10.control[0].parameters[0] == "3"
@@ -230,7 +285,10 @@ test "reference control text and segment metadata" {
     assert control10.control[1].parameters[0] == "4"
     let control11 = rich.control.Control.r#move(-3,-4).segment()
     assert control11.text == "\x1b[3D\x1b[4A"
+    assert rich.repr.auto("Segment",control11,false) == "Segment('\\x1b[3D\\x1b[4A', None, [(<ControlType.CURSOR_BACKWARD: 12>, 3), (<ControlType.CURSOR_UP: 9>, 4)])"
     assert control11.control.len() == 2
+    assert control11.is_control() == true
+    assert rich.segment.Segment.filter_control([control11.clone()],true).len() == 1
     assert control11.control[0].code is .CURSOR_BACKWARD
     assert control11.control[0].parameters.len() == 1
     assert control11.control[0].parameters[0] == "3"
@@ -239,7 +297,10 @@ test "reference control text and segment metadata" {
     assert control11.control[1].parameters[0] == "4"
     let control12 = rich.control.Control.move_to_column(10,20).segment()
     assert control12.text == "\x1b[11G\x1b[20B"
+    assert rich.repr.auto("Segment",control12,false) == "Segment('\\x1b[11G\\x1b[20B', None, [(<ControlType.CURSOR_MOVE_TO_COLUMN: 13>, 10), (<ControlType.CURSOR_DOWN: 10>, 20)])"
     assert control12.control.len() == 2
+    assert control12.is_control() == true
+    assert rich.segment.Segment.filter_control([control12.clone()],true).len() == 1
     assert control12.control[0].code is .CURSOR_MOVE_TO_COLUMN
     assert control12.control[0].parameters.len() == 1
     assert control12.control[0].parameters[0] == "10"
@@ -248,7 +309,10 @@ test "reference control text and segment metadata" {
     assert control12.control[1].parameters[0] == "20"
     let control13 = rich.control.Control.move_to_column(10,-20).segment()
     assert control13.text == "\x1b[11G\x1b[20A"
+    assert rich.repr.auto("Segment",control13,false) == "Segment('\\x1b[11G\\x1b[20A', None, [(<ControlType.CURSOR_MOVE_TO_COLUMN: 13>, 10), (<ControlType.CURSOR_UP: 9>, 20)])"
     assert control13.control.len() == 2
+    assert control13.is_control() == true
+    assert rich.segment.Segment.filter_control([control13.clone()],true).len() == 1
     assert control13.control[0].code is .CURSOR_MOVE_TO_COLUMN
     assert control13.control[0].parameters.len() == 1
     assert control13.control[0].parameters[0] == "10"
@@ -1550,6 +1614,161 @@ test "reference event metadata literals" {
     assert (try rich.markup.render("[@click=a(3,4))]x[/]")).is_err()
 }
 
+test "reference inspect string" {
+    provide { std.sys.Stdio.Capture, rich.ConfiguredConsole } {
+        rich.reconfigure(width: 80,color_system: "")
+        rich.inspect("abc", docs: false)?
+        assert std.sys.Stdio.Capture.stdout_text()? == "╭─────────────────────── <class 'str'> ────────────────────────╮\n│ ╭──────────────────────────────────────────────────────────╮ │\n│ │ 'abc'                                                    │ │\n│ ╰──────────────────────────────────────────────────────────╯ │\n│                                                              │\n│ 34 attribute(s) not shown. Run inspect(inspect) for options. │\n╰──────────────────────────────────────────────────────────────╯\n"
+    }
+}
+
+test "reference inspect narrow" {
+    provide { std.sys.Stdio.Capture, rich.ConfiguredConsole } {
+        rich.reconfigure(width: 40,color_system: "")
+        rich.inspect("abc", docs: false)?
+        assert std.sys.Stdio.Capture.stdout_text()? == "╭─────────── <class 'str'> ────────────╮\n│ ╭──────────────────────────────────╮ │\n│ │ 'abc'                            │ │\n│ ╰──────────────────────────────────╯ │\n│                                      │\n│ 34 attribute(s) not shown. Run       │\n│ inspect(inspect) for options.        │\n╰──────────────────────────────────────╯\n"
+    }
+}
+
+test "reference inspect quoted" {
+    provide { std.sys.Stdio.Capture, rich.ConfiguredConsole } {
+        rich.reconfigure(width: 80,color_system: "")
+        rich.inspect("a\nb")?
+        assert std.sys.Stdio.Capture.stdout_text()? == "╭─────────────────────── <class 'str'> ────────────────────────╮\n│ str(object='') -> str                                        │\n│ str(bytes_or_buffer[, encoding[, errors]]) -> str            │\n│                                                              │\n│ ╭──────────────────────────────────────────────────────────╮ │\n│ │ 'a\\nb'                                                   │ │\n│ ╰──────────────────────────────────────────────────────────╯ │\n│                                                              │\n│ 34 attribute(s) not shown. Run inspect(inspect) for options. │\n╰──────────────────────────────────────────────────────────────╯\n"
+    }
+}
+
+test "reference inspect long" {
+    provide { std.sys.Stdio.Capture, rich.ConfiguredConsole } {
+        rich.reconfigure(width: 42,color_system: "")
+        rich.inspect(std.text.repeat("a",70), docs: false)?
+        assert std.sys.Stdio.Capture.stdout_text()? == "╭──────────── <class 'str'> ─────────────╮\n│ ╭────────────────────────────────────╮ │\n│ │ 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa │ │\n│ │ aaaaaaaaaaaaaaaaaaaaaaaaaaa'+10    │ │\n│ ╰────────────────────────────────────╯ │\n│                                        │\n│ 34 attribute(s) not shown. Run         │\n│ inspect(inspect) for options.          │\n╰────────────────────────────────────────╯\n"
+    }
+}
+
+test "reference inspect bool" {
+    provide { std.sys.Stdio.Capture, rich.ConfiguredConsole } {
+        rich.reconfigure(width: 80,color_system: "")
+        rich.inspect(false, docs: false)?
+        assert std.sys.Stdio.Capture.stdout_text()? == "╭─ <class 'bool'> ─╮\n│ ╭──────────────╮ │\n│ │ False        │ │\n│ ╰──────────────╯ │\n│                  │\n│ denominator = 1  │\n│        imag = 0  │\n│   numerator = 0  │\n│        real = 0  │\n╰──────────────────╯\n"
+    }
+}
+
+test "reference inspect int" {
+    provide { std.sys.Stdio.Capture, rich.ConfiguredConsole } {
+        rich.reconfigure(width: 80,color_system: "")
+        rich.inspect(-17i64)?
+        assert std.sys.Stdio.Capture.stdout_text()? == "╭────── <class 'int'> ───────╮\n│ int([x]) -> integer        │\n│ int(x, base=10) -> integer │\n│                            │\n│ ╭────────────────────────╮ │\n│ │ -17                    │ │\n│ ╰────────────────────────╯ │\n│                            │\n│ denominator = 1            │\n│        imag = 0            │\n│   numerator = -17          │\n│        real = -17          │\n╰────────────────────────────╯\n"
+    }
+}
+
+test "reference inspect float" {
+    provide { std.sys.Stdio.Capture, rich.ConfiguredConsole } {
+        rich.reconfigure(width: 80,color_system: "")
+        rich.inspect(3.5f64, docs: false)?
+        assert std.sys.Stdio.Capture.stdout_text()? == "╭─ <class 'float'> ─╮\n│ ╭───────────────╮ │\n│ │ 3.5           │ │\n│ ╰───────────────╯ │\n│                   │\n│ imag = 0.0        │\n│ real = 3.5        │\n╰───────────────────╯\n"
+    }
+}
+
+test "reference inspect no value" {
+    provide { std.sys.Stdio.Capture, rich.ConfiguredConsole } {
+        rich.reconfigure(width: 80,color_system: "")
+        rich.inspect(17u64, value: false, title: "Count")?
+        assert std.sys.Stdio.Capture.stdout_text()? == "╭────────── Count ───────────╮\n│ int([x]) -> integer        │\n│ int(x, base=10) -> integer │\n│                            │\n│ denominator = 1            │\n│        imag = 0            │\n│   numerator = 17           │\n│        real = 17           │\n╰────────────────────────────╯\n"
+    }
+}
+
+test "reference prepared nodes keep the original truncation count" {
+    let values: Vec<i64> = [1,2,3,4,5]
+    let node = rich.pretty.traverse(values,.Some(2))
+    let frame = rich.traceback.Frame { filename: "<stdin>", lineno: 1, name: "test" }
+    frame.locals.insert("numbers",rich.pretty.traverse(values))
+    let report = rich.traceback.Traceback.from_exception("ValueError","bad",[frame],show_locals: true,locals_max_length: 2)
+    let c = rich.console.Console.new(width: 100,color_system: "")
+    let output = report.__rich_console__(c,c.options())?
+    assert rich.pretty.pretty_repr(node,80,4,.Some(2)) == "[1, 2, ... +3]"
+    assert output.plain.contains("[1, 2, ... +3]")
+}
+
+test "reference syntax error extraction with notes" {
+    let detail = rich.traceback._SyntaxError { filename: "", lineno: 1, offset: 2, line: "abc", msg: "bad" }
+    let error = rich.traceback.ExceptionValue { exc_type: "SyntaxError", message: "bad (, line 1)", notes: ["check syntax"], syntax_error: .Some(detail) }
+    let extracted = rich.traceback.Traceback.extract("SyntaxError",error,[])
+    assert extracted.stacks[0].syntax_error.is_some()
+    if extracted.stacks[0].syntax_error is .Some(syntax) {
+    assert     syntax.filename == "?"
+    assert     syntax.lineno == 1
+    assert     syntax.offset == 2
+    assert     syntax.line == "abc"
+    assert     syntax.msg == "bad"
+    assert     syntax.notes[0] == "check syntax"
+    }
+}
+
+test "reference structured exception extraction and identity" {
+    let cause = rich.traceback.ExceptionValue { exc_type: "LookupError", message: "origin" }
+    let context = rich.traceback.ExceptionValue { exc_type: "ArithmeticError", message: "earlier" }
+    let outer = rich.traceback.ExceptionValue { exc_type: "ValueError", message: "bad", notes: ["check input"], cause: .Some(std.Box.new(cause)), context: .Some(std.Box.new(context)) }
+    let chain0 = rich.traceback.Traceback.extract("ValueError",outer,[])
+    assert chain0.stacks.len() == 2
+    assert chain0.stacks[0].exc_type == "ValueError"
+    assert chain0.stacks[0].exc_value == "bad"
+    assert chain0.stacks[0].notes[0] == "check input"
+    assert chain0.stacks[0].is_cause == false
+    assert chain0.stacks[1].exc_type == "LookupError"
+    assert chain0.stacks[1].exc_value == "origin"
+    assert chain0.stacks[1].notes[0] == "check input"
+    assert chain0.stacks[1].is_cause == true
+    outer.cause = .None
+    let chain1 = rich.traceback.Traceback.extract("ValueError",outer,[])
+    assert chain1.stacks.len() == 2
+    assert chain1.stacks[0].exc_type == "ValueError"
+    assert chain1.stacks[0].exc_value == "bad"
+    assert chain1.stacks[0].notes[0] == "check input"
+    assert chain1.stacks[0].is_cause == false
+    assert chain1.stacks[1].exc_type == "ArithmeticError"
+    assert chain1.stacks[1].exc_value == "earlier"
+    assert chain1.stacks[1].notes[0] == "check input"
+    assert chain1.stacks[1].is_cause == false
+    outer.suppress_context = true
+    let chain2 = rich.traceback.Traceback.extract("ValueError",outer,[])
+    assert chain2.stacks.len() == 1
+    assert chain2.stacks[0].exc_type == "ValueError"
+    assert chain2.stacks[0].exc_value == "bad"
+    assert chain2.stacks[0].notes[0] == "check input"
+    assert chain2.stacks[0].is_cause == false
+    let child = rich.traceback.ExceptionValue { exc_type: "ValueError", message: "same", cause: .Some(std.Box.new(rich.traceback.ExceptionValue { exc_type: "LookupError", message: "origin" })) }
+    let distinct = rich.traceback.ExceptionValue { exc_type: "ValueError", message: "same" }
+    let inner = rich.traceback.ExceptionValue { exc_type: "ExceptionGroup", message: "inner (2 sub-exceptions)", exceptions: [child.clone(), distinct] }
+    let grouped = rich.traceback.ExceptionValue { exc_type: "ExceptionGroup", message: "outer (3 sub-exceptions)", exceptions: [child.clone(),inner,child.clone()] }
+    let group0 = rich.traceback.Traceback.extract("ExceptionGroup",grouped,[])
+    assert group0.stacks[0].exceptions.len() == 2
+    assert group0.stacks[0].exceptions[0].stacks.len() == 1
+    assert group0.stacks[0].exceptions[0].stacks[0].exc_value == "same"
+    assert group0.stacks[0].exceptions[0].stacks[0].exceptions.len() == 0
+    assert group0.stacks[0].exceptions[1].stacks.len() == 1
+    assert group0.stacks[0].exceptions[1].stacks[0].exc_value == "inner (2 sub-exceptions)"
+    assert group0.stacks[0].exceptions[1].stacks[0].exceptions.len() == 1
+    let group1 = rich.traceback.Traceback.extract("ExceptionGroup",grouped,[],_visited_exceptions: [child.id])
+    assert group1.stacks[0].exceptions.len() == 1
+    assert group1.stacks[0].exceptions[0].stacks.len() == 1
+    assert group1.stacks[0].exceptions[0].stacks[0].exc_value == "inner (2 sub-exceptions)"
+    assert group1.stacks[0].exceptions[0].stacks[0].exceptions.len() == 1
+}
+
+test "reference traceback guard and omit flags before locals filtering" {
+    let entry = rich.traceback.Frame { filename: "test", lineno: 1, name: "entry" }
+    let guard = rich.traceback.Frame { filename: "test", lineno: 2, name: "guarded_trace" }
+    guard.locals.insert("_rich_traceback_guard",rich.pretty.traverse(true))
+    let omitted = rich.traceback.Frame { filename: "test", lineno: 3, name: "omitted_frame" }
+    omitted.locals.insert("_rich_traceback_omit",rich.pretty.traverse(true))
+    let visible = rich.traceback.Frame { filename: "test", lineno: 4, name: "visible_frame" }
+    let frames: Vec<rich.traceback.Frame> = [entry,guard,omitted,visible]
+    let report = rich.traceback.Traceback.from_exception("ValueError","bad",frames)
+    assert report.trace.stacks[0].frames.len() == 1
+    assert report.trace.stacks[0].frames[0].name == "visible_frame"
+}
+
 test "reference traceback source" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(width: 52,color_system: "",highlight: false)
@@ -1705,6 +1924,21 @@ test "reference traceback group" {
         c.begin_capture()
         c.print(report)?
         assert c.end_capture() == "ValueError: bad\n[NOTE] check x\n\n╭──────────────── Sub-exception #1 ────────────────╮\n│ KeyError: x                                      │\n╰──────────────────────────────────────────────────╯\n"
+    }
+}
+
+test "reference traceback group_chain" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 52,color_system: "",highlight: false)
+        let stack = rich.traceback.Stack { exc_type: "ValueError", exc_value: "bad", notes: ["check x"] }
+        stack.is_group = true
+        stack.exceptions.push(rich.traceback.Trace { stacks: [rich.traceback.Stack { exc_type: "KeyError", exc_value: "x" }] })
+        stack.exceptions[0].stacks.push(rich.traceback.Stack { exc_type: "TypeError", exc_value: "y", is_cause: true })
+        let trace = rich.traceback.Trace { stacks: [stack] }
+        let report = rich.traceback.Traceback.new(trace,code_width: .Some(16), show_locals: true,max_frames: 4,suppress: [])
+        c.begin_capture()
+        c.print(report)?
+        assert c.end_capture() == "ValueError: bad\n[NOTE] check x\n\n╭──────────────── Sub-exception #1 ────────────────╮\n│ KeyError: x                                      │\n│                                                  │\n│ During handling of the above exception, another  │\n│ exception occurred:                              │\n│                                                  │\n│ TypeError: y                                     │\n╰──────────────────────────────────────────────────╯\n"
     }
 }
 

@@ -47,3 +47,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Unicode character names in src/generated/unicode_names.blood
 See UNICODE-LICENSE.txt for the Unicode License v3.
+
+Built-in inspection metadata
+
+The str, int, float and bool documentation strings and hidden string member
+count in src/integrations/inspect.blood come from CPython 3.14. The text is
+stored as Blood string literals. See PYTHON-LICENSE.txt for the Python
+Software Foundation license and copyright notices.

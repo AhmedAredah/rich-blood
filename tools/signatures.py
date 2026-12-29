@@ -186,8 +186,11 @@ for mod, entries in expanded_contract(contract).items():
         names += [p.arg for p in params.kwonlyargs]
         if params.kwarg:
             names.append(params.kwarg.arg)
-        receiver = names and names[0] == "self" and not name.endswith(".__init__")
-        if names and names[0] in ("self", "cls"):
+        method = "." in entry["name"] and "staticmethod" not in entry["decorators"]
+        receiver = (
+            method and names and names[0] == "self" and not name.endswith(".__init__")
+        )
+        if method and names and names[0] in ("self", "cls"):
             names.pop(0)
         if key in fields and any(
             d == "property" or d.endswith(".setter") for d in entry["decorators"]
@@ -215,12 +218,27 @@ for mod, entries in expanded_contract(contract).items():
                 status = "Different names or order"
             else:
                 status = "Different count"
+        native_values = {**defaults.get(key, {}), **option_defaults.get(key, {})}
+        if (
+            mod == "rich.prompt"
+            and "overload" in entry["decorators"]
+            and "default" not in names
+            and "default" in args
+            and [arg for arg in args if arg != "default"] == names
+        ):
+            if native_values.get("default") != ".None":
+                raise SystemExit(
+                    f"Prompt overload requires an optional default: {name}"
+                )
+            status = (
+                "Positional default before stream"
+                if name.endswith(".__call__")
+                else "Overload covered by optional default"
+            )
         check_parameters(
             name, names, args, status, structs["rich.console.ConsoleSettings"]
         )
-        compare_defaults(
-            name, params, {**defaults.get(key, {}), **option_defaults.get(key, {})}
-        )
+        compare_defaults(name, params, native_values)
         counts[status] += 1
         if status != "Same names":
 
@@ -232,7 +250,7 @@ for mod, entries in expanded_contract(contract).items():
 header = [
     "# Parameter review",
     "",
-    "This comparison includes inherited Rich callables. It maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.",
+    "This comparison includes inherited Rich callables. It maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. An omitted-default prompt overload requires an optional default in Blood and the same remaining parameter names in order. For positional __call__ arguments, supply .None before an explicit stream. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.",
     "",
     *[f"- {name} — {count}" for name, count in sorted(counts.items())],
     "",

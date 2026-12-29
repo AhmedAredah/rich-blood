@@ -4,9 +4,9 @@ A native Blood port of [Textualize Rich](https://github.com/Textualize/rich), in
 
 Run `blood check`, `blood lint` and `blood test --engine native` from this directory with Blood 0.0.26. The background display tests need native thread support. See [the tasks](docs/TASKS.md), [module coverage](docs/MODULES.md) and [interface mapping](docs/COMPATIBILITY.md) for status.
 
-To regenerate reference data, use Python 3.14 for Unicode 16.0 character categories, or install `unicodedata2==16.0.0` on earlier supported Python versions. Clone Textualize/rich next to this repository as `rich-python`, check out the revision recorded in `UPSTREAM`, and install the tested dependencies with `python -m pip install pygments==2.21.0 markdown-it-py==4.2.0 mdurl==0.1.2`. Set `RICH_REFERENCE` to use another clean checkout. Run `python tools/inventory.py --check` to verify the source inventory and run `python tools/data.py` and `python tools/lexers.py` to regenerate the data tables and lexer fixtures.
+Use CPython 3.14 to regenerate all reference data. The inspection fixtures depend on its built-in documentation and member lists, and the Unicode tables use its Unicode 16.0 character categories. Clone Textualize/rich next to this repository as `rich-python`, check out the revision recorded in `UPSTREAM`, and install the tested dependencies with `python -m pip install pygments==2.21.0 markdown-it-py==4.2.0 mdurl==0.1.2`. Set `RICH_REFERENCE` to use another clean checkout. Run `python tools/inventory.py --check` to verify the source inventory and run `python tools/data.py` and `python tools/lexers.py` to regenerate the data tables and lexer fixtures.
 
-Rich's MIT notice is included in LICENSE. The width tables come from Rich's wcwidth data. Named character escapes use Unicode 16 names and aliases under [Unicode License v3](UNICODE-LICENSE.txt).
+Rich's MIT notice is included in LICENSE. Built-in inspection metadata comes from [CPython 3.14](PYTHON-LICENSE.txt). The width tables come from Rich's wcwidth data. Named character escapes use Unicode 16 names and aliases under [Unicode License v3](UNICODE-LICENSE.txt).
 
 ## Using the package
 

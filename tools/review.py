@@ -45,6 +45,7 @@ for source in (root / "src").rglob("*.blood"):
             if kind == "struct":
                 fields = re.findall(r"\bpub (?:r#)?(\w+):", line)
             elif kind == "enum":
+                line = re.sub(r'@std\.Name\(text:\s*"[^"]*"\)\s*', "", line)
                 fields = re.findall(r"(?:^|,)\s*(?:r#)?(\w+)", line)
             else:
                 fields = re.findall(r"\bfn (?:r#)?(\w+)", line)

@@ -117,7 +117,6 @@ test "path highlighter copies text and respects custom expressions" {
     assert word.spans[0].style == "custom.name"
 }
 
-@derive(Copy)
 pub struct ExtractOptions {
     pub show_locals: bool = false
     pub locals_max_length: u64 = 10
@@ -125,12 +124,44 @@ pub struct ExtractOptions {
     pub locals_max_depth: Option<u64> = .None
     pub locals_hide_dunder: bool = true
     pub locals_hide_sunder: bool = false
+    pub _visited_exceptions: Vec<u64> = []
 }
-pub fn Traceback.extract(exc_type: str, exc_value: str, traceback: Vec<Frame>, options: ExtractOptions = ExtractOptions {}) -> Trace {
+
+// Clones retain identity, so a group may reference the same exception twice.
+pub struct ExceptionValue {
+    pub id: u64 = std.sync.next_unique_id()
+    pub exc_type: str
+    pub message: str
+    pub traceback: Vec<Frame> = []
+    pub notes: Vec<str> = []
+    pub syntax_error: Option<_SyntaxError> = .None
+    pub exceptions: Vec<ExceptionValue> = []
+    pub cause: Option<std.Box<ExceptionValue>> = .None
+    pub context: Option<std.Box<ExceptionValue>> = .None
+    pub suppress_context: bool = false
+}
+
+priv fn frame_flag(frame: Frame, key: str) -> bool {
+    let .Some(value) = frame.locals.lookup(key) else { return false }
+    if value.string_value is .Some(text) { return !text.is_empty() }
+    if value.bytes_value is .Some(bytes) { return !bytes.is_empty() }
+    if !value.children.is_empty() { return true }
+    match value.value_repr {
+        "" | "False" | "None" | "0" | "0.0" | "-0.0" => false
+        _ => true
+    }
+}
+
+priv fn extract_frames(traceback: Vec<Frame>, options: ExtractOptions) -> Vec<Frame> {
     let frames: Vec<Frame> = []
     for source in traceback {
-        let frame = source.clone()
-        frame.locals = Map.new()
+        if frame_flag(source,"_rich_traceback_omit") { continue }
+        if frame_flag(source,"_rich_traceback_guard") { frames.clear(); continue }
+        let frame = Frame {
+            filename: if source.filename.is_empty() { "?" } else { source.filename.clone() },
+            lineno: source.lineno, name: source.name.clone(), line: source.line.clone(),
+            source: source.source.clone(), last_instruction: source.last_instruction
+        }
         if options.show_locals {
             for key in source.locals.keys() {
                 if options.locals_hide_dunder && key.starts_with("__") { continue }
@@ -142,7 +173,74 @@ pub fn Traceback.extract(exc_type: str, exc_value: str, traceback: Vec<Frame>, o
         }
         frames.push(move frame)
     }
-    Trace { stacks: [Stack { exc_type: exc_type.clone(), exc_value: exc_value.clone(), frames }] }
+    frames
+}
+
+priv fn collect_stacks(mut trace: Trace, exc_type: str, value: ExceptionValue, frames: Vec<Frame>, notes: Vec<str>, cause: bool, options: ExtractOptions, mut grouped: Map<u64,bool>) {
+    let stack = Stack {
+        exc_type: exc_type.clone(), exc_value: value.message.clone(), notes: notes.clone(),
+        is_group: !value.exceptions.is_empty(), is_cause: cause,
+        frames: extract_frames(frames,options)
+    }
+    if value.syntax_error is .Some(detail) {
+        let error = detail.clone()
+        if error.filename.is_empty() { error.filename = "?" }
+        error.notes = notes.clone()
+        stack.syntax_error = .Some(move error)
+    }
+    if stack.is_group {
+        // Rich forwards the length and visibility options to grouped children.
+        let child_options = ExtractOptions {
+            show_locals: options.show_locals, locals_max_length: options.locals_max_length,
+            locals_hide_dunder: options.locals_hide_dunder, locals_hide_sunder: options.locals_hide_sunder
+        }
+        for child in value.exceptions {
+            if grouped.contains(child.id) { continue }
+            grouped.insert(child.id,true)
+            let nested = Trace {}
+            collect_stacks(mut nested,child.exc_type,child,child.traceback,child.notes,false,child_options,mut grouped)
+            stack.exceptions.push(move nested)
+        }
+    }
+    trace.stacks.push(move stack)
+    if !grouped.is_empty() { return }
+    if value.cause is .Some(boxed) {
+        if !boxed.is_empty() {
+            let parent = boxed.view_of()[0]
+            if parent.id != value.id {
+                collect_stacks(mut trace,parent.exc_type,parent,parent.traceback,notes,true,options,mut grouped)
+                return
+            }
+        }
+    }
+    if !value.suppress_context && value.context is .Some(boxed) {
+        if !boxed.is_empty() {
+            let parent = boxed.view_of()[0]
+            collect_stacks(mut trace,parent.exc_type,parent,parent.traceback,notes,false,options,mut grouped)
+        }
+    }
+}
+
+pub trait ExceptionInput {
+    fn extract_trace(value: Self, exc_type: str, traceback: Vec<Frame>, options: ExtractOptions) -> Trace from {}
+}
+impl ExceptionInput for str {
+    fn extract_trace(value: Self, exc_type: str, traceback: Vec<Frame>, options: ExtractOptions) -> Trace {
+        Trace { stacks: [Stack { exc_type: exc_type.clone(), exc_value: value.clone(), frames: extract_frames(traceback,options) }] }
+    }
+}
+impl ExceptionInput for ExceptionValue {
+    fn extract_trace(value: Self, exc_type: str, traceback: Vec<Frame>, options: ExtractOptions) -> Trace {
+        let grouped: Map<u64,bool> = Map.new()
+        for id in options._visited_exceptions { grouped.insert(id,true) }
+        let trace = Trace {}
+        collect_stacks(mut trace,exc_type,value,traceback,value.notes,false,options,mut grouped)
+        trace
+    }
+}
+
+pub fn Traceback.extract<E: ExceptionInput>(exc_type: str, exc_value: E, traceback: Vec<Frame>, options: ExtractOptions = ExtractOptions {}) -> Trace {
+    exc_value.extract_trace(exc_type,traceback,options)
 }
 pub struct ExceptionOptions {
     pub width: Option<u64> = .Some(100)
@@ -161,7 +259,7 @@ pub struct ExceptionOptions {
     pub suppress: Vec<str> = []
     pub max_frames: u64 = 100
 }
-pub fn Traceback.from_exception(exc_type: str, exc_value: str, traceback: Vec<Frame>, options: ExceptionOptions = ExceptionOptions {}) -> Traceback {
+pub fn Traceback.from_exception<E: ExceptionInput>(exc_type: str, exc_value: E, traceback: Vec<Frame>, options: ExceptionOptions = ExceptionOptions {}) -> Traceback {
     let trace = Traceback.extract(exc_type,exc_value,traceback,
         show_locals: options.show_locals, locals_max_length: options.locals_max_length,
         locals_max_string: options.locals_max_string, locals_max_depth: options.locals_max_depth,
@@ -307,64 +405,66 @@ priv fn append_detail(mut result: rich.text.Text, prefix: str, style: str, messa
 
 impl rich.console.ConsoleRenderable for Traceback {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
-        let result = rich.text.Text {}
-        let width = std.num.min(value.width ?? options.max_width,options.max_width)
-        for index in 0..value.trace.stacks.len() {
-            let stack = value.trace.stacks[value.trace.stacks.len()-1-index]
-            if !stack.frames.is_empty() {
-                let body = stack_text(value,stack,std.num.max(1,width-std.num.min(width,4)),console)?
-                let panel = rich.panel.Panel.new(body,title: "[traceback.title]Traceback [dim](most recent call last)",border_style: "traceback.border")
+        render_trace(value,value.trace,true,console,options)?
+    }
+}
+
+priv fn render_trace(value: Traceback, trace: Trace, reverse: bool, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    let result = rich.text.Text {}
+    let width = std.num.min(value.width ?? options.max_width,options.max_width)
+    for index in 0..trace.stacks.len() {
+        let stack = trace.stacks[if reverse { trace.stacks.len()-1-index } else { index }]
+        if !stack.frames.is_empty() {
+            let body = stack_text(value,stack,std.num.max(1,width-std.num.min(width,4)),console)?
+            let panel = rich.panel.Panel.new(body,title: "[traceback.title]Traceback [dim](most recent call last)",border_style: "traceback.border")
+            result.append_text(panel.__rich_console__(console,options.update_width(width))?)
+            result.append("\n","")
+        }
+        if stack.syntax_error is .Some(error) {
+            let line = std.text.trim_end(error.line)
+            let code = rich.text.Text.new(line)
+            rich.highlighter.highlight_repr(mut code)
+            let offset = std.num.min(std.text.char_count(line),std.num.max(error.offset,1)-1)
+            let spaces = std.text.repeat(" ",offset)
+            code.append("\n$spaces","")
+            code.append("▲","traceback.offset")
+            if error.source_available && error.filename != "<stdin>" {
+                let header = rich.text.Text.new(" ${error.filename}:${error.lineno}\n")
+                let _ = header.highlight_regex("(?P<dim>.*/)(?P<bold>[^:]+)") ?? 0
+                header.append_text(code)
+                code = move header
+            }
+            code.no_wrap = .Some(true)
+            let panel = rich.panel.Panel.new(code,border_style: "traceback.border.syntax_error")
+            result.append_text(panel.__rich_console__(console,options.update_width(width))?)
+            result.append("\n","")
+        }
+        let message = if stack.syntax_error is .Some(error) { error.msg.clone() } else { stack.exc_value.clone() }
+        let prefix = if !message.is_empty() || stack.syntax_error.is_some() { "${stack.exc_type}: " } else { stack.exc_type.clone() }
+        append_detail(mut result,prefix,"traceback.exc_type",message,console,options.max_width)
+        for note in stack.notes {
+            result.append("\n")
+            append_detail(mut result,"[NOTE] ","traceback.note",note,console,options.max_width)
+        }
+        if stack.is_group {
+            for i in 0..stack.exceptions.len() {
+                let inner = width-std.num.min(width,4)
+                let body = render_trace(value,stack.exceptions[i],false,console,options.update_width(inner))?
+                let number = i+1
+                let panel = rich.panel.Panel.new(body,title: "Sub-exception #$number",border_style: "traceback.group.border")
+                result.append("\n\n","")
                 result.append_text(panel.__rich_console__(console,options.update_width(width))?)
-                result.append("\n","")
-            }
-            if stack.syntax_error is .Some(error) {
-                let line = std.text.trim_end(error.line)
-                let code = rich.text.Text.new(line)
-                rich.highlighter.highlight_repr(mut code)
-                let offset = std.num.min(std.text.char_count(line),std.num.max(error.offset,1)-1)
-                let spaces = std.text.repeat(" ",offset)
-                code.append("\n$spaces","")
-                code.append("▲","traceback.offset")
-                if error.source_available && error.filename != "<stdin>" {
-                    let header = rich.text.Text.new(" ${error.filename}:${error.lineno}\n")
-                    let _ = header.highlight_regex("(?P<dim>.*/)(?P<bold>[^:]+)") ?? 0
-                    header.append_text(code)
-                    code = move header
-                }
-                code.no_wrap = .Some(true)
-                let panel = rich.panel.Panel.new(code,border_style: "traceback.border.syntax_error")
-                result.append_text(panel.__rich_console__(console,options.update_width(width))?)
-                result.append("\n","")
-            }
-            let message = if stack.syntax_error is .Some(error) { error.msg.clone() } else { stack.exc_value.clone() }
-            let prefix = if !message.is_empty() || stack.syntax_error.is_some() { "${stack.exc_type}: " } else { stack.exc_type.clone() }
-            append_detail(mut result,prefix,"traceback.exc_type",message,console,options.max_width)
-            for note in stack.notes {
-                result.append("\n")
-                append_detail(mut result,"[NOTE] ","traceback.note",note,console,options.max_width)
-            }
-            if stack.is_group {
-                for i in 0..stack.exceptions.len() {
-                    let nested = value.clone()
-                    nested.trace = stack.exceptions[i].clone()
-                    let inner = width-std.num.min(width,4)
-                    let body = nested.__rich_console__(console,options.update_width(inner))?
-                    let number = i+1
-                    let panel = rich.panel.Panel.new(body,title: "Sub-exception #$number",border_style: "traceback.group.border")
-                    result.append("\n\n","")
-                    result.append_text(panel.__rich_console__(console,options.update_width(width))?)
-                }
-            }
-            if index+1 < value.trace.stacks.len() {
-                let message = if stack.is_cause { "The above exception was the direct cause of the following exception:" } else { "During handling of the above exception, another exception occurred:" }
-                let wrapped = rich.text.Text.new(message,"italic").wrap(console,options.max_width)
-                result.append("\n\n")
-                result.append_text(rich.text.Text.new("\n").join(wrapped.lines))
-                result.append("\n\n")
             }
         }
-        result
+        if index+1 < trace.stacks.len() {
+            let message = if stack.is_cause { "The above exception was the direct cause of the following exception:" } else { "During handling of the above exception, another exception occurred:" }
+            let wrapped = rich.text.Text.new(message,"italic").wrap(console,options.max_width)
+            result.append("\n\n")
+            result.append_text(rich.text.Text.new("\n").join(wrapped.lines))
+            result.append("\n\n")
+        }
     }
+    result
 }
 
 namespace rich.console

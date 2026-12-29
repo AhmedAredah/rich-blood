@@ -5,7 +5,7 @@ priv fn html_fragment(c: Console, segments: Vec<rich.segment.Segment>, theme: ri
     let rules: Vec<str> = []
     let styles: Map<str,u64> = Map.new()
     for segment in rich.segment.Segment.simplify(segments) {
-        if segment.is_control() { continue }
+        if !segment.control.is_empty() { continue }
         let text = html.escape_text(segment.text).replace("\"","&quot;").replace("'","&#x27;")
         if !segment.style.is_empty() {
             let style = segment.resolve_style(c)
@@ -266,7 +266,7 @@ pub fn display(segments: Vec<rich.segment.Segment>, text: str) -> JupyterRendera
     let code = ""
     let c = rich.console.Console.new()
     for s in rich.segment.Segment.simplify(segments) {
-        if s.is_control() { continue }
+        if !s.control.is_empty() { continue }
         let value = s.text.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
         let style = s.resolve_style(c)
         let rule = style.get_html_style(theme)

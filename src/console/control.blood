@@ -87,7 +87,7 @@ pub fn Control.new(codes: Vec<rich.segment.ControlCode> = []) -> Control {
 }
 pub fn Control.__str__(control: Control) -> str { control.text.clone() }
 pub fn Control.segment(control: Control) -> rich.segment.Segment {
-    rich.segment.Segment { text: control.text.clone(), control: control.codes.clone() }
+    rich.segment.Segment { text: control.text.clone(), control: control.codes.clone(), control_present: true }
 }
 impl rich.console.ConsoleRenderable for Control {
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {

@@ -1,12 +1,14 @@
 # Parameter review
 
-This comparison includes inherited Rich callables. It maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.
+This comparison includes inherited Rich callables. It maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. An omitted-default prompt overload requires an optional default in Blood and the same remaining parameter names in order. For positional __call__ arguments, supply .None before an explicit stream. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.
 
-- Different count — 27
+- Different count — 16
 - Field access — 31
 - No function — 4
+- Overload covered by optional default — 5
+- Positional default before stream — 5
 - Same names — 713
-- Same names with labeled options — 61
+- Same names with labeled options — 62
 
 | Callable | Python parameters | Blood parameters | Review |
 |---|---|---|---|
@@ -72,35 +74,35 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.progress.Progress.reset` | `task_id`, `start`, `total`, `completed`, `visible`, `description`, `fields` | `task_id`, `start`, `total`, `completed`, `visible`, `description`, `fields` | Same names with labeled options |
 | `rich.prompt.PromptBase.__init__` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices` | Same names with labeled options |
 | `rich.prompt.PromptBase.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Same names with labeled options |
-| `rich.prompt.PromptBase.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Different count |
+| `rich.prompt.PromptBase.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Overload covered by optional default |
 | `rich.prompt.PromptBase.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Same names with labeled options |
-| `rich.prompt.PromptBase.__call__` | `stream` | `default`, `stream` | Different count |
-| `rich.prompt.Confirm.__call__` | `stream` | `default`, `stream` | Different count |
+| `rich.prompt.PromptBase.__call__` | `stream` | `default`, `stream` | Positional default before stream |
+| `rich.prompt.Confirm.__call__` | `stream` | `default`, `stream` | Positional default before stream |
 | `rich.prompt.Confirm.__init__` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices` | Same names with labeled options |
 | `rich.prompt.Confirm.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Same names with labeled options |
-| `rich.prompt.Confirm.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Different count |
+| `rich.prompt.Confirm.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Overload covered by optional default |
 | `rich.prompt.Confirm.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Same names with labeled options |
-| `rich.prompt.FloatPrompt.__call__` | `stream` | `default`, `stream` | Different count |
+| `rich.prompt.FloatPrompt.__call__` | `stream` | `default`, `stream` | Positional default before stream |
 | `rich.prompt.FloatPrompt.__init__` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices` | Same names with labeled options |
 | `rich.prompt.FloatPrompt.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Same names with labeled options |
-| `rich.prompt.FloatPrompt.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Different count |
+| `rich.prompt.FloatPrompt.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Overload covered by optional default |
 | `rich.prompt.FloatPrompt.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Same names with labeled options |
-| `rich.prompt.IntPrompt.__call__` | `stream` | `default`, `stream` | Different count |
+| `rich.prompt.IntPrompt.__call__` | `stream` | `default`, `stream` | Positional default before stream |
 | `rich.prompt.IntPrompt.__init__` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices` | Same names with labeled options |
 | `rich.prompt.IntPrompt.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Same names with labeled options |
-| `rich.prompt.IntPrompt.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Different count |
+| `rich.prompt.IntPrompt.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Overload covered by optional default |
 | `rich.prompt.IntPrompt.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Same names with labeled options |
-| `rich.prompt.Prompt.__call__` | `stream` | `default`, `stream` | Different count |
+| `rich.prompt.Prompt.__call__` | `stream` | `default`, `stream` | Positional default before stream |
 | `rich.prompt.Prompt.__init__` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices` | Same names with labeled options |
 | `rich.prompt.Prompt.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Same names with labeled options |
-| `rich.prompt.Prompt.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Different count |
+| `rich.prompt.Prompt.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Overload covered by optional default |
 | `rich.prompt.Prompt.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Same names with labeled options |
-| `rich.repr.auto` | — | `name`, `object`, `angular` | Different count |
+| `rich.repr.auto` | `cls` | `name`, `object`, `angular` | Different count |
 | `rich.repr.auto` | `angular` | `name`, `object`, `angular` | Different count |
-| `rich.repr.auto` | `angular` | `name`, `object`, `angular` | Different count |
-| `rich.repr.rich_repr` | — | `name`, `args`, `angular` | Different count |
+| `rich.repr.auto` | `cls`, `angular` | `name`, `object`, `angular` | Different count |
+| `rich.repr.rich_repr` | `cls` | `name`, `args`, `angular` | Different count |
 | `rich.repr.rich_repr` | `angular` | `name`, `args`, `angular` | Different count |
-| `rich.repr.rich_repr` | `angular` | `name`, `args`, `angular` | Different count |
+| `rich.repr.rich_repr` | `cls`, `angular` | `name`, `args`, `angular` | Different count |
 | `rich.scope.render_scope` | `scope`, `title`, `sort_keys`, `indent_guides`, `max_length`, `max_string`, `max_depth`, `overflow` | `scope`, `title`, `sort_keys`, `indent_guides`, `max_length`, `max_string`, `max_depth`, `overflow` | Same names with labeled options |
 | `rich.status.Status.__init__` | `status`, `console`, `spinner`, `spinner_style`, `speed`, `refresh_per_second` | `status`, `console`, `spinner`, `spinner_style`, `speed`, `refresh_per_second` | Same names with labeled options |
 | `rich.status.Status.renderable` | — | — | Field access |
@@ -130,6 +132,6 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.traceback.install` | `console`, `width`, `code_width`, `extra_lines`, `theme`, `word_wrap`, `show_locals`, `locals_max_length`, `locals_max_string`, `locals_max_depth`, `locals_hide_dunder`, `locals_hide_sunder`, `locals_overflow`, `indent_guides`, `suppress`, `max_frames` | `console`, `width`, `code_width`, `extra_lines`, `theme`, `word_wrap`, `show_locals`, `locals_max_length`, `locals_max_string`, `locals_max_depth`, `locals_hide_dunder`, `locals_hide_sunder`, `locals_overflow`, `indent_guides`, `suppress`, `max_frames` | Same names with labeled options |
 | `rich.traceback.Traceback.__init__` | `trace`, `width`, `code_width`, `extra_lines`, `theme`, `word_wrap`, `show_locals`, `locals_max_length`, `locals_max_string`, `locals_max_depth`, `locals_hide_dunder`, `locals_hide_sunder`, `locals_overlow`, `indent_guides`, `suppress`, `max_frames` | `trace`, `width`, `code_width`, `extra_lines`, `theme`, `word_wrap`, `show_locals`, `locals_max_length`, `locals_max_string`, `locals_max_depth`, `locals_hide_dunder`, `locals_hide_sunder`, `locals_overlow`, `indent_guides`, `suppress`, `max_frames` | Same names with labeled options |
 | `rich.traceback.Traceback.from_exception` | `exc_type`, `exc_value`, `traceback`, `width`, `code_width`, `extra_lines`, `theme`, `word_wrap`, `show_locals`, `locals_max_length`, `locals_max_string`, `locals_max_depth`, `locals_hide_dunder`, `locals_hide_sunder`, `locals_overflow`, `indent_guides`, `suppress`, `max_frames` | `exc_type`, `exc_value`, `traceback`, `width`, `code_width`, `extra_lines`, `theme`, `word_wrap`, `show_locals`, `locals_max_length`, `locals_max_string`, `locals_max_depth`, `locals_hide_dunder`, `locals_hide_sunder`, `locals_overflow`, `indent_guides`, `suppress`, `max_frames` | Same names with labeled options |
-| `rich.traceback.Traceback.extract` | `exc_type`, `exc_value`, `traceback`, `show_locals`, `locals_max_length`, `locals_max_string`, `locals_max_depth`, `locals_hide_dunder`, `locals_hide_sunder`, `_visited_exceptions` | `exc_type`, `exc_value`, `traceback`, `show_locals`, `locals_max_length`, `locals_max_string`, `locals_max_depth`, `locals_hide_dunder`, `locals_hide_sunder` | Different count |
+| `rich.traceback.Traceback.extract` | `exc_type`, `exc_value`, `traceback`, `show_locals`, `locals_max_length`, `locals_max_string`, `locals_max_depth`, `locals_hide_dunder`, `locals_hide_sunder`, `_visited_exceptions` | `exc_type`, `exc_value`, `traceback`, `show_locals`, `locals_max_length`, `locals_max_string`, `locals_max_depth`, `locals_hide_dunder`, `locals_hide_sunder`, `_visited_exceptions` | Same names with labeled options |
 | `rich.tree.Tree.__init__` | `label`, `style`, `guide_style`, `expanded`, `highlight`, `hide_root` | `label`, `style`, `guide_style`, `expanded`, `highlight`, `hide_root` | Same names with labeled options |
 | `rich.tree.Tree.add` | `label`, `style`, `guide_style`, `expanded`, `highlight` | `label`, `style`, `guide_style`, `expanded`, `highlight` | Same names with labeled options |

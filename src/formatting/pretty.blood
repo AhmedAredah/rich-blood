@@ -221,8 +221,14 @@ pub fn is_expandable<T: Represent>(obj: T) -> bool {
     let node = obj.to_node()
     !node.open_brace.is_empty() || !node.empty.is_empty()
 }
+// Python Pretty renders supplied Nodes directly. Apply limits before a
+// container erases an ordinary value's type by storing it as a Node.
+pub fn prepare_node<T: Represent>(value: T, max_length: Option<u64>, max_string: Option<u64>, max_depth: Option<u64>) -> Node {
+    if std.mem.same_type<T,Node>() { return value.to_node() }
+    traverse(value,max_length,max_string,max_depth)
+}
 pub fn pretty_repr<T: Represent>(_object: T, max_width: u64 = 80, indent_size: u64 = 4, max_length: Option<u64> = .None, max_string: Option<u64> = .None, max_depth: Option<u64> = .None, expand_all: bool = false) -> str {
-    traverse(_object,max_length,max_string,max_depth).render(max_width,indent_size,expand_all)
+    prepare_node(_object,max_length,max_string,max_depth).render(max_width,indent_size,expand_all)
 }
 pub struct Pretty<T> {
     pub object: T
@@ -367,7 +373,9 @@ pub fn render_scope<T: rich.pretty.Represent + std.Clone>(scope: Map<str,T>, opt
         if scope.lookup(key) is .Some(value) {
             let name = rich.text.Text.new(key,if key.starts_with("__") { "scope.key.special" } else { "scope.key" })
             name.append(" =","scope.equals")
-            let item = rich.pretty.Pretty.new(value.to_node(),indent_guides: options.indent_guides,max_length: options.max_length,max_string: options.max_string,max_depth: options.max_depth,overflow: options.overflow.clone())
+            let item = rich.pretty.Pretty.new(
+                rich.pretty.prepare_node(value,options.max_length,options.max_string,options.max_depth),
+                indent_guides: options.indent_guides,overflow: options.overflow.clone())
             let row: Vec<rich.table.Cell> = [.Text(name),.Pretty(item)]
             table.add_row(row)
         }
