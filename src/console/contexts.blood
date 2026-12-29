@@ -21,7 +21,7 @@ pub fn ConsoleOptions.update(o: ConsoleOptions, changes: OptionsUpdate) -> Conso
     if changes.max_width is .Some(high) { next.max_width = high }
     if changes.justify is .Some(justify) { next.justify = justify.clone() }
     if changes.overflow is .Some(overflow) { next.overflow = overflow.clone() }
-    if changes.no_wrap is .Some(no_wrap) { next.no_wrap = no_wrap }
+    if changes.no_wrap is .Some(no_wrap) { next.no_wrap = .Some(no_wrap) }
     if changes.highlight is .Some(highlight) { next.highlight = highlight }
     if changes.markup is .Some(markup) { next.markup = markup }
     if changes.height is .Some(height) {
@@ -127,14 +127,14 @@ test "a failing pager context releases its buffer without starting the pager" {
 }
 
 /// Run the block against this console and unwind the capture on every exit path.
-pub fn Console.capture_with(mut c: Console, body: |mut Console| -> () fails E) -> str needs { std.sys.Stdio } fails E {
+pub fn Console.capture_with(mut c: Console, body: |mut Console| -> () fails E) -> str fails E {
     c.begin_capture()
     errdefer { let _ = c.end_capture() }
     body(mut c)?
     c.end_capture()
 }
 
-pub fn Console.with_theme(mut c: Console, theme: rich.theme.Theme, body: |mut Console| -> () fails E, inherit: bool = true) needs { std.sys.Stdio } fails E {
+pub fn Console.with_theme(mut c: Console, theme: rich.theme.Theme, body: |mut Console| -> () fails E, inherit: bool = true) fails E {
     c.push_theme(theme,inherit)
     defer { let _ = try c.pop_theme() }
     body(mut c)?

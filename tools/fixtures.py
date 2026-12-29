@@ -108,6 +108,36 @@ for k, b in vars(box).items():
     if k.isupper() and isinstance(b, box.Box):
         for fn in ["get_top", "get_bottom"]:
             eq(f"rich.box.{k}().{fn}([1, 3])", getattr(b, fn)([1, 3]))
+        eq(f"rich.box.{k}().__str__()", str(b))
+        eq(f"rich.box.{k}().__repr__()", repr(b))
+        for level in ("head", "row", "mid", "foot"):
+            for edge in (True, False):
+                eq(
+                    f'rich.box.{k}().get_row([1,2,3],"{level}",{str(edge).lower()})?',
+                    b.get_row([1, 2, 3], level, edge=edge),
+                )
+end()
+from rich.highlighter import ISO8601Highlighter
+
+group("ISO date and time separators")
+lines.append("    let highlighter = rich.highlighter.ISO8601Highlighter {}")
+for i, source in enumerate(
+    [
+        "2008-08-30 17:21:59",
+        "20080830 172159",
+        "20080830 17:21:59",
+        "2008-08-30 172159",
+        "2008-0830 17:21:59",
+        "200808-30 172159",
+    ]
+):
+    reference = ISO8601Highlighter()(source)
+    lines.append(f"    let date{i} = rich.text.Text.new({q(source)})")
+    lines.append(f"    highlighter.highlight(mut date{i})?")
+    eq(f"date{i}.spans.len()", len(reference.spans))
+    for j, span in enumerate(reference.spans):
+        for field in ("start", "end", "style"):
+            eq(f"date{i}.spans[{j}].{field}", getattr(span, field))
 end()
 group("markup")
 for s in [

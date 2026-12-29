@@ -1,0 +1,71 @@
+namespace rich.reference
+
+test "region fields and coordinates are preserved" {
+    let area = rich.region.Region { x: -1, y: 2, width: 3, height: 4 }
+    assert area.x == -1 && area.y == 2 && area.width == 3 && area.height == 4
+}
+
+test "color triplet properties" {
+    let white = rich.color_triplet.ColorTriplet { red: 255, green: 255, blue: 255 }
+    let green = rich.color_triplet.ColorTriplet { red: 0, green: 255, blue: 0 }
+    assert white.hex() == "#ffffff" && green.hex() == "#00ff00"
+    assert white.rgb() == "rgb(255,255,255)" && green.rgb() == "rgb(0,255,0)"
+    let w = white.normalized()
+    let g = green.normalized()
+    assert w.0 == 1.0 && w.1 == 1.0 && w.2 == 1.0
+    assert g.0 == 0.0 && g.1 == 1.0 && g.2 == 0.0
+}
+
+test "file size separators and binary suffix selection" {
+    assert rich.filesize.decimal(1111,1,"") == "1.1kB"
+    let units: Vec<str> = ["bytes","KB","MB","GB","TB","PB","EB","ZB","YB"]
+    let small = rich.filesize.pick_unit_and_suffix(50,units,1024)
+    let large = rich.filesize.pick_unit_and_suffix(2048,units,1024)
+    assert small.0 == 1 && small.1 == "bytes"
+    assert large.0 == 1024 && large.1 == "KB"
+}
+
+test "unconstrained measurements and emoji rendering" {
+    let c = rich.console.Console.new()
+    let opts = c.options().update_width(80)
+    let item = rich.constrain.Constrain.new(rich.text.Text.new("foo"),.None)
+    let m = item.__rich_measure__(c,opts)?
+    assert m.minimum == 3 && m.maximum == 3
+    assert (try rich.emoji.Emoji.new("ambivalent_bunny")).is_err()
+    let icon = rich.emoji.Emoji.new("pile_of_poo")?
+    assert icon.__str__() == "💩" && icon.__repr__() == "<emoji 'pile_of_poo'>"
+    assert icon.__rich_console__(c,opts)?.plain == "💩"
+    assert rich.emoji.Emoji.replace("my code is :pile_of_poo:") == "my code is 💩"
+    assert rich.emoji.Emoji.replace(":warning-foo:") == ":warning-foo:"
+    let warning = rich.emoji.Emoji.new("warning","none","emoji")?
+    assert warning.__rich_console__(c,opts)?.plain == "⚠️"
+}
+
+test "alignment respects omission of vertical alignment" {
+    let c = rich.console.Console.new(width: 3)
+    let row = rich.align.Align.center("x",height: .Some(3))
+    let padded = rich.align.Align.center("x",vertical: "top",height: .Some(3))
+    assert row.__rich_console__(c,c.options())?.plain == " x "
+    assert padded.__rich_console__(c,c.options())?.plain == " x \n   \n   "
+}
+
+test "console defaults and explicit overrides" {
+    let c = rich.console.Console.new(tab_size: 4,legacy_windows: true,safe_box: false)
+    let text = rich.text.Text.new("a\tb")
+    assert text.__rich_console__(c,c.options())?.plain == "a   b"
+    let nowrap = rich.text.Text { plain: "abcdefgh", no_wrap: true }
+    assert nowrap.wrap(c,3).len() == 1
+    assert nowrap.wrap(c,3,"","",8,.Some(false)).len() == 3
+    let panel = rich.panel.Panel.new("x")
+    assert panel.__rich_console__(c,c.options())?.plain.starts_with("╭")
+    panel.safe_box = .Some(true)
+    assert panel.__rich_console__(c,c.options())?.plain.starts_with("┌")
+}
+
+test "OSC 8 hyperlinks identify the style and close the link" {
+    let style = rich.style.Style.parse("link https://example.org")?
+    let id = style.link_id()
+    assert !id.is_empty()
+    assert style.render("x") == "\x1b]8;id=$id;https://example.org\x1b\\x\x1b]8;;\x1b\\"
+    assert style.render("x","standard",true) == "x"
+}

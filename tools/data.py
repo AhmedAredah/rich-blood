@@ -82,7 +82,7 @@ with (root / "src/generated/data.blood").open("w", encoding="utf-8", newline="\n
             emit(
                 "pub fn "
                 + k
-                + "() -> Box { Box { box: "
+                + "() -> Box { Box { builtin: true, box: "
                 + lit(str(v))
                 + ", ascii: "
                 + str(v.ascii).lower()
@@ -138,6 +138,17 @@ with (root / "src/generated/data.blood").open("w", encoding="utf-8", newline="\n
     from rich.highlighter import ISO8601Highlighter, JSONHighlighter, ReprHighlighter
 
     emit("namespace rich.highlighter")
+
+    def native_pattern(pattern):
+        # Blood supports lookaheads but not conditional subpatterns. Validate
+        # separator consistency without changing the named capture positions.
+        if "(?(hyphen)" in pattern:
+            shape = r"^(?=[0-9]{8} [0-9]{6}$|[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$)"
+            pattern = shape + pattern[1:].replace("(?(hyphen)-)", "-?").replace(
+                "(?(hyphen):)", ":?"
+            )
+        return lit(pattern)
+
     for klass in (JSONHighlighter, ReprHighlighter, ISO8601Highlighter):
         emit(
             "pub struct "
@@ -145,7 +156,7 @@ with (root / "src/generated/data.blood").open("w", encoding="utf-8", newline="\n
             + " { pub base_style: str = "
             + lit(klass.base_style)
             + ", pub highlights: Vec<str> = ["
-            + ", ".join(map(lit, klass.highlights))
+            + ", ".join(map(native_pattern, klass.highlights))
             + "] }"
         )
     from rich._export_format import CONSOLE_HTML_FORMAT, CONSOLE_SVG_FORMAT

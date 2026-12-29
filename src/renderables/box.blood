@@ -1,7 +1,7 @@
 namespace rich.box
 
 pub fn Box.parts(b: Box, index: u64) -> Vec<str> {
-    let lines = b.box.split("\n")
+    let lines = if b.box.contains("\r") { b.box.replace("\r\n","\n").replace("\r","\n").split("\n") } else { b.box.split("\n") }
     let line = lines[index]
     let parts: Vec<str> = []
     let start: u64 = 0
@@ -15,6 +15,7 @@ pub fn Box.parts(b: Box, index: u64) -> Vec<str> {
 
 priv fn border(b: Box, widths: Vec<u64>, row: u64, edge: bool) -> str {
     let p = b.parts(row)
+    if row == 3 { p[1] = " " }
     let out = ""
     if edge { out.push(p[0]) }
     for i in 0..widths.len() {
@@ -27,8 +28,9 @@ priv fn border(b: Box, widths: Vec<u64>, row: u64, edge: bool) -> str {
 
 pub fn Box.get_top(b: Box, widths: Vec<u64>) -> str { border(b, widths, 0, true) }
 pub fn Box.get_bottom(b: Box, widths: Vec<u64>) -> str { border(b, widths, 7, true) }
-pub fn Box.get_row(b: Box, widths: Vec<u64>, level: str = "row", edge: bool = true) -> str {
-    let row: u64 = match level { "head" => 2, "mid" => 3, "foot" => 5, _ => 4 }
+pub struct InvalidBox { pub message: str }
+pub fn Box.get_row(b: Box, widths: Vec<u64>, level: str = "row", edge: bool = true) -> str fails { InvalidBox } {
+    let row: u64 = match level { "head" => 2, "mid" => 3, "foot" => 5, "row" => 4, _ => { fail InvalidBox { message: "level must be 'head', 'row' or 'foot'" } } }
     border(b, widths, row, edge)
 }
 
@@ -37,7 +39,17 @@ test "box junctions" {
     assert SQUARE().get_bottom([1]) == "└─┘"
 }
 
-pub fn Box.new(box: str, ascii: bool = false) -> Box { Box { box: box.clone(), ascii } }
+pub fn Box.new(box: str, ascii: bool = false) -> Box fails { InvalidBox } {
+    let normalized = box.replace("\r\n","\n").replace("\r","\n")
+    let lines = normalized.split("\n")
+    if lines.len() != 8 && !(lines.len() == 9 && lines[8].is_empty()) {
+        fail InvalidBox { message: "A box requires eight rows" }
+    }
+    for i in 0..8 {
+        if std.text.char_count(lines[i]) != 4 { fail InvalidBox { message: "A box row requires four characters" } }
+    }
+    Box { box: box.clone(), ascii }
+}
 pub fn Box.__repr__(b: Box) -> str { "Box(...)" }
 pub fn Box.__str__(b: Box) -> str { b.box.clone() }
 
@@ -53,7 +65,7 @@ pub fn PLAIN_HEADED_SUBSTITUTIONS() -> Vec<(Box,Box)> {
 
 pub fn Box.substitute(b: Box, options: rich.console.ConsoleOptions, safe: bool = true) -> Box {
     if options.ascii_only() && !b.ascii { return ASCII() }
-    if options.legacy_windows && safe {
+    if options.legacy_windows && safe && b.builtin {
         for pair in LEGACY_WINDOWS_SUBSTITUTIONS() {
             if pair.0.box == b.box { return pair.1.clone() }
         }
@@ -62,6 +74,7 @@ pub fn Box.substitute(b: Box, options: rich.console.ConsoleOptions, safe: bool =
 }
 
 pub fn Box.get_plain_headed_box(b: Box) -> Box {
+    if !b.builtin { return b.clone() }
     for pair in PLAIN_HEADED_SUBSTITUTIONS() {
         if pair.0.box == b.box { return pair.1.clone() }
     }
@@ -75,4 +88,15 @@ test "legacy console fallback and plain headers" {
     opts.encoding = "ascii"
     assert DOUBLE().substitute(opts,false).box == ASCII().box
     assert ASCII_DOUBLE_HEAD().get_plain_headed_box().box == ASCII2().box
+}
+
+test "box construction and row validation" {
+    assert (try Box.new("bad")).is_err()
+    assert (try ROUNDED().get_row([1,2,3],"FOO")).is_err()
+    let spec = std.text.repeat("abcd\r\n",8)
+    let custom = Box.new(spec,true)?
+    assert custom.__str__() == spec
+    assert custom.get_row([2,1],"mid")? == "a  c d"
+    let copied = Box.new(HEAVY_HEAD().__str__())?
+    assert copied.get_plain_headed_box().box == copied.box
 }

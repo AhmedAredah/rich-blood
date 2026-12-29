@@ -90,7 +90,7 @@ pub struct Align<T> {
     pub renderable: T
     pub align: str = "left"
     pub style: str = ""
-    pub vertical: str = "top"
+    pub vertical: str = ""
     pub pad: bool = true
     pub width: Option<u64> = .None
     pub height: Option<u64> = .None
@@ -98,7 +98,7 @@ pub struct Align<T> {
 
 pub struct AlignOptions {
     pub style: str = ""
-    pub vertical: str = "top"
+    pub vertical: str = ""
     pub pad: bool = true
     pub width: Option<u64> = .None
     pub height: Option<u64> = .None
@@ -128,7 +128,7 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Align
         let extra = width - natural
         let left: u64 = match value.align { "center" => extra / 2, "right" => extra, _ => 0 }
         let height = value.height ?? (options.height ?? lines.len())
-        let gap = height - std.num.min(height, lines.len())
+        let gap = if value.vertical.is_empty() { 0 } else { height - std.num.min(height, lines.len()) }
         let top: u64 = match value.vertical { "bottom" => gap, "middle" => gap / 2, _ => 0 }
         let blank = if value.pad { std.text.repeat(" ", width) } else { "" }
         let rows: Vec<rich.text.Text> = []
@@ -151,16 +151,14 @@ namespace rich.constrain
 pub struct Constrain<T> { pub renderable: T, pub width: Option<u64> = .None }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Constrain<T> {
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
-        let width = value.width ?? options.max_width
-        rich.measure.Measurement.get(console,options.update_width(width),value.renderable)?
+        let child = if value.width is .Some(width) { options.update_width(width) } else { options.clone() }
+        rich.measure.Measurement.get(console,child,value.renderable)?
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let width = std.num.min(options.max_width, value.width ?? options.max_width)
-        let text = value.renderable.__rich_console__(console, options.update_width(width))?
-        if width > 0 && text.cell_len() > width {
-            text.plain = std.text.join(rich.cells.chop_cells(text.plain, width, "auto"), "\n")
-        }
-        text
+        if width == 0 { return rich.text.Text { end: "" } }
+        if value.width.is_none() { return value.renderable.__rich_console__(console,options)? }
+        value.renderable.__rich_console__(console,options.update_width(width))?
     }
 }
 

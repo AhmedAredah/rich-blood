@@ -7,7 +7,7 @@ pub struct Panel<T> {
     pub title_align: str = "center"
     pub subtitle: str = ""
     pub subtitle_align: str = "center"
-    pub safe_box: bool = true
+    pub safe_box: Option<bool> = .None
     pub expand: bool = true
     pub style: str = "none"
     pub border_style: str = "none"
@@ -23,7 +23,7 @@ pub struct PanelOptions {
     pub title_align: str = "center"
     pub subtitle: str = ""
     pub subtitle_align: str = "center"
-    pub safe_box: bool = true
+    pub safe_box: Option<bool> = .None
     pub expand: bool = true
     pub style: str = "none"
     pub border_style: str = "none"
@@ -56,7 +56,7 @@ pub struct FitOptions {
     pub title_align: str = "center"
     pub subtitle: str = ""
     pub subtitle_align: str = "center"
-    pub safe_box: bool = true
+    pub safe_box: Option<bool> = .None
     pub style: str = "none"
     pub border_style: str = "none"
     pub width: Option<u64> = .None
@@ -126,7 +126,7 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Panel
         }
         let inside = width - 2
         let content = width - std.num.min(margin, width)
-        let border = value.box.substitute(options,value.safe_box)
+        let border = value.box.substitute(options,value.safe_box ?? console.safe_box)
         let middle = border.parts(3)
         let result = rich.text.Text { style: value.style.clone() }
         result.append(edge(border.parts(0), width, title, value.title_align), value.border_style)
@@ -135,7 +135,7 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Panel
         for line in lines.lines {
             if content == 0 { rows.push(rich.text.Text {}); continue }
             if line.cell_len() <= content { rows.push(line.clone()); continue }
-            let wrapped = line.wrap(console,content,"","fold",line.tab_size,false)
+            let wrapped = line.wrap(console,content,"","fold",line.tab_size,.Some(false))
             for piece in wrapped.lines { rows.push(piece.clone()) }
         }
         for i in 0..pad.2 { rows.push(rich.text.Text {}) }

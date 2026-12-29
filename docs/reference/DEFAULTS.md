@@ -2,9 +2,9 @@
 
 Each Python default is compared with the Blood parameter or its labeled option. Overloads are counted separately. Matching literals have identical types and values after unwrapping an optional value. Expressions and alternative representations such as an empty style string for None need manual review. A required Blood argument can also indicate an overload or a typed context parameter.
 
-- Different literal — 170
+- Different literal — 163
 - Expression — 62
-- Matching literal — 642
+- Matching literal — 649
 - No named parameter — 3
 - Required in Blood — 3
 
@@ -16,11 +16,11 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.align.Align.__init__` | `style` | `None` | `""` | `Different literal` |
 | `rich.align.Align.__init__` | `vertical` | `None` | `""` | `Different literal` |
 | `rich.align.Align.left` | `style` | `None` | `""` | `Different literal` |
-| `rich.align.Align.left` | `vertical` | `None` | `"top"` | `Different literal` |
+| `rich.align.Align.left` | `vertical` | `None` | `""` | `Different literal` |
 | `rich.align.Align.center` | `style` | `None` | `""` | `Different literal` |
-| `rich.align.Align.center` | `vertical` | `None` | `"top"` | `Different literal` |
+| `rich.align.Align.center` | `vertical` | `None` | `""` | `Different literal` |
 | `rich.align.Align.right` | `style` | `None` | `""` | `Different literal` |
-| `rich.align.Align.right` | `vertical` | `None` | `"top"` | `Different literal` |
+| `rich.align.Align.right` | `vertical` | `None` | `""` | `Different literal` |
 | `rich.align.VerticalCenter.__init__` | `style` | `None` | `""` | `Different literal` |
 | `rich.color.Color.get_truecolor` | `theme` | `None` | `rich.terminal_theme.DEFAULT_TERMINAL_THEME()` | `Expression` |
 | `rich.columns.Columns.__init__` | `padding` | `(0, 1)` | `[0,1]` | `Different literal` |
@@ -99,12 +99,10 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.panel.Panel.__init__` | `box` | `ROUNDED` | `rich.box.ROUNDED()` | `Expression` |
 | `rich.panel.Panel.__init__` | `title` | `None` | `""` | `Different literal` |
 | `rich.panel.Panel.__init__` | `subtitle` | `None` | `""` | `Different literal` |
-| `rich.panel.Panel.__init__` | `safe_box` | `None` | `true` | `Different literal` |
 | `rich.panel.Panel.__init__` | `padding` | `(0, 1)` | `[0, 1]` | `Different literal` |
 | `rich.panel.Panel.fit` | `box` | `ROUNDED` | `rich.box.ROUNDED()` | `Expression` |
 | `rich.panel.Panel.fit` | `title` | `None` | `""` | `Different literal` |
 | `rich.panel.Panel.fit` | `subtitle` | `None` | `""` | `Different literal` |
-| `rich.panel.Panel.fit` | `safe_box` | `None` | `true` | `Different literal` |
 | `rich.panel.Panel.fit` | `padding` | `(0, 1)` | `[0, 1]` | `Different literal` |
 | `rich.pretty.install` | `console` | `None` | `rich.console.default_console()` | `Expression` |
 | `rich.pretty.Pretty.__init__` | `justify` | `None` | `""` | `Different literal` |
@@ -183,15 +181,11 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.table.Table.__init__` | `title` | `None` | `""` | `Different literal` |
 | `rich.table.Table.__init__` | `caption` | `None` | `""` | `Different literal` |
 | `rich.table.Table.__init__` | `box` | `box.HEAVY_HEAD` | `.Some(rich.box.HEAVY_HEAD())` | `Expression` |
-| `rich.table.Table.__init__` | `safe_box` | `None` | `true` | `Different literal` |
 | `rich.table.Table.__init__` | `padding` | `(0, 1)` | `[0,1]` | `Different literal` |
-| `rich.table.Table.__init__` | `style` | `'none'` | `""` | `Different literal` |
 | `rich.table.Table.__init__` | `row_styles` | `None` | `[]` | `Different literal` |
-| `rich.table.Table.__init__` | `header_style` | `'table.header'` | `"bold"` | `Different literal` |
-| `rich.table.Table.__init__` | `footer_style` | `'table.footer'` | `"bold"` | `Different literal` |
 | `rich.table.Table.__init__` | `border_style` | `None` | `""` | `Different literal` |
-| `rich.table.Table.__init__` | `title_style` | `None` | `"italic"` | `Different literal` |
-| `rich.table.Table.__init__` | `caption_style` | `None` | `"italic"` | `Different literal` |
+| `rich.table.Table.__init__` | `title_style` | `None` | `"table.title"` | `Different literal` |
+| `rich.table.Table.__init__` | `caption_style` | `None` | `"table.caption"` | `Different literal` |
 | `rich.table.Table.grid` | `padding` | `0` | `[0]` | `Different literal` |
 | `rich.table.Table.add_column` | `header_style` | `None` | `""` | `Different literal` |
 | `rich.table.Table.add_column` | `footer_style` | `None` | `""` | `Different literal` |
@@ -200,7 +194,7 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.text.Text.__init__` | `justify` | `None` | `""` | `Different literal` |
 | `rich.text.Text.__init__` | `overflow` | `None` | `""` | `Different literal` |
 | `rich.text.Text.__init__` | `no_wrap` | `None` | `false` | `Different literal` |
-| `rich.text.Text.__init__` | `tab_size` | `None` | `8` | `Different literal` |
+| `rich.text.Text.__init__` | `tab_size` | `None` | `0` | `Different literal` |
 | `rich.text.Text.__init__` | `spans` | `None` | `[]` | `Different literal` |
 | `rich.text.Text.from_markup` | `emoji_variant` | `None` | `""` | `Different literal` |
 | `rich.text.Text.from_markup` | `justify` | `None` | `""` | `Different literal` |
@@ -221,7 +215,6 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.text.Text.append` | `style` | `None` | `""` | `Different literal` |
 | `rich.text.Text.wrap` | `justify` | `None` | `""` | `Different literal` |
 | `rich.text.Text.wrap` | `overflow` | `None` | `""` | `Different literal` |
-| `rich.text.Text.wrap` | `no_wrap` | `None` | `false` | `Different literal` |
 | `rich.theme.Theme.__init__` | `styles` | `None` | `Map.new()` | `Expression` |
 | `rich.theme.Theme.from_file` | `source` | `None` | `""` | `Different literal` |
 | `rich.theme.Theme.read` | `encoding` | `None` | `"utf-8"` | `Different literal` |

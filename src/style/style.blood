@@ -135,7 +135,7 @@ pub fn Style.render(s: Style, text: str = "", color_system: str = "truecolor", l
         let seq = std.text.join(codes, ";")
         out = "\x1b[${seq}m$text\x1b[0m"
     }
-    if !legacy_windows && !s.link.is_empty() { out = "\x1b]8;;${s.link}\x1b\\$out\x1b]8;;\x1b\\" }
+    if !legacy_windows && !s.link.is_empty() { out = "\x1b]8;id=${s.link_id()};${s.link}\x1b\\$out\x1b]8;;\x1b\\" }
     out
 }
 

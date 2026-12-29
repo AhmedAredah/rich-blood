@@ -80,3 +80,11 @@ let output = console.capture_with({ mut target: rich.console.Console =>
 ## Traceback input
 
 Supply the whole source file as a vector of lines in `Frame.source` for contextual rendering. Line numbers start at one. If the file is unavailable, provide the current statement as `Frame.line`. The formatter uses the configured context radius, theme, code width and wrapping policy. It never opens an arbitrary path while rendering.
+
+## Rendering overrides
+
+`ConsoleOptions.no_wrap`, the last argument of `Text.wrap` and the `safe_box` arguments of panel and table constructors take optional booleans. Use `.None` to inherit and `.Some(false)` to override an enabled default. A tab size of zero on a newly created `Text` inherits the console setting. Direct tab expansion without a console falls back to eight columns.
+
+`Box.new` and `Box.get_row` fail with `rich.box.InvalidBox` for invalid border data and level names. Handle those calls with `?`. The generated built-in boxes retain their identity for platform substitutions. Custom boxes preserve their original line endings.
+
+The ISO 8601 highlighter uses a lookahead to enforce consistent separators because Blood's regex engine rejects Python's named conditional groups. The differential cases check every capture name and offset for compact and separated timestamps and reject mixed forms.

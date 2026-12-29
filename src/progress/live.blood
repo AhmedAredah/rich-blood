@@ -85,6 +85,11 @@ pub fn Live.start<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<
     let active = live.clone()
     let _ = live.console.set_live(active)
     live.last_refresh = live.console.get_time()
+    errdefer {
+        live.is_started = false
+        restore_terminal(mut live.console)
+        if (try live.console.clear_live()).is_err() { live.last_render_height = 0 }
+    }
     if live.screen { let _ = live.console.set_alt_screen(true)? }
     let _ = live.console.show_cursor(false)?
     live.is_started = true
@@ -94,12 +99,23 @@ pub fn Live.update<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live
     live.renderable = renderable.clone()
     if refresh { live.refresh()? } else { live.tick()? }
 }
+// Preserve the original failure while attempting both independent cleanup operations.
+priv fn restore_terminal(mut console: rich.console.Console) needs { std.sys.Stdio } {
+    if !console.is_terminal() { return }
+    let shown = console.show_cursor(true) ?? false
+    if console.is_alt_screen() {
+        let _ = console.set_alt_screen(false) ?? false
+    }
+    if !shown { console.on_broken_pipe() }
+}
 pub fn Live.stop<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
     if !live.is_started { return }
     live.is_started = false
-    let _ = try live.console.clear_live()
+    // The caller may already have detached this live display.
+    if (try live.console.clear_live()).is_err() { live.last_render_height = 0 }
     live.vertical_overflow = "visible"
     let alt = live.console.is_alt_screen()
+    errdefer { restore_terminal(mut live.console) }
     if !alt {
         live.refresh()?
         if live.console.is_terminal() && live.last_render_height > 0 { live.console.line(1)? }
@@ -210,5 +226,19 @@ test "live provider, refresh interval and stream redirection" {
         assert stopped.set_live(live)
         let result = live.console.end_capture()
         assert result.contains("event\ncallback")
+    }
+}
+
+namespace rich.live
+test "invalid live markup unwinds terminal state" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(force_terminal: true)
+        let display = Live.new("[/bad]",console: c)
+        display.console.begin_capture()
+        let started: Option<()> = try display.start(true)
+        assert started.is_none()
+        assert !display.is_started
+        assert display.console.end_capture().ends_with("\x1b[?25h")
+        assert (try display.console.clear_live()).is_err()
     }
 }

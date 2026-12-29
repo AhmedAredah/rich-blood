@@ -600,6 +600,36 @@ test "reference layout placeholder" {
     }
 }
 
+test "reference default table theme" {
+    provide { std.sys.Host } {
+        let styles: Map<str,str> = Map.new()
+        let c = rich.console.Console.new(width: 15, force_terminal: true, color_system: "standard",theme: .Some(rich.theme.Theme.new(styles)))
+        let table = rich.table.Table.new([],title: "Top",caption: "End",box: .None,padding: [0],show_footer: true)
+        table.add_column("Head",footer: "Foot")
+        table.add_row(["cell"])
+        c.begin_capture()
+        c.print(table)?
+        assert c.end_capture() == "\x1b[3mTop \x1b[0m\n\x1b[1mHead\x1b[0m\ncell\n\x1b[1mFoot\x1b[0m\n\x1b[2;3mEnd \x1b[0m\n"
+    }
+}
+
+test "reference custom table theme" {
+    provide { std.sys.Host } {
+        let styles: Map<str,str> = Map.new()
+        styles.insert("table.header","red")
+        styles.insert("table.footer","green")
+        styles.insert("table.title","cyan")
+        styles.insert("table.caption","blue")
+        let c = rich.console.Console.new(width: 15, force_terminal: true, color_system: "standard",theme: .Some(rich.theme.Theme.new(styles)))
+        let table = rich.table.Table.new([],title: "Top",caption: "End",box: .None,padding: [0],show_footer: true)
+        table.add_column("Head",footer: "Foot")
+        table.add_row(["cell"])
+        c.begin_capture()
+        c.print(table)?
+        assert c.end_capture() == "\x1b[36mTop \x1b[0m\n\x1b[31mHead\x1b[0m\ncell\n\x1b[32mFoot\x1b[0m\n\x1b[34mEnd \x1b[0m\n"
+    }
+}
+
 test "reference table ratio at 13" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(width: 13, highlight: false)

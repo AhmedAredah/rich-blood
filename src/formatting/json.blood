@@ -101,7 +101,7 @@ pub fn JSON.new(json: str, options: JSONOptions = JSONOptions {}) -> JSON fails 
     let text = rich.text.Text { plain: formatted, no_wrap: true }
     if options.highlight {
         let highlighter = rich.highlighter.JSONHighlighter {}
-        let _ = try highlighter.highlight(mut text)
+        if (try highlighter.highlight(mut text)).is_err() { text.spans.clear() }
     }
     JSON { text }
 }

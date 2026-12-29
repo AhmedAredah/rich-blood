@@ -96,7 +96,7 @@ pub struct Table {
     pub caption: str = ""
     pub width: Option<u64> = .None
     pub min_width: Option<u64> = .None
-    pub safe_box: bool = true
+    pub safe_box: Option<bool> = .None
     pub box: Option<rich.box.Box> = .Some(rich.box.HEAVY_HEAD())
     pub padding: Vec<u64> = [0,1]
     pub collapse_padding: bool = false
@@ -107,13 +107,13 @@ pub struct Table {
     pub show_edge: bool = true
     pub show_lines: bool = false
     pub leading: u64 = 0
-    pub style: str = ""
+    pub style: str = "none"
     pub row_styles: Vec<str> = []
-    pub header_style: str = "bold"
-    pub footer_style: str = "bold"
+    pub header_style: str = "table.header"
+    pub footer_style: str = "table.footer"
     pub border_style: str = ""
-    pub title_style: str = "italic"
-    pub caption_style: str = "italic"
+    pub title_style: str = "table.title"
+    pub caption_style: str = "table.caption"
     pub title_justify: str = "center"
     pub caption_justify: str = "center"
     pub highlight: bool = false
@@ -125,7 +125,7 @@ pub struct TableOptions {
     pub width: Option<u64> = .None
     pub min_width: Option<u64> = .None
     pub box: Option<rich.box.Box> = .Some(rich.box.HEAVY_HEAD())
-    pub safe_box: bool = true
+    pub safe_box: Option<bool> = .None
     pub padding: Vec<u64> = [0,1]
     pub collapse_padding: bool = false
     pub pad_edge: bool = true
@@ -135,13 +135,13 @@ pub struct TableOptions {
     pub show_edge: bool = true
     pub show_lines: bool = false
     pub leading: u64 = 0
-    pub style: str = ""
+    pub style: str = "none"
     pub row_styles: Vec<str> = []
-    pub header_style: str = "bold"
-    pub footer_style: str = "bold"
+    pub header_style: str = "table.header"
+    pub footer_style: str = "table.footer"
     pub border_style: str = ""
-    pub title_style: str = "italic"
-    pub caption_style: str = "italic"
+    pub title_style: str = "table.title"
+    pub caption_style: str = "table.caption"
     pub title_justify: str = "center"
     pub caption_justify: str = "center"
     pub highlight: bool = false
@@ -359,7 +359,7 @@ priv fn row_lines(t: Table, console: rich.console.Console, widths: Vec<u64>, row
             let cell = col.renderables.lookup(row) ?? Cell.Raw("")
             if cell is .Text(text) { text.clone() } else { cell.__rich_console__(console,console.options().update_width(available))? }
         } else { console.render_str(raw,highlight: .Some(col.highlight))? }
-        let parts = parsed.wrap(console,available,"",col.overflow,parsed.tab_size,col.no_wrap).lines.clone()
+        let parts = parsed.wrap(console,available,"",col.overflow,parsed.tab_size,.Some(col.no_wrap)).lines.clone()
         height = std.num.max(height,parts.len())
         columns.push(move parts)
     }
@@ -441,7 +441,7 @@ impl rich.console.ConsoleRenderable for Table {
     fn __rich_console__(original: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let value = original.clone()
         if original.box is .Some(border) {
-            let selected = border.substitute(options,original.safe_box)
+            let selected = border.substitute(options,original.safe_box ?? console.safe_box)
             value.box = if original.show_header { .Some(selected.clone()) } else { .Some(selected.get_plain_headed_box()) }
         }
         if value.columns.is_empty() { return rich.text.Text { end: "" } }
@@ -450,25 +450,25 @@ impl rich.console.ConsoleRenderable for Table {
         if value.box is .Some(b) { if value.show_edge { lines.push(rich.text.Text { plain: b.get_top(widths), style: value.border_style.clone() }) } }
         if value.show_header {
             for line in row_lines(value,console,widths,0,"head")? { lines.push(line.clone()) }
-            if value.box is .Some(b) { lines.push(rich.text.Text { plain: b.get_row(widths,"head",value.show_edge), style: value.border_style.clone() }) }
+            if value.box is .Some(b) { lines.push(rich.text.Text { plain: (b.get_row(widths,"head",value.show_edge) ?? ""), style: value.border_style.clone() }) }
         }
         for i in 0..value.rows.len() {
             for line in row_lines(value,console,widths,i,"row")? { lines.push(line.clone()) }
             if i + 1 < value.rows.len() {
                 if value.box is .Some(b) {
                     if value.leading > 0 {
-                        for k in 0..value.leading { lines.push(rich.text.Text { plain: b.get_row(widths,"mid",value.show_edge), style: value.border_style.clone() }) }
-                    } else if value.show_lines || value.rows[i].end_section { lines.push(rich.text.Text { plain: b.get_row(widths,"row",value.show_edge), style: value.border_style.clone() }) }
+                        for k in 0..value.leading { lines.push(rich.text.Text { plain: (b.get_row(widths,"mid",value.show_edge) ?? ""), style: value.border_style.clone() }) }
+                    } else if value.show_lines || value.rows[i].end_section { lines.push(rich.text.Text { plain: (b.get_row(widths,"row",value.show_edge) ?? ""), style: value.border_style.clone() }) }
                 }
             }
         }
         if value.show_footer {
-            if value.box is .Some(b) { lines.push(rich.text.Text { plain: b.get_row(widths,"foot",value.show_edge), style: value.border_style.clone() }) }
+            if value.box is .Some(b) { lines.push(rich.text.Text { plain: (b.get_row(widths,"foot",value.show_edge) ?? ""), style: value.border_style.clone() }) }
             for line in row_lines(value,console,widths,0,"foot")? { lines.push(line.clone()) }
         }
         if value.box is .Some(b) { if value.show_edge { lines.push(rich.text.Text { plain: b.get_bottom(widths), style: value.border_style.clone() }) } }
         let width = if lines.is_empty() { 0 } else { lines[0].cell_len() }
-        let result = rich.text.Text { style: value.style.clone() }
+        let result = rich.text.Text { style: if value.style == "none" { "" } else { value.style.clone() } }
         if !value.title.is_empty() { result.append_text(label(console,value.title,width,value.title_justify,value.title_style)?); result.append("\n","") }
         result.append_text(rich.text.Text.new("\n").join(lines))
         if !value.caption.is_empty() { result.append("\n",""); result.append_text(label(console,value.caption,width,value.caption_justify,value.caption_style)?) }

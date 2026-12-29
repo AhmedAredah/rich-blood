@@ -13,7 +13,7 @@ pub struct ConsoleOptions {
     pub max_height: u64 = 25
     pub justify: str = ""
     pub overflow: str = ""
-    pub no_wrap: bool = false
+    pub no_wrap: Option<bool> = .None
     pub highlight: bool = true
     pub markup: bool = true
     pub height: Option<u64> = .None
@@ -59,6 +59,8 @@ pub struct Console {
     pub emoji: bool = true
     pub highlight: bool = true
     pub record: bool = false
+    pub safe_box: bool = true
+    pub tab_size: u64 = 8
     pub quiet: bool = false
     pub no_color: bool = false
     priv themes: rich.theme.ThemeStack = rich.theme.ThemeStack.new(rich.themes.DEFAULT())
@@ -108,6 +110,8 @@ pub fn Console.new(settings: ConsoleSettings = ConsoleSettings {}) -> Console {
     c.force_terminal = settings.force_terminal
     c.legacy_windows = settings.legacy_windows
     c.no_color = settings.no_color || settings._environ.contains("NO_COLOR")
+    c.safe_box = settings.safe_box
+    c.tab_size = settings.tab_size
     c.quiet = settings.quiet
     c.record = settings.record
     c.markup = settings.markup
@@ -159,7 +163,7 @@ pub fn Console.render_str(c: Console, text: str, config: RenderStrOptions = Rend
     }
     parsed.justify = config.justify.clone()
     parsed.overflow = config.overflow.clone()
-    parsed.tab_size = c.settings.tab_size
+    parsed.tab_size = c.tab_size
     if config.highlight ?? c.highlight {
         if config.highlighter is .Some(custom) { custom(mut parsed) }
         else if c.settings.highlighter is .Some(default_highlighter) { default_highlighter(mut parsed) }
@@ -331,20 +335,27 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
     options.sep = config.sep.clone()
     options.justify = config.justify.clone()
     options.overflow = config.overflow.clone()
-    options.no_wrap = config.no_wrap ?? false
+    options.no_wrap = config.no_wrap
     let soft_wrap = config.soft_wrap ?? c.settings.soft_wrap
     if soft_wrap {
-        options.no_wrap = config.no_wrap ?? true
+        options.no_wrap = .Some(config.no_wrap ?? true)
         if options.overflow.is_empty() { options.overflow = "ignore" }
     }
     let rendered = if config.emoji.is_some() || config.markup.is_some() || config.highlight.is_some() {
-        let target = c.clone()
-        target.emoji = config.emoji ?? c.emoji
-        target.markup = config.markup ?? c.markup
-        target.highlight = config.highlight ?? c.highlight
-        options.markup = target.markup
-        options.highlight = target.highlight
-        objects.__rich_console__(target,options)?
+        let emoji = c.emoji
+        let markup = c.markup
+        let highlight = c.highlight
+        defer {
+            c.emoji = emoji
+            c.markup = markup
+            c.highlight = highlight
+        }
+        c.emoji = config.emoji ?? emoji
+        c.markup = config.markup ?? markup
+        c.highlight = config.highlight ?? highlight
+        options.markup = c.markup
+        options.highlight = c.highlight
+        objects.__rich_console__(c,options)?
     } else { objects.__rich_console__(c,options)? }
     if config.end != "\n" { rendered.end = config.end.clone() }
     if !config.style.is_empty() { rendered.stylize_before(config.style,0,.None) }
@@ -495,12 +506,12 @@ pub fn Console.snapshot(c: Console) -> ConsoleSnapshot {
         theme: c.settings.theme.clone(),
         stderr: c.settings.stderr,
         style: c.settings.style.clone(),
-        tab_size: c.settings.tab_size,
+        tab_size: c.tab_size,
         emoji_variant: c.settings.emoji_variant.clone(),
         log_time: c.settings.log_time,
         log_path: c.settings.log_path,
         log_time_format: c.settings.log_time_format.clone(),
-        safe_box: c.settings.safe_box,
+        safe_box: c.safe_box,
         _environ: c.settings._environ.clone(),
     }
 }
@@ -536,12 +547,12 @@ pub fn ConsoleSnapshot.restore(state: ConsoleSnapshot) -> Console {
     c.settings.theme = state.theme.clone()
     c.settings.stderr = state.stderr
     c.settings.style = state.style.clone()
-    c.settings.tab_size = state.tab_size
+    c.tab_size = state.tab_size
     c.settings.emoji_variant = state.emoji_variant.clone()
     c.settings.log_time = state.log_time
     c.settings.log_path = state.log_path
     c.settings.log_time_format = state.log_time_format.clone()
-    c.settings.safe_box = state.safe_box
+    c.safe_box = state.safe_box
     c.settings._environ = state._environ.clone()
     c
 }
@@ -673,4 +684,16 @@ pub fn Console.print_jupyter<T: ConsoleRenderable>(mut c: Console, objects: T, c
     }
     if record { c = move target }
     rich.jupyter.Display.publish(rich.jupyter.display(segments,plain)._repr_mimebundle_())
+}
+
+test "print overrides do not leak across calls or markup errors" {
+    provide { std.sys.Host } {
+        let c = Console.new(markup: false,emoji: true)
+        c.begin_capture()
+        let attempt: Option<()> = try c.print("[/bad]",markup: .Some(true),emoji: .Some(false))
+        assert attempt.is_none()
+        assert !c.markup && c.emoji
+        c.print("[red]literal[/] :rocket:")?
+        assert c.end_capture() == "[red]literal[/] 🚀\n"
+    }
 }

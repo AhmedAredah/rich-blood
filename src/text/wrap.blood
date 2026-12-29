@@ -144,7 +144,7 @@ pub fn Text.fit(t: Text, width: u64) -> rich.containers.Lines {
 }
 
 pub fn Text.expand_tabs(mut t: Text, tab_size: u64 = 0) {
-    let size = if tab_size == 0 { t.tab_size } else { tab_size }
+    let size = if tab_size > 0 { tab_size } else if t.tab_size > 0 { t.tab_size } else { 8 }
     if !t.plain.contains("\t") { return }
     let result = t.blank_copy("")
     let rows = t.split("\n",true)
@@ -170,16 +170,16 @@ pub fn Text.expand_tabs(mut t: Text, tab_size: u64 = 0) {
     t.spans = result.spans.clone()
 }
 
-pub fn Text.wrap(t: Text, console: rich.console.Console, width: u64, justify: str = "", overflow: str = "", tab_size: u64 = 8, no_wrap: bool = false) -> rich.containers.Lines {
+pub fn Text.wrap(t: Text, console: rich.console.Console, width: u64, justify: str = "", overflow: str = "", tab_size: u64 = 8, no_wrap: Option<bool> = .None) -> rich.containers.Lines {
     let out = rich.containers.Lines {}
     let mode = if overflow.is_empty() { if t.overflow.is_empty() { "fold" } else { t.overflow.clone() } } else { overflow.clone() }
     let align = if justify.is_empty() { t.justify.clone() } else { justify.clone() }
     let rows = t.split("\n",false,true)
     for row in rows.lines {
         let line = row.clone()
-        line.expand_tabs(tab_size)
+        line.expand_tabs(if tab_size == 0 { console.tab_size } else { tab_size })
         if mode == "ignore" { out.append(line); continue }
-        let offsets: Vec<u64> = if no_wrap || t.no_wrap { [] } else { rich._wrap.divide_line(line.plain,width,mode == "fold") }
+        let offsets: Vec<u64> = if no_wrap ?? t.no_wrap { [] } else { rich._wrap.divide_line(line.plain,width,mode == "fold") }
         let parts = line.divide(offsets)
         for i in 0..parts.len() { parts.lines[i].rstrip_end(width) }
         parts.justify(console,width,align,mode)
@@ -192,7 +192,7 @@ pub fn Text.wrap(t: Text, console: rich.console.Console, width: u64, justify: st
 test "wrap styles across line breaks and preserve blank lines" {
     let c = rich.console.Console.new()
     let t = Text.from_markup("[red]Hello world[/]\n")?
-    let lines = t.wrap(c,5,"","fold",8,false)
+    let lines = t.wrap(c,5,"","fold",8,.Some(false))
     assert lines.len() == 3
     assert lines.lines[0].plain == "Hello"
     assert lines.lines[1].plain == "world"

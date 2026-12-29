@@ -20,6 +20,7 @@ pub struct Track<T> {
     priv sequence: Vec<T>
     priv position: u64 = 0
     priv pending: bool = false
+    priv detached: bool = false
     pub update_period: f64 = 0.1
     priv last_refresh: Option<f64> = .None
 }
@@ -80,13 +81,13 @@ impl<T: std.Clone + std.Storable> std.Iter<T> for Track<T> {
     fn next(mut cursor: Self) -> Option<T> {
         if cursor.pending {
             let id = cursor.task_id
-            let _ = try cursor.progress.advance(id,1.0)
+            if (try cursor.progress.advance(id,1.0)).is_err() { cursor.detached = true }
             cursor.pending = false
         }
         let item = cursor.sequence.get_cloned(cursor.position)
         if item.is_some() {
             cursor.position += 1
-            cursor.pending = true
+            cursor.pending = !cursor.detached
         }
         move item
     }
@@ -384,4 +385,14 @@ test "readline shares read ahead with binary reads and seek invalidates it" {
         assert r.readline(1)?[0] == 65
         assert r.read()?.len() == 5
     }
+}
+
+test "removing the progress task does not interrupt iteration" {
+    let values: Vec<str> = ["first","second"]
+    let cursor = track(values,"items")
+    assert (cursor.next() ?? "") == "first"
+    let id = cursor.task_id
+    cursor.progress.remove_task(id)?
+    assert (cursor.next() ?? "") == "second"
+    assert cursor.detached && cursor.next().is_none()
 }

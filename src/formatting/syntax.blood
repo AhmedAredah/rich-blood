@@ -229,7 +229,7 @@ impl rich.console.ConsoleRenderable for Syntax {
             if i+1 < (bounds.0 ?? 1) || i+1 > (bounds.1 ?? lines.len()) { continue }
             let n = i+value.start_line
             let line = lines.lines[i].clone()
-            let parts = line.wrap(console,width,"","fold",value.tab_size,!value.word_wrap)
+            let parts = line.wrap(console,width,"","fold",value.tab_size,.Some(!value.word_wrap))
             for j in 0..parts.len() {
                 let row = rich.text.Text.new(std.text.repeat(" ",pad.3))
                 if value.line_numbers && j == 0 {

@@ -210,10 +210,7 @@ priv fn apply(mut task: Task, changes: Update, period: f64, advancing: bool = fa
     let expired: u64 = if sampling && count >= 1000 { count - 999 } else { 0 }
     while expired < count && task.samples[expired].timestamp < now-period { expired += 1 }
     if expired > 0 {
-        for i in expired..count {
-            let sample = task.samples[i]
-            task.samples[i-expired] = sample
-        }
+        task.samples.copy_within(0,expired,count-expired)
         task.samples.truncate(count-expired)
     }
     if sampling { task.samples.push(ProgressSample { timestamp: now, completed: task.completed-before }) }
@@ -325,4 +322,9 @@ test "sample retention prunes expired entries and reserves capacity only on inse
     assert task.samples.len() == 1000 && task.samples[999].completed == 2.0
     apply(mut task,Update {},1.0)
     assert task.samples.len() == 1 && task.samples[0].completed == 2.0
+    task.samples = Vec.filled(1000,ProgressSample { timestamp: 26.0, completed: 1.0 })
+    apply(mut task,Update {},1.0)
+    assert task.samples.len() == 1000
+    apply(mut task,Update {},0.5)
+    assert task.samples.is_empty()
 }

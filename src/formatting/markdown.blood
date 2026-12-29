@@ -60,7 +60,7 @@ pub struct Link { pub text: rich.text.Text, pub href: str }
 pub struct ImageItem { pub new_line: bool = false, pub link: str = "", pub hyperlinks: bool = true, pub text: rich.text.Text, pub destination: str }
 
 priv fn formatted(text: rich.text.Text, console: rich.console.Console, width: u64, justify: str) -> rich.text.Text {
-    let lines = text.wrap(console,width,justify,"fold",4,false)
+    let lines = text.wrap(console,width,justify,"fold",4,.Some(false))
     rich.text.Text.new("\n").join(lines.lines)
 }
 impl rich.console.ConsoleRenderable for Paragraph {

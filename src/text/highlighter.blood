@@ -16,7 +16,7 @@ pub fn Text.highlight_regex(mut text: Text, re_highlight: str, style: str = "", 
     while start <= input.len() {
         let .Some(groups) = matcher.captures_at(input,start) else { break }
         let .Some(whole) = groups[0] else { break }
-        if !style.is_empty() { highlight_span(mut text,whole,style) }
+        if !style.is_empty() && whole.hi > whole.lo { highlight_span(mut text,whole,style) }
         for i in 1..std.num.min(groups.len(),names.len()+1) {
             if !names[i-1].is_empty() {
                 if groups[i] is .Some(span) { if span.hi > span.lo { highlight_span(mut text,span,"$style_prefix${names[i-1]}") } }
@@ -24,6 +24,7 @@ pub fn Text.highlight_regex(mut text: Text, re_highlight: str, style: str = "", 
         }
         count += 1
         start = if whole.hi > whole.lo { whole.hi } else { whole.hi+1 }
+        while start < input.len() && !text.plain.is_char_boundary(start) { start += 1 }
     }
     count
 }
@@ -87,8 +88,13 @@ impl Highlighter for JSONHighlighter {
         for i in start..end {
             let span = text.spans[i].clone()
             if span.style == "json.str" {
-                let rest = text.plain[offsets[span.end.to_u64()]..text.plain.len()].clone()
-                if std.text.trim_start(rest).starts_with(":") { text.spans.push(rich.text.Span { start: span.start, end: span.end, style: "json.key" }) }
+                let pos = offsets[span.end.to_u64()]
+                while pos < text.plain.len() {
+                    let byte = text.plain.byte(pos)
+                    if byte != 32 && byte != 9 && byte != 10 && byte != 13 { break }
+                    pos += 1
+                }
+                if pos < text.plain.len() && text.plain.byte(pos) == 58 { text.spans.push(rich.text.Span { start: span.start, end: span.end, style: "json.key" }) }
             }
         }
     }
@@ -112,7 +118,8 @@ test "JSON keys and numeric captures" {
 
 pub fn highlight_repr(mut text: rich.text.Text) {
     let h = ReprHighlighter {}
-    for pattern in h.highlights { let _ = try text.highlight_regex(pattern,"",h.base_style) }
+    let original = text.spans.len()
+    if (try h.highlight(mut text)).is_err() { text.spans.truncate(original) }
 }
 
 pub fn JSONHighlighter.JSON_STR() -> str {
@@ -126,4 +133,13 @@ test "calling a highlighter leaves the source text unmodified" {
     let highlighted = h.__call__(source)?
     assert source.spans.is_empty()
     assert highlighted.spans[0].style == "example.word"
+}
+
+test "all built-in highlighting expressions compile" {
+    let repr = ReprHighlighter {}
+    let iso = ISO8601Highlighter {}
+    let json = JSONHighlighter {}
+    for pattern in repr.highlights { let _ = regex.compile_pcre(pattern)? }
+    for pattern in iso.highlights { let _ = regex.compile_pcre(pattern)? }
+    for pattern in json.highlights { let _ = regex.compile_pcre(pattern)? }
 }

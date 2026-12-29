@@ -332,42 +332,305 @@ test "reference file size rounding" {
 test "reference box edges" {
     assert rich.box.ASCII().get_top([1, 3]) == "+-----+"
     assert rich.box.ASCII().get_bottom([1, 3]) == "+-----+"
+    assert rich.box.ASCII().__str__() == "+--+\n| ||\n|-+|\n| ||\n|-+|\n|-+|\n| ||\n+--+\n"
+    assert rich.box.ASCII().__repr__() == "Box(...)"
+    assert rich.box.ASCII().get_row([1,2,3],"head",true)? == "|-+--+---|"
+    assert rich.box.ASCII().get_row([1,2,3],"head",false)? == "-+--+---"
+    assert rich.box.ASCII().get_row([1,2,3],"row",true)? == "|-+--+---|"
+    assert rich.box.ASCII().get_row([1,2,3],"row",false)? == "-+--+---"
+    assert rich.box.ASCII().get_row([1,2,3],"mid",true)? == "| |  |   |"
+    assert rich.box.ASCII().get_row([1,2,3],"mid",false)? == " |  |   "
+    assert rich.box.ASCII().get_row([1,2,3],"foot",true)? == "|-+--+---|"
+    assert rich.box.ASCII().get_row([1,2,3],"foot",false)? == "-+--+---"
     assert rich.box.ASCII2().get_top([1, 3]) == "+-+---+"
     assert rich.box.ASCII2().get_bottom([1, 3]) == "+-+---+"
+    assert rich.box.ASCII2().__str__() == "+-++\n| ||\n+-++\n| ||\n+-++\n+-++\n| ||\n+-++\n"
+    assert rich.box.ASCII2().__repr__() == "Box(...)"
+    assert rich.box.ASCII2().get_row([1,2,3],"head",true)? == "+-+--+---+"
+    assert rich.box.ASCII2().get_row([1,2,3],"head",false)? == "-+--+---"
+    assert rich.box.ASCII2().get_row([1,2,3],"row",true)? == "+-+--+---+"
+    assert rich.box.ASCII2().get_row([1,2,3],"row",false)? == "-+--+---"
+    assert rich.box.ASCII2().get_row([1,2,3],"mid",true)? == "| |  |   |"
+    assert rich.box.ASCII2().get_row([1,2,3],"mid",false)? == " |  |   "
+    assert rich.box.ASCII2().get_row([1,2,3],"foot",true)? == "+-+--+---+"
+    assert rich.box.ASCII2().get_row([1,2,3],"foot",false)? == "-+--+---"
     assert rich.box.ASCII_DOUBLE_HEAD().get_top([1, 3]) == "+-+---+"
     assert rich.box.ASCII_DOUBLE_HEAD().get_bottom([1, 3]) == "+-+---+"
+    assert rich.box.ASCII_DOUBLE_HEAD().__str__() == "+-++\n| ||\n+=++\n| ||\n+-++\n+-++\n| ||\n+-++\n"
+    assert rich.box.ASCII_DOUBLE_HEAD().__repr__() == "Box(...)"
+    assert rich.box.ASCII_DOUBLE_HEAD().get_row([1,2,3],"head",true)? == "+=+==+===+"
+    assert rich.box.ASCII_DOUBLE_HEAD().get_row([1,2,3],"head",false)? == "=+==+==="
+    assert rich.box.ASCII_DOUBLE_HEAD().get_row([1,2,3],"row",true)? == "+-+--+---+"
+    assert rich.box.ASCII_DOUBLE_HEAD().get_row([1,2,3],"row",false)? == "-+--+---"
+    assert rich.box.ASCII_DOUBLE_HEAD().get_row([1,2,3],"mid",true)? == "| |  |   |"
+    assert rich.box.ASCII_DOUBLE_HEAD().get_row([1,2,3],"mid",false)? == " |  |   "
+    assert rich.box.ASCII_DOUBLE_HEAD().get_row([1,2,3],"foot",true)? == "+-+--+---+"
+    assert rich.box.ASCII_DOUBLE_HEAD().get_row([1,2,3],"foot",false)? == "-+--+---"
     assert rich.box.SQUARE().get_top([1, 3]) == "┌─┬───┐"
     assert rich.box.SQUARE().get_bottom([1, 3]) == "└─┴───┘"
+    assert rich.box.SQUARE().__str__() == "┌─┬┐\n│ ││\n├─┼┤\n│ ││\n├─┼┤\n├─┼┤\n│ ││\n└─┴┘\n"
+    assert rich.box.SQUARE().__repr__() == "Box(...)"
+    assert rich.box.SQUARE().get_row([1,2,3],"head",true)? == "├─┼──┼───┤"
+    assert rich.box.SQUARE().get_row([1,2,3],"head",false)? == "─┼──┼───"
+    assert rich.box.SQUARE().get_row([1,2,3],"row",true)? == "├─┼──┼───┤"
+    assert rich.box.SQUARE().get_row([1,2,3],"row",false)? == "─┼──┼───"
+    assert rich.box.SQUARE().get_row([1,2,3],"mid",true)? == "│ │  │   │"
+    assert rich.box.SQUARE().get_row([1,2,3],"mid",false)? == " │  │   "
+    assert rich.box.SQUARE().get_row([1,2,3],"foot",true)? == "├─┼──┼───┤"
+    assert rich.box.SQUARE().get_row([1,2,3],"foot",false)? == "─┼──┼───"
     assert rich.box.SQUARE_DOUBLE_HEAD().get_top([1, 3]) == "┌─┬───┐"
     assert rich.box.SQUARE_DOUBLE_HEAD().get_bottom([1, 3]) == "└─┴───┘"
+    assert rich.box.SQUARE_DOUBLE_HEAD().__str__() == "┌─┬┐\n│ ││\n╞═╪╡\n│ ││\n├─┼┤\n├─┼┤\n│ ││\n└─┴┘\n"
+    assert rich.box.SQUARE_DOUBLE_HEAD().__repr__() == "Box(...)"
+    assert rich.box.SQUARE_DOUBLE_HEAD().get_row([1,2,3],"head",true)? == "╞═╪══╪═══╡"
+    assert rich.box.SQUARE_DOUBLE_HEAD().get_row([1,2,3],"head",false)? == "═╪══╪═══"
+    assert rich.box.SQUARE_DOUBLE_HEAD().get_row([1,2,3],"row",true)? == "├─┼──┼───┤"
+    assert rich.box.SQUARE_DOUBLE_HEAD().get_row([1,2,3],"row",false)? == "─┼──┼───"
+    assert rich.box.SQUARE_DOUBLE_HEAD().get_row([1,2,3],"mid",true)? == "│ │  │   │"
+    assert rich.box.SQUARE_DOUBLE_HEAD().get_row([1,2,3],"mid",false)? == " │  │   "
+    assert rich.box.SQUARE_DOUBLE_HEAD().get_row([1,2,3],"foot",true)? == "├─┼──┼───┤"
+    assert rich.box.SQUARE_DOUBLE_HEAD().get_row([1,2,3],"foot",false)? == "─┼──┼───"
     assert rich.box.MINIMAL().get_top([1, 3]) == "  ╷    "
     assert rich.box.MINIMAL().get_bottom([1, 3]) == "  ╵    "
+    assert rich.box.MINIMAL().__str__() == "  ╷ \n  │ \n╶─┼╴\n  │ \n╶─┼╴\n╶─┼╴\n  │ \n  ╵ \n"
+    assert rich.box.MINIMAL().__repr__() == "Box(...)"
+    assert rich.box.MINIMAL().get_row([1,2,3],"head",true)? == "╶─┼──┼───╴"
+    assert rich.box.MINIMAL().get_row([1,2,3],"head",false)? == "─┼──┼───"
+    assert rich.box.MINIMAL().get_row([1,2,3],"row",true)? == "╶─┼──┼───╴"
+    assert rich.box.MINIMAL().get_row([1,2,3],"row",false)? == "─┼──┼───"
+    assert rich.box.MINIMAL().get_row([1,2,3],"mid",true)? == "  │  │    "
+    assert rich.box.MINIMAL().get_row([1,2,3],"mid",false)? == " │  │   "
+    assert rich.box.MINIMAL().get_row([1,2,3],"foot",true)? == "╶─┼──┼───╴"
+    assert rich.box.MINIMAL().get_row([1,2,3],"foot",false)? == "─┼──┼───"
     assert rich.box.MINIMAL_HEAVY_HEAD().get_top([1, 3]) == "  ╷    "
     assert rich.box.MINIMAL_HEAVY_HEAD().get_bottom([1, 3]) == "  ╵    "
+    assert rich.box.MINIMAL_HEAVY_HEAD().__str__() == "  ╷ \n  │ \n╺━┿╸\n  │ \n╶─┼╴\n╶─┼╴\n  │ \n  ╵ \n"
+    assert rich.box.MINIMAL_HEAVY_HEAD().__repr__() == "Box(...)"
+    assert rich.box.MINIMAL_HEAVY_HEAD().get_row([1,2,3],"head",true)? == "╺━┿━━┿━━━╸"
+    assert rich.box.MINIMAL_HEAVY_HEAD().get_row([1,2,3],"head",false)? == "━┿━━┿━━━"
+    assert rich.box.MINIMAL_HEAVY_HEAD().get_row([1,2,3],"row",true)? == "╶─┼──┼───╴"
+    assert rich.box.MINIMAL_HEAVY_HEAD().get_row([1,2,3],"row",false)? == "─┼──┼───"
+    assert rich.box.MINIMAL_HEAVY_HEAD().get_row([1,2,3],"mid",true)? == "  │  │    "
+    assert rich.box.MINIMAL_HEAVY_HEAD().get_row([1,2,3],"mid",false)? == " │  │   "
+    assert rich.box.MINIMAL_HEAVY_HEAD().get_row([1,2,3],"foot",true)? == "╶─┼──┼───╴"
+    assert rich.box.MINIMAL_HEAVY_HEAD().get_row([1,2,3],"foot",false)? == "─┼──┼───"
     assert rich.box.MINIMAL_DOUBLE_HEAD().get_top([1, 3]) == "  ╷    "
     assert rich.box.MINIMAL_DOUBLE_HEAD().get_bottom([1, 3]) == "  ╵    "
+    assert rich.box.MINIMAL_DOUBLE_HEAD().__str__() == "  ╷ \n  │ \n ═╪ \n  │ \n ─┼ \n ─┼ \n  │ \n  ╵ \n"
+    assert rich.box.MINIMAL_DOUBLE_HEAD().__repr__() == "Box(...)"
+    assert rich.box.MINIMAL_DOUBLE_HEAD().get_row([1,2,3],"head",true)? == " ═╪══╪═══ "
+    assert rich.box.MINIMAL_DOUBLE_HEAD().get_row([1,2,3],"head",false)? == "═╪══╪═══"
+    assert rich.box.MINIMAL_DOUBLE_HEAD().get_row([1,2,3],"row",true)? == " ─┼──┼─── "
+    assert rich.box.MINIMAL_DOUBLE_HEAD().get_row([1,2,3],"row",false)? == "─┼──┼───"
+    assert rich.box.MINIMAL_DOUBLE_HEAD().get_row([1,2,3],"mid",true)? == "  │  │    "
+    assert rich.box.MINIMAL_DOUBLE_HEAD().get_row([1,2,3],"mid",false)? == " │  │   "
+    assert rich.box.MINIMAL_DOUBLE_HEAD().get_row([1,2,3],"foot",true)? == " ─┼──┼─── "
+    assert rich.box.MINIMAL_DOUBLE_HEAD().get_row([1,2,3],"foot",false)? == "─┼──┼───"
     assert rich.box.SIMPLE().get_top([1, 3]) == "       "
     assert rich.box.SIMPLE().get_bottom([1, 3]) == "       "
+    assert rich.box.SIMPLE().__str__() == "    \n    \n ── \n    \n    \n ── \n    \n    \n"
+    assert rich.box.SIMPLE().__repr__() == "Box(...)"
+    assert rich.box.SIMPLE().get_row([1,2,3],"head",true)? == " ──────── "
+    assert rich.box.SIMPLE().get_row([1,2,3],"head",false)? == "────────"
+    assert rich.box.SIMPLE().get_row([1,2,3],"row",true)? == "          "
+    assert rich.box.SIMPLE().get_row([1,2,3],"row",false)? == "        "
+    assert rich.box.SIMPLE().get_row([1,2,3],"mid",true)? == "          "
+    assert rich.box.SIMPLE().get_row([1,2,3],"mid",false)? == "        "
+    assert rich.box.SIMPLE().get_row([1,2,3],"foot",true)? == " ──────── "
+    assert rich.box.SIMPLE().get_row([1,2,3],"foot",false)? == "────────"
     assert rich.box.SIMPLE_HEAD().get_top([1, 3]) == "       "
     assert rich.box.SIMPLE_HEAD().get_bottom([1, 3]) == "       "
+    assert rich.box.SIMPLE_HEAD().__str__() == "    \n    \n ── \n    \n    \n    \n    \n    \n"
+    assert rich.box.SIMPLE_HEAD().__repr__() == "Box(...)"
+    assert rich.box.SIMPLE_HEAD().get_row([1,2,3],"head",true)? == " ──────── "
+    assert rich.box.SIMPLE_HEAD().get_row([1,2,3],"head",false)? == "────────"
+    assert rich.box.SIMPLE_HEAD().get_row([1,2,3],"row",true)? == "          "
+    assert rich.box.SIMPLE_HEAD().get_row([1,2,3],"row",false)? == "        "
+    assert rich.box.SIMPLE_HEAD().get_row([1,2,3],"mid",true)? == "          "
+    assert rich.box.SIMPLE_HEAD().get_row([1,2,3],"mid",false)? == "        "
+    assert rich.box.SIMPLE_HEAD().get_row([1,2,3],"foot",true)? == "          "
+    assert rich.box.SIMPLE_HEAD().get_row([1,2,3],"foot",false)? == "        "
     assert rich.box.SIMPLE_HEAVY().get_top([1, 3]) == "       "
     assert rich.box.SIMPLE_HEAVY().get_bottom([1, 3]) == "       "
+    assert rich.box.SIMPLE_HEAVY().__str__() == "    \n    \n ━━ \n    \n    \n ━━ \n    \n    \n"
+    assert rich.box.SIMPLE_HEAVY().__repr__() == "Box(...)"
+    assert rich.box.SIMPLE_HEAVY().get_row([1,2,3],"head",true)? == " ━━━━━━━━ "
+    assert rich.box.SIMPLE_HEAVY().get_row([1,2,3],"head",false)? == "━━━━━━━━"
+    assert rich.box.SIMPLE_HEAVY().get_row([1,2,3],"row",true)? == "          "
+    assert rich.box.SIMPLE_HEAVY().get_row([1,2,3],"row",false)? == "        "
+    assert rich.box.SIMPLE_HEAVY().get_row([1,2,3],"mid",true)? == "          "
+    assert rich.box.SIMPLE_HEAVY().get_row([1,2,3],"mid",false)? == "        "
+    assert rich.box.SIMPLE_HEAVY().get_row([1,2,3],"foot",true)? == " ━━━━━━━━ "
+    assert rich.box.SIMPLE_HEAVY().get_row([1,2,3],"foot",false)? == "━━━━━━━━"
     assert rich.box.HORIZONTALS().get_top([1, 3]) == " ───── "
     assert rich.box.HORIZONTALS().get_bottom([1, 3]) == " ───── "
+    assert rich.box.HORIZONTALS().__str__() == " ── \n    \n ── \n    \n ── \n ── \n    \n ── \n"
+    assert rich.box.HORIZONTALS().__repr__() == "Box(...)"
+    assert rich.box.HORIZONTALS().get_row([1,2,3],"head",true)? == " ──────── "
+    assert rich.box.HORIZONTALS().get_row([1,2,3],"head",false)? == "────────"
+    assert rich.box.HORIZONTALS().get_row([1,2,3],"row",true)? == " ──────── "
+    assert rich.box.HORIZONTALS().get_row([1,2,3],"row",false)? == "────────"
+    assert rich.box.HORIZONTALS().get_row([1,2,3],"mid",true)? == "          "
+    assert rich.box.HORIZONTALS().get_row([1,2,3],"mid",false)? == "        "
+    assert rich.box.HORIZONTALS().get_row([1,2,3],"foot",true)? == " ──────── "
+    assert rich.box.HORIZONTALS().get_row([1,2,3],"foot",false)? == "────────"
     assert rich.box.ROUNDED().get_top([1, 3]) == "╭─┬───╮"
     assert rich.box.ROUNDED().get_bottom([1, 3]) == "╰─┴───╯"
+    assert rich.box.ROUNDED().__str__() == "╭─┬╮\n│ ││\n├─┼┤\n│ ││\n├─┼┤\n├─┼┤\n│ ││\n╰─┴╯\n"
+    assert rich.box.ROUNDED().__repr__() == "Box(...)"
+    assert rich.box.ROUNDED().get_row([1,2,3],"head",true)? == "├─┼──┼───┤"
+    assert rich.box.ROUNDED().get_row([1,2,3],"head",false)? == "─┼──┼───"
+    assert rich.box.ROUNDED().get_row([1,2,3],"row",true)? == "├─┼──┼───┤"
+    assert rich.box.ROUNDED().get_row([1,2,3],"row",false)? == "─┼──┼───"
+    assert rich.box.ROUNDED().get_row([1,2,3],"mid",true)? == "│ │  │   │"
+    assert rich.box.ROUNDED().get_row([1,2,3],"mid",false)? == " │  │   "
+    assert rich.box.ROUNDED().get_row([1,2,3],"foot",true)? == "├─┼──┼───┤"
+    assert rich.box.ROUNDED().get_row([1,2,3],"foot",false)? == "─┼──┼───"
     assert rich.box.HEAVY().get_top([1, 3]) == "┏━┳━━━┓"
     assert rich.box.HEAVY().get_bottom([1, 3]) == "┗━┻━━━┛"
+    assert rich.box.HEAVY().__str__() == "┏━┳┓\n┃ ┃┃\n┣━╋┫\n┃ ┃┃\n┣━╋┫\n┣━╋┫\n┃ ┃┃\n┗━┻┛\n"
+    assert rich.box.HEAVY().__repr__() == "Box(...)"
+    assert rich.box.HEAVY().get_row([1,2,3],"head",true)? == "┣━╋━━╋━━━┫"
+    assert rich.box.HEAVY().get_row([1,2,3],"head",false)? == "━╋━━╋━━━"
+    assert rich.box.HEAVY().get_row([1,2,3],"row",true)? == "┣━╋━━╋━━━┫"
+    assert rich.box.HEAVY().get_row([1,2,3],"row",false)? == "━╋━━╋━━━"
+    assert rich.box.HEAVY().get_row([1,2,3],"mid",true)? == "┃ ┃  ┃   ┃"
+    assert rich.box.HEAVY().get_row([1,2,3],"mid",false)? == " ┃  ┃   "
+    assert rich.box.HEAVY().get_row([1,2,3],"foot",true)? == "┣━╋━━╋━━━┫"
+    assert rich.box.HEAVY().get_row([1,2,3],"foot",false)? == "━╋━━╋━━━"
     assert rich.box.HEAVY_EDGE().get_top([1, 3]) == "┏━┯━━━┓"
     assert rich.box.HEAVY_EDGE().get_bottom([1, 3]) == "┗━┷━━━┛"
+    assert rich.box.HEAVY_EDGE().__str__() == "┏━┯┓\n┃ │┃\n┠─┼┨\n┃ │┃\n┠─┼┨\n┠─┼┨\n┃ │┃\n┗━┷┛\n"
+    assert rich.box.HEAVY_EDGE().__repr__() == "Box(...)"
+    assert rich.box.HEAVY_EDGE().get_row([1,2,3],"head",true)? == "┠─┼──┼───┨"
+    assert rich.box.HEAVY_EDGE().get_row([1,2,3],"head",false)? == "─┼──┼───"
+    assert rich.box.HEAVY_EDGE().get_row([1,2,3],"row",true)? == "┠─┼──┼───┨"
+    assert rich.box.HEAVY_EDGE().get_row([1,2,3],"row",false)? == "─┼──┼───"
+    assert rich.box.HEAVY_EDGE().get_row([1,2,3],"mid",true)? == "┃ │  │   ┃"
+    assert rich.box.HEAVY_EDGE().get_row([1,2,3],"mid",false)? == " │  │   "
+    assert rich.box.HEAVY_EDGE().get_row([1,2,3],"foot",true)? == "┠─┼──┼───┨"
+    assert rich.box.HEAVY_EDGE().get_row([1,2,3],"foot",false)? == "─┼──┼───"
     assert rich.box.HEAVY_HEAD().get_top([1, 3]) == "┏━┳━━━┓"
     assert rich.box.HEAVY_HEAD().get_bottom([1, 3]) == "└─┴───┘"
+    assert rich.box.HEAVY_HEAD().__str__() == "┏━┳┓\n┃ ┃┃\n┡━╇┩\n│ ││\n├─┼┤\n├─┼┤\n│ ││\n└─┴┘\n"
+    assert rich.box.HEAVY_HEAD().__repr__() == "Box(...)"
+    assert rich.box.HEAVY_HEAD().get_row([1,2,3],"head",true)? == "┡━╇━━╇━━━┩"
+    assert rich.box.HEAVY_HEAD().get_row([1,2,3],"head",false)? == "━╇━━╇━━━"
+    assert rich.box.HEAVY_HEAD().get_row([1,2,3],"row",true)? == "├─┼──┼───┤"
+    assert rich.box.HEAVY_HEAD().get_row([1,2,3],"row",false)? == "─┼──┼───"
+    assert rich.box.HEAVY_HEAD().get_row([1,2,3],"mid",true)? == "│ │  │   │"
+    assert rich.box.HEAVY_HEAD().get_row([1,2,3],"mid",false)? == " │  │   "
+    assert rich.box.HEAVY_HEAD().get_row([1,2,3],"foot",true)? == "├─┼──┼───┤"
+    assert rich.box.HEAVY_HEAD().get_row([1,2,3],"foot",false)? == "─┼──┼───"
     assert rich.box.DOUBLE().get_top([1, 3]) == "╔═╦═══╗"
     assert rich.box.DOUBLE().get_bottom([1, 3]) == "╚═╩═══╝"
+    assert rich.box.DOUBLE().__str__() == "╔═╦╗\n║ ║║\n╠═╬╣\n║ ║║\n╠═╬╣\n╠═╬╣\n║ ║║\n╚═╩╝\n"
+    assert rich.box.DOUBLE().__repr__() == "Box(...)"
+    assert rich.box.DOUBLE().get_row([1,2,3],"head",true)? == "╠═╬══╬═══╣"
+    assert rich.box.DOUBLE().get_row([1,2,3],"head",false)? == "═╬══╬═══"
+    assert rich.box.DOUBLE().get_row([1,2,3],"row",true)? == "╠═╬══╬═══╣"
+    assert rich.box.DOUBLE().get_row([1,2,3],"row",false)? == "═╬══╬═══"
+    assert rich.box.DOUBLE().get_row([1,2,3],"mid",true)? == "║ ║  ║   ║"
+    assert rich.box.DOUBLE().get_row([1,2,3],"mid",false)? == " ║  ║   "
+    assert rich.box.DOUBLE().get_row([1,2,3],"foot",true)? == "╠═╬══╬═══╣"
+    assert rich.box.DOUBLE().get_row([1,2,3],"foot",false)? == "═╬══╬═══"
     assert rich.box.DOUBLE_EDGE().get_top([1, 3]) == "╔═╤═══╗"
     assert rich.box.DOUBLE_EDGE().get_bottom([1, 3]) == "╚═╧═══╝"
+    assert rich.box.DOUBLE_EDGE().__str__() == "╔═╤╗\n║ │║\n╟─┼╢\n║ │║\n╟─┼╢\n╟─┼╢\n║ │║\n╚═╧╝\n"
+    assert rich.box.DOUBLE_EDGE().__repr__() == "Box(...)"
+    assert rich.box.DOUBLE_EDGE().get_row([1,2,3],"head",true)? == "╟─┼──┼───╢"
+    assert rich.box.DOUBLE_EDGE().get_row([1,2,3],"head",false)? == "─┼──┼───"
+    assert rich.box.DOUBLE_EDGE().get_row([1,2,3],"row",true)? == "╟─┼──┼───╢"
+    assert rich.box.DOUBLE_EDGE().get_row([1,2,3],"row",false)? == "─┼──┼───"
+    assert rich.box.DOUBLE_EDGE().get_row([1,2,3],"mid",true)? == "║ │  │   ║"
+    assert rich.box.DOUBLE_EDGE().get_row([1,2,3],"mid",false)? == " │  │   "
+    assert rich.box.DOUBLE_EDGE().get_row([1,2,3],"foot",true)? == "╟─┼──┼───╢"
+    assert rich.box.DOUBLE_EDGE().get_row([1,2,3],"foot",false)? == "─┼──┼───"
     assert rich.box.MARKDOWN().get_top([1, 3]) == "       "
     assert rich.box.MARKDOWN().get_bottom([1, 3]) == "       "
+    assert rich.box.MARKDOWN().__str__() == "    \n| ||\n|-||\n| ||\n|-||\n|-||\n| ||\n    \n"
+    assert rich.box.MARKDOWN().__repr__() == "Box(...)"
+    assert rich.box.MARKDOWN().get_row([1,2,3],"head",true)? == "|-|--|---|"
+    assert rich.box.MARKDOWN().get_row([1,2,3],"head",false)? == "-|--|---"
+    assert rich.box.MARKDOWN().get_row([1,2,3],"row",true)? == "|-|--|---|"
+    assert rich.box.MARKDOWN().get_row([1,2,3],"row",false)? == "-|--|---"
+    assert rich.box.MARKDOWN().get_row([1,2,3],"mid",true)? == "| |  |   |"
+    assert rich.box.MARKDOWN().get_row([1,2,3],"mid",false)? == " |  |   "
+    assert rich.box.MARKDOWN().get_row([1,2,3],"foot",true)? == "|-|--|---|"
+    assert rich.box.MARKDOWN().get_row([1,2,3],"foot",false)? == "-|--|---"
+}
+
+test "reference ISO date and time separators" {
+    let highlighter = rich.highlighter.ISO8601Highlighter {}
+    let date0 = rich.text.Text.new("2008-08-30 17:21:59")
+    highlighter.highlight(mut date0)?
+    assert date0.spans.len() == 9
+    assert date0.spans[0].start == 0
+    assert date0.spans[0].end == 10
+    assert date0.spans[0].style == "iso8601.date"
+    assert date0.spans[1].start == 0
+    assert date0.spans[1].end == 4
+    assert date0.spans[1].style == "iso8601.year"
+    assert date0.spans[2].start == 4
+    assert date0.spans[2].end == 5
+    assert date0.spans[2].style == "iso8601.hyphen"
+    assert date0.spans[3].start == 5
+    assert date0.spans[3].end == 7
+    assert date0.spans[3].style == "iso8601.month"
+    assert date0.spans[4].start == 8
+    assert date0.spans[4].end == 10
+    assert date0.spans[4].style == "iso8601.day"
+    assert date0.spans[5].start == 11
+    assert date0.spans[5].end == 19
+    assert date0.spans[5].style == "iso8601.time"
+    assert date0.spans[6].start == 11
+    assert date0.spans[6].end == 13
+    assert date0.spans[6].style == "iso8601.hour"
+    assert date0.spans[7].start == 14
+    assert date0.spans[7].end == 16
+    assert date0.spans[7].style == "iso8601.minute"
+    assert date0.spans[8].start == 17
+    assert date0.spans[8].end == 19
+    assert date0.spans[8].style == "iso8601.second"
+    let date1 = rich.text.Text.new("20080830 172159")
+    highlighter.highlight(mut date1)?
+    assert date1.spans.len() == 8
+    assert date1.spans[0].start == 0
+    assert date1.spans[0].end == 8
+    assert date1.spans[0].style == "iso8601.date"
+    assert date1.spans[1].start == 0
+    assert date1.spans[1].end == 4
+    assert date1.spans[1].style == "iso8601.year"
+    assert date1.spans[2].start == 4
+    assert date1.spans[2].end == 6
+    assert date1.spans[2].style == "iso8601.month"
+    assert date1.spans[3].start == 6
+    assert date1.spans[3].end == 8
+    assert date1.spans[3].style == "iso8601.day"
+    assert date1.spans[4].start == 9
+    assert date1.spans[4].end == 15
+    assert date1.spans[4].style == "iso8601.time"
+    assert date1.spans[5].start == 9
+    assert date1.spans[5].end == 11
+    assert date1.spans[5].style == "iso8601.hour"
+    assert date1.spans[6].start == 11
+    assert date1.spans[6].end == 13
+    assert date1.spans[6].style == "iso8601.minute"
+    assert date1.spans[7].start == 13
+    assert date1.spans[7].end == 15
+    assert date1.spans[7].style == "iso8601.second"
+    let date2 = rich.text.Text.new("20080830 17:21:59")
+    highlighter.highlight(mut date2)?
+    assert date2.spans.len() == 0
+    let date3 = rich.text.Text.new("2008-08-30 172159")
+    highlighter.highlight(mut date3)?
+    assert date3.spans.len() == 0
+    let date4 = rich.text.Text.new("2008-0830 17:21:59")
+    highlighter.highlight(mut date4)?
+    assert date4.spans.len() == 0
+    let date5 = rich.text.Text.new("200808-30 172159")
+    highlighter.highlight(mut date5)?
+    assert date5.spans.len() == 0
 }
 
 test "reference markup" {

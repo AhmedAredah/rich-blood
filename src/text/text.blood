@@ -29,11 +29,11 @@ pub struct Text {
     pub overflow: str = ""
     pub no_wrap: bool = false
     pub end: str = "\n"
-    pub tab_size: u64 = 8
+    pub tab_size: u64 = 0
     pub spans: Vec<Span> = []
 }
 
-pub fn Text.new(text: str = "", style: str = "", justify: str = "", overflow: str = "", no_wrap: bool = false, end: str = "\n", tab_size: u64 = 8, spans: Vec<Span> = []) -> Text {
+pub fn Text.new(text: str = "", style: str = "", justify: str = "", overflow: str = "", no_wrap: bool = false, end: str = "\n", tab_size: u64 = 0, spans: Vec<Span> = []) -> Text {
     Text { plain: rich.control.strip_control_codes(text), style: style.clone(), justify: justify.clone(), overflow: overflow.clone(), no_wrap, end: end.clone(), tab_size, spans: spans.clone() }
 }
 pub fn Text.len(t: Text) -> i64 { std.text.char_count(t.plain).to_i64() }

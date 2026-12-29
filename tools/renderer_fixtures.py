@@ -274,6 +274,53 @@ for name, width, height, renderable, setup in [
     )
 
 from rich.table import Table
+from rich.theme import Theme
+
+for mode, styles in [
+    ("default", {}),
+    (
+        "custom",
+        {
+            "table.header": "red",
+            "table.footer": "green",
+            "table.title": "cyan",
+            "table.caption": "blue",
+        },
+    ),
+]:
+    console = Console(
+        force_terminal=True,
+        color_system="standard",
+        no_color=False,
+        width=15,
+        theme=Theme(styles),
+    )
+    table = Table(title="Top", caption="End", box=None, padding=0, show_footer=True)
+    table.add_column("Head", footer="Foot")
+    table.add_row("cell")
+    with console.capture() as capture:
+        console.print(table)
+    lines.extend(
+        [
+            "",
+            f'test "reference {mode} table theme" {{',
+            "    provide { std.sys.Host } {",
+            "        let styles: Map<str,str> = Map.new()",
+            *(
+                f'        styles.insert("{key}","{color}")'
+                for key, color in styles.items()
+            ),
+            '        let c = rich.console.Console.new(width: 15, force_terminal: true, color_system: "standard",theme: .Some(rich.theme.Theme.new(styles)))',
+            '        let table = rich.table.Table.new([],title: "Top",caption: "End",box: .None,padding: [0],show_footer: true)',
+            '        table.add_column("Head",footer: "Foot")',
+            '        table.add_row(["cell"])',
+            "        c.begin_capture()",
+            "        c.print(table)?",
+            f"        assert c.end_capture() == {quote(capture.get())}",
+            "    }",
+            "}",
+        ]
+    )
 
 for width in (13, 24, 41):
     for case, columns in {

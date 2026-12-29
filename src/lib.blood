@@ -48,7 +48,7 @@ pub fn ColorTriplet.normalized(c: ColorTriplet) -> (f64, f64, f64) {
 }
 
 namespace rich.box
-pub struct Box { pub box: str, pub ascii: bool = false }
+pub struct Box { pub box: str, pub ascii: bool = false, priv builtin: bool = false }
 
 namespace rich.color_triplet
 test "CSS and normalized color channels" {

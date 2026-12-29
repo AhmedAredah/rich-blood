@@ -6,8 +6,7 @@ pub enum RenderKind { Protocol, String, Fallback }
 pub trait ConsoleRenderable {
     fn render_kind(value: Self) -> RenderKind { .Protocol }
     fn __rich_measure__(value: Self, console: Console, options: ConsoleOptions) -> rich.measure.Measurement from {} fails { rich.errors.MarkupError } {
-        let text = value.__rich_console__(console,options)?
-        text.measure_content(console,options)
+        rich.measure.Measurement { minimum: 0, maximum: options.max_width.to_i64() }
     }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text from {} fails { rich.errors.MarkupError }
 }
@@ -25,7 +24,7 @@ priv fn layout_text(text: rich.text.Text, console: Console, options: ConsoleOpti
 impl ConsoleRenderable for str {
     fn render_kind(value: Self) -> RenderKind { .String }
     fn __rich_measure__(value: Self, console: Console, options: ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
-        console.render_str(value)?.measure_content(console,options)
+        console.render_str(value,markup: .Some(options.markup),highlight: .Some(false))?.measure_content(console,options)
     }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         layout_text(console.render_str(value)?,console,options)
