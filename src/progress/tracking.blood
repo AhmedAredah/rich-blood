@@ -171,7 +171,10 @@ pub struct ReaderOptions {
 pub fn Progress.open(mut p: Progress, file: str, mode: str = "r", options: ReaderOptions = ReaderOptions {}) -> Reader needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if mode != "rb" && mode != "r" && mode != "rt" { fail std.sys.io(.Invalid,file) }
     if mode == "rb" && (!options.encoding.is_empty() || !options.errors.is_empty() || options.newline.is_some()) { fail std.sys.io(.Invalid,file) }
-    if mode != "rb" && options.buffering == 0 { fail std.sys.io(.Invalid,file) }
+    if mode != "rb" {
+        if options.buffering == 0 || (try rich._encoding.codec(options.encoding)).is_err() { fail std.sys.io(.Invalid,file) }
+        if options.newline is .Some(nl) && !nl.is_empty() && nl != "\n" && nl != "\r" && nl != "\r\n" { fail std.sys.io(.Invalid,file) }
+    }
     let fd = std.sys.Fs.open(file,.Read)?
     defer std.sys.Fs.close_quiet(move fd)
     let length = std.sys.Fs.stat_fd(fd)?.len
@@ -271,13 +274,17 @@ test "tracked reads, seeking and end of file" {
 }
 
 priv fn Reader.block(r: Reader, n: u64, offset: u64 = 0) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
+    r.block_at(r.position+offset,n)?
+}
+
+priv fn Reader.block_at(r: Reader, start: u64, n: u64) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
     let bytes: Vec<u8> = []
     if r.path is .Some(path) {
         let fd = std.sys.Fs.open(path,.Read)?
         defer std.sys.Fs.close_quiet(move fd)
-        bytes = std.sys.Fs.read_exact_at(fd,r.position+offset,n)?
+        bytes = std.sys.Fs.read_exact_at(fd,start,n)?
     } else {
-        for i in (r.position+offset)..(r.position+offset+n) { bytes.push(r.data[i]) }
+        for i in (start)..(start+n) { bytes.push(r.data[i]) }
     }
     bytes
 }
@@ -338,28 +345,20 @@ pub fn Reader.readlines(mut r: Reader, hint: i64 = -1) -> Vec<Vec<u8>> needs { s
     lines
 }
 pub fn Reader.read_text(mut r: Reader) -> str needs { std.sys.Fs } fails { std.sys.IoError,NotFound,std.Malformed,rich.errors.UnknownEncoding } {
-    let kind = std.text.ascii_lower_str(r.encoding).replace("-","").replace("_","")
-    if kind != "latin1" && kind != "iso88591" && kind != "ascii" && kind != "utf8" && kind != "utf8sig" && !kind.is_empty() {
-        fail rich.errors.UnknownEncoding { encoding: r.encoding.clone() }
+    if r.closed { fail std.sys.io(.Invalid,"read") }
+    let kind = rich._encoding.codec(r.encoding)?
+    if r.position > 0 && r.position < r.length {
+        if kind == "utf8sig" { kind = "utf8" }
+        else if kind == "utf16" || kind == "utf32" {
+            let size: u64 = if kind == "utf16" { 2 } else { 4 }
+            let prefix = r.block_at(0,std.num.min(size,r.length))?
+            let little = rich._encoding.byte_order(prefix.view_of(),size)?
+            kind.push(if little { "le" } else { "be" })
+        }
     }
     let bytes = r.read()?
-    let text = ""
-    if kind == "latin1" || kind == "iso88591" || kind == "ascii" {
-        for i in 0..bytes.len() {
-            if kind == "ascii" && bytes[i] >= 128 {
-                if r.errors == "ignore" { continue }
-                if r.errors == "replace" { text.push("�"); continue }
-                fail std.Malformed { at: i }
-            }
-            std.text.push_scalar(mut text,bytes[i].to_u32())
-        }
-    } else {
-        let data = std.bytes.Bytes.from_vec(move bytes)
-        if r.errors == "replace" { text = data.into_str_lossy() }
-        else { text = data.into_str()? }
-        if kind == "utf8sig" { text = text.strip_prefix("﻿") ?? text.clone() }
-    }
-    if r.newline.is_none() { text = text.replace("\r\n","\n").replace("\r","\n") }
+    let text = rich._encoding.decode(move bytes,kind,r.errors)?
+    if r.newline.is_none() && text.contains("\r") { text = text.replace("\r\n","\n").replace("\r","\n") }
     text
 }
 pub fn Reader.write(r: Reader, s: Vec<u8>) -> u64 fails { std.sys.IoError } { fail std.sys.io(.Invalid,"write") }
@@ -438,5 +437,30 @@ test "adding a tracked reader to an active progress updates its display" {
         assert cursor.progress.is_started
         assert !std.sys.Stdio.Capture.stdout_text()?.contains("\x1b[?25h")
         p.stop()?
+    }
+}
+
+test "decoding tracks consumed bytes including signatures and malformed sequences" {
+    provide { std.sys.Host } {
+        let p = Progress.new()
+        let reader = provide { std.sys.Stdio.Capture } { p.wrap_file([254,255,0,65,0,13,0,10,216,61,222,0],.Some(12))? }
+        reader.encoding = "utf_16"
+        assert reader.read_text()? == "A\n😀"
+        assert reader.tell() == 12
+        assert reader.progress.tasks[0].completed == 12.0
+        let _ = reader.seek(0)?
+        let prefix = reader.read(2)?
+        assert prefix.len() == 2
+        assert reader.read_text()? == "A\n😀"
+        let _ = reader.seek(0)?
+        reader.encoding = "no-such-codec"
+        let invalid: Option<str> = try reader.read_text()
+        assert invalid.is_none()
+        assert reader.tell() == 0
+        reader.encoding = "utf-16"
+        let _ = reader.seek(2)?
+        reader.close()?
+        let closed: Option<str> = try reader.read_text()
+        assert closed.is_none() && reader.tell() == 2
     }
 }

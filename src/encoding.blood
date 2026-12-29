@@ -1,0 +1,136 @@
+namespace rich._encoding
+
+// Use the same aliases and decoding rules for source files, themes and progress readers.
+pub fn codec(encoding: str) -> str fails { rich.errors.UnknownEncoding } {
+    let key = std.text.ascii_lower_str(encoding).replace("-","").replace("_","").replace(" ","")
+    match key {
+        "" | "utf" | "utf8" | "u8" | "cp65001" => "utf8"
+        "ascii" | "us" | "usascii" | "646" => "ascii"
+        "latin1" | "latin" | "l1" | "iso88591" | "isoir100" | "cp819" | "ibm819" => "latin1"
+        "windows1252" | "cp1252" | "1252" => "cp1252"
+        "u16" => "utf16"
+        "u32" => "utf32"
+        "utf8sig" | "utf16" | "utf16le" | "utf16be" | "utf32" | "utf32le" | "utf32be" => key
+        _ => fail rich.errors.UnknownEncoding { encoding: encoding.clone() }
+    }
+}
+
+priv fn malformed(mut text: str, at: u64, errors: str) fails { std.Malformed } {
+    if errors == "replace" { text.push("�") }
+    else if errors != "ignore" { fail std.Malformed { at } }
+}
+
+priv fn single_byte(bytes: [u8], kind: str, errors: str) -> str fails { std.Malformed } {
+    let text = ""
+    // Windows-1252 differs from Latin-1 only in the C1 control range.
+    let c1: [u32;32] = [
+        8364,0,8218,402,8222,8230,8224,8225,710,8240,352,8249,338,0,381,0,
+        0,8216,8217,8220,8221,8226,8211,8212,732,8482,353,8250,339,0,382,376
+    ]
+    for i in 0..bytes.len {
+        let cp = bytes[i].to_u32()
+        if cp >= 128 {
+            if kind == "ascii" { malformed(mut text,i,errors)?; continue }
+            if kind == "cp1252" && cp < 160 {
+                cp = c1[cp.to_u64()-128]
+                if cp == 0 { malformed(mut text,i,errors)?; continue }
+            }
+        }
+        std.text.push_scalar(mut text,cp)
+    }
+    text
+}
+
+priv fn unit(bytes: [u8], at: u64, little: bool) -> u16 {
+    if little { std.bytes.load_u16_le(bytes,at) } else { std.bytes.load_u16_be(bytes,at) }
+}
+
+pub fn byte_order(bytes: [u8], size: u64) -> bool fails { std.Malformed } {
+    if (size != 2 && size != 4) || bytes.len < size { fail std.Malformed { at: 0 } }
+    let mark = if size == 2 { std.bytes.load_u16_le(bytes,0).to_u32() } else { std.bytes.load_u32_le(bytes,0) }
+    if mark == 0xfeff { return true }
+    if mark == (if size == 2 { 0xfffeu32 } else { 0xfffe0000u32 }) { return false }
+    fail std.Malformed { at: 0 }
+}
+
+priv fn wide(bytes: [u8], kind: str, errors: str) -> str fails { std.Malformed } {
+    if bytes.len == 0 { return "" }
+    let size: u64 = if kind.starts_with("utf16") { 2 } else { 4 }
+    let text = ""
+    let at: u64 = 0
+    let little = kind.ends_with("le")
+    if kind == "utf16" || kind == "utf32" {
+        if bytes.len < size { malformed(mut text,0,errors)?; return text }
+        little = byte_order(bytes,size)?
+        at = size
+    }
+    while at < bytes.len {
+        let start = at
+        if bytes.len-at < size { malformed(mut text,at,errors)?; break }
+        let cp: u32 = 0
+        if size == 4 {
+            cp = if little { std.bytes.load_u32_le(bytes,at) } else { std.bytes.load_u32_be(bytes,at) }
+            at += 4
+        } else {
+            let first = unit(bytes,at,little)
+            at += 2
+            cp = first.to_u32()
+            if std.utf16.is_high_surrogate(first) {
+                if bytes.len-at < 2 { malformed(mut text,start,errors)?; break }
+                let second = unit(bytes,at,little)
+                if std.utf16.is_low_surrogate(second) {
+                    cp = std.utf16.surrogate_scalar(first,second)
+                    at += 2
+                }
+            }
+        }
+        if cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff) { malformed(mut text,start,errors)? }
+        else { std.text.push_scalar(mut text,cp) }
+    }
+    text
+}
+
+priv fn ignore_invalid_utf8(bytes: [u8]) -> str fails { std.Malformed } {
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i < bytes.len {
+        let step = std.bytes.utf8_step(bytes,i) ?? 0
+        if step == 0 { i += 1; continue }
+        out.push_bytes(bytes[i..i+step])
+        i += step
+    }
+    out.into_str()?
+}
+
+pub fn decode(move bytes: Vec<u8>, kind: str, errors: str = "strict") -> str fails { std.Malformed } {
+    if kind == "ascii" || kind == "latin1" || kind == "cp1252" { return single_byte(bytes.view_of(),kind,errors)? }
+    if kind.starts_with("utf16") || kind.starts_with("utf32") { return wide(bytes.view_of(),kind,errors)? }
+    let signature = kind == "utf8sig" && !bytes.is_empty() && bytes[0] == 239 && (bytes.len() == 1 || bytes[1] == 187) && (bytes.len() <= 2 || bytes[2] == 191)
+    if signature && bytes.len() <= 3 { return "" }
+    let text = if errors == "ignore" && !std.bytes.is_valid_utf8(bytes.view_of()) { ignore_invalid_utf8(bytes.view_of())? }
+        else if errors == "replace" { bytes.into_str_lossy() }
+        else { bytes.into_str()? }
+    if signature { return text[3..text.len()].clone() }
+    text
+}
+
+test "source encodings preserve scalar values and reject invalid input" {
+    assert decode([255,254,61,216,0,222],codec("UTF-16")?)? == "😀"
+    assert decode([254,255,216,61,222,0],"utf16")? == "😀"
+    assert decode([0,0,254,255,0,1,246,0],"utf32")? == "😀"
+    assert decode([255,254,0,0,0,246,1,0],"utf32")? == "😀"
+    assert decode([128,147,148],codec("Windows-1252")?)? == "€“”"
+    assert decode([65,129,66],"cp1252","ignore")? == "AB"
+    assert decode([0,216,65,0],"utf16le","replace")? == "�A"
+    assert decode([0,216,65],"utf16le","replace")? == "�"
+    assert decode([255,65,240,159,152,128,226,130],"utf8","ignore")? == "A😀"
+    assert (try decode([0,17,0,0],"utf32be")).is_err()
+    assert (try decode([65,0],"utf16")).is_err()
+    assert (try decode([0,220],"utf16le")).is_err()
+    assert (try decode([0],"utf16be")).is_err()
+    assert decode([239,187],"utf8sig")? == ""
+    assert decode([255,239,187,191,65],"utf8sig","ignore")? == "﻿A"
+    assert decode([255],"utf16","replace")? == "�"
+    assert decode([0,0],"utf32","ignore")? == ""
+    assert (try codec("invalid")).is_err()
+}

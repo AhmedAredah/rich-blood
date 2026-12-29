@@ -15,8 +15,10 @@ reference = pinned_reference()
 sys.path.insert(0, str(reference))
 from rich.console import Console
 from rich.panel import Panel
+from rich.syntax import Syntax
 from rich.table import Table
 from rich.text import Text
+from rich.theme import Theme
 
 output = io.StringIO()
 console = Console(file=output, width=28, color_system=None, highlight=False)
@@ -106,6 +108,70 @@ with tempfile.TemporaryDirectory(prefix="rich-consumer-") as directory:
         encoding="utf-8",
         newline="\n",
     )
+    source_checks = []
+    for index, encoding in enumerate(
+        (
+            "utf-8-sig",
+            "utf-16",
+            "utf-16-le",
+            "utf-16-be",
+            "utf-32",
+            "utf-32-le",
+            "utf-32-be",
+            "windows-1252",
+            "latin-1",
+            "ascii",
+        )
+    ):
+        filename = f"example{index}.py"
+        source = "# example\r\nimport this\r"
+        if encoding.startswith("utf"):
+            source += "# café 😀\n"
+        elif encoding == "windows-1252":
+            source += "# € ‘test’\n"
+        elif encoding == "latin-1":
+            source += "# café\n"
+        path = workspace / filename
+        path.write_bytes(source.encode(encoding))
+        reference_syntax = Syntax.from_path(str(path), encoding=encoding)
+        expected_code = json.dumps(reference_syntax.code, ensure_ascii=False)
+        theme_path = workspace / f"theme{index}.ini"
+        theme_path.write_bytes("[styles]\r\nnotice = bold red\r".encode(encoding))
+        expected_theme = Theme.read(str(theme_path), inherit=False, encoding=encoding)
+        expected_style = json.dumps(str(expected_theme.styles["notice"]))
+        source_checks.extend(
+            [
+                f'    let source{index} = rich.syntax.Syntax.from_path("{filename}",encoding: "{encoding}")?',
+                f"    assert source{index}.code == {expected_code}",
+                f'    let theme{index} = rich.theme.Theme.read("{theme_path.name}",false,"{encoding}")?',
+                f'    assert (theme{index}.styles.lookup("notice") ?? "") == {expected_style}',
+                f'    assert source{index}.lexer == "{reference_syntax.lexer.aliases[0]}"',
+            ]
+        )
+    for index, (encoding, data) in enumerate(
+        [
+            ("ascii", b"abc\xff"),
+            ("utf-8", b"\xed\xa0\x80"),
+            ("utf-16", b"\xff\xfeA"),
+            ("utf-32-be", b"\x00\x11\x00\x00"),
+            ("windows-1252", b"\x81"),
+        ]
+    ):
+        invalid_path = workspace / f"invalid{index}.py"
+        invalid_path.write_bytes(data)
+        try:
+            Syntax.from_path(str(invalid_path), encoding=encoding)
+        except UnicodeError:
+            source_checks.extend(
+                [
+                    f'    let invalid{index}: Option<rich.syntax.Syntax> = try rich.syntax.Syntax.from_path("{invalid_path.name}",encoding: "{encoding}")',
+                    f"    assert invalid{index}.is_none()",
+                ]
+            )
+        else:
+            raise ValueError(
+                f"Unexpected successful decoding of {data!r} using {encoding}"
+            )
     (app / "main.blood").write_text(
         """namespace app
 @derive(rich.console.ConsoleRenderable)
@@ -118,7 +184,7 @@ pub struct Envelope {}
 impl rich.console.RichCast<Message> for Envelope {
     fn __rich__(value: Self) -> Message { Message {} }
 }
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, rich.errors.UnknownEncoding, rich.errors.StyleSyntaxError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let console = rich.console.Console.new(width: 28, highlight: false)
     console.print("[bold]Welcome[/] :rocket:")?
     console.print(rich.panel.Panel.fit("Hello, 世界"))?
@@ -128,7 +194,7 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, ri
     console.print(rich.panel.Panel.fit(Envelope {},padding: [0]))?
     provide { std.sys.Tty.Live, rich.console.BufferedInput } {
 """
-        + "\n".join(prompt_checks)
+        + "\n".join(source_checks + prompt_checks)
         + """
     }
 }
