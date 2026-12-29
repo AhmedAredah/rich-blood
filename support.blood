@@ -123,8 +123,11 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Style
 }
 
 namespace rich.protocol
-pub fn is_renderable<T: rich.console.ConsoleRenderable>(check_object: T) -> bool { true }
-pub fn rich_cast<R, T: rich.console.RichCast<R>>(renderable: T) -> R { renderable.__rich__() }
+pub fn is_renderable<T: rich.console.ConsoleRenderable>(check_object: T) -> bool {
+    if check_object.render_kind() is .Fallback { return false }
+    true
+}
+pub fn rich_cast<R: std.Clone, T: rich.console.RichCast<R>>(renderable: T) -> R { renderable.__rich__().clone() }
 
 namespace rich._fileno
 pub trait FileLike { fn try_fileno(file: Self) -> i64 fails { NotFound } }

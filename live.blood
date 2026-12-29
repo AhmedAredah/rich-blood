@@ -174,7 +174,7 @@ test "non-terminal live displays only the final frame" {
 }
 
 namespace rich.live
-pub fn Live.__enter__<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } { live.start(true)? }
+pub fn Live.__enter__<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) -> view Live<T> from { live } needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } { live.start(true)?; live }
 pub fn Live.__exit__<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } { live.stop()? }
 
 namespace rich.status
@@ -182,7 +182,7 @@ pub fn Status.console(s: Status) -> rich.console.Console { s.live.console.clone(
 impl rich.console.RichCast<rich.spinner.Spinner> for Status {
     fn __rich__(s: Self) -> rich.spinner.Spinner { s.renderable.clone() }
 }
-pub fn Status.__enter__(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } { s.start()? }
+pub fn Status.__enter__(mut s: Status) -> view Status from { s } needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } { s.start()?; s }
 pub fn Status.__exit__(mut s: Status, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } { s.stop()? }
 
 impl rich.console.ConsoleRenderable for Status {

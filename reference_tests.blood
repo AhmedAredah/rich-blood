@@ -811,3 +811,55 @@ test "reference terminal clipping, custom endings and soft wrapping" {
         assert c.end_capture() == "\nabcde\n12345"
     }
 }
+
+test "reference progress lifecycle terminal False transient False" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 14,force_terminal: false,highlight: false,color_system: "")
+        let columns: Vec<rich.progress.ColumnSpec> = [.Text(rich.progress.TextColumn.new("{task.description}"))]
+        let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: false)
+        let task = p.add_task("ready",true,.Some(2.0))
+        p.start()?
+        p.update(task,description: .Some("done"),refresh: true)?
+        p.stop()?
+        assert std.sys.Stdio.Capture.stdout_text()? == "done\n"
+    }
+}
+
+test "reference progress lifecycle terminal False transient True" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 14,force_terminal: false,highlight: false,color_system: "")
+        let columns: Vec<rich.progress.ColumnSpec> = [.Text(rich.progress.TextColumn.new("{task.description}"))]
+        let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: true)
+        let task = p.add_task("ready",true,.Some(2.0))
+        p.start()?
+        p.update(task,description: .Some("done"),refresh: true)?
+        p.stop()?
+        assert std.sys.Stdio.Capture.stdout_text()? == "\n"
+    }
+}
+
+test "reference progress lifecycle terminal True transient False" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 14,force_terminal: true,highlight: false,color_system: "")
+        let columns: Vec<rich.progress.ColumnSpec> = [.Text(rich.progress.TextColumn.new("{task.description}"))]
+        let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: false)
+        let task = p.add_task("ready",true,.Some(2.0))
+        p.start()?
+        p.update(task,description: .Some("done"),refresh: true)?
+        p.stop()?
+        assert std.sys.Stdio.Capture.stdout_text()? == "\x1b[?25lready\r\x1b[2Kdone\r\x1b[2Kdone\n\x1b[?25h"
+    }
+}
+
+test "reference progress lifecycle terminal True transient True" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 14,force_terminal: true,highlight: false,color_system: "")
+        let columns: Vec<rich.progress.ColumnSpec> = [.Text(rich.progress.TextColumn.new("{task.description}"))]
+        let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: true)
+        let task = p.add_task("ready",true,.Some(2.0))
+        p.start()?
+        p.update(task,description: .Some("done"),refresh: true)?
+        p.stop()?
+        assert std.sys.Stdio.Capture.stdout_text()? == "\x1b[?25lready\r\x1b[2Kdone\r\x1b[2Kdone\n\x1b[?25h\r\x1b[1A\x1b[2K"
+    }
+}

@@ -114,6 +114,11 @@ pub trait RichRenderable {
     fn __rich__(object: Self) -> rich.text.Text from {} fails { rich.errors.MarkupError }
 }
 
+pub fn RichRenderable.__subclasshook__<T: rich.console.ConsoleRenderable>(other: T) -> bool {
+    if other.render_kind() is .Protocol { return true }
+    false
+}
+
 namespace rich.diagnose
 pub fn report() needs { std.sys.Env, std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, rich.errors.MarkupError } {
     let variables: Vec<str> = ["CLICOLOR","COLORTERM","COLUMNS","JPY_PARENT_PID","JUPYTER_COLUMNS","JUPYTER_LINES","LINES","NO_COLOR","TERM","TERM_PROGRAM","TTY_COMPATIBLE","TTY_INTERACTIVE","VSCODE_VERBOSE_LOGGING"]

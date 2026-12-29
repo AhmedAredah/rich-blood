@@ -186,8 +186,10 @@ pub fn Progress.make_tasks_table(p: Progress, tasks: Vec<Task>) -> rich.table.Ta
     }
     table
 }
-pub fn Progress.get_renderable(p: Progress) -> rich.table.Table fails { rich.errors.MarkupError } { p.make_tasks_table(p.tasks)? }
-pub fn Progress.get_renderables(p: Progress) -> Vec<rich.table.Table> fails { rich.errors.MarkupError } { [p.get_renderable()?] }
+pub fn Progress.get_renderable(p: Progress) -> rich.console.Group<rich.table.Table> fails { rich.errors.MarkupError } {
+    rich.console.Group.new(p.get_renderables()?)
+}
+pub fn Progress.get_renderables(p: Progress) -> Vec<rich.table.Table> fails { rich.errors.MarkupError } { [p.make_tasks_table(p.tasks)?] }
 
 test "progress column formatting" {
     let task = Task { id: TaskID { value: 1 }, description: "read", total: .Some(2000.0), completed: 1000.0 }

@@ -5,7 +5,7 @@ Source declarations matched by spelling only. Properties, inheritance, construct
 | Module | Found | Unmatched |
 |---|---:|---|
 | rich | 6 |  |
-| rich.abc | 1 | `RichRenderable.__subclasshook__` |
+| rich.abc | 2 |  |
 | rich.align | 15 |  |
 | rich.ansi | 6 |  |
 | rich.bar | 8 |  |

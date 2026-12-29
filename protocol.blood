@@ -1,7 +1,10 @@
 namespace rich.console
 
+pub enum RenderKind { Protocol, String, Fallback }
+
 /// The native equivalent of Rich's renderable protocol.
 pub trait ConsoleRenderable {
+    fn render_kind(value: Self) -> RenderKind { .Protocol }
     fn __rich_measure__(value: Self, console: Console, options: ConsoleOptions) -> rich.measure.Measurement from {} fails { rich.errors.MarkupError } {
         let text = value.__rich_console__(console,options)?
         text.measure_content(console,options)
@@ -20,6 +23,7 @@ priv fn layout_text(text: rich.text.Text, console: Console, options: ConsoleOpti
 }
 
 impl ConsoleRenderable for str {
+    fn render_kind(value: Self) -> RenderKind { .String }
     fn __rich_measure__(value: Self, console: Console, options: ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
         console.render_str(value)?.measure_content(console,options)
     }
@@ -44,6 +48,7 @@ impl ConsoleRenderable for rich.emoji.Emoji {
 }
 
 impl<T: ConsoleRenderable> ConsoleRenderable for Vec<T> {
+    fn render_kind(value: Self) -> RenderKind { .Fallback }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let elements: Vec<rich.text.Text> = []
         for item in value {
@@ -70,7 +75,7 @@ test "separated objects, custom endings and named style overrides" {
 
 namespace rich.console
 pub trait RichCast<R> {
-    fn __rich__(value: Self) -> R from {}
+    fn __rich__(value: Self) -> R from { value }
 }
 impl RichCast<str> for str {
     fn __rich__(value: Self) -> str { value.clone() }
@@ -89,6 +94,7 @@ test "rich_cast resolves native representations using the declared return type" 
 }
 
 impl ConsoleRenderable for i64 {
+    fn render_kind(value: Self) -> RenderKind { .Fallback }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let literal = rich.pretty.traverse(value).value_repr
         layout_text(console.render_str(literal)?,console,options)
@@ -96,6 +102,7 @@ impl ConsoleRenderable for i64 {
 }
 
 impl ConsoleRenderable for u64 {
+    fn render_kind(value: Self) -> RenderKind { .Fallback }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let literal = rich.pretty.traverse(value).value_repr
         layout_text(console.render_str(literal)?,console,options)
@@ -103,6 +110,7 @@ impl ConsoleRenderable for u64 {
 }
 
 impl ConsoleRenderable for bool {
+    fn render_kind(value: Self) -> RenderKind { .Fallback }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let literal = rich.pretty.traverse(value).value_repr
         layout_text(console.render_str(literal)?,console,options)
@@ -110,6 +118,7 @@ impl ConsoleRenderable for bool {
 }
 
 impl ConsoleRenderable for f64 {
+    fn render_kind(value: Self) -> RenderKind { .Fallback }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let literal = rich.pretty.traverse(value).value_repr
         layout_text(console.render_str(literal)?,console,options)
@@ -131,4 +140,17 @@ test "primitive console objects and size assignment" {
         console.print(1.25f64)?
         assert console.end_capture() == "-32\n42\nTrue\n1.25\n"
     }
+}
+
+test "render protocol distinguishes plain strings and printable primitives" {
+    let text = rich.text.Text.new("test")
+    let number: i64 = 15
+    let values: Vec<str> = ["a","b"]
+    assert rich.protocol.is_renderable(text)
+    assert rich.protocol.is_renderable("str")
+    assert !rich.protocol.is_renderable(number)
+    assert !rich.protocol.is_renderable(values)
+    assert !rich.abc.RichRenderable.__subclasshook__("str")
+    assert rich.abc.RichRenderable.__subclasshook__(text)
+    assert rich.abc.RichRenderable.__subclasshook__(rich.panel.Panel.new("example"))
 }

@@ -128,5 +128,29 @@ for message,keywords,native in [
 lines.append("    }")
 end()
 
+from rich.progress import Progress, TextColumn
+from io import StringIO
+for terminal in (False, True):
+    for transient in (False, True):
+        group(f"progress lifecycle terminal {terminal} transient {transient}")
+        stream = StringIO()
+        console = Console(file=stream,width=14,force_terminal=terminal,highlight=False,color_system=None)
+        progress = Progress(TextColumn("{task.description}"),console=console,auto_refresh=False,transient=transient)
+        task = progress.add_task("ready",total=2)
+        progress.start()
+        progress.update(task,description="done",refresh=True)
+        progress.stop()
+        lines.extend(['    provide { std.sys.Stdio.Capture } {',
+                      f'        let c = rich.console.Console.new(width: 14,force_terminal: {str(terminal).lower()},highlight: false,color_system: "")',
+                      '        let columns: Vec<rich.progress.ColumnSpec> = [.Text(rich.progress.TextColumn.new("{task.description}"))]',
+                      f'        let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: {str(transient).lower()})',
+                      '        let task = p.add_task("ready",true,.Some(2.0))',
+                      '        p.start()?',
+                      '        p.update(task,description: .Some("done"),refresh: true)?',
+                      '        p.stop()?',
+                      f'        assert std.sys.Stdio.Capture.stdout_text()? == {q(stream.getvalue())}',
+                      '    }'])
+        end()
+
 (root/'reference_tests.blood').write_text('\n'.join(lines)+'\n')
 print(sum('assert ' in l for l in lines),'assertions')

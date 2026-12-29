@@ -68,7 +68,7 @@ pub fn Shell.excepthook(mut ip: Shell, trace: rich.traceback.Trace) -> bool need
         locals_hide_dunder: config.locals_hide_dunder,locals_hide_sunder: config.locals_hide_sunder,
         locals_overlow: config.locals_overflow.clone(),indent_guides: config.indent_guides,
         suppress: config.suppress.clone(),max_frames: config.max_frames)
-    config.console.print_exception(item)?
+    config.console.print(item)?
     ip.exception = .Some(config)
     true
 }

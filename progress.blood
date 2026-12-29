@@ -77,6 +77,7 @@ pub struct ProgressOptions {
     pub disable: bool = false
     pub expand: bool = false
 }
+priv fn empty_display() -> rich.live.Live<rich.text.Text> { rich.live.Live.new(rich.text.Text {}) }
 pub struct Progress {
     pub columns: Vec<ColumnSpec> = []
     pub console: rich.console.Console = rich.console.default_console()
@@ -91,6 +92,7 @@ pub struct Progress {
     pub redirect_stderr: bool = true
     pub get_time: Option<fn() -> f64> = .None
     pub is_started: bool = false
+    pub live: rich.live.Live<rich.text.Text> = empty_display()
     priv next_id: u64 = 0
 }
 
@@ -108,8 +110,41 @@ pub fn Progress.new(columns: Vec<ColumnSpec> = [], options: ProgressOptions = Pr
         disable: options.disable, expand: options.expand
     }
 }
-pub fn Progress.start(mut p: Progress) { p.is_started = !p.disable }
-pub fn Progress.stop(mut p: Progress) { p.is_started = false }
+priv fn progress_frame(p: Progress) -> rich.text.Text fails { rich.errors.MarkupError } {
+    let group = p.get_renderable()?
+    let frame = group.__rich_console__(p.console,p.console.options())?
+    frame.remove_suffix("\n")
+    frame.end = "\n"
+    frame
+}
+
+pub fn Progress.start(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
+    if p.disable || p.live.is_started { return }
+    let frame = progress_frame(p)?
+    p.live = rich.live.Live.new(frame,console: p.console.clone(),auto_refresh: p.auto_refresh,
+        refresh_per_second: p.refresh_per_second,transient: p.transient,
+        redirect_stdout: p.redirect_stdout,redirect_stderr: p.redirect_stderr)
+    p.live.start(true)?
+    p.console = p.live.console.clone()
+    p.is_started = true
+}
+pub fn Progress.stop(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
+    if p.disable || !p.is_started { return }
+    let frame = progress_frame(p)?
+    p.live.renderable = move frame
+    p.live.console = p.console.clone()
+    p.live.stop()?
+    p.console = p.live.console.clone()
+    if p.transient && !p.console.is_terminal() && !p.console.is_jupyter() { p.console.line()? }
+    p.is_started = false
+}
+pub fn Progress.refresh(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
+    if !p.is_started || p.disable { return }
+    let frame = progress_frame(p)?
+    p.live.console = p.console.clone()
+    p.live.update(frame,true)?
+    p.console = p.live.console.clone()
+}
 pub fn Progress.finished(p: Progress) -> bool {
     for task in p.tasks { if !task.finished() { return false } }
     true
@@ -185,6 +220,7 @@ priv fn apply(mut task: Task, changes: Update, period: f64) {
 pub fn Progress.update(mut p: Progress, task_id: TaskID, changes: Update = Update {}) needs { std.sys.Stdio } fails { NotFound,std.sys.IoError,rich.errors.MarkupError } {
     apply_changes(mut p,task_id,changes)?
     if changes.refresh { p.refresh()? }
+    else if p.auto_refresh && p.is_started && (p.console.get_time()-p.live.last_refresh)*p.refresh_per_second >= 1.0 { p.refresh()? }
 }
 priv fn apply_changes(mut p: Progress, task_id: TaskID, changes: Update) fails { NotFound } {
     let i = find_task(p,task_id)?
@@ -242,7 +278,9 @@ test "custom columns, task fields and a supplied clock" {
     let id = progress.add_task("Copy",true,.Some(10.0),2.0,true,fields)
     assert progress.tasks[0].get_time() == 27.0
     provide { std.sys.Stdio.Capture } { progress.update(id,advance: .Some(3.0))? }
-    let table = progress.get_renderable()?
+    let group = progress.get_renderable()?
+    assert group.renderables.len() == 1
+    let table = group.renderables[0]
     assert table.columns.len() == 2
     assert table.columns[0].cells[0].contains("Copy files")
     assert table.columns[1].cells[0].contains("5/10")

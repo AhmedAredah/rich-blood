@@ -1,0 +1,164 @@
+namespace rich.console
+
+// Blood requires a concrete implementation for each self type. Renderables
+// with a custom conversion implement RichCast next to their definition.
+impl<T: std.Clone> RichCast<Vec<T>> for Vec<T> {
+    fn __rich__(value: Self) -> Vec<T> { value.clone() }
+}
+impl RichCast<bool> for bool {
+    fn __rich__(value: Self) -> bool { value }
+}
+impl RichCast<f64> for f64 {
+    fn __rich__(value: Self) -> f64 { value }
+}
+impl RichCast<i64> for i64 {
+    fn __rich__(value: Self) -> i64 { value }
+}
+impl RichCast<rich.__main__.ColorBox> for rich.__main__.ColorBox {
+    fn __rich__(value: Self) -> rich.__main__.ColorBox { value.clone() }
+}
+impl<T: std.Clone> RichCast<rich.align.Align<T>> for rich.align.Align<T> {
+    fn __rich__(value: Self) -> rich.align.Align<T> { value.clone() }
+}
+impl<T: std.Clone> RichCast<rich.align.VerticalCenter<T>> for rich.align.VerticalCenter<T> {
+    fn __rich__(value: Self) -> rich.align.VerticalCenter<T> { value.clone() }
+}
+impl RichCast<rich.bar.Bar> for rich.bar.Bar {
+    fn __rich__(value: Self) -> rich.bar.Bar { value.clone() }
+}
+impl RichCast<rich.columns.Columns> for rich.columns.Columns {
+    fn __rich__(value: Self) -> rich.columns.Columns { value.clone() }
+}
+impl<T: std.Clone> RichCast<rich.console.Group<T>> for rich.console.Group<T> {
+    fn __rich__(value: Self) -> rich.console.Group<T> { value.clone() }
+}
+impl RichCast<rich.console.NewLine> for rich.console.NewLine {
+    fn __rich__(value: Self) -> rich.console.NewLine { value.clone() }
+}
+impl RichCast<rich.console.ScreenUpdate> for rich.console.ScreenUpdate {
+    fn __rich__(value: Self) -> rich.console.ScreenUpdate { value.clone() }
+}
+impl<T: std.Clone> RichCast<rich.constrain.Constrain<T>> for rich.constrain.Constrain<T> {
+    fn __rich__(value: Self) -> rich.constrain.Constrain<T> { value.clone() }
+}
+impl RichCast<rich.containers.Lines> for rich.containers.Lines {
+    fn __rich__(value: Self) -> rich.containers.Lines { value.clone() }
+}
+impl<T: std.Clone> RichCast<rich.containers.Renderables<T>> for rich.containers.Renderables<T> {
+    fn __rich__(value: Self) -> rich.containers.Renderables<T> { value.clone() }
+}
+impl RichCast<rich.control.Control> for rich.control.Control {
+    fn __rich__(value: Self) -> rich.control.Control { value.clone() }
+}
+impl RichCast<rich.emoji.Emoji> for rich.emoji.Emoji {
+    fn __rich__(value: Self) -> rich.emoji.Emoji { value.clone() }
+}
+impl RichCast<rich.layout.Layout> for rich.layout.Layout {
+    fn __rich__(value: Self) -> rich.layout.Layout { value.clone() }
+}
+impl<T: std.Clone> RichCast<rich.live_render.LiveRender<T>> for rich.live_render.LiveRender<T> {
+    fn __rich__(value: Self) -> rich.live_render.LiveRender<T> { value.clone() }
+}
+impl RichCast<rich.markdown.BlockQuote> for rich.markdown.BlockQuote {
+    fn __rich__(value: Self) -> rich.markdown.BlockQuote { value.clone() }
+}
+impl RichCast<rich.markdown.CodeBlock> for rich.markdown.CodeBlock {
+    fn __rich__(value: Self) -> rich.markdown.CodeBlock { value.clone() }
+}
+impl RichCast<rich.markdown.Heading> for rich.markdown.Heading {
+    fn __rich__(value: Self) -> rich.markdown.Heading { value.clone() }
+}
+impl RichCast<rich.markdown.HorizontalRule> for rich.markdown.HorizontalRule {
+    fn __rich__(value: Self) -> rich.markdown.HorizontalRule { value.clone() }
+}
+impl RichCast<rich.markdown.ImageItem> for rich.markdown.ImageItem {
+    fn __rich__(value: Self) -> rich.markdown.ImageItem { value.clone() }
+}
+impl RichCast<rich.markdown.ListElement> for rich.markdown.ListElement {
+    fn __rich__(value: Self) -> rich.markdown.ListElement { value.clone() }
+}
+impl RichCast<rich.markdown.Markdown> for rich.markdown.Markdown {
+    fn __rich__(value: Self) -> rich.markdown.Markdown { value.clone() }
+}
+impl RichCast<rich.markdown.MarkdownElement> for rich.markdown.MarkdownElement {
+    fn __rich__(value: Self) -> rich.markdown.MarkdownElement { value.clone() }
+}
+impl RichCast<rich.markdown.Paragraph> for rich.markdown.Paragraph {
+    fn __rich__(value: Self) -> rich.markdown.Paragraph { value.clone() }
+}
+impl RichCast<rich.markdown.TableElement> for rich.markdown.TableElement {
+    fn __rich__(value: Self) -> rich.markdown.TableElement { value.clone() }
+}
+impl<T: std.Clone> RichCast<rich.padding.Padding<T>> for rich.padding.Padding<T> {
+    fn __rich__(value: Self) -> rich.padding.Padding<T> { value.clone() }
+}
+impl<T: std.Clone> RichCast<rich.panel.Panel<T>> for rich.panel.Panel<T> {
+    fn __rich__(value: Self) -> rich.panel.Panel<T> { value.clone() }
+}
+impl<T: std.Clone> RichCast<rich.pretty.Pretty<T>> for rich.pretty.Pretty<T> {
+    fn __rich__(value: Self) -> rich.pretty.Pretty<T> { value.clone() }
+}
+impl RichCast<rich.progress_bar.ProgressBar> for rich.progress_bar.ProgressBar {
+    fn __rich__(value: Self) -> rich.progress_bar.ProgressBar { value.clone() }
+}
+impl RichCast<rich.rule.Rule> for rich.rule.Rule {
+    fn __rich__(value: Self) -> rich.rule.Rule { value.clone() }
+}
+impl<T: std.Clone> RichCast<rich.screen.Screen<T>> for rich.screen.Screen<T> {
+    fn __rich__(value: Self) -> rich.screen.Screen<T> { value.clone() }
+}
+impl RichCast<rich.segment.SegmentLines> for rich.segment.SegmentLines {
+    fn __rich__(value: Self) -> rich.segment.SegmentLines { value.clone() }
+}
+impl RichCast<rich.segment.Segments> for rich.segment.Segments {
+    fn __rich__(value: Self) -> rich.segment.Segments { value.clone() }
+}
+impl RichCast<rich.spinner.Spinner> for rich.spinner.Spinner {
+    fn __rich__(value: Self) -> rich.spinner.Spinner { value.clone() }
+}
+impl<T: std.Clone> RichCast<rich.styled.Styled<T>> for rich.styled.Styled<T> {
+    fn __rich__(value: Self) -> rich.styled.Styled<T> { value.clone() }
+}
+impl RichCast<rich.syntax.Syntax> for rich.syntax.Syntax {
+    fn __rich__(value: Self) -> rich.syntax.Syntax { value.clone() }
+}
+impl RichCast<rich.table.Cell> for rich.table.Cell {
+    fn __rich__(value: Self) -> rich.table.Cell { value.clone() }
+}
+impl RichCast<rich.table.Table> for rich.table.Table {
+    fn __rich__(value: Self) -> rich.table.Table { value.clone() }
+}
+impl RichCast<rich.traceback.Traceback> for rich.traceback.Traceback {
+    fn __rich__(value: Self) -> rich.traceback.Traceback { value.clone() }
+}
+impl RichCast<rich.tree.Tree> for rich.tree.Tree {
+    fn __rich__(value: Self) -> rich.tree.Tree { value.clone() }
+}
+impl RichCast<u64> for u64 {
+    fn __rich__(value: Self) -> u64 { value }
+}
+
+test "rich_cast preserves native renderables without custom conversions" {
+    let panel = rich.panel.Panel.fit("example")
+    let same = rich.protocol.rich_cast(panel)
+    assert !same.expand && same.renderable == "example"
+    let table = rich.table.Table.new(["header"])
+    let copied = rich.protocol.rich_cast(table)
+    assert copied.columns[0].header == "header"
+    let number: u64 = 42
+    assert rich.protocol.rich_cast(number) == 42
+}
+
+priv struct CustomMessage { text: str }
+impl RichCast<rich.text.Text> for CustomMessage {
+    fn __rich__(value: Self) -> rich.text.Text { rich.text.Text.new(value.text) }
+}
+test "custom rich conversions render inside and outside panels" {
+    provide { std.sys.Stdio.Capture } {
+        let console = Console.new()
+        let message = CustomMessage { text: "Foo" }
+        console.print(rich.protocol.rich_cast(message))?
+        console.print(rich.panel.Panel.fit(rich.protocol.rich_cast(message),padding: [0]))?
+        assert std.sys.Stdio.Capture.stdout_text()? == "Foo\n╭───╮\n│Foo│\n╰───╯\n"
+    }
+}
