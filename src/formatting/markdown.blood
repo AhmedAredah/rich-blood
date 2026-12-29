@@ -25,7 +25,7 @@ pub fn Markdown.new(markup: str, options: MarkdownOptions = MarkdownOptions {}) 
         style: options.style.clone(),
         hyperlinks: options.hyperlinks,
         inline_code_lexer: options.inline_code_lexer.clone(),
-        inline_code_theme: options.inline_code_theme.clone(),
+        inline_code_theme: if options.inline_code_theme.is_empty() { options.code_theme.clone() } else { options.inline_code_theme.clone() },
     }
 }
 pub struct MarkdownContext {
@@ -78,9 +78,9 @@ impl rich.console.ConsoleRenderable for Paragraph {
 }
 impl rich.console.ConsoleRenderable for Heading {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
-        let title = formatted(value.text,console,options.max_width,if value.tag == "h1" { "center" } else { "left" })
-        title.stylize_before("markdown.${value.tag}",0,.None)
-        title
+        let title = value.text.clone()
+        title.stylize_before("markdown.${value.tag}")
+        formatted(title,console,options.max_width,if value.tag == "h1" { "center" } else { "left" })
     }
 }
 impl rich.console.ConsoleRenderable for CodeBlock {
@@ -121,45 +121,16 @@ pub fn ListItem.render_number(item: ListItem, console: rich.console.Console, opt
 impl rich.console.ConsoleRenderable for Markdown {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let result = rich.text.Text { end: "", style: value.style.clone() }
-        let last_list = false
-        let last_rule = false
-        for block in blocks_for(value) {
-            let inset = block.quote*4 + std.text.char_count(block.prefix)
-            let width = options.max_width - std.num.min(inset,options.max_width)
-            let opts = options.update_width(width)
-            let separate = !result.plain.is_empty() || block.nested || block.quote > 0 || block.kind == "table"
-            if separate && !(last_list && block.nested) && !last_rule { result.append("\n","") }
-            last_list = block.nested
-            last_rule = block.kind == "rule"
-            let content = rich.text.Text {}
-            if block.kind == "heading" {
-                let heading = Heading { tag: block.info.clone(), text: block.text.clone() }
-                content = heading.__rich_console__(console,opts)?
-            } else if block.kind == "code" {
-                let code = CodeBlock.create(value,Token { r#type: "fence", info: block.info.clone() })
-                code.text = block.text.clone()
-                content = code.__rich_console__(console,opts)?
-            } else if block.kind == "rule" {
-                content = rich.text.Text { plain: std.text.repeat("-",width), style: "markdown.hr" }
-            } else if block.table is .Some(table) {
-                content = table.__rich_console__(console,opts)?
-            } else {
-                content = formatted(block.text,console,width,value.justify)
-            }
-            let lines = content.split("\n",false,true)
-            for i in 0..lines.len() {
-                if block.quote > 0 { result.append(std.text.repeat("▌ ",block.quote),"markdown.block_quote") }
-                if block.nested {
-                    if i == 0 {
-                        result.append(block.prefix,if block.prefix.contains("•") { "markdown.item.bullet" } else { "markdown.item.number" })
-                    } else {
-                        result.append(std.text.repeat(" ",std.text.char_count(block.prefix)),"markdown.item.number")
-                    }
+        for element in blocks_for(value,console) {
+            let text = element.__rich_console__(console,options)?
+            if !text.style.is_empty() && text.plain.contains("\n") {
+                let lines = text.split("\n",false,true)
+                for i in 0..lines.len() {
+                    if i > 0 { result.append("\n","") }
+                    result.append_text(lines.lines[i])
                 }
-                result.append_text(lines.lines[i])
-                result.append("\n","")
-            }
-            if last_rule { result.append("\n","") }
+            } else { result.append_text(text) }
+            if !text.end.is_empty() { result.append(text.end,"") }
         }
         result
     }

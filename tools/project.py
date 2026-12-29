@@ -19,7 +19,14 @@ def pinned_reference():
         != (ROOT / "UPSTREAM").read_text(encoding="utf-8").strip()
     ):
         raise SystemExit("Check out the Rich revision recorded in UPSTREAM")
-    if git("status", "--porcelain", "--untracked-files=all", "--", "rich"):
+    if git(
+        "status",
+        "--porcelain",
+        "--untracked-files=all",
+        "--",
+        "rich",
+        "tests/test_markdown.py",
+    ):
         raise SystemExit(
             f"Modified or untracked reference sources under {path / 'rich'}"
         )

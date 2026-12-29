@@ -4,7 +4,12 @@ priv struct InlineState {
     text: rich.text.Text = rich.text.Text {}
     stack: Vec<str> = []
     links: Vec<str> = []
-    images: Vec<(i64,str)> = []
+    images: Vec<ImageItem> = []
+    image_depth: u64 = 0
+    length: i64 = 0
+    link_start: i64 = 0
+    link_span: u64 = 0
+    unsafe_link: bool = false
     source: str
     cursor: u64 = 0
     hyperlinks: bool
@@ -14,24 +19,107 @@ priv struct InlineState {
 
 priv fn utf8(bytes: [u8]) -> str { std.bytes.to_str(bytes) ?? "" }
 priv fn token_text(mut s: InlineState, content: str, style: str) {
-    let start = s.text.len()
-    s.text.append(content,style)
-    for name in s.stack { s.text.stylize(name,start,.None) }
+    let clean = rich.control.strip_control_codes(content)
+    if clean.is_empty() { return }
+    let start = s.length
+    s.length += std.text.char_count(clean).to_i64()
+    s.text.plain.push(clean)
+    if !style.is_empty() { s.text.spans.push(rich.text.Span { start, end: s.length, style: style.clone() }) }
+    for name in s.stack {
+        if !name.is_empty() { s.text.spans.push(rich.text.Span { start, end: s.length, style: name.clone() }) }
+    }
+}
+priv fn hex_byte(byte: u8) -> bool {
+    (byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 70) || (byte >= 97 && byte <= 102)
+}
+priv fn address_text(raw: str) -> str {
+    let result = ""
+    let start: u64 = 0
+    let digits = "0123456789ABCDEF"
+    for i in 0..raw.len() {
+        let byte = raw.byte(i)
+        let invalid_escape = byte == 37 && (i+2 >= raw.len() || !hex_byte(raw.byte(i+1)) || !hex_byte(raw.byte(i+2)))
+        if !invalid_escape && byte > 32 && byte < 127 && byte != 34 && byte != 60 && byte != 62 && byte != 92 && byte != 94 && byte != 96 && byte != 123 && byte != 124 && byte != 125 { continue }
+        if start < i { result.push(raw[start..i]) }
+        result.push("%")
+        let high = byte.to_u64()/16
+        let low = byte.to_u64()%16
+        result.push(digits[high..high+1])
+        result.push(digits[low..low+1])
+        start = i+1
+    }
+    if start == 0 { return raw.clone() }
+    result.push(raw[start..raw.len()])
+    result
+}
+
+priv fn link_style(address: str) -> str {
+    if address.is_empty() { "markdown.link_url" } else { "markdown.link_url link $address" }
+}
+
+priv fn link_suffix(mut s: InlineState, dest: str) {
+    token_text(mut s," (","")
+    token_text(mut s,dest,"markdown.link_url")
+    token_text(mut s,")","")
+}
+
+// The parser emits styled children for image alt text. Rich uses the original
+// label, including literal Markdown punctuation and nested brackets.
+priv fn image_alt(mut s: InlineState) -> str {
+    let found: Option<u64> = try s.source.find_from("![",s.cursor)
+    let .Some(at) = found else { return "" }
+    let depth: u64 = 1
+    let i = at+2
+    while i < s.source.len() {
+        let b = s.source.byte(i)
+        if b == 92 { i += 2; continue }
+        if b == 91 { depth += 1 }
+        if b == 93 {
+            depth -= 1
+            if depth == 0 {
+                s.cursor = i+1
+                return s.source[at+2..i].clone()
+            }
+        }
+        i += 1
+    }
+    ""
+}
+
+priv fn skip_literal_images(mut s: InlineState, content: str) {
+    if content.contains("![") {
+        if (try s.source.find_from(content,s.cursor)) is .Ok(found) { s.cursor = found+content.len() }
+    }
 }
 priv fn parse_inline(mut s: InlineState, event: md.Inline) {
+    if s.image_depth > 0 {
+        if event is .Image { .. } { s.image_depth += 1 }
+        if event is .EndImage { s.image_depth -= 1 }
+        return
+    }
     match event {
-        .Text { text } => { token_text(mut s,utf8(text),"") }
-        .Html { .. } => {}
+        .Text { text } => {
+            let content = utf8(text)
+            skip_literal_images(mut s,content)
+            token_text(mut s,content,"")
+        }
+        .Html { text } => {
+            let tag = utf8(text)
+            if tag == "<kbd>" { s.stack.push("markdown.kbd") }
+            else if tag == "</kbd>" && !s.stack.is_empty() { let _ = s.stack.pop() ?? "" }
+        }
         .Code { text } => {
-            if s.lexer.is_empty() { token_text(mut s,utf8(text),"markdown.code") }
+            let content = utf8(text)
+            skip_literal_images(mut s,content)
+            if s.lexer.is_empty() { token_text(mut s,content,"markdown.code") }
             else {
-                let content = utf8(text)
                 let syntax = rich.syntax.Syntax.new(content,s.lexer,theme: s.theme.clone())
                 let code = syntax.highlight(content)
                 code.rstrip()
                 code.stylize_before("markdown.code")
-                for style in s.stack { code.stylize_before(style) }
-                let _ = s.text.append_text(code)
+                let start = s.length
+                token_text(mut s,code.plain,code.style)
+                for span in code.spans { s.text.spans.push(span.r#move(start)) }
             }
         }
         .Break { kind } => { token_text(mut s,if kind is .Hard { "\n" } else { " " },"") }
@@ -50,56 +138,79 @@ priv fn parse_inline(mut s: InlineState, event: md.Inline) {
             }
             if !explicit { token_text(mut s,address,"") }
             else {
-                let dest = if kind is .Email { "mailto:$address" } else { address.clone() }
-                let style = if safe && s.hyperlinks { "link $dest" } else { "markdown.link" }
+                let dest = address_text(if kind is .Email { "mailto:$address" } else { address.clone() })
+                let style = if safe && s.hyperlinks { link_style(dest) } else { "markdown.link" }
                 token_text(mut s,address,style)
-                if !s.hyperlinks { token_text(mut s," ($dest)","markdown.link_url") }
+                if !s.hyperlinks { link_suffix(mut s,dest) }
             }
         }
         .Link { dest, safe, .. } => {
-            let address = utf8(dest)
+            let raw = utf8(dest)
+            let address = address_text(raw)
             s.links.push(address.clone())
-            s.stack.push(if safe && s.hyperlinks { "link $address" } else { "markdown.link" })
+            s.unsafe_link = !safe
+            if !safe { token_text(mut s,"[","") }
+            s.link_start = s.length
+            s.link_span = s.text.spans.len()
+            s.stack.push(if safe && s.hyperlinks { link_style(address) } else { "" })
         }
         .EndLink => {
             let _ = s.stack.pop() ?? ""
             let address = s.links.pop() ?? ""
-            if !s.hyperlinks && !address.is_empty() { token_text(mut s," ($address)","markdown.link_url") }
+            if s.unsafe_link {
+                token_text(mut s,"]($address)","")
+                s.unsafe_link = false
+            } else if !s.hyperlinks {
+                s.text.spans.truncate(s.link_span)
+                s.text.stylize("markdown.link",s.link_start)
+                for name in s.stack { s.text.stylize(name,s.link_start) }
+                link_suffix(mut s,address)
+            }
         }
         .Image { dest, safe, .. } => {
-            let address = utf8(dest)
-            token_text(mut s,"🌆 ","")
-            let start = s.text.len()
-            s.images.push((start,address.clone()))
-            s.stack.push(if safe && s.hyperlinks { "link $address" } else { "" })
+            let alt = image_alt(mut s)
+            let address = address_text(utf8(dest))
+            if safe {
+                let image = ImageItem.new(address,s.hyperlinks)
+                if !s.links.is_empty() && s.hyperlinks { image.link = s.links[s.links.len()-1].clone() }
+                image.text = rich.text.Text.new(alt)
+                for name in s.stack { image.text.stylize(name) }
+                s.images.push(move image)
+            } else { token_text(mut s,"![$alt]($address)","") }
+            s.image_depth = 1
         }
-        .EndImage => {
-            let image = s.images.pop() ?? (0,"")
-            if s.text.len() == image.0 {
-                let name = ""
-                for part in image.1.split("/") { if !part.is_empty() { name = part.clone() } }
-                token_text(mut s,name,"")
-            }
-            let _ = s.stack.pop() ?? ""
-            token_text(mut s," ","")
-        }
+        .EndImage => {}
     }
 }
-priv fn inlines_for(mut inlines: md.Inlines, source: [u8], value: Markdown, cell: bool) -> rich.text.Text {
+priv fn inlines_for(mut inlines: md.Inlines, source: [u8], value: Markdown, cell: bool) -> InlineState {
     let state = InlineState { source: utf8(source), hyperlinks: value.hyperlinks, lexer: value.inline_code_lexer.clone(),
         theme: if value.inline_code_theme.is_empty() { value.code_theme.clone() } else { value.inline_code_theme.clone() } }
     if cell { inlines.parse_cell(source, |ev| { parse_inline(mut state,ev) }) }
     else { inlines.parse(source, |ev| { parse_inline(mut state,ev) }) }
-    state.text.clone()
+    move state
 }
 
-priv fn parse_table(batch: md.Batch, mut inlines: md.Inlines, raw: [u8], layout: md.TableLayout, value: Markdown) -> TableElement {
+priv fn emit_images(mut doc: Document, mut inline: InlineState, style: str = "") {
+    for image in mut inline.images {
+        if !style.is_empty() { image.text.stylize_before(style) }
+        if doc.new_line { doc.roots.push(.Text(rich.text.Text { plain: "\n", end: "" })) }
+        doc.roots.push(.ImageItem(image.clone()))
+        doc.new_line = false
+    }
+}
+priv fn cell_content(mut doc: Document, mut inlines: md.Inlines, source: [u8], value: Markdown) -> rich.text.Text {
+    let inline = inlines_for(mut inlines,source,value,true)
+    emit_images(mut doc,mut inline)
+    doc.new_line = true
+    move inline.text
+}
+priv fn parse_table(mut doc: Document, batch: md.Batch, mut inlines: md.Inlines, raw: [u8], layout: md.TableLayout, value: Markdown) -> TableElement {
     let header = TableRowElement.new()
     let body = TableBodyElement.new()
     for column in layout.start..layout.end {
         let spec = batch.columns[column]
         let justify = match spec.align { .Right => "right", .Center => "center", .Left => "left", .None => "default" }
-        let content = inlines_for(mut inlines,spec.cell.slice(raw),value,true)
+        let content = cell_content(mut doc,mut inlines,spec.cell.slice(raw),value)
         header.cells.push(TableDataElement { content, justify })
     }
     let at = layout.body
@@ -110,7 +221,7 @@ priv fn parse_table(batch: md.Batch, mut inlines: md.Inlines, raw: [u8], layout:
         md.split_table_row(source,mut spans)
         let row = TableRowElement.new()
         for i in 0..header.cells.len() {
-            let content = if i < spans.len() { inlines_for(mut inlines,spans[i].slice(source),value,true) } else { rich.text.Text {} }
+            let content = if i < spans.len() { cell_content(mut doc,mut inlines,spans[i].slice(source),value) } else { rich.text.Text {} }
             row.cells.push(TableDataElement { content, justify: header.cells[i].justify.clone() })
         }
         body.rows.push(move row)
@@ -119,67 +230,119 @@ priv fn parse_table(batch: md.Batch, mut inlines: md.Inlines, raw: [u8], layout:
     TableElement { header: .Some(TableHeaderElement { row: .Some(move header) }), body: .Some(move body) }
 }
 
-priv struct Block {
-    kind: str
-    text: rich.text.Text = rich.text.Text {}
-    info: str = ""
-    prefix: str = ""
-    quote: u64 = 0
-    table: Option<TableElement> = .None
-    nested: bool = false
+// The event stream closes each final list item together with its list.
+// Retain the container hierarchy until rendering determines each child's width.
+priv struct Container {
+    quote: bool = false
+    task: str = ""
+    children: Vec<Element> = []
+    items: Vec<ListItem> = []
+    start: Option<u64> = .None
 }
-priv struct ListState { number: Option<u64> = .None, prefix: str = "" }
-priv fn blocks_for(value: Markdown) -> Vec<Block> {
-    let blocks: Vec<Block> = []
-    let lists: Vec<ListState> = []
-    let quote: u64 = 0
+priv struct Document {
+    frames: Vec<Container> = []
+    roots: Vec<Element> = []
+    new_line: bool = false
+}
+
+priv fn emit(mut doc: Document, move child: Element, new_line: bool = true) {
+    if doc.frames.is_empty() {
+        if doc.new_line { doc.roots.push(.Text(rich.text.Text { plain: "\n", end: "" })) }
+        doc.roots.push(move child)
+    } else {
+        let i = doc.frames.len()-1
+        doc.frames[i].children.push(move child)
+    }
+    doc.new_line = new_line
+}
+
+priv fn end_item(mut doc: Document, console: rich.console.Console) {
+    if doc.frames.is_empty() { return }
+    let i = doc.frames.len()-1
+    let children = std.mem.replace(mut doc.frames[i].children,[])
+    let style = console.get_style("markdown.item") ?? rich.style.Style.null()
+    doc.frames[i].items.push(ListItem { style, text: rich.text.Text {}, elements: move children })
+    doc.new_line = true
+}
+priv fn close_container(mut doc: Document, console: rich.console.Console) {
+    let frame = doc.frames.pop() ?? Container {}
+    if frame.quote {
+        let style = console.get_style("markdown.block_quote") ?? rich.style.Style.null()
+        emit(mut doc,.BlockQuote(BlockQuote { style, elements: move frame.children }))
+    } else {
+        let list_type = if frame.start.is_some() { "ordered_list_open" } else { "bullet_list_open" }
+        emit(mut doc,.ListElement(ListElement { list_type, list_start: frame.start ?? 1, items: move frame.items }))
+    }
+}
+
+priv fn blocks_for(value: Markdown, console: rich.console.Console) -> Vec<Element> {
+    let doc = Document {}
     md.parse_events(value.markup,.Gfm) { batch, mut inlines =>
-        for event in batch.events {
+        for index in 0..batch.events.len() {
+            let event = batch.events[index]
             match event {
-                .Quote { count } => { quote += count }
-                .EndQuote { count } => { quote -= std.num.min(quote,count) }
-                .EndList { count, .. } => {
-                    for i in 0..count { let _ = lists.pop() ?? ListState {} }
+                .Quote { count } => {
+                    for i in 0..count { doc.frames.push(Container { quote: true }) }
                 }
-                .Item { kind, position, .. } => {
+                .EndQuote { count } => {
+                    for i in 0..count { close_container(mut doc,console) }
+                }
+                .EndList { count, .. } => {
+                    for i in 0..count { end_item(mut doc,console); close_container(mut doc,console) }
+                }
+                .Item { kind, position, task } => {
                     if position is .First { .. } {
                         let n: Option<u64> = if kind is .Ordered { start } { .Some(start) } else { .None }
-                        lists.push(ListState { number: n })
+                        doc.frames.push(Container { start: n })
                     }
-                    if !lists.is_empty() {
-                        let idx = lists.len()-1
-                        if lists[idx].number is .Some(n) {
-                            lists[idx].prefix = " $n "
-                            lists[idx].number = .Some(n+1)
-                        } else { lists[idx].prefix = " • " }
+                    let i = doc.frames.len()-1
+                    doc.frames[i].task = match task {
+                        .Checked => {
+                            let source = batch.sources[index]
+                            let original = value.markup[source.start..source.end]
+                            if original.contains("[X]") { "[X] " } else { "[x] " }
+                        }
+                        .Unchecked => "[ ] "
+                        .None => ""
                     }
                 }
-                .EndItem => ()
+                .EndItem => { end_item(mut doc,console) }
                 .Para { text, .. } => {
-                    let prefix = ""
-                    for i in 0..lists.len() {
-                        prefix.push(lists[i].prefix)
-                        lists[i].prefix = std.text.repeat(" ",std.text.char_count(lists[i].prefix))
+                    let inline = inlines_for(mut inlines,text.slice(batch.text),value,false)
+                    emit_images(mut doc,mut inline)
+                    let content = move inline.text
+                    if !doc.frames.is_empty() {
+                        let i = doc.frames.len()-1
+                        if !doc.frames[i].task.is_empty() {
+                            let marked = rich.text.Text.new(doc.frames[i].task)
+                            marked.append_text(content)
+                            content = move marked
+                            doc.frames[i].task = ""
+                        }
                     }
-                    let content = inlines_for(mut inlines,text.slice(batch.text),value,false)
-                    blocks.push(Block { kind: "p", text: content, prefix, quote, nested: !lists.is_empty() })
+                    content.stylize_before("markdown.paragraph")
+                    emit(mut doc,.Paragraph(Paragraph { text: move content, justify: value.justify.clone() }))
                 }
                 .Heading { level, text } => {
-                    let content = inlines_for(mut inlines,text.slice(batch.text),value,false)
-                    blocks.push(Block { kind: "heading", info: "h$level", text: content, quote })
+                    let inline = inlines_for(mut inlines,text.slice(batch.text),value,false)
+                    emit_images(mut doc,mut inline,"markdown.h$level")
+                    let content = move inline.text
+                    emit(mut doc,.Heading(Heading { tag: "h$level", text: move content }))
                 }
                 .Code { info, text } => {
-                    let content = utf8(text.slice(batch.text))
-                    blocks.push(Block { kind: "code", info: utf8(info.slice(batch.text)).trim(), text: rich.text.Text.new(std.text.trim_end(content)), quote })
+                    let code = CodeBlock.create(value,Token { r#type: "fence", info: utf8(info.slice(batch.text)).trim() })
+                    code.text = rich.text.Text.new(std.text.trim_end(utf8(text.slice(batch.text))))
+                    emit(mut doc,.CodeBlock(move code))
                 }
-                .Rule => { blocks.push(Block { kind: "rule", quote }) }
-                .Raw { text } => { blocks.push(Block { kind: "p", text: rich.text.Text.new(utf8(text.slice(batch.text)).trim()), quote }) }
+                .Rule => { emit(mut doc,.HorizontalRule(HorizontalRule {}),false) }
+                .Raw { .. } => { emit(mut doc,.UnknownElement(UnknownElement {})) }
                 .Table { text, layout } => {
-                    let table = parse_table(batch,mut inlines,text.slice(batch.text),layout,value)
-                    blocks.push(Block { kind: "table", table: .Some(move table), quote })
+                    let table = parse_table(mut doc,batch,mut inlines,text.slice(batch.text),layout,value)
+                    doc.new_line = true
+                    emit(mut doc,.TableElement(move table))
                 }
             }
         }
     }
-    blocks
+    move doc.roots
 }

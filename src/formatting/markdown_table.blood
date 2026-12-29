@@ -44,19 +44,26 @@ pub fn TableElement.on_child_close(mut table: TableElement, context: MarkdownCon
 }
 impl rich.console.ConsoleRenderable for TableElement {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
-        let table = rich.table.Table { box: .Some(rich.box.SIMPLE()), pad_edge: false, collapse_padding: true, style: "markdown.table.border", header_style: "markdown.table.header" }
+        let table = rich.table.Table { box: .Some(rich.box.SIMPLE()), pad_edge: false, collapse_padding: true, border_style: "markdown.table.border" }
         if value.header is .Some(header) {
             if header.row is .Some(row) {
                 for cell in row.cells {
-                    let col = rich.table.Column { header: cell.content.markup(), justify: if cell.justify == "default" { "left" } else { cell.justify.clone() } }
+                    let heading = cell.content.clone()
+                    heading.justify = cell.justify.clone()
+                    heading.stylize("markdown.table.header")
+                    let col = rich.table.Column { styled_header: .Some(move heading) }
                     table.columns.push(move col)
                 }
             }
         }
         if value.body is .Some(body) {
             for row in body.rows {
-                let values: Vec<str> = []
-                for cell in row.cells { values.push(cell.content.markup()) }
+                let values: Vec<rich.text.Text> = []
+                for cell in row.cells {
+                    let content = cell.content.clone()
+                    content.justify = cell.justify.clone()
+                    values.push(move content)
+                }
                 table.add_row(values)
             }
         }

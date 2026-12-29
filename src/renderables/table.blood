@@ -69,6 +69,7 @@ impl rich.console.ConsoleRenderable for Cell {
 
 pub struct Column {
     pub header: str = ""
+    pub styled_header: Option<rich.text.Text> = .None
     pub footer: str = ""
     pub header_style: str = ""
     pub footer_style: str = ""
@@ -89,7 +90,7 @@ pub struct Column {
 /// Rich copies column settings without copying the rows they describe.
 pub fn Column.duplicate(column: Column) -> Column {
     Column {
-        header: column.header.clone(), footer: column.footer.clone(),
+        header: column.header.clone(), styled_header: column.styled_header.clone(), footer: column.footer.clone(),
         header_style: column.header_style.clone(), footer_style: column.footer_style.clone(),
         style: column.style.clone(), justify: column.justify.clone(), vertical: column.vertical.clone(),
         overflow: column.overflow.clone(), width: column.width, min_width: column.min_width,
@@ -262,6 +263,17 @@ priv fn margins(t: Table, index: u64) -> (u64,u64) {
     (left,right)
 }
 
+// Keep a styled heading intact. Its literal content is never reparsed as markup.
+priv fn header_text(col: Column, console: rich.console.Console) -> rich.text.Text fails { rich.errors.MarkupError } {
+    if col.styled_header is .Some(text) { return text.clone() }
+    console.render_str(col.header,highlight: .Some(col.highlight))?
+}
+priv fn widest(text: rich.text.Text) -> u64 {
+    let width: u64 = 0
+    for line in text.plain.split("\n") { width = std.num.max(width,rich.cells.cell_len(line,"auto")) }
+    width
+}
+
 priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> Vec<u64> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let widths: Vec<u64> = []
     let edges: u64 = if t.show_edge { 2 } else { 0 }
@@ -271,14 +283,12 @@ priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> V
     for i in 0..t.columns.len() {
         let col = t.columns[i]
         let pad = margins(t,i)
-        let texts = col.cells.clone()
-        if t.show_header { texts.push(col.header.clone()) }
-        if t.show_footer { texts.push(col.footer.clone()) }
-        let natural: u64 = 0
-        for j in 0..texts.len() {
-            if col.renderables.lookup(j).is_some() { continue }
-            let parsed = console.render_str(texts[j],highlight: .Some(col.highlight))?
-            for line in parsed.plain.split("\n") { natural = std.num.max(natural, rich.cells.cell_len(line, "auto")) }
+        let natural: u64 = if t.show_header { widest(header_text(col,console)?) } else { 0 }
+        if t.show_footer { natural = std.num.max(natural,widest(console.render_str(col.footer,highlight: .Some(col.highlight))?)) }
+        for j in 0..col.cells.len() {
+            if col.renderables.contains(j) { continue }
+            let parsed = console.render_str(col.cells[j],highlight: .Some(col.highlight))?
+            natural = std.num.max(natural,widest(parsed))
         }
         for index in col.renderables.keys() {
             if col.renderables.lookup(index) is .Some(cell) {
@@ -362,13 +372,13 @@ priv fn row_lines(t: Table, console: rich.console.Console, widths: Vec<u64>, row
     let p = rich.padding.Padding.unpack(t.padding) ?? (0,0,0,0)
     for i in 0..widths.len() {
         let col = t.columns[i]
-        let raw = match level { "head" => col.header.clone(), "foot" => col.footer.clone(), _ => col.cells[row].clone() }
         let pad = margins(t,i)
         let available = widths[i] - std.num.min(widths[i], pad.0 + pad.1)
-        let parsed = if level == "row" && col.renderables.lookup(row).is_some() {
-            let cell = col.renderables.lookup(row) ?? Cell.Raw("")
+        let parsed = if level == "head" { header_text(col,console)? }
+        else if level == "foot" { console.render_str(col.footer,highlight: .Some(col.highlight))? }
+        else if col.renderables.lookup(row) is .Some(cell) {
             if cell is .Text(text) { text.clone() } else { cell.__rich_console__(console,console.options().update_width(available))? }
-        } else { console.render_str(raw,highlight: .Some(col.highlight))? }
+        } else { console.render_str(col.cells[row],highlight: .Some(col.highlight))? }
         let parts = parsed.wrap(console,available,"",col.overflow,parsed.tab_size,.Some(col.no_wrap)).lines.clone()
         height = std.num.max(height,parts.len())
         columns.push(move parts)
@@ -400,6 +410,10 @@ priv fn row_lines(t: Table, console: rich.console.Console, widths: Vec<u64>, row
                 _ => "${col.style} ${t.get_row_style(console,row)}"
             }
             cell.stylize_before(base.trim(),0,.None)
+            if level == "head" && col.styled_header.is_some() && pad.1 > 0 {
+                // Alignment and inter-column padding are separate styled segments.
+                cell.stylize("none",-pad.1.to_i64())
+            }
             line.append_text(cell)
         }
         if t.show_edge { line.append(mut_parts[3],t.border_style) }
@@ -427,14 +441,15 @@ impl rich.console.ConsoleRenderable for Table {
             let col = value.columns[i]
             let pad = margins(value,i)
             let words: u64 = 0
-            let values = col.cells.clone()
-            if value.show_header { values.push(col.header.clone()) }
-            if value.show_footer { values.push(col.footer.clone()) }
-            for j in 0..values.len() {
-                if col.renderables.lookup(j).is_some() { continue }
-                let text = console.render_str(values[j],highlight: .Some(col.highlight))?
-                let m = text.measure_content(console,options)
-                words = std.num.max(words,m.minimum.to_u64())
+            if value.show_header { words = header_text(col,console)?.measure_content(console,options).minimum.to_u64() }
+            if value.show_footer {
+                let text = console.render_str(col.footer,highlight: .Some(col.highlight))?
+                words = std.num.max(words,text.measure_content(console,options).minimum.to_u64())
+            }
+            for j in 0..col.cells.len() {
+                if col.renderables.contains(j) { continue }
+                let text = console.render_str(col.cells[j],highlight: .Some(col.highlight))?
+                words = std.num.max(words,text.measure_content(console,options).minimum.to_u64())
             }
             for index in col.renderables.keys() {
                 if col.renderables.lookup(index) is .Some(cell) {

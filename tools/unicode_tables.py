@@ -164,7 +164,7 @@ if styles != {key: str(style) for key, style in DEFAULT_STYLES.items()}:
 for name in palettes:
     theme = Syntax.get_theme(name)
     keys = json.loads(next(lines))
-    if len(set(keys)) != 16 or "background" not in keys:
+    if len(set(keys)) != 22 or "background" not in keys:
         raise SystemExit(f"Incomplete syntax palette {name}")
     for key in keys:
         expected = (

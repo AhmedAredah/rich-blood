@@ -46,3 +46,15 @@ test "Markdown context dispatches inline code into the active table cell" {
         assert cell.content.spans.len() > 1
     } else { assert false }
 }
+
+// OSC 8 identifiers are generated per link. Keep the target and label intact.
+pub fn stable_links(value: str) -> str {
+    let parts = value.split("\x1b]8;id=")
+    let result = parts[0].clone()
+    for i in 1..parts.len() {
+        let at = parts[i].find(";") ?? parts[i].len()
+        result.push("\x1b]8;id=0")
+        result.push(parts[i][at..parts[i].len()])
+    }
+    result
+}

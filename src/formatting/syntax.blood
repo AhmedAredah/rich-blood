@@ -154,6 +154,7 @@ pub fn PygmentsSyntaxTheme.get_background_style(s: PygmentsSyntaxTheme) -> str {
 pub fn Syntax.highlight(s: Syntax, code: str, line_range: Option<(Option<u64>,Option<u64>)> = .None) -> rich.text.Text {
     let bounds = line_range ?? (.None,.None)
     let lexer = syntax.start(s.lexer)
+    let language = syntax.lang_from_name(s.lexer)
     let theme = Syntax.get_theme(s.theme)
     let result = rich.text.Text { style: if s.background_color.is_empty() { theme.get_background_style() } else { "on ${s.background_color}" } }
     let lines = code.split("\n")
@@ -170,7 +171,11 @@ pub fn Syntax.highlight(s: Syntax, code: str, line_range: Option<(Option<u64>,Op
         let row = rich.text.Text.new(line)
         row.expand_tabs(s.tab_size)
         let tokens: Vec<syntax.Span> = []
-        syntax.lex_line(mut lexer,row.plain,mut tokens)
+        if language is .Plain {
+            if i+1 >= (bounds.0 ?? 1) && !row.plain.is_empty() { row.stylize(theme.styles.lookup("Token.Text") ?? theme.get_style_for_token(.Plain)) }
+        } else { syntax.lex_line(mut lexer,row.plain,mut tokens) }
+        let importing = false
+        let from_module = false
         let offset: u64 = 0
         let column: i64 = 0
         for token in tokens {
@@ -181,6 +186,33 @@ pub fn Syntax.highlight(s: Syntax, code: str, line_range: Option<(Option<u64>,Op
             offset = token.end
             column = b
             let ink = theme.get_style_for_token(token.tone)
+            if language is .Python {
+                let word = row.plain[token.start..token.end]
+                if token.tone is .Keyword && (word == "import" || word == "from") {
+                    importing = word == "from" || !from_module
+                    from_module = word == "from"
+                    ink = theme.styles.lookup("Token.Keyword.Namespace") ?? ink.clone()
+                } else if token.tone is .Space {
+                    if !importing { ink = theme.styles.lookup("Token.Text") ?? ink.clone() }
+                } else if importing && (token.tone is .Plain || token.tone is .Variable || token.tone is .Type || token.tone is .Property) && word != "as" {
+                    ink = theme.styles.lookup("Token.Name.Namespace") ?? ink.clone()
+                } else if word == "as" || word == ";" { importing = false }
+                else if token.tone is .Punctuation {
+                    ink = theme.styles.lookup("Token.Punctuation") ?? ink.clone()
+                    for j in a.to_u64()..b.to_u64() {
+                        row.spans.push(rich.text.Span { start: j.to_i64(), end: j.to_i64()+1, style: ink.clone() })
+                    }
+                    continue
+                } else if token.tone is .StringLit && b-a >= 2 {
+                    let quote = word.byte(0)
+                    if (quote == 39 || quote == 34) && word.byte(word.len()-1) == quote {
+                        row.spans.push(rich.text.Span { start: a, end: a+1, style: ink.clone() })
+                        if b-a > 2 { row.spans.push(rich.text.Span { start: a+1, end: b-1, style: ink.clone() }) }
+                        row.spans.push(rich.text.Span { start: b-1, end: b, style: move ink })
+                        continue
+                    }
+                }
+            }
             if a < b && !ink.is_empty() { row.spans.push(rich.text.Span { start: a, end: b, style: move ink }) }
         }
         if !s.background_color.is_empty() { row.stylize("on ${s.background_color}") }

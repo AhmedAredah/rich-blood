@@ -281,6 +281,12 @@ pub fn SPINNERS() -> Map<str,Animation> { rich.spinner.all_animations() }
         "Token.Text.Whitespace",
         "Token.Operator",
         "Token.Name.Variable.Parameter",
+        "Token.Name.Namespace",
+        "Token.Keyword.Namespace",
+        "Token.Punctuation",
+        "Token.Name.Builtin",
+        "Token.Text",
+        "Token.Name",
     )
     emit("namespace rich.syntax")
     emit("priv fn theme_styles(name: str) -> Map<str,str> {")
