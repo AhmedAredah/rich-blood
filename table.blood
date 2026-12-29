@@ -1,0 +1,249 @@
+namespace rich.table
+
+pub struct Column {
+    pub header: str = ""
+    pub footer: str = ""
+    pub header_style: str = ""
+    pub footer_style: str = ""
+    pub style: str = ""
+    pub justify: str = "left"
+    pub vertical: str = "top"
+    pub overflow: str = "ellipsis"
+    pub width: Option<u64> = .None
+    pub min_width: Option<u64> = .None
+    pub max_width: Option<u64> = .None
+    pub ratio: Option<u64> = .None
+    pub no_wrap: bool = false
+    pub highlight: bool = false
+    pub cells: Vec<str> = []
+}
+
+pub fn Column.flexible(column: Column) -> bool { column.ratio.is_some() }
+pub struct Row { pub style: str = "", pub end_section: bool = false }
+
+pub struct Table {
+    pub columns: Vec<Column> = []
+    pub rows: Vec<Row> = []
+    pub title: str = ""
+    pub caption: str = ""
+    pub width: Option<u64> = .None
+    pub min_width: Option<u64> = .None
+    pub box: Option<rich.box.Box> = .Some(rich.box.HEAVY_HEAD())
+    pub padding: Vec<u64> = [0,1]
+    pub collapse_padding: bool = false
+    pub pad_edge: bool = true
+    pub expand: bool = false
+    pub show_header: bool = true
+    pub show_footer: bool = false
+    pub show_edge: bool = true
+    pub show_lines: bool = false
+    pub leading: u64 = 0
+    pub style: str = ""
+    pub row_styles: Vec<str> = []
+    pub header_style: str = "bold"
+    pub footer_style: str = "bold"
+    pub border_style: str = ""
+    pub title_style: str = "italic"
+    pub caption_style: str = "italic"
+    pub title_justify: str = "center"
+    pub caption_justify: str = "center"
+    pub highlight: bool = false
+}
+
+pub fn Table.new(headers: Vec<str>) -> Table {
+    let table = Table {}
+    for header in headers { table.add_column(header) }
+    table
+}
+
+pub fn Table.grid(padding: Vec<u64>) -> Table {
+    Table { padding: padding.clone(), box: .None, show_header: false, show_edge: false, collapse_padding: true, pad_edge: false }
+}
+
+pub fn Table.add_column(mut t: Table, header: str) {
+    t.columns.push(Column { header: header.clone(), cells: Vec.filled(t.rows.len(), "") })
+}
+pub fn Table.add_row(mut t: Table, renderables: Vec<str>) {
+    while t.columns.len() < renderables.len() { t.add_column("") }
+    for i in 0..t.columns.len() {
+        let text = if i < renderables.len() { renderables[i].clone() } else { "" }
+        t.columns[i].cells.push(move text)
+    }
+    t.rows.push(Row {})
+}
+pub fn Table.add_section(mut t: Table) {
+    let n = t.rows.len()
+    if n > 0 { t.rows[n - 1].end_section = true }
+}
+pub fn Table.row_count(t: Table) -> u64 { t.rows.len() }
+pub fn Table.get_row_style(t: Table, console: rich.console.Console, index: u64) -> str {
+    let row = t.rows[index].style.clone()
+    if t.row_styles.is_empty() { return row }
+    let base = t.row_styles[index % t.row_styles.len()].clone()
+    "$base $row".trim()
+}
+
+priv fn margins(t: Table, index: u64) -> (u64,u64) {
+    let p = rich.padding.Padding.unpack(t.padding) ?? (0,0,0,0)
+    let left: u64 = if index == 0 && !t.pad_edge { 0 } else if index > 0 && t.collapse_padding { p.3 - std.num.min(p.1,p.3) } else { p.3 }
+    let right: u64 = if index + 1 == t.columns.len() && !t.pad_edge { 0 } else { p.1 }
+    (left,right)
+}
+
+priv fn widths_for(t: Table, max_width: u64) -> Vec<u64> {
+    let widths: Vec<u64> = []
+    let edges: u64 = if t.show_edge { 2 } else { 0 }
+    let extra: u64 = if t.box.is_some() { edges + t.columns.len() - 1 } else { 0 }
+    let target = std.num.min(max_width, t.width ?? max_width)
+    let total = extra
+    for i in 0..t.columns.len() {
+        let col = t.columns[i]
+        let pad = margins(t,i)
+        let texts = col.cells.clone()
+        if t.show_header { texts.push(col.header.clone()) }
+        if t.show_footer { texts.push(col.footer.clone()) }
+        let natural: u64 = 0
+        for text in texts {
+            let parsed = rich.text.Text.from_markup(text) ?? rich.text.Text.new(text)
+            for line in parsed.plain.split("\n") { natural = std.num.max(natural, rich.cells.cell_len(line, "auto")) }
+        }
+        natural = std.num.max(col.min_width ?? 0, std.num.min(natural, col.max_width ?? natural))
+        let width = (col.width ?? natural) + pad.0 + pad.1
+        total += width
+        widths.push(width)
+    }
+    while total > target && total > extra {
+        let largest: u64 = 0
+        let pos: u64 = 0
+        for i in 0..widths.len() {
+            if !t.columns[i].no_wrap && widths[i] > largest { largest = widths[i]; pos = i }
+        }
+        if largest == 0 {
+            for i in 0..widths.len() { if widths[i] > largest { largest = widths[i]; pos = i } }
+        }
+        if largest == 0 { break }
+        widths[pos] = largest - 1
+        total -= 1
+    }
+    let minimum = if t.expand || t.width.is_some() { target } else { std.num.min(target,t.min_width ?? 0) }
+    if minimum > total {
+        let weights: Vec<i64> = []
+        for i in 0..widths.len() { weights.push((t.columns[i].ratio ?? std.num.max(widths[i],1)).to_i64()) }
+        let shares = rich._ratio.ratio_distribute((minimum - total).to_i64(), weights, .None)
+        for i in 0..widths.len() { widths[i] = widths[i] + shares[i].to_u64() }
+    }
+    widths
+}
+
+priv fn row_lines(t: Table, widths: Vec<u64>, row: u64, level: str) -> Vec<str> {
+    let mut_parts: Vec<str> = ["","","",""]
+    if t.box is .Some(b) { mut_parts = b.parts(match level { "head" => 1, "foot" => 6, _ => 3 }) }
+    let columns: Vec<Vec<str>> = []
+    let height: u64 = 1
+    let p = rich.padding.Padding.unpack(t.padding) ?? (0,0,0,0)
+    for i in 0..widths.len() {
+        let col = t.columns[i]
+        let raw = match level { "head" => col.header.clone(), "foot" => col.footer.clone(), _ => col.cells[row].clone() }
+        let parsed = rich.text.Text.from_markup(raw) ?? rich.text.Text.new(raw)
+        let pad = margins(t,i)
+        let available = widths[i] - std.num.min(widths[i], pad.0 + pad.1)
+        let parts: Vec<str> = []
+        for line in parsed.plain.split("\n") {
+            if available == 0 || col.no_wrap || line.is_empty() { parts.push(line.clone()); continue }
+            let current = ""
+            for word in line.split(" ") {
+                let trial = if current.is_empty() { word.clone() } else { "$current $word" }
+                if !current.is_empty() && rich.cells.cell_len(trial, "auto") > available {
+                    parts.push(current.clone())
+                    current = word.clone()
+                } else { current = move trial }
+            }
+            parts.push(move current)
+        }
+        height = std.num.max(height,parts.len())
+        columns.push(move parts)
+    }
+    let out: Vec<str> = []
+    let top = if t.collapse_padding && row > 0 { 0 } else { p.0 }
+    let bottom = if !t.pad_edge && row + 1 == t.rows.len() { 0 } else { p.2 }
+    let before = if !t.pad_edge && row == 0 { 0 } else { top }
+    for y in 0..(height + before + bottom) {
+        let line = ""
+        if t.show_edge { line.push(mut_parts[0]) }
+        for i in 0..widths.len() {
+            if i > 0 { line.push(mut_parts[2]) }
+            let pad = margins(t,i)
+            let col = t.columns[i]
+            let available = widths[i] - std.num.min(widths[i], pad.0 + pad.1)
+            let gap = height - columns[i].len()
+            let offset = before + match col.vertical { "middle" => gap / 2, "bottom" => gap, _ => 0 }
+            let cell = rich.text.Text {}
+            if y >= offset && y - offset < columns[i].len() { cell.plain = columns[i][y - offset].clone() }
+            cell.truncate(available, col.overflow, false)
+            cell.align(col.justify, available, " ")
+            cell.pad_left(pad.0, " ")
+            line.push(rich.cells.set_cell_size(cell.plain,widths[i],"auto"))
+        }
+        if t.show_edge { line.push(mut_parts[3]) }
+        out.push(move line)
+    }
+    out
+}
+
+priv fn label(text: str, width: u64, justify: str) -> str {
+    let title = rich.text.Text.from_markup(text) ?? rich.text.Text.new(text)
+    title.align(justify,width," ")
+    title.plain.clone()
+}
+
+impl rich.console.ConsoleRenderable for Table {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        if value.columns.is_empty() { return rich.text.Text { end: "" } }
+        let widths = widths_for(value,options.max_width)
+        let lines: Vec<str> = []
+        if value.box is .Some(b) { if value.show_edge { lines.push(b.get_top(widths)) } }
+        if value.show_header {
+            for line in row_lines(value,widths,0,"head") { lines.push(line.clone()) }
+            if value.box is .Some(b) { lines.push(b.get_row(widths,"head",value.show_edge)) }
+        }
+        for i in 0..value.rows.len() {
+            for line in row_lines(value,widths,i,"row") { lines.push(line.clone()) }
+            if i + 1 < value.rows.len() {
+                if value.box is .Some(b) {
+                    if value.leading > 0 {
+                        for k in 0..value.leading { lines.push(b.get_row(widths,"mid",value.show_edge)) }
+                    } else if value.show_lines || value.rows[i].end_section { lines.push(b.get_row(widths,"row",value.show_edge)) }
+                }
+            }
+        }
+        if value.show_footer {
+            if value.box is .Some(b) { lines.push(b.get_row(widths,"foot",value.show_edge)) }
+            for line in row_lines(value,widths,0,"foot") { lines.push(line.clone()) }
+        }
+        if value.box is .Some(b) { if value.show_edge { lines.push(b.get_bottom(widths)) } }
+        let width = if lines.is_empty() { 0 } else { rich.cells.cell_len(lines[0], "auto") }
+        let result = rich.text.Text { style: value.style.clone() }
+        if !value.title.is_empty() { result.append(label(value.title,width,value.title_justify), value.title_style); result.append("\n","") }
+        result.append(std.text.join(lines,"\n"),"")
+        if !value.caption.is_empty() { result.append("\n",""); result.append(label(value.caption,width,value.caption_justify),value.caption_style) }
+        result
+    }
+}
+
+test "table with automatic widths and grid padding" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        let t = Table.new(["A","B"])
+        t.add_row(["x","2"])
+        t.add_row(["abc","3"])
+        c.begin_capture()
+        c.print(t)?
+        assert c.end_capture() == "┏━━━━━┳━━━┓\n┃ A   ┃ B ┃\n┡━━━━━╇━━━┩\n│ x   │ 2 │\n│ abc │ 3 │\n└─────┴───┘\n"
+        let grid = Table.grid([1])
+        grid.add_row(["x","2"])
+        grid.add_row(["abc","3"])
+        c.begin_capture()
+        c.print(grid)?
+        assert c.end_capture() == "x   2\n     \nabc 3\n"
+    }
+}

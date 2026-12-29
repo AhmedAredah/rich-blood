@@ -1,0 +1,94 @@
+namespace rich.panel
+
+pub struct Panel<T> {
+    pub renderable: T
+    pub box: rich.box.Box = rich.box.ROUNDED()
+    pub title: str = ""
+    pub title_align: str = "center"
+    pub subtitle: str = ""
+    pub subtitle_align: str = "center"
+    pub safe_box: bool = true
+    pub expand: bool = true
+    pub style: str = ""
+    pub border_style: str = ""
+    pub width: Option<u64> = .None
+    pub height: Option<u64> = .None
+    pub padding: Vec<u64> = [0, 1]
+    pub highlight: bool = false
+}
+
+pub fn Panel.new<T: std.Clone>(renderable: T) -> Panel<T> { Panel<T> { renderable: renderable.clone() } }
+pub fn Panel.fit<T: std.Clone>(renderable: T) -> Panel<T> { Panel<T> { renderable: renderable.clone(), expand: false } }
+
+priv fn edge(parts: Vec<str>, width: u64, title: rich.text.Text, align: str) -> str {
+    let center = title.clone()
+    if title.plain.is_empty() || width <= 4 {
+        let rule = std.text.repeat(parts[1], width - 2)
+        return "${parts[0]}$rule${parts[3]}"
+    }
+    center.pad(1, " ")
+    center.align(align, width - 4, parts[1])
+    "${parts[0]}${parts[1]}${center.plain}${parts[1]}${parts[3]}"
+}
+
+impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Panel<T> {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let width = std.num.min(options.max_width, value.width ?? options.max_width)
+        if width < 2 { return rich.text.Text.new("") }
+        let pad = rich.padding.Padding.unpack(value.padding) ?? (0,0,0,0)
+        let margin = pad.1 + pad.3 + 2
+        let available = width - std.num.min(margin, width)
+        let child = value.renderable.__rich_console__(console, options.update_width(available))?
+        let title = console.render_str(value.title.replace("\n", " "))?
+        let subtitle = console.render_str(value.subtitle.replace("\n", " "))?
+        let lines = child.plain.split("\n")
+        if !value.expand {
+            let natural = margin
+            for line in lines { natural = std.num.max(natural, margin + rich.cells.cell_len(line, "auto")) }
+            if !title.plain.is_empty() { natural = std.num.max(natural, title.cell_len() + 6) }
+            width = std.num.min(width, natural)
+        }
+        let inside = width - 2
+        let content = width - std.num.min(margin, width)
+        let border = if options.ascii_only() { rich.box.ASCII() } else { value.box.clone() }
+        let middle = border.parts(3)
+        let result = rich.text.Text { style: value.style.clone() }
+        result.append(edge(border.parts(0), width, title, value.title_align), value.border_style)
+        let rows: Vec<str> = []
+        for i in 0..pad.0 { rows.push("") }
+        for line in lines {
+            if line.is_empty() || content == 0 { rows.push("") }
+            else {
+                for piece in rich.cells.chop_cells(line, content, "auto") { rows.push(piece.clone()) }
+            }
+        }
+        for i in 0..pad.2 { rows.push("") }
+        let height = value.height ?? (options.height ?? (rows.len() + 2))
+        for i in 0..(height - std.num.min(height, 2)) {
+            result.append("\n", "")
+            result.append(middle[0], value.border_style)
+            let row = std.text.repeat(" ", pad.3)
+            if i < rows.len() { row.push(rows[i]) }
+            result.append(rich.cells.set_cell_size(row, inside, "auto"), "")
+            result.append(middle[3], value.border_style)
+        }
+        result.append("\n", "")
+        result.append(edge(border.parts(7), width, subtitle, value.subtitle_align), value.border_style)
+        result
+    }
+}
+
+test "panel fit and multiline title" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 18
+        c.begin_capture()
+        c.print(Panel.fit("Hello"))?
+        assert c.end_capture() == "╭───────╮\n│ Hello │\n╰───────╯\n"
+        let panel = Panel.fit("a\nb")
+        panel.title = "test"
+        c.begin_capture()
+        c.print(panel)?
+        assert c.end_capture() == "╭─ test ─╮\n│ a      │\n│ b      │\n╰────────╯\n"
+    }
+}
