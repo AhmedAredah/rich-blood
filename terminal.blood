@@ -1,0 +1,131 @@
+namespace rich.console
+pub fn Console.control(mut c: Console, control: rich.control.Control) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if c.is_terminal() { emit(mut c,"",control.text)? }
+}
+pub fn Console.bell(mut c: Console) needs { std.sys.Stdio } fails { std.sys.IoError } { c.control(rich.control.Control.bell())? }
+pub fn Console.clear(mut c: Console, home: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    c.control(rich.control.Control.clear())?
+    if home { c.control(rich.control.Control.home())? }
+}
+pub fn Console.show_cursor(mut c: Console, show: bool) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if !c.is_terminal() { return false }
+    c.control(rich.control.Control.show_cursor(show))?
+    true
+}
+pub fn Console.set_alt_screen(mut c: Console, enable: bool) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if !c.is_terminal() || c.legacy_windows { return false }
+    c.control(rich.control.Control.alt_screen(enable))?
+    c.alt_screen = enable
+    true
+}
+pub fn Console.set_window_title(mut c: Console, title: str) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if !c.is_terminal() { return false }
+    c.control(rich.control.Control.title(title))?
+    true
+}
+
+pub fn Console.render_lines<T: ConsoleRenderable>(c: Console, renderable: T, options: ConsoleOptions, style: str, pad: bool, new_lines: bool) -> Vec<Vec<rich.segment.Segment>> fails { rich.errors.MarkupError } {
+    let text = renderable.__rich_console__(c,options)?
+    let lines: Vec<Vec<rich.segment.Segment>> = []
+    let wrapped = text.wrap(c,options.max_width,options.justify,options.overflow,text.tab_size,options.no_wrap)
+    let height = options.height ?? wrapped.len()
+    for i in 0..height {
+        let segments: Vec<rich.segment.Segment> = if i < wrapped.len() { c.render(wrapped.lines[i]) } else { [] }
+        let line = rich.segment.Segment.adjust_line_length(segments,options.max_width,style,pad)
+        if new_lines { line.push(rich.segment.Segment.line()) }
+        lines.push(move line)
+    }
+    lines
+}
+
+pub fn Console.update_screen_lines(mut c: Console, lines: Vec<Vec<rich.segment.Segment>>, x: u64, y: u64) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.NoAltScreen } {
+    if !c.alt_screen { fail rich.errors.NoAltScreen { message: "Alt screen must be enabled to call update_screen" } }
+    for i in 0..lines.len() {
+        c.control(rich.control.Control.move_to(x.to_i64(),(y+i).to_i64()))?
+        for segment in lines[i] {
+            let style = c.get_style(segment.style) ?? rich.style.Style.null()
+            let styled = style.render(segment.text,c.color_system,c.legacy_windows)
+            emit(mut c,segment.text,styled)?
+        }
+    }
+}
+
+pub fn Console.update_screen<T: ConsoleRenderable>(mut c: Console, renderable: T, r#region: rich.region.Region) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.NoAltScreen, rich.errors.MarkupError } {
+    let options = c.options().update_dimensions(r#region.width.to_u64(),r#region.height.to_u64())
+    let lines = c.render_lines(renderable,options,"",true,false)?
+    c.update_screen_lines(lines,r#region.x.to_u64(),r#region.y.to_u64())?
+}
+
+pub struct Group<T> { pub renderables: Vec<T>, pub fit: bool = true }
+impl<T: ConsoleRenderable> ConsoleRenderable for Group<T> {
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let out = rich.text.Text { end: "" }
+        for item in value.renderables {
+            let text = item.__rich_console__(console,options)?
+            out.append_text(text)
+            out.append(text.end,"")
+        }
+        out
+    }
+}
+
+namespace rich.screen
+pub struct Screen<T> { pub renderable: T, pub style: str = "", pub application_mode: bool = false }
+impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Screen<T> {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let opts = options.update_dimensions(options.size.width,options.size.height)
+        let lines = console.render_lines(value.renderable,opts,value.style,true,false)?
+        let text = rich.text.Text { end: "" }
+        for i in 0..lines.len() {
+            if i > 0 { text.plain.push(if value.application_mode { "\n\r" } else { "\n" }) }
+            for s in lines[i] { text.append(s.text,s.style) }
+        }
+        text
+    }
+}
+
+namespace rich.live_render
+pub struct LiveRender<T> {
+    pub renderable: T
+    pub style: str = ""
+    pub vertical_overflow: str = "ellipsis"
+    pub last_render_height: u64 = 0
+}
+
+pub fn LiveRender.set_renderable<T: std.Clone>(mut live: LiveRender<T>, renderable: T) { live.renderable = renderable.clone() }
+pub fn LiveRender.position_cursor<T>(live: LiveRender<T>) -> rich.control.Control {
+    if live.last_render_height == 0 { return rich.control.Control { text: "" } }
+    let steps = std.text.repeat("\x1b[1A\x1b[2K",live.last_render_height-1)
+    rich.control.Control { text: "\r\x1b[2K$steps" }
+}
+pub fn LiveRender.restore_cursor<T>(live: LiveRender<T>) -> rich.control.Control {
+    if live.last_render_height == 0 { return rich.control.Control { text: "" } }
+    let steps = std.text.repeat("\x1b[1A\x1b[2K",live.last_render_height)
+    rich.control.Control { text: "\r$steps" }
+}
+
+pub fn LiveRender.render<T: rich.console.ConsoleRenderable>(mut live: LiveRender<T>, console: rich.console.Console) -> rich.text.Text fails { rich.errors.MarkupError } {
+    let lines = console.render_lines(live.renderable,console.options(),live.style,false,false)?
+    let text = rich.text.Text { end: "" }
+    let limit = if live.vertical_overflow == "visible" { lines.len() } else { std.num.min(lines.len(),console.height) }
+    for i in 0..limit {
+        if i > 0 { text.plain.push("\n") }
+        if i+1 == limit && limit < lines.len() && live.vertical_overflow == "ellipsis" {
+            let dots = rich.text.Text.new("...")
+            dots.align("center",console.width," ")
+            text.append(dots.plain,"live.ellipsis")
+        } else { for s in lines[i] { text.append(s.text,s.style) } }
+    }
+    live.last_render_height = limit
+    text
+}
+
+test "live cursor positioning and vertical overflow" {
+    let c = rich.console.Console.new()
+    c.width = 7
+    c.height = 2
+    let live = LiveRender<str> { renderable: "a\nb\nc" }
+    assert live.position_cursor().text == ""
+    assert live.render(c)?.plain == "a\n  ...  "
+    assert live.position_cursor().text == "\r\x1b[2K\x1b[1A\x1b[2K"
+}

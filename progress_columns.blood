@@ -1,0 +1,137 @@
+namespace rich.progress
+pub struct ProgressColumn { pub table_column: rich.table.Column = rich.table.Column {} }
+pub fn ProgressColumn.get_table_column(c: ProgressColumn) -> rich.table.Column { c.table_column.clone() }
+pub struct RenderableColumn<T> { pub renderable: T }
+pub fn RenderableColumn.render<T: std.Clone>(c: RenderableColumn<T>, task: Task) -> T { c.renderable.clone() }
+pub struct TextColumn { pub text_format: str, pub style: str = "", pub justify: str = "left", pub markup: bool = true }
+pub struct TaskProgressColumn { pub show_speed: bool = false, pub text_format: str = "[progress.percentage]{task.percentage:>3.0f}%", pub text_format_no_percentage: str = "" }
+pub struct TimeElapsedColumn {}
+pub struct TimeRemainingColumn { pub compact: bool = false, pub elapsed_when_finished: bool = false }
+pub struct FileSizeColumn {}
+pub struct TotalFileSizeColumn {}
+pub struct TransferSpeedColumn {}
+pub struct MofNCompleteColumn { pub separator: str = "/" }
+pub struct DownloadColumn { pub binary_units: bool = false }
+pub struct BarColumn { pub bar_width: Option<u64> = .Some(40), pub style: str = "bar.back", pub complete_style: str = "bar.complete", pub finished_style: str = "bar.finished", pub pulse_style: str = "bar.pulse" }
+pub struct SpinnerColumn { pub spinner: rich.spinner.Spinner, pub finished_text: str = " " }
+
+pub fn SpinnerColumn.set_spinner(mut c: SpinnerColumn, spinner_name: str, spinner_style: str, speed: f64) fails { NotFound, rich.errors.MarkupError } {
+    c.spinner = rich.spinner.Spinner.new(spinner_name,"",spinner_style,speed)?
+}
+pub fn SpinnerColumn.render(mut c: SpinnerColumn, task: Task) -> rich.text.Text {
+    if task.finished() { return rich.text.Text.new(c.finished_text) }
+    c.spinner.render(task.get_time())
+}
+pub fn BarColumn.render(c: BarColumn, task: Task) -> rich.progress_bar.ProgressBar {
+    rich.progress_bar.ProgressBar { total: task.total, completed: task.completed, width: c.bar_width, pulse: !task.started(), style: c.style.clone(), complete_style: c.complete_style.clone(), finished_style: c.finished_style.clone(), pulse_style: c.pulse_style.clone() }
+}
+
+priv fn duration(seconds: Option<f64>, compact: bool) -> str {
+    if seconds is .Some(value) {
+        let n = value.to_u64()
+        let hours = n / 3600
+        let mins = ""
+        let secs = ""
+        std.text.push_u64_pad_start(mut mins,(n/60)%60,2,std.text.Char('0'))
+        std.text.push_u64_pad_start(mut secs,n%60,2,std.text.Char('0'))
+        if compact && hours == 0 { return "$mins:$secs" }
+        return "$hours:$mins:$secs"
+    }
+    if compact { "--:--" } else { "-:--:--" }
+}
+
+pub fn TimeRemainingColumn.render(c: TimeRemainingColumn, task: Task) -> rich.text.Text {
+    let elapsed = c.elapsed_when_finished && task.finished()
+    let time = if elapsed { task.finished_time } else { task.time_remaining() }
+    rich.text.Text { plain: if task.total.is_none() { "" } else { duration(time,c.compact) }, style: if elapsed { "progress.elapsed" } else { "progress.remaining" } }
+}
+
+pub fn TimeElapsedColumn.render(c: TimeElapsedColumn, task: Task) -> rich.text.Text {
+    let time = if task.finished() { task.finished_time } else { task.elapsed() }
+    rich.text.Text { plain: duration(time,false), style: "progress.elapsed" }
+}
+pub fn FileSizeColumn.render(c: FileSizeColumn, task: Task) -> rich.text.Text {
+    rich.text.Text { plain: rich.filesize.decimal(task.completed.to_u64(),1," "), style: "progress.filesize" }
+}
+pub fn TotalFileSizeColumn.render(c: TotalFileSizeColumn, task: Task) -> rich.text.Text {
+    let value = if task.total is .Some(n) { rich.filesize.decimal(n.to_u64(),1," ") } else { "" }
+    rich.text.Text { plain: value, style: "progress.filesize.total" }
+}
+pub fn TransferSpeedColumn.render(c: TransferSpeedColumn, task: Task) -> rich.text.Text {
+    let speed = if task.finished_speed.is_some() { task.finished_speed } else { task.speed() }
+    let value = if speed is .Some(n) { "${rich.filesize.decimal(n.to_u64(),1," ")}/s" } else { "?" }
+    rich.text.Text { plain: value, style: "progress.data.speed" }
+}
+
+pub fn MofNCompleteColumn.render(c: MofNCompleteColumn, task: Task) -> rich.text.Text {
+    let total = if task.total is .Some(n) { "${n.to_i64()}" } else { "?" }
+    let result = ""
+    std.text.push_pad_start(mut result,"${task.completed.to_i64()}",total.len(),std.text.Char(' '))
+    rich.text.Text { plain: "$result${c.separator}$total", style: "progress.download" }
+}
+
+pub fn DownloadColumn.render(c: DownloadColumn, task: Task) -> rich.text.Text {
+    let n = (task.total ?? task.completed).to_u64()
+    let unit = if c.binary_units {
+        rich.filesize.pick_unit_and_suffix(n,["bytes","KiB","MiB","GiB","TiB","PiB","EiB","ZiB","YiB"],1024)
+    } else {
+        rich.filesize.pick_unit_and_suffix(n,["bytes","kB","MB","GB","TB","PB","EB","ZB","YB"],1000)
+    }
+    let precision: u64 = if unit.0 == 1 { 0 } else { 1 }
+    let completed = std.text.fmt_f64_fixed_ties_even(task.completed / unit.0.to_f64(),precision)
+    let total = if task.total.is_some() { std.text.fmt_f64_fixed_ties_even(n.to_f64()/unit.0.to_f64(),precision) } else { "?" }
+    rich.text.Text { plain: "$completed/$total ${unit.1}", style: "progress.download" }
+}
+
+pub fn TextColumn.render(c: TextColumn, task: Task) -> rich.text.Text fails { rich.errors.MarkupError } {
+    let percent = ""
+    std.text.push_pad_start(mut percent,std.text.fmt_f64_fixed_ties_even(task.percentage(),0),3,std.text.Char(' '))
+    let value = c.text_format.replace("{task.description}",task.description).replace("{task.percentage:>3.0f}",percent).replace("{task.completed}","${task.completed.to_i64()}")
+    for key in task.fields.keys() { value = value.replace("{task.fields[$key]}",task.fields.lookup(key) ?? "") }
+    let text = if c.markup { rich.text.Text.from_markup(value)? } else { rich.text.Text.new(value) }
+    text.style = c.style.clone()
+    text.justify = c.justify.clone()
+    text
+}
+
+pub fn TaskProgressColumn.render_speed(speed: Option<f64>) -> rich.text.Text {
+    let text = rich.text.Text { style: "progress.percentage" }
+    if speed is .Some(n) {
+        let unit = rich.filesize.pick_unit_and_suffix(n.to_u64(),["","×10³","×10⁶","×10⁹","×10¹²"],1000)
+        let v = std.text.fmt_f64_fixed_ties_even(n/unit.0.to_f64(),1)
+        text.plain = "$v${unit.1} it/s"
+    }
+    text
+}
+
+pub fn TaskProgressColumn.render(c: TaskProgressColumn, task: Task) -> rich.text.Text fails { rich.errors.MarkupError } {
+    if task.total.is_none() && c.show_speed { return TaskProgressColumn.render_speed(if task.finished_speed.is_some() { task.finished_speed } else { task.speed() }) }
+    let column = TextColumn { text_format: if task.total.is_none() { c.text_format_no_percentage.clone() } else { c.text_format.clone() } }
+    column.render(task)?
+}
+
+pub fn Progress.make_tasks_table(p: Progress, tasks: Vec<Task>) -> rich.table.Table fails { rich.errors.MarkupError } {
+    let table = rich.table.Table.grid([0,1])
+    table.expand = p.expand
+    let percent = TaskProgressColumn {}
+    let time = TimeRemainingColumn {}
+    for task in tasks {
+        if !task.visible { continue }
+        let amount = (task.percentage()*0.4).to_u64()
+        let bar = std.text.repeat("━",amount)
+        table.add_row([task.description.clone(),bar.clone(),percent.render(task)?.plain.clone(),time.render(task).plain.clone()])
+    }
+    table
+}
+pub fn Progress.get_renderable(p: Progress) -> rich.table.Table fails { rich.errors.MarkupError } { p.make_tasks_table(p.tasks)? }
+pub fn Progress.get_renderables(p: Progress) -> Vec<rich.table.Table> fails { rich.errors.MarkupError } { [p.get_renderable()?] }
+
+test "progress column formatting" {
+    let task = Task { id: TaskID { value: 1 }, description: "read", total: .Some(2000.0), completed: 1000.0 }
+    let download = DownloadColumn {}
+    let percent = TaskProgressColumn {}
+    let remaining = TimeRemainingColumn {}
+    assert download.render(task).plain == "1.0/2.0 kB"
+    assert percent.render(task)?.plain == " 50%"
+    assert remaining.render(task).plain == "-:--:--"
+}

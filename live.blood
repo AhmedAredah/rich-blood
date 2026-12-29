@@ -1,0 +1,102 @@
+namespace rich.live
+
+pub struct Live<T> {
+    pub console: rich.console.Console
+    pub renderable: T
+    pub screen: bool = false
+    pub auto_refresh: bool = true
+    pub refresh_per_second: f64 = 4.0
+    pub transient: bool = false
+    pub vertical_overflow: str = "ellipsis"
+    pub is_started: bool = false
+    pub last_render_height: u64 = 0
+}
+
+pub fn Live.new<T: std.Clone>(renderable: T) -> Live<T> {
+    Live<T> { console: rich.console.Console.new(), renderable: renderable.clone() }
+}
+pub fn Live.get_renderable<T: std.Clone>(live: Live<T>) -> T { live.renderable.clone() }
+pub fn Live.refresh<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+    let render = rich.live_render.LiveRender<T> { renderable: live.renderable.clone(), last_render_height: live.last_render_height, vertical_overflow: live.vertical_overflow.clone() }
+    if live.console.is_terminal() {
+        live.console.control(if live.console.is_alt_screen() { rich.control.Control.home() } else { render.position_cursor() })?
+        let text = render.render(live.console)?
+        live.console.print_text(text)?
+        live.last_render_height = render.last_render_height
+    } else if !live.is_started && !live.transient { live.console.print(live.renderable)? }
+}
+pub fn Live.start<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, refresh: bool) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+    if live.is_started { return }
+    if live.screen { let _ = live.console.set_alt_screen(true)? }
+    let _ = live.console.show_cursor(false)?
+    live.is_started = true
+    if refresh { live.refresh()? }
+}
+pub fn Live.update<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, renderable: T, refresh: bool) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+    live.renderable = renderable.clone()
+    if refresh { live.refresh()? }
+}
+pub fn Live.stop<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+    if !live.is_started { return }
+    live.is_started = false
+    live.vertical_overflow = "visible"
+    let alt = live.console.is_alt_screen()
+    if !alt {
+        live.refresh()?
+        if live.console.is_terminal() && live.last_render_height > 0 { live.console.line(1)? }
+    }
+    let _ = live.console.show_cursor(true)?
+    if alt { let _ = live.console.set_alt_screen(false)? }
+    else if live.transient {
+        let render = rich.live_render.LiveRender<T> { renderable: live.renderable.clone(), last_render_height: live.last_render_height }
+        live.console.control(render.restore_cursor())?
+    }
+}
+
+namespace rich.status
+pub struct Status {
+    pub status: str
+    pub spinner_style: str = "status.spinner"
+    pub speed: f64 = 1.0
+    pub renderable: rich.spinner.Spinner
+    pub live: rich.live.Live<rich.text.Text>
+}
+pub fn Status.new(status: str, spinner: str, spinner_style: str, speed: f64) -> Status fails { NotFound, rich.errors.MarkupError } {
+    let animation = rich.spinner.Spinner.new(spinner,status,spinner_style,speed)?
+    let live = rich.live.Live.new(rich.text.Text {})
+    live.transient = true
+    live.refresh_per_second = 12.5
+    Status { status: status.clone(), spinner_style: spinner_style.clone(), speed, renderable: animation, live }
+}
+pub fn Status.start(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+    s.live.renderable = s.renderable.render(std.perf.now_ns().to_f64()/1000000000.0)
+    s.live.start(true)?
+}
+pub fn Status.stop(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } { s.live.stop()? }
+pub fn Status.update(mut s: Status, status: Option<str>, spinner: Option<str>, spinner_style: Option<str>, speed: Option<f64>) needs { std.sys.Stdio } fails { NotFound, rich.errors.MarkupError, std.sys.IoError } {
+    if status is .Some(value) { s.status = value.clone() }
+    if spinner_style is .Some(style) { s.spinner_style = style.clone() }
+    if speed is .Some(n) { s.speed = n }
+    if spinner is .Some(name) { s.renderable = rich.spinner.Spinner.new(name,s.status,s.spinner_style,s.speed)? }
+    else { s.renderable.update(s.status,s.spinner_style,speed)? }
+    let frame = s.renderable.render(std.perf.now_ns().to_f64()/1000000000.0)
+    s.live.update(frame,s.live.is_started)?
+}
+
+namespace rich.console
+pub fn Console.status(c: Console, status: str) -> rich.status.Status fails { NotFound, rich.errors.MarkupError } {
+    let result = rich.status.Status.new(status,"dots","status.spinner",1.0)?
+    result.live.console = c.clone()
+    result
+}
+
+test "non-terminal live displays only the final frame" {
+    provide { std.sys.Host } {
+        let live = rich.live.Live.new("waiting")
+        live.console.begin_capture()
+        live.start(true)?
+        live.update("done",true)?
+        live.stop()?
+        assert live.console.end_capture() == "done\n"
+    }
+}

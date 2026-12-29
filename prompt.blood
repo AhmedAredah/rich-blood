@@ -1,0 +1,169 @@
+namespace rich.console
+pub struct EndOfInput {}
+pub fn Console.input(mut c: Console, prompt: rich.text.Text) -> str needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, EndOfInput } {
+    let styled = c.format(prompt)
+    emit(mut c,prompt.plain,styled)?
+    let bytes = std.bytes.Bytes.new()
+    while !c.input_buffer.contains("\n") {
+        let count = std.sys.Stdio.read_in(mut bytes)?
+        if count == 0 {
+            if bytes.is_empty() && c.input_buffer.is_empty() { fail EndOfInput {} }
+            if !bytes.is_empty() { c.input_buffer.push(bytes.to_str()?) }
+            break
+        }
+        let chunk = try bytes.to_str()
+        if chunk is .Ok(text) { c.input_buffer.push(text); bytes.clear() }
+    }
+    let pos = c.input_buffer.find("\n") ?? c.input_buffer.len()
+    let result = c.input_buffer[0..pos].clone()
+    c.input_buffer = c.input_buffer[std.num.min(pos+1,c.input_buffer.len())..c.input_buffer.len()].clone()
+    result.strip_suffix("\r") ?? result.clone()
+}
+
+namespace rich.prompt
+pub struct PromptError { pub message: str }
+pub struct InvalidResponse { pub message: str }
+pub struct PromptBase {
+    pub prompt: str = ""
+    pub choices: Vec<str> = []
+    pub case_sensitive: bool = true
+    pub show_choices: bool = true
+    pub show_default: bool = true
+    pub prompt_suffix: str = ": "
+}
+pub struct Prompt { pub base: PromptBase = PromptBase {} }
+pub struct IntPrompt { pub base: PromptBase = PromptBase {} }
+pub struct FloatPrompt { pub base: PromptBase = PromptBase {} }
+pub struct Confirm { pub choices: Vec<str> = ["y","n"] }
+
+pub fn PromptBase.check_choice(p: PromptBase, value: str) -> bool {
+    let raw = value.trim()
+    for option in p.choices {
+        if option == raw || (!p.case_sensitive && std.text.ascii_lower_str(option) == std.text.ascii_lower_str(raw)) { return true }
+    }
+    false
+}
+pub fn PromptBase.process_response(p: PromptBase, value: str) -> str fails { InvalidResponse } {
+    let raw = value.trim()
+    if p.choices.is_empty() { return raw }
+    for option in p.choices {
+        if option == raw || (!p.case_sensitive && std.text.ascii_lower_str(option) == std.text.ascii_lower_str(raw)) { return option.clone() }
+    }
+    fail InvalidResponse { message: "[prompt.invalid.choice]Please select one of the available options" }
+}
+
+pub fn PromptBase.render_default(p: PromptBase, r#default: str) -> rich.text.Text {
+    rich.text.Text { plain: "(${r#default})", style: "prompt.default" }
+}
+
+pub fn PromptBase.make_prompt(p: PromptBase, r#default: Option<str>) -> rich.text.Text fails { rich.errors.MarkupError } {
+    let text = rich.text.Text.from_markup(p.prompt)?
+    text.end = ""
+    if p.show_choices && !p.choices.is_empty() {
+        let choices = std.text.join(p.choices,"/")
+        text.append(" ","")
+        text.append("[$choices]","prompt.choices")
+    }
+    if p.show_default {
+        if r#default is .Some(value) { text.append(" ",""); text.append_text(p.render_default(value)) }
+    }
+    text.append(p.prompt_suffix,"")
+    text
+}
+
+pub fn Prompt.process_response(p: Prompt, value: str) -> str fails { InvalidResponse } { p.base.process_response(value)? }
+pub fn IntPrompt.process_response(p: IntPrompt, value: str) -> i64 fails { InvalidResponse } {
+    let number: Option<i64> = try std.num.parse_i64(value.trim())
+    if number is .Some(n) { let _ = p.base.process_response(value)?; return n }
+    fail InvalidResponse { message: "[prompt.invalid]Please enter a valid integer number" }
+}
+pub fn FloatPrompt.process_response(p: FloatPrompt, value: str) -> f64 fails { InvalidResponse } {
+    let number = try std.num.parse_f64(value.trim())
+    if number is .Ok(n) { let _ = p.base.process_response(value)?; return n }
+    fail InvalidResponse { message: "[prompt.invalid]Please enter a number" }
+}
+pub fn Confirm.process_response(p: Confirm, value: str) -> bool fails { InvalidResponse } {
+    let answer = std.text.ascii_lower_str(value.trim())
+    if answer == p.choices[0] { return true }
+    if answer == p.choices[1] { return false }
+    fail InvalidResponse { message: "[prompt.invalid]Please enter Y or N" }
+}
+
+test "prompts validate choices and retain canonical spelling" {
+    let p = PromptBase { prompt: "Color", choices: ["Red","Blue"], case_sensitive: false }
+    assert p.make_prompt(.Some("Red"))?.plain == "Color [Red/Blue] (Red): "
+    assert p.process_response("  bLUE ")? == "Blue"
+    let confirm = Confirm {}
+    assert confirm.process_response(" Y ")?
+    assert (try confirm.process_response("yes")).is_err()
+    let number = IntPrompt {}
+    assert number.process_response(" -12 ")? == -12
+}
+
+pub fn Prompt.ask(prompt: str, r#default: Option<str>) -> str needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError } {
+    let console = rich.console.Console.new()
+    let base = PromptBase { prompt: prompt.clone() }
+    let instance = Prompt {}
+    let display: Option<str> = if r#default is .Some(item) { .Some(item.clone()) } else { .None }
+    let question = base.make_prompt(display)?
+    loop {
+        let raw = console.input(question)?
+        if raw.is_empty() { if r#default is .Some(value) { return value.clone() } }
+        let answer = try instance.process_response(raw)
+        match answer {
+            .Ok(value) => { return value.clone() }
+            .Err(error) => { console.print(error.message)? }
+        }
+    }
+}
+
+pub fn IntPrompt.ask(prompt: str, r#default: Option<i64>) -> i64 needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError } {
+    let console = rich.console.Console.new()
+    let base = PromptBase { prompt: prompt.clone() }
+    let instance = IntPrompt {}
+    let display: Option<str> = if r#default is .Some(item) { .Some("$item") } else { .None }
+    let question = base.make_prompt(display)?
+    loop {
+        let raw = console.input(question)?
+        if raw.is_empty() { if r#default is .Some(value) { return value.clone() } }
+        let answer = try instance.process_response(raw)
+        match answer {
+            .Ok(value) => { return value.clone() }
+            .Err(error) => { console.print(error.message)? }
+        }
+    }
+}
+
+pub fn FloatPrompt.ask(prompt: str, r#default: Option<f64>) -> f64 needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError } {
+    let console = rich.console.Console.new()
+    let base = PromptBase { prompt: prompt.clone() }
+    let instance = FloatPrompt {}
+    let display: Option<str> = if r#default is .Some(item) { .Some("$item") } else { .None }
+    let question = base.make_prompt(display)?
+    loop {
+        let raw = console.input(question)?
+        if raw.is_empty() { if r#default is .Some(value) { return value.clone() } }
+        let answer = try instance.process_response(raw)
+        match answer {
+            .Ok(value) => { return value.clone() }
+            .Err(error) => { console.print(error.message)? }
+        }
+    }
+}
+
+pub fn Confirm.ask(prompt: str, r#default: Option<bool>) -> bool needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError } {
+    let console = rich.console.Console.new()
+    let base = PromptBase { prompt: prompt.clone(), choices: ["y","n"] }
+    let instance = Confirm {}
+    let display: Option<str> = if r#default is .Some(item) { .Some(if item { "y" } else { "n" }) } else { .None }
+    let question = base.make_prompt(display)?
+    loop {
+        let raw = console.input(question)?
+        if raw.is_empty() { if r#default is .Some(value) { return value.clone() } }
+        let answer = try instance.process_response(raw)
+        match answer {
+            .Ok(value) => { return value.clone() }
+            .Err(error) => { console.print(error.message)? }
+        }
+    }
+}

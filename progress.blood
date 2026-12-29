@@ -1,0 +1,180 @@
+namespace rich.progress
+
+@derive(Copy,Eq)
+pub struct TaskID { pub value: u64 }
+@derive(Copy)
+pub struct ProgressSample { pub timestamp: f64, pub completed: f64 }
+pub struct Task {
+    pub id: TaskID
+    pub description: str
+    pub total: Option<f64> = .Some(100.0)
+    pub completed: f64 = 0.0
+    pub visible: bool = true
+    pub fields: Map<str,str> = Map.new()
+    pub finished_time: Option<f64> = .None
+    pub start_time: Option<f64> = .None
+    pub stop_time: Option<f64> = .None
+    pub finished_speed: Option<f64> = .None
+    pub samples: Vec<ProgressSample> = []
+}
+
+pub fn Task.get_time(t: Task) -> f64 { std.perf.now_ns().to_f64() / 1000000000.0 }
+pub fn Task.started(t: Task) -> bool { t.start_time.is_some() }
+pub fn Task.finished(t: Task) -> bool { t.finished_time.is_some() }
+pub fn Task.remaining(t: Task) -> Option<f64> {
+    if t.total is .Some(total) { return .Some(total - t.completed) }
+    .None
+}
+pub fn Task.elapsed(t: Task) -> Option<f64> {
+    if t.start_time is .Some(start) { return .Some((t.stop_time ?? t.get_time()) - start) }
+    .None
+}
+pub fn Task.percentage(t: Task) -> f64 {
+    let total = t.total ?? 0.0
+    if total == 0.0 { return 0.0 }
+    let percent = t.completed / total * 100.0
+    if percent > 100.0 { 100.0 } else if percent < 0.0 { 0.0 } else { percent }
+}
+pub fn Task.speed(t: Task) -> Option<f64> {
+    if !t.started() || t.samples.len() < 2 { return .None }
+    let seconds = t.samples[t.samples.len()-1].timestamp - t.samples[0].timestamp
+    if seconds <= 0.0 { return .None }
+    let completed = 0.0
+    for i in 1..t.samples.len() { completed += t.samples[i].completed }
+    .Some(completed / seconds)
+}
+pub fn Task.time_remaining(t: Task) -> Option<f64> {
+    if t.finished() { return .Some(0.0) }
+    let speed = t.speed() ?? 0.0
+    if speed <= 0.0 { return .None }
+    if t.remaining() is .Some(left) {
+        let estimate = left / speed
+        let whole = estimate.to_i64().to_f64()
+        return .Some(if estimate > whole { whole + 1.0 } else { whole })
+    }
+    .None
+}
+
+pub struct Progress {
+    pub tasks: Vec<Task> = []
+    pub speed_estimate_period: f64 = 30.0
+    pub disable: bool = false
+    pub transient: bool = false
+    pub expand: bool = false
+    pub auto_refresh: bool = true
+    pub refresh_per_second: f64 = 10.0
+    pub is_started: bool = false
+    priv next_id: u64 = 0
+}
+
+pub fn Progress.new() -> Progress { Progress {} }
+pub fn Progress.start(mut p: Progress) { p.is_started = !p.disable }
+pub fn Progress.stop(mut p: Progress) { p.is_started = false }
+pub fn Progress.finished(p: Progress) -> bool {
+    for task in p.tasks { if !task.finished() { return false } }
+    true
+}
+pub fn Progress.task_ids(p: Progress) -> Vec<TaskID> {
+    let ids: Vec<TaskID> = []
+    for task in p.tasks { ids.push(task.id) }
+    ids
+}
+priv fn find_task(p: Progress, id: TaskID) -> u64 fails { NotFound } {
+    for i in 0..p.tasks.len() { if p.tasks[i].id == id { return i } }
+    fail NotFound {}
+}
+pub fn Progress.add_task(mut p: Progress, description: str, start: bool, total: Option<f64>, completed: f64, visible: bool) -> TaskID {
+    let id = TaskID { value: p.next_id }
+    p.next_id += 1
+    let task = Task { id, description: description.clone(), total, completed, visible }
+    if start { task.start_time = .Some(task.get_time()) }
+    p.tasks.push(move task)
+    id
+}
+pub fn Progress.remove_task(mut p: Progress, task_id: TaskID) fails { NotFound } {
+    let i = find_task(p,task_id)?
+    let _ = p.tasks.remove(i)?
+}
+pub fn Progress.start_task(mut p: Progress, task_id: TaskID) fails { NotFound } {
+    let i = find_task(p,task_id)?
+    if !p.tasks[i].started() {
+        let now = p.tasks[i].get_time()
+        p.tasks[i].start_time = .Some(now)
+    }
+}
+pub fn Progress.stop_task(mut p: Progress, task_id: TaskID) fails { NotFound } {
+    let i = find_task(p,task_id)?
+    let now = p.tasks[i].get_time()
+    if !p.tasks[i].started() { p.tasks[i].start_time = .Some(now) }
+    p.tasks[i].stop_time = .Some(now)
+}
+pub struct Update {
+    pub total: Option<f64> = .None
+    pub completed: Option<f64> = .None
+    pub advance: Option<f64> = .None
+    pub description: Option<str> = .None
+    pub visible: Option<bool> = .None
+    pub fields: Map<str,str> = Map.new()
+}
+
+priv fn apply(mut task: Task, changes: Update, period: f64) {
+    let before = task.completed
+    if changes.total is .Some(total) {
+        if task.total != changes.total { task.samples.clear(); task.finished_time = .None; task.finished_speed = .None }
+        task.total = .Some(total)
+    }
+    task.completed += changes.advance ?? 0.0
+    if changes.completed is .Some(n) { task.completed = n }
+    if changes.description is .Some(description) { task.description = description.clone() }
+    if changes.visible is .Some(visible) { task.visible = visible }
+    for key in changes.fields.keys() { task.fields.insert(key.clone(),changes.fields.lookup(key) ?? "") }
+    let now = task.get_time()
+    while !task.samples.is_empty() && (task.samples[0].timestamp < now-period || task.samples.len() >= 1000) {
+        let _ = task.samples.remove(0) ?? ProgressSample { timestamp: now, completed: 0.0 }
+    }
+    if task.completed > before { task.samples.push(ProgressSample { timestamp: now, completed: task.completed-before }) }
+    if task.total is .Some(total) {
+        if task.completed >= total && !task.finished() {
+            task.finished_time = task.elapsed()
+            task.finished_speed = task.speed()
+        }
+    }
+}
+
+pub fn Progress.update(mut p: Progress, task_id: TaskID, changes: Update) fails { NotFound } {
+    let i = find_task(p,task_id)?
+    let period = p.speed_estimate_period
+    apply(mut p.tasks[i],changes,period)
+}
+pub fn Progress.advance(mut p: Progress, task_id: TaskID, advance: f64) fails { NotFound } {
+    p.update(task_id,Update { advance: .Some(advance) })?
+}
+pub fn Progress.reset(mut p: Progress, task_id: TaskID, start: bool, changes: Update) fails { NotFound } {
+    let i = find_task(p,task_id)?
+    let task = p.tasks[i].clone()
+    task.samples.clear()
+    task.finished_time = .None
+    task.finished_speed = .None
+    task.start_time = if start { .Some(task.get_time()) } else { .None }
+    task.stop_time = .None
+    task.completed = changes.completed ?? 0.0
+    apply(mut task,changes,p.speed_estimate_period)
+    p.tasks[i] = move task
+}
+
+test "task lifecycle, stable IDs and speed sampling" {
+    let progress = Progress.new()
+    let a = progress.add_task("A",true,.Some(10.0),0.0,true)
+    let b = progress.add_task("B",false,.None,0.0,true)
+    progress.advance(a,5.0)?
+    assert progress.tasks[0].percentage() == 50.0
+    progress.advance(a,5.0)?
+    assert progress.tasks[0].finished()
+    progress.remove_task(b)?
+    assert progress.finished()
+    progress.reset(a,true,Update {})?
+    assert !progress.finished()
+    let task = Task { id: a, description: "test", start_time: .Some(0.0), completed: 10.0, samples: [ProgressSample { timestamp: 1.0, completed: 6.0 }, ProgressSample { timestamp: 3.0, completed: 4.0 }] }
+    assert (task.speed() ?? 0.0) == 2.0
+    assert (task.time_remaining() ?? 0.0) == 45.0
+}

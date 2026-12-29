@@ -1,0 +1,115 @@
+namespace rich._pick
+pub fn pick_bool(values: Vec<Option<bool>>) -> bool {
+    for value in values { if value is .Some(v) { return v } }
+    false
+}
+
+namespace rich._loop
+pub fn loop_first<T: std.Clone>(values: Vec<T>) -> Vec<(bool,T)> {
+    let result: Vec<(bool,T)> = []
+    for i in 0..values.len() { result.push((i==0,values[i].clone())) }
+    result
+}
+pub fn loop_last<T: std.Clone>(values: Vec<T>) -> Vec<(bool,T)> {
+    let result: Vec<(bool,T)> = []
+    for i in 0..values.len() { result.push((i+1==values.len(),values[i].clone())) }
+    result
+}
+pub fn loop_first_last<T: std.Clone>(values: Vec<T>) -> Vec<(bool,bool,T)> {
+    let result: Vec<(bool,bool,T)> = []
+    for i in 0..values.len() { result.push((i==0,i+1==values.len(),values[i].clone())) }
+    result
+}
+
+namespace rich._null_file
+pub struct NullFile {}
+pub fn NULL_FILE() -> NullFile { NullFile {} }
+pub fn NullFile.close(file: NullFile) {}
+pub fn NullFile.isatty(file: NullFile) -> bool { false }
+pub fn NullFile.read(file: NullFile, n: i64) -> str { "" }
+pub fn NullFile.readable(file: NullFile) -> bool { false }
+pub fn NullFile.readline(file: NullFile, limit: i64) -> str { "" }
+pub fn NullFile.readlines(file: NullFile, hint: i64) -> Vec<str> { [] }
+pub fn NullFile.seek(file: NullFile, offset: i64, whence: i64) -> i64 { 0 }
+pub fn NullFile.seekable(file: NullFile) -> bool { false }
+pub fn NullFile.tell(file: NullFile) -> i64 { 0 }
+pub fn NullFile.truncate(file: NullFile, size: Option<i64>) -> i64 { 0 }
+pub fn NullFile.writable(file: NullFile) -> bool { false }
+pub fn NullFile.writelines(file: NullFile, lines: Vec<str>) {}
+pub fn NullFile.write(file: NullFile, text: str) -> u64 { 0 }
+pub fn NullFile.flush(file: NullFile) {}
+pub fn NullFile.fileno(file: NullFile) -> i64 { -1 }
+
+namespace rich.file_proxy
+pub struct FileProxy {
+    pub console: rich.console.Console
+    pub file: i64
+    pub buffer: str = ""
+    pub decoder: rich.ansi.AnsiDecoder = rich.ansi.AnsiDecoder {}
+}
+pub fn FileProxy.fileno(proxy: FileProxy) -> i64 { proxy.file }
+pub fn FileProxy.isatty(proxy: FileProxy) -> bool { proxy.console.is_terminal() }
+pub fn FileProxy.write(mut proxy: FileProxy, text: str) -> u64 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    proxy.buffer.push(text)
+    let lines = proxy.buffer.split("\n")
+    for i in 0..(lines.len()-1) {
+        let line = proxy.decoder.decode_line(lines[i])
+        proxy.console.print_text(line)?
+    }
+    proxy.buffer = lines[lines.len()-1].clone()
+    std.text.char_count(proxy.buffer)
+}
+pub fn FileProxy.flush(mut proxy: FileProxy) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+    if !proxy.buffer.is_empty() { proxy.console.print(proxy.buffer)?; proxy.buffer = "" }
+}
+
+test "buffered proxy writes complete lines and flushes the tail" {
+    provide { std.sys.Host } {
+        let proxy = FileProxy { console: rich.console.Console.new(), file: 1 }
+        proxy.console.begin_capture()
+        let _ = proxy.write("a")?
+        let _ = proxy.write("b\nc")?
+        proxy.flush()?
+        assert proxy.console.end_capture() == "ab\nc\n"
+    }
+}
+
+namespace rich._loop
+test "boundary flags, null stream and tri-state selection" {
+    let values: Vec<str> = ["a","b","c"]
+    assert loop_first_last(values)[2].1
+    assert loop_first(values)[0].0
+    assert !loop_last(values)[0].0
+    assert !rich._pick.pick_bool([.None,.Some(false),.Some(true)])
+    assert rich._null_file.NULL_FILE().fileno() == -1
+}
+
+namespace rich._stack
+pub struct Stack<T> { pub items: Vec<T> = [] }
+pub fn Stack.top<T: std.Clone>(s: Stack<T>) -> T fails { NotFound } {
+    if s.items.is_empty() { fail NotFound {} }
+    s.items[s.items.len()-1].clone()
+}
+pub fn Stack.push<T: std.Clone>(mut s: Stack<T>, item: T) { s.items.push(item.clone()) }
+pub fn Stack.pop<T>(mut s: Stack<T>) -> T fails { NotFound } { s.items.pop()? }
+
+namespace rich.styled
+pub struct Styled<T> { pub renderable: T, pub style: str }
+impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Styled<T> {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let text = value.renderable.__rich_console__(console,options)?
+        text.stylize_before(value.style,0,.None)
+        text
+    }
+}
+
+namespace rich.protocol
+pub fn is_renderable<T: rich.console.ConsoleRenderable>(value: T) -> bool { true }
+pub fn rich_cast<T: rich.console.ConsoleRenderable + std.Clone>(renderable: T) -> T { renderable.clone() }
+
+namespace rich._fileno
+pub trait FileLike { fn fileno(file: Self) -> i64 fails { NotFound } }
+pub fn get_fileno<T: FileLike>(file_like: T) -> Option<i64> {
+    let result: Option<i64> = try file_like.fileno()
+    result
+}

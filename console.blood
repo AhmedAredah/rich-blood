@@ -53,6 +53,7 @@ pub struct Console {
     pub quiet: bool = false
     pub no_color: bool = false
     priv themes: rich.theme.ThemeStack = rich.theme.ThemeStack.new(rich.themes.DEFAULT())
+    priv input_buffer: str = ""
     priv captures: Vec<str> = []
     priv recorded: str = ""
     priv styled: str = ""
