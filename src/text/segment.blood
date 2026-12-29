@@ -51,9 +51,12 @@ pub fn Segment.resolve_style(s: Segment, console: rich.console.Console) -> rich.
 priv fn with_text(s: Segment, move text: str) -> Segment {
     Segment { text: move text, style: s.style.clone(), styled: s.styled, control: s.control.clone(), control_present: s.control_present, meta: s.meta.clone(), resolved: s.resolved.clone(), explicit: s.explicit }
 }
-pub fn Segment.split_cells(s: Segment, cut: i64) -> (Segment, Segment) {
-    let parts = rich.cells.split_text(s.text, cut, "auto")
-    (with_text(s,parts.0.clone()),with_text(s,parts.1.clone()))
+@derive(Copy)
+pub struct InvalidCut { pub cut: i64 }
+pub fn Segment.split_cells(s: Segment, cut: i64) -> (Segment, Segment) fails { InvalidCut } {
+    if cut < 0 { fail InvalidCut { cut } }
+    let parts = rich.cells._segment_cut(s.text,cut.to_u64(),!s.control.is_empty())
+    (with_text(s,std.mem.take(mut parts.0)),with_text(s,std.mem.take(mut parts.1)))
 }
 
 pub fn Segment.get_line_length(line: Vec<Segment>) -> u64 {
@@ -80,24 +83,46 @@ pub fn Segment.strip_styles(segments: Vec<Segment>) -> Vec<Segment> {
     out
 }
 
-priv fn same_style(a: Segment, b: Segment) -> bool {
-    if a.meta != b.meta { return false }
-    if a.resolved.is_none() && b.resolved.is_none() {
-        return a.style == b.style && a.explicit == b.explicit && a.styled == b.styled
+priv fn has_style(s: Segment) -> bool {
+    s.styled || !s.style.is_empty() || !s.meta.is_empty() || s.resolved.is_some()
+}
+
+priv fn segment_style(s: Segment) -> rich.style.Style {
+    let layer = if s.resolved is .Some(saved) { saved.get() }
+        else if (try rich.style.Style.parse(s.style)) is .Ok(parsed) { parsed.clone() }
+        else { rich.console._resolve_layers(rich.console.Console.new(),s.style) }
+    for field in s.meta { layer.meta.insert(field.key.clone(),field.value.clone()) }
+    layer
+}
+
+priv fn style_key(s: Segment, mut cache: Map<str,str>) -> str {
+    if s.resolved is .Some(saved) { return saved.view().__str__() }
+    if cache.lookup(s.style) is .Some(key) { return key.clone() }
+    // An unknown name may belong to the caller's theme. Keep it distinct.
+    let key = match try rich.style.Style.parse(s.style) {
+        .Ok(layer) => layer.__str__(),
+        .Err(_) => s.style.clone(),
     }
-    if !a.explicit || !b.explicit { return false }
+    cache.insert(s.style.clone(),key.clone())
+    key
+}
+
+priv fn same_style(a: Segment, b: Segment, mut cache: Map<str,str>) -> bool {
+    if has_style(a) != has_style(b) || a.meta != b.meta { return false }
+    if a.resolved.is_none() && b.resolved.is_none() && a.style == b.style { return true }
     if a.resolved is .Some(left) {
         if b.resolved is .Some(right) { return left.view().__eq__(right.view()) }
-        return left.view().__eq__(rich.style.Style.parse(b.style) ?? rich.style.Style.null())
     }
-    same_style(b,a)
+    let first = style_key(a,mut cache)
+    first == style_key(b,mut cache)
 }
 
 pub fn Segment.simplify(segments: Vec<Segment>) -> Vec<Segment> {
     let out: Vec<Segment> = []
+    let cache: Map<str,str> = Map.new()
     for s in segments {
         let n = out.len()
-        if n > 0 && s.control.is_empty() && same_style(out[n-1],s) {
+        if n > 0 && s.control.is_empty() && same_style(out[n-1],s,mut cache) {
             out[n-1].control.clear()
             out[n-1].control_present = false
             out[n-1].text.push(s.text)
@@ -186,9 +211,10 @@ pub fn apply_style_in(console: rich.console.Console, segments: Vec<Segment>, sty
 }
 
 pub fn _apply_resolved(console: rich.console.Console, mut result: Vec<Segment>, base: rich.style.Style, top: rich.style.Style) {
+    if !base.__bool__() && !top.__bool__() { return }
     for i in 0..result.len() {
         if !result[i].control.is_empty() {
-            if base.__bool__() || top.__bool__() { clear_style(mut result[i]) }
+            clear_style(mut result[i])
             continue
         }
         let resolved = base.clone()
@@ -197,21 +223,11 @@ pub fn _apply_resolved(console: rich.console.Console, mut result: Vec<Segment>, 
         result[i].style = if resolved.__bool__() { resolved.__str__() } else { "" }
         result[i].meta = rich.text.meta_entries(resolved.meta)
         result[i].explicit = true
-        if result[i].resolved.is_some() { result[i].resolved = .Some(std.Box.new(move resolved)) }
+        result[i].styled = true
+        if result[i].resolved.is_some() || !resolved.link.is_empty() || result[i].style == "none" { result[i].resolved = .Some(std.Box.new(move resolved)) }
     }
 }
 
-priv fn filtered_style(definition: str, strip_link: bool) -> str {
-    let parts: Vec<str> = []
-    let link = false
-    for word in definition.split(" ") {
-        if link { if !strip_link { parts.push(word.clone()) }; link = false; continue }
-        if word == "link" { link = true; if strip_link { continue } }
-        if !strip_link && (word == "on" || (try rich.color.Color.parse(word)).is_ok()) { continue }
-        parts.push(word.clone())
-    }
-    std.text.join(parts," ")
-}
 priv fn clear_style(mut s: Segment) {
     s.style = ""
     s.meta.clear()
@@ -220,30 +236,48 @@ priv fn clear_style(mut s: Segment) {
     s.explicit = false
 }
 
+priv fn restyled(s: Segment, move style: rich.style.Style, keep_control: bool) -> Segment {
+    let result = Segment { text: s.text.clone() }
+    if keep_control {
+        result.control = s.control.clone()
+        result.control_present = s.control_present
+    }
+    if style.__bool__() {
+        result.styled = true
+        result.explicit = true
+        result.style = style.__str__()
+        result.meta = rich.text.meta_entries(style.meta)
+        result.resolved = .Some(std.Box.new(move style))
+    }
+    result
+}
+
 pub fn Segment.strip_links(segments: Vec<Segment>) -> Vec<Segment> {
-    let out = segments.clone()
-    for i in 0..out.len() {
-        if !segments[i].control.is_empty() { continue }
-        if !segments[i].style.is_empty() || segments[i].styled { out[i].control_present = false }
-        if segments[i].resolved is .Some(saved) {
-            if !saved.view().__bool__() { clear_style(mut out[i]); continue }
-            let clean = saved.view().update_link()
-            out[i].style = clean.__str__()
-            out[i].resolved = .Some(std.Box.new(move clean))
-        } else { out[i].style = filtered_style(segments[i].style,true) }
+    let out: Vec<Segment> = []
+    for s in segments {
+        if !s.control.is_empty() || !has_style(s) { out.push(s.clone()); continue }
+        let layer = segment_style(s)
+        if layer.__bool__() { out.push(restyled(s,layer.update_link(),false)) }
+        else { out.push(Segment { text: s.text.clone() }) }
     }
     out
 }
+
 pub fn Segment.remove_color(segments: Vec<Segment>) -> Vec<Segment> {
-    let out = segments.clone()
-    for i in 0..out.len() {
-        out[i].meta.clear()
-        if segments[i].resolved is .Some(saved) {
-            if !saved.view().__bool__() { clear_style(mut out[i]); continue }
-            let clean = saved.view().without_color()
-            out[i].style = clean.__str__()
-            out[i].resolved = .Some(std.Box.new(move clean))
-        } else { out[i].style = filtered_style(segments[i].style,false) }
+    let out: Vec<Segment> = []
+    let cache: Map<rich.style.Style,rich.style.Style> = Map.new()
+    for s in segments {
+        if !has_style(s) { out.push(s.clone()); continue }
+        let layer = segment_style(s)
+        if !layer.__bool__() { out.push(restyled(s,move layer,true)); continue }
+        // The colorless style retains its link identity across equal runs.
+        if cache.lookup(layer) is .Some(clean) {
+            out.push(restyled(s,clean.clone(),true))
+        } else {
+            let clean = layer.without_color()
+            cache.insert(move layer,clean.clone())
+            out.push(restyled(s,move clean,true))
+        }
     }
     out
 }
@@ -253,8 +287,8 @@ priv fn align_lines(lines: Vec<Vec<Segment>>, width: u64, height: u64, style: st
     let n = std.num.min(height,lines.len())
     let gap = height-n
     let top: u64 = match alignment { "bottom" => gap, "middle" => gap/2, _ => 0 }
-    let blank = std.text.repeat(" ",width)
-    if new_lines { blank.push("\n") }
+    let blank = if gap > 0 { std.text.repeat(" ",width) } else { "" }
+    if new_lines && gap > 0 { blank.push("\n") }
     for i in 0..height {
         if i < top || i >= top+n { result.push([Segment { text: blank.clone(), style: style.clone() }]) }
         else if alignment == "shape" { result.push(Segment.adjust_line_length(lines[i-top],width,style,true)) }
@@ -264,7 +298,7 @@ priv fn align_lines(lines: Vec<Vec<Segment>>, width: u64, height: u64, style: st
 }
 
 pub fn Segment.set_shape(lines: Vec<Vec<Segment>>, width: u64, height: Option<u64> = .None, style: str = "", new_lines: bool = false) -> Vec<Vec<Segment>> {
-    align_lines(lines,width,height ?? lines.len(),style,new_lines,"shape")
+    align_lines(lines,width,std.num.max(height ?? 0,lines.len()),style,new_lines,"shape")
 }
 pub fn Segment.align_top(lines: Vec<Vec<Segment>>, width: u64, height: u64, style: str, new_lines: bool = false) -> Vec<Vec<Segment>> {
     align_lines(lines,width,height,style,new_lines,"top")
@@ -275,33 +309,49 @@ pub fn Segment.align_bottom(lines: Vec<Vec<Segment>>, width: u64, height: u64, s
 pub fn Segment.align_middle(lines: Vec<Vec<Segment>>, width: u64, height: u64, style: str, new_lines: bool = false) -> Vec<Vec<Segment>> {
     align_lines(lines,width,height,style,new_lines,"middle")
 }
-pub fn Segment.divide(segments: Vec<Segment>, cuts: Vec<u64>) -> Vec<Vec<Segment>> {
+pub fn Segment.divide(segments: Vec<Segment>, cuts: Vec<i64>) -> Vec<Vec<Segment>> fails { InvalidCut } {
     let result: Vec<Vec<Segment>> = []
     let line: Vec<Segment> = []
-    let pos: u64 = 0
+    let pos: i64 = 0
     let index: u64 = 0
     while index < cuts.len() && cuts[index] == 0 { result.push([]); index += 1 }
     for segment in segments {
+        if index >= cuts.len() || cuts[index] == -1 { return result }
         if segment.text.is_empty() { continue }
-        let current = segment.clone()
-        while index < cuts.len() {
-            let end = pos + current.cell_length()
-            if end < cuts[index] { line.push(current.clone()); pos = end; break }
+        let end = pos+segment.cell_length().to_i64()
+        if end < cuts[index] { line.push(segment.clone()); pos = end; continue }
+        // ASCII runs can be sliced in place without copying the remaining
+        // suffix for every cut. Other runs may split a double-width cell.
+        let ascii = end-pos == segment.text.len().to_i64() && std.text.char_count(segment.text) == segment.text.len()
+        let start = pos
+        let rest = if ascii { "" } else { segment.text.clone() }
+        while index < cuts.len() && cuts[index] != -1 {
             let cut = cuts[index]
-            if end == cut { line.push(current.clone()) }
-            else if cut > pos {
-                let split = current.split_cells((cut-pos).to_i64())
-                line.push(split.0.clone())
-                current = split.1.clone()
+            if cut < pos { fail InvalidCut { cut } }
+            if ascii {
+                let left = (pos-start).to_u64()
+                let right = (std.num.min(cut,end)-start).to_u64()
+                line.push(with_text(segment,segment.text[left..right].clone()))
+            } else if cut >= end {
+                line.push(with_text(segment,std.mem.take(mut rest)))
+            } else {
+                let parts = rich.cells._segment_cut(rest,(cut-pos).to_u64(),false)
+                line.push(with_text(segment,std.mem.take(mut parts.0)))
+                rest = std.mem.take(mut parts.1)
             }
+            pos = std.num.min(cut,end)
+            if cut > end { break }
             result.push(std.mem.take(mut line))
             index += 1
-            pos = cut
-            if end == cut { break }
+            if pos == end { break }
+            // Splitting a joined emoji can expose a previously hidden scalar.
+            if !ascii {
+                if rest.is_empty() { break }
+                end = pos + rich.cells.cell_len(rest).to_i64()
+            }
         }
-        if index >= cuts.len() { break }
     }
-    if index < cuts.len() { result.push(move line) }
+    if index < cuts.len() && cuts[index] != -1 { result.push(move line) }
     result
 }
 
@@ -341,7 +391,7 @@ impl rich.console.ConsoleRenderable for SegmentLines {
 }
 
 test "division by cell positions and vertical alignment" {
-    let pieces = Segment.divide([Segment { text: "abcde" }],[0,2,5])
+    let pieces = Segment.divide([Segment { text: "abcde" }],[0,2,5])?
     assert pieces.len() == 3
     assert pieces[1][0].text == "ab"
     assert pieces[2][0].text == "cde"
@@ -357,10 +407,8 @@ pub fn SegmentLines.new(lines: Vec<Vec<Segment>>, new_lines: bool = false) -> Se
 impl rich.repr.RichReprResult for Segment {
     fn __rich_repr__(value: Self) -> Vec<rich.repr.Argument> {
         let args: Vec<rich.repr.Argument> = [rich.repr.Argument.new(value.text)]
-        if value.styled || !value.style.is_empty() || !value.meta.is_empty() {
-            let style = if value.resolved is .Some(saved) { saved.get() }
-                else { rich.style.Style.parse(value.style) ?? rich.style.Style.null() }
-            for field in value.meta { style.meta.insert(field.key.clone(),field.value.clone()) }
+        if has_style(value) {
+            let style = segment_style(value)
             args.push(rich.repr.Argument.new(style))
         } else if value.is_control() {
             args.push(rich.repr.Argument { value: "None" })
@@ -403,4 +451,58 @@ test "control segments remain terminal only and named styles combine with explic
         let result = apply_style_in(c,[Segment { text: "a", style: "red", explicit: true }],"outer")
         assert result[0].resolve_style(c).__str__() == "bold red"
     }
+}
+
+test "cuts preserve controls and reject negative split offsets" {
+    let bell = rich.control.Control.bell().segment()
+    let parts = bell.split_cells(0)?
+    assert parts.0.text == bell.text && parts.1.text.is_empty()
+    assert parts.0.is_control() && parts.1.is_control()
+    assert (try bell.split_cells(-1)).is_err()
+    assert (try Segment.divide([Segment.new("abc")],[2,1])).is_err()
+}
+
+test "segment style comparisons use values across representations" {
+    let raw = Segment { text: "a", style: "b red" }
+    let typed = Segment.new("b",.Some(rich.style.Style.parse("bold red")?))
+    let merged = Segment.simplify([raw,typed])
+    assert merged.len() == 1 && merged[0].text == "ab"
+    let plain = Segment.new("a")
+    let noop = Segment.apply_style([plain.clone()],"none")
+    assert Segment.simplify([plain.clone(),noop[0].clone()]).len() == 1
+    let blank = Segment.new("b",.Some(rich.style.Style.null()))
+    assert Segment.simplify([plain,blank]).len() == 2
+    let painted = Segment.apply_style([Segment.new("a")],"red")
+    assert Segment.simplify([painted[0].clone(),Segment { text: "b",style: "red" }]).len() == 1
+}
+
+test "color removal shares hyperlink identities and link stripping preserves metadata" {
+    let c = rich.console.Console.new()
+    let layer = rich.style.Style.parse("red link https://example.org")?
+    layer.meta.insert("name","one")
+    let linked = Segment.new("abc",.Some(layer.clone()))
+    let unlinked = Segment.strip_links([linked.clone()])[0].resolve_style(c)
+    assert unlinked.link.is_empty() && (unlinked.meta.lookup("name") ?? "") == "one"
+    let items = Segment.remove_color([linked.clone(),Segment.new("x"),linked])
+    let first = items[0].resolve_style(c)
+    assert first.meta.is_empty() && first.color.is_none()
+    assert first.link == "https://example.org" && first.link_id() == items[2].resolve_style(c).link_id()
+}
+
+test "distinct theme keys and style metadata remain separate" {
+    let entries: Vec<Segment> = [Segment { text: "a", style: "custom.a" },Segment { text: "b", style: "custom.b" }]
+    assert Segment.simplify(entries).len() == 2
+    let first = rich.style.Style.parse("bold red link url")?
+    first.meta.insert("id","one")
+    let second = first.clone()
+    second.meta.insert("id","two")
+    let a = Segment.new("a",.Some(first.clone()))
+    let b = Segment.new("b",.Some(second))
+    let items = Segment.remove_color([a.clone(),b,a.clone()])
+    let c = rich.console.Console.new()
+    let first_id = items[0].resolve_style(c).link_id()
+    assert first_id == items[2].resolve_style(c).link_id()
+    assert first_id != items[1].resolve_style(c).link_id()
+    let raw = Segment { text: "c",style: "bold red link url",meta: rich.text.meta_entries(first.meta) }
+    assert Segment.simplify([a,raw]).len() == 1
 }

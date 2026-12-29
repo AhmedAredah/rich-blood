@@ -592,7 +592,7 @@ test "explicit styles bypass theme aliases and survive segment operations" {
     let lines = rich.segment.Segment.split_lines(segments)
     let clipped = rich.segment.Segment.adjust_line_length(lines[1],1,"",false)
     assert clipped[0].meta[0].value == "first"
-    let pieces = lines[1][0].split_cells(1)
+    let pieces = lines[1][0].split_cells(1)?
     let other = pieces.1.clone()
     other.meta[0].value = "second"
     assert rich.segment.Segment.simplify([pieces.0.clone(),other]).len() == 2

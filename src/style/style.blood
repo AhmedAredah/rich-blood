@@ -293,6 +293,9 @@ pub fn Style.__eq__(s: Style, other: Style) -> bool {
     for key in s.meta.keys() { if s.meta.lookup(key) != other.meta.lookup(key) { return false } }
     true
 }
+impl std.Hash for Style {
+    fn hash(s: Style) -> u64 { s.__hash__() }
+}
 impl std.Eq for Style {
     fn eq(a: Style, b: Style) -> bool { a.__eq__(b) }
 }

@@ -369,6 +369,328 @@ test "reference segment styles in rich repr" {
     assert rich.repr.auto("Segment",rich.segment.Segment { text: "sample", styled: true, style: "not overline" },false) == "Segment('sample', Style())"
 }
 
+test "reference segment scalar cuts and double width characters" {
+    let cut0 = rich.segment.Segment.new("XX").split_cells(4)?
+    assert cut0.0.text == "XX"
+    assert cut0.1.text == ""
+    let cut1 = rich.segment.Segment.new("X").split_cells(1)?
+    assert cut1.0.text == "X"
+    assert cut1.1.text == ""
+    let cut2 = rich.segment.Segment.new("💩").split_cells(1)?
+    assert cut2.0.text == " "
+    assert cut2.1.text == " "
+    let cut3 = rich.segment.Segment.new("XY").split_cells(1)?
+    assert cut3.0.text == "X"
+    assert cut3.1.text == "Y"
+    let cut4 = rich.segment.Segment.new("💩X").split_cells(1)?
+    assert cut4.0.text == " "
+    assert cut4.1.text == " X"
+    let cut5 = rich.segment.Segment.new("💩💩").split_cells(1)?
+    assert cut5.0.text == " "
+    assert cut5.1.text == " 💩"
+    let cut6 = rich.segment.Segment.new("X💩Y").split_cells(2)?
+    assert cut6.0.text == "X "
+    assert cut6.1.text == " Y"
+    let cut7 = rich.segment.Segment.new("X💩YZ").split_cells(2)?
+    assert cut7.0.text == "X "
+    assert cut7.1.text == " YZ"
+    let cut8 = rich.segment.Segment.new("X💩💩Z").split_cells(2)?
+    assert cut8.0.text == "X "
+    assert cut8.1.text == " 💩Z"
+    let cut9 = rich.segment.Segment.new("X💩💩Z").split_cells(3)?
+    assert cut9.0.text == "X💩"
+    assert cut9.1.text == "💩Z"
+    let cut10 = rich.segment.Segment.new("X💩💩Z").split_cells(4)?
+    assert cut10.0.text == "X💩 "
+    assert cut10.1.text == " Z"
+    let cut11 = rich.segment.Segment.new("X💩💩Z").split_cells(5)?
+    assert cut11.0.text == "X💩💩"
+    assert cut11.1.text == "Z"
+    let cut12 = rich.segment.Segment.new("X💩💩Z").split_cells(6)?
+    assert cut12.0.text == "X💩💩Z"
+    assert cut12.1.text == ""
+    let cut13 = rich.segment.Segment.new("XYZABC💩💩").split_cells(6)?
+    assert cut13.0.text == "XYZABC"
+    assert cut13.1.text == "💩💩"
+    let cut14 = rich.segment.Segment.new("XYZABC💩💩").split_cells(7)?
+    assert cut14.0.text == "XYZABC "
+    assert cut14.1.text == " 💩"
+    let cut15 = rich.segment.Segment.new("XYZABC💩💩").split_cells(8)?
+    assert cut15.0.text == "XYZABC💩"
+    assert cut15.1.text == "💩"
+    let cut16 = rich.segment.Segment.new("XYZABC💩💩").split_cells(9)?
+    assert cut16.0.text == "XYZABC💩 "
+    assert cut16.1.text == " "
+    let cut17 = rich.segment.Segment.new("XYZABC💩💩").split_cells(10)?
+    assert cut17.0.text == "XYZABC💩💩"
+    assert cut17.1.text == ""
+    let cut18 = rich.segment.Segment.new("💩💩💩💩💩").split_cells(3)?
+    assert cut18.0.text == "💩 "
+    assert cut18.1.text == " 💩💩💩"
+    let cut19 = rich.segment.Segment.new("💩💩💩💩💩").split_cells(4)?
+    assert cut19.0.text == "💩💩"
+    assert cut19.1.text == "💩💩💩"
+    let cut20 = rich.segment.Segment.new("💩X💩Y💩Z💩A💩").split_cells(4)?
+    assert cut20.0.text == "💩X "
+    assert cut20.1.text == " Y💩Z💩A💩"
+    let cut21 = rich.segment.Segment.new("XYZABC").split_cells(4)?
+    assert cut21.0.text == "XYZA"
+    assert cut21.1.text == "BC"
+    let cut22 = rich.segment.Segment.new("XYZABC").split_cells(5)?
+    assert cut22.0.text == "XYZAB"
+    assert cut22.1.text == "C"
+    let cut23 = rich.segment.Segment.new("a1Ａ１１bcdaef").split_cells(9)?
+    assert cut23.0.text == "a1Ａ１１b"
+    assert cut23.1.text == "cdaef"
+    let cut24 = rich.segment.Segment.new("👩‍💻🔥🔥").split_cells(3)?
+    assert cut24.0.text == "👩‍ "
+    assert cut24.1.text == " 🔥🔥"
+    let cut25 = rich.segment.Segment.new("éz").split_cells(0)?
+    assert cut25.0.text == ""
+    assert cut25.1.text == "éz"
+    let cut26 = rich.segment.Segment.new("éz").split_cells(1)?
+    assert cut26.0.text == "e"
+    assert cut26.1.text == "́z"
+    let cut27 = rich.segment.Segment.new("éz").split_cells(2)?
+    assert cut27.0.text == "éz"
+    assert cut27.1.text == ""
+    let cut28 = rich.segment.Segment.new("Á́z").split_cells(0)?
+    assert cut28.0.text == ""
+    assert cut28.1.text == "Á́z"
+    let cut29 = rich.segment.Segment.new("Á́z").split_cells(1)?
+    assert cut29.0.text == "Á"
+    assert cut29.1.text == "́z"
+    let cut30 = rich.segment.Segment.new("Á́z").split_cells(2)?
+    assert cut30.0.text == "Á́z"
+    assert cut30.1.text == ""
+    let cut31 = rich.segment.Segment.new("👩‍🔧x").split_cells(0)?
+    assert cut31.0.text == ""
+    assert cut31.1.text == "👩‍🔧x"
+    let cut32 = rich.segment.Segment.new("👩‍🔧x").split_cells(1)?
+    assert cut32.0.text == " "
+    assert cut32.1.text == " ‍🔧x"
+    let cut33 = rich.segment.Segment.new("👩‍🔧x").split_cells(2)?
+    assert cut33.0.text == "👩‍"
+    assert cut33.1.text == "🔧x"
+    let cut34 = rich.segment.Segment.new("́").split_cells(0)?
+    assert cut34.0.text == "́"
+    assert cut34.1.text == ""
+    let cut35 = rich.segment.Segment.new("́").split_cells(1)?
+    assert cut35.0.text == "́"
+    assert cut35.1.text == ""
+    let cut36 = rich.segment.Segment.new("́").split_cells(2)?
+    assert cut36.0.text == "́"
+    assert cut36.1.text == ""
+    let cut37 = rich.segment.Segment.new("A️B").split_cells(0)?
+    assert cut37.0.text == ""
+    assert cut37.1.text == "A️B"
+    let cut38 = rich.segment.Segment.new("A️B").split_cells(1)?
+    assert cut38.0.text == "A"
+    assert cut38.1.text == "️B"
+    let cut39 = rich.segment.Segment.new("A️B").split_cells(2)?
+    assert cut39.0.text == "A️B"
+    assert cut39.1.text == ""
+}
+
+test "reference mixed segment cuts preserve both cell lengths" {
+    let mixed0 = rich.segment.Segment.new("ＷＷＷＷＷＷＷ (CV: ＷＷＷＷ")
+    for at in 0..29 {
+        let pair = mixed0.split_cells(at.to_i64())?
+        assert pair.0.cell_length() == at
+        assert pair.1.cell_length() == 28-at
+    }
+    let mixed1 = rich.segment.Segment.new("ＷＷＷＷＷＷＷＷＷＷＷＷＷＷＷ☆    ")
+    for at in 0..36 {
+        let pair = mixed1.split_cells(at.to_i64())?
+        assert pair.0.cell_length() == at
+        assert pair.1.cell_length() == 35-at
+    }
+    let mixed2 = rich.segment.Segment.new("TVＷＷＷＷＷＷＷＷＷＷＷＷ -ＷＷＷＷＷＷＷＷＷＷＷＷ-Ｗ ＷＷＷCD")
+    for at in 0..65 {
+        let pair = mixed2.split_cells(at.to_i64())?
+        assert pair.0.cell_length() == at
+        assert pair.1.cell_length() == 64-at
+    }
+    let mixed3 = rich.segment.Segment.new("ＷＷＷＷJKＷＷＷＷＷ?Ｗ     ")
+    for at in 0..29 {
+        let pair = mixed3.split_cells(at.to_i64())?
+        assert pair.0.cell_length() == at
+        assert pair.1.cell_length() == 28-at
+    }
+    let mixed4 = rich.segment.Segment.new("ＷＷＷ (CV: ＷＷＷＷＷ)     ")
+    for at in 0..29 {
+        let pair = mixed4.split_cells(at.to_i64())?
+        assert pair.0.cell_length() == at
+        assert pair.1.cell_length() == 28-at
+    }
+    let mixed5 = rich.segment.Segment.new(" ＷＷＷ (CV: ＷＷＷＷＷ)     ")
+    for at in 0..30 {
+        let pair = mixed5.split_cells(at.to_i64())?
+        assert pair.0.cell_length() == at
+        assert pair.1.cell_length() == 29-at
+    }
+    let mixed6 = rich.segment.Segment.new("  ＷＷＷ (CV: ＷＷＷＷＷ)     ")
+    for at in 0..31 {
+        let pair = mixed6.split_cells(at.to_i64())?
+        assert pair.0.cell_length() == at
+        assert pair.1.cell_length() == 30-at
+    }
+    let mixed7 = rich.segment.Segment.new("  ＷＷＷ (CV: ＷＷＷＷＷ)      ")
+    for at in 0..32 {
+        let pair = mixed7.split_cells(at.to_i64())?
+        assert pair.0.cell_length() == at
+        assert pair.1.cell_length() == 31-at
+    }
+}
+
+test "reference divide segments at repeated, leading and terminal positions" {
+    let parts0 = rich.segment.Segment.divide([rich.segment.Segment.new("abc",.Some(rich.style.Style.parse("bold")?))],[1, 1, 3])?
+    assert parts0.len() == 3
+    assert parts0[0].len() == 1
+    assert rich.repr.auto("Segment",parts0[0][0]) == "Segment('a', Style(bold=True))"
+    assert parts0[1].len() == 1
+    assert rich.repr.auto("Segment",parts0[1][0]) == "Segment('', Style(bold=True))"
+    assert parts0[2].len() == 1
+    assert rich.repr.auto("Segment",parts0[2][0]) == "Segment('bc', Style(bold=True))"
+    let parts1 = rich.segment.Segment.divide([rich.segment.Segment.new("abc",.Some(rich.style.Style.parse("bold")?)),rich.segment.Segment.new("def",.Some(rich.style.Style.parse("bold")?))],[0, 0, 3, 3, 5, 7])?
+    assert parts1.len() == 6
+    assert parts1[0].len() == 0
+    assert parts1[1].len() == 0
+    assert parts1[2].len() == 1
+    assert rich.repr.auto("Segment",parts1[2][0]) == "Segment('abc', Style(bold=True))"
+    assert parts1[3].len() == 1
+    assert rich.repr.auto("Segment",parts1[3][0]) == "Segment('', Style(bold=True))"
+    assert parts1[4].len() == 1
+    assert rich.repr.auto("Segment",parts1[4][0]) == "Segment('de', Style(bold=True))"
+    assert parts1[5].len() == 1
+    assert rich.repr.auto("Segment",parts1[5][0]) == "Segment('f', Style(bold=True))"
+    let parts2 = rich.segment.Segment.divide([rich.segment.Segment.new("abc",.Some(rich.style.Style.parse("bold")?)),rich.segment.Segment.new("def",.Some(rich.style.Style.parse("bold")?))],[1, 3, 6, 9])?
+    assert parts2.len() == 4
+    assert parts2[0].len() == 1
+    assert rich.repr.auto("Segment",parts2[0][0]) == "Segment('a', Style(bold=True))"
+    assert parts2[1].len() == 1
+    assert rich.repr.auto("Segment",parts2[1][0]) == "Segment('bc', Style(bold=True))"
+    assert parts2[2].len() == 1
+    assert rich.repr.auto("Segment",parts2[2][0]) == "Segment('def', Style(bold=True))"
+    assert parts2[3].len() == 0
+    let parts3 = rich.segment.Segment.divide([rich.segment.Segment.new("Hello",.Some(rich.style.Style.parse("bold")?)),rich.segment.Segment.new("💩💩💩",.Some(rich.style.Style.parse("bold")?))],[4, 7, 8, 11])?
+    assert parts3.len() == 4
+    assert parts3[0].len() == 1
+    assert rich.repr.auto("Segment",parts3[0][0]) == "Segment('Hell', Style(bold=True))"
+    assert parts3[1].len() == 2
+    assert rich.repr.auto("Segment",parts3[1][0]) == "Segment('o', Style(bold=True))"
+    assert rich.repr.auto("Segment",parts3[1][1]) == "Segment('💩', Style(bold=True))"
+    assert parts3[2].len() == 1
+    assert rich.repr.auto("Segment",parts3[2][0]) == "Segment(' ', Style(bold=True))"
+    assert parts3[3].len() == 1
+    assert rich.repr.auto("Segment",parts3[3][0]) == "Segment(' 💩', Style(bold=True))"
+    let parts4 = rich.segment.Segment.divide([rich.segment.Segment.new("ＷＷＷ",.Some(rich.style.Style.parse("bold")?))],[0, 1, 1, 3, 5, 6])?
+    assert parts4.len() == 6
+    assert parts4[0].len() == 0
+    assert parts4[1].len() == 1
+    assert rich.repr.auto("Segment",parts4[1][0]) == "Segment(' ', Style(bold=True))"
+    assert parts4[2].len() == 1
+    assert rich.repr.auto("Segment",parts4[2][0]) == "Segment('', Style(bold=True))"
+    assert parts4[3].len() == 1
+    assert rich.repr.auto("Segment",parts4[3][0]) == "Segment('  ', Style(bold=True))"
+    assert parts4[4].len() == 1
+    assert rich.repr.auto("Segment",parts4[4][0]) == "Segment('  ', Style(bold=True))"
+    assert parts4[5].len() == 1
+    assert rich.repr.auto("Segment",parts4[5][0]) == "Segment(' ', Style(bold=True))"
+    let parts5 = rich.segment.Segment.divide([rich.segment.Segment.new("a",.Some(rich.style.Style.parse("bold")?)),rich.segment.Segment.new("",.Some(rich.style.Style.parse("bold")?)),rich.segment.Segment.new("b",.Some(rich.style.Style.parse("bold")?))],[1, 1, 2])?
+    assert parts5.len() == 3
+    assert parts5[0].len() == 1
+    assert rich.repr.auto("Segment",parts5[0][0]) == "Segment('a', Style(bold=True))"
+    assert parts5[1].len() == 1
+    assert rich.repr.auto("Segment",parts5[1][0]) == "Segment('', Style(bold=True))"
+    assert parts5[2].len() == 1
+    assert rich.repr.auto("Segment",parts5[2][0]) == "Segment('b', Style(bold=True))"
+    let parts6 = rich.segment.Segment.divide([rich.segment.Segment.new("abc",.Some(rich.style.Style.parse("bold")?))],[1, -1, 3])?
+    assert parts6.len() == 1
+    assert parts6[0].len() == 1
+    assert rich.repr.auto("Segment",parts6[0][0]) == "Segment('a', Style(bold=True))"
+    let parts7 = rich.segment.Segment.divide([rich.segment.Segment.new("👩‍🔧x",.Some(rich.style.Style.parse("bold")?))],[1, 2, 3, 5])?
+    assert parts7.len() == 4
+    assert parts7[0].len() == 1
+    assert rich.repr.auto("Segment",parts7[0][0]) == "Segment(' ', Style(bold=True))"
+    assert parts7[1].len() == 1
+    assert rich.repr.auto("Segment",parts7[1][0]) == "Segment(' \\u200d', Style(bold=True))"
+    assert parts7[2].len() == 1
+    assert rich.repr.auto("Segment",parts7[2][0]) == "Segment(' ', Style(bold=True))"
+    assert parts7[3].len() == 1
+    assert rich.repr.auto("Segment",parts7[3][0]) == "Segment(' x', Style(bold=True))"
+    let parts8 = rich.segment.Segment.divide([rich.segment.Segment.new("👩‍💻🔥🔥",.Some(rich.style.Style.parse("bold")?))],[3, 6])?
+    assert parts8.len() == 2
+    assert parts8[0].len() == 1
+    assert rich.repr.auto("Segment",parts8[0][0]) == "Segment('👩\\u200d ', Style(bold=True))"
+    assert parts8[1].len() == 1
+    assert rich.repr.auto("Segment",parts8[1][0]) == "Segment(' 🔥', Style(bold=True))"
+    let parts9 = rich.segment.Segment.divide([],[0, 0, 2])?
+    assert parts9.len() == 3
+    assert parts9[0].len() == 0
+    assert parts9[1].len() == 0
+    assert parts9[2].len() == 0
+}
+
+test "reference segment shaping keeps existing rows and adds requested blanks" {
+    let shape0 = rich.segment.Segment.set_shape([[rich.segment.Segment.new("a")],[rich.segment.Segment.new("bcd")]],2,.Some(0),"",true)
+    assert shape0.len() == 2
+    assert shape0[0].len() == 2
+    assert shape0[0][0].text == "a"
+    assert shape0[0][1].text == " "
+    assert shape0[1].len() == 1
+    assert shape0[1][0].text == "bc"
+    let shape1 = rich.segment.Segment.set_shape([[rich.segment.Segment.new("a")],[rich.segment.Segment.new("bcd")]],2,.Some(1),"",true)
+    assert shape1.len() == 2
+    assert shape1[0].len() == 2
+    assert shape1[0][0].text == "a"
+    assert shape1[0][1].text == " "
+    assert shape1[1].len() == 1
+    assert shape1[1][0].text == "bc"
+    let shape2 = rich.segment.Segment.set_shape([[rich.segment.Segment.new("a")],[rich.segment.Segment.new("bcd")]],2,.Some(2),"",true)
+    assert shape2.len() == 2
+    assert shape2[0].len() == 2
+    assert shape2[0][0].text == "a"
+    assert shape2[0][1].text == " "
+    assert shape2[1].len() == 1
+    assert shape2[1][0].text == "bc"
+    let shape3 = rich.segment.Segment.set_shape([[rich.segment.Segment.new("a")],[rich.segment.Segment.new("bcd")]],2,.Some(4),"",true)
+    assert shape3.len() == 4
+    assert shape3[0].len() == 2
+    assert shape3[0][0].text == "a"
+    assert shape3[0][1].text == " "
+    assert shape3[1].len() == 1
+    assert shape3[1][0].text == "bc"
+    assert shape3[2].len() == 1
+    assert shape3[2][0].text == "  \n"
+    assert shape3[3].len() == 1
+    assert shape3[3][0].text == "  \n"
+}
+
+test "reference resolved segment style filters and null layers" {
+    let raw0 = rich.segment.Segment { text: "x", style: "red" }
+    assert rich.repr.auto("Segment",rich.segment.Segment.strip_links([raw0.clone()])[0]) == "Segment('x', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",rich.segment.Segment.remove_color([raw0.clone()])[0]) == "Segment('x', Style())"
+    let raw1 = rich.segment.Segment { text: "x", style: "red on blue" }
+    assert rich.repr.auto("Segment",rich.segment.Segment.strip_links([raw1.clone()])[0]) == "Segment('x', Style(color=Color('red', ColorType.STANDARD, number=1), bgcolor=Color('blue', ColorType.STANDARD, number=4)))"
+    assert rich.repr.auto("Segment",rich.segment.Segment.remove_color([raw1.clone()])[0]) == "Segment('x', Style())"
+    let raw2 = rich.segment.Segment { text: "x", style: "LINK url" }
+    assert rich.repr.auto("Segment",rich.segment.Segment.strip_links([raw2.clone()])[0]) == "Segment('x', Style())"
+    assert rich.repr.auto("Segment",rich.segment.Segment.remove_color([raw2.clone()])[0]) == "Segment('x', Style(link='url'))"
+    let raw3 = rich.segment.Segment { text: "x", style: "bold\tred" }
+    assert rich.repr.auto("Segment",rich.segment.Segment.strip_links([raw3.clone()])[0]) == "Segment('x', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True))"
+    assert rich.repr.auto("Segment",rich.segment.Segment.remove_color([raw3.clone()])[0]) == "Segment('x', Style(bold=True))"
+    let raw4 = rich.segment.Segment { text: "x", style: "bold red link red" }
+    assert rich.repr.auto("Segment",rich.segment.Segment.strip_links([raw4.clone()])[0]) == "Segment('x', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True))"
+    assert rich.repr.auto("Segment",rich.segment.Segment.remove_color([raw4.clone()])[0]) == "Segment('x', Style(bold=True, link='red'))"
+    let raw5 = rich.segment.Segment { text: "x", style: "none" }
+    assert rich.repr.auto("Segment",rich.segment.Segment.strip_links([raw5.clone()])[0]) == "Segment('x')"
+    assert rich.repr.auto("Segment",rich.segment.Segment.remove_color([raw5.clone()])[0]) == "Segment('x')"
+    let raw6 = rich.segment.Segment { text: "x", style: "link https://example.org" }
+    assert rich.repr.auto("Segment",rich.segment.Segment.strip_links([raw6.clone()])[0]) == "Segment('x', Style())"
+    assert rich.repr.auto("Segment",rich.segment.Segment.remove_color([raw6.clone()])[0]) == "Segment('x', Style(link='https://example.org'))"
+}
+
 test "reference empty control list retains presence but behaves as text" {
     let s = rich.segment.Segment { text: "ab\ncd", control_present: true }
     let parts = rich.segment.Segment.split_lines([s.clone()])
@@ -2033,7 +2355,7 @@ test "reference typed styles survive justification and segment transformations" 
     let justified = rich.containers.Lines.new([words.clone(),rich.text.Text.new("c")])
     justified.justify(c,5,"full")
     let original = rich.segment.Segment.new("ab",.Some(ink.clone()))
-    let parts = original.split_cells(1)
+    let parts = original.split_cells(1)?
     let empty = rich.segment.Segment.new("a",.Some(rich.style.Style.null()))
     let bell = rich.control.Control.bell().segment()
     let linked = rich.segment.Segment.new(bell.text,.Some(ink.update_link("url")),.Some(bell.control))

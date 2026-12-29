@@ -325,6 +325,125 @@ for spec in ("", "bold red", "not italic on blue", "overline", "not overline"):
     )
 end()
 
+# Exercise the pinned split positions with fullwidth Latin examples.
+segment_tests = ast.parse((ref / "tests/test_segment.py").read_text(encoding="utf-8"))
+
+
+def segment_parameters(name):
+    function = next(
+        n
+        for n in segment_tests.body
+        if isinstance(n, ast.FunctionDef) and n.name == name
+    )
+    return function.decorator_list[0].args[1].elts
+
+
+group("segment scalar cuts and double width characters")
+cuts = [
+    (ast.literal_eval(case.elts[0]).replace("あ", "Ａ"), ast.literal_eval(case.elts[1]))
+    for case in segment_parameters("test_split_cells_emoji")
+]
+cuts.append(("👩\u200d💻🔥🔥", 3))
+cuts.extend(
+    (sample, offset)
+    for sample in ["e\u0301z", "A\u0301\u0301z", "👩\u200d🔧x", "\u0301", "A\ufe0fB"]
+    for offset in (0, 1, 2)
+)
+for i, (sample, offset) in enumerate(cuts):
+    pieces = Segment(sample).split_cells(offset)
+    lines.append(
+        f"    let cut{i} = rich.segment.Segment.new({q(sample)}).split_cells({offset})?"
+    )
+    for n, piece in enumerate(pieces):
+        eq(f"cut{i}.{n}.text", piece.text)
+end()
+
+group("mixed segment cuts preserve both cell lengths")
+for i, case in enumerate(segment_parameters("test_split_cells_mixed")):
+    source_text = ast.literal_eval(case.args[0])
+    sample = "".join("Ｗ" if cells.cell_len(ch) == 2 else ch for ch in source_text)
+    width = cells.cell_len(sample)
+    lines.extend(
+        [
+            f"    let mixed{i} = rich.segment.Segment.new({q(sample)})",
+            f"    for at in 0..{width + 1} {{",
+            f"        let pair = mixed{i}.split_cells(at.to_i64())?",
+            "        assert pair.0.cell_length() == at",
+            f"        assert pair.1.cell_length() == {width}-at",
+            "    }",
+        ]
+    )
+end()
+
+group("divide segments at repeated, leading and terminal positions")
+for i, (sample, positions) in enumerate(
+    [
+        (["abc"], [1, 1, 3]),
+        (["abc", "def"], [0, 0, 3, 3, 5, 7]),
+        (["abc", "def"], [1, 3, 6, 9]),
+        (["Hello", "💩💩💩"], [4, 7, 8, 11]),
+        (["ＷＷＷ"], [0, 1, 1, 3, 5, 6]),
+        (["a", "", "b"], [1, 1, 2]),
+        (["abc"], [1, -1, 3]),
+        (["👩\u200d🔧x"], [1, 2, 3, 5]),
+        (["👩\u200d💻🔥🔥"], [3, 6]),
+        ([], [0, 0, 2]),
+    ]
+):
+    parts = [Segment(text, Style.parse("bold")) for text in sample]
+    source = ",".join(
+        f'rich.segment.Segment.new({q(text)},.Some(rich.style.Style.parse("bold")?))'
+        for text in sample
+    )
+    expected = list(Segment.divide(parts, positions))
+    lines.append(
+        f"    let parts{i} = rich.segment.Segment.divide([{source}],{q(positions)})?"
+    )
+    eq(f"parts{i}.len()", len(expected))
+    for n, row in enumerate(expected):
+        eq(f"parts{i}[{n}].len()", len(row))
+        for j, part in enumerate(row):
+            eq(f'rich.repr.auto("Segment",parts{i}[{n}][{j}])', repr(part))
+end()
+
+group("segment shaping keeps existing rows and adds requested blanks")
+for i, height in enumerate([0, 1, 2, 4]):
+    rows = [[Segment("a")], [Segment("bcd")]]
+    expected = Segment.set_shape(rows, 2, height, new_lines=True)
+    lines.append(
+        f'    let shape{i} = rich.segment.Segment.set_shape([[rich.segment.Segment.new("a")],[rich.segment.Segment.new("bcd")]],2,.Some({height}),"",true)'
+    )
+    eq(f"shape{i}.len()", len(expected))
+    for n, row in enumerate(expected):
+        eq(f"shape{i}[{n}].len()", len(row))
+        for j, part in enumerate(row):
+            eq(f"shape{i}[{n}][{j}].text", part.text)
+end()
+
+group("resolved segment style filters and null layers")
+for i, spec in enumerate(
+    [
+        "red",
+        "red on blue",
+        "LINK url",
+        "bold\tred",
+        "bold red link red",
+        "none",
+        "link https://example.org",
+    ]
+):
+    source = Segment("x", Style.parse(spec))
+    lines.append(
+        f'    let raw{i} = rich.segment.Segment {{ text: "x", style: {q(spec)} }}'
+    )
+    for method in ("strip_links", "remove_color"):
+        expected = next(iter(getattr(Segment, method)([source])))
+        eq(
+            f'rich.repr.auto("Segment",rich.segment.Segment.{method}([raw{i}.clone()])[0])',
+            repr(expected),
+        )
+end()
+
 group("empty control list retains presence but behaves as text")
 empty_control = Segment("ab\ncd", None, [])
 lines.extend(
@@ -1050,7 +1169,7 @@ lines.extend(
         '    let justified = rich.containers.Lines.new([words.clone(),rich.text.Text.new("c")])',
         '    justified.justify(c,5,"full")',
         '    let original = rich.segment.Segment.new("ab",.Some(ink.clone()))',
-        "    let parts = original.split_cells(1)",
+        "    let parts = original.split_cells(1)?",
         '    let empty = rich.segment.Segment.new("a",.Some(rich.style.Style.null()))',
         "    let bell = rich.control.Control.bell().segment()",
         '    let linked = rich.segment.Segment.new(bell.text,.Some(ink.update_link("url")),.Some(bell.control))',

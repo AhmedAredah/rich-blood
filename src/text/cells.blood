@@ -161,6 +161,25 @@ pub fn split_graphemes(text: str, unicode_version: str = "auto") -> (Vec<CellSpa
     (spans, total)
 }
 
+@derive(Copy)
+priv struct WidthState {
+    skip: bool = false
+    previous: u64 = 0
+}
+
+// Width calculation skips the scalar following a joiner, even a leading one.
+priv fn advance(mut state: WidthState, cp: u64, size: u64, wide: str) -> u64 {
+    if state.skip { state.skip = false; return 0 }
+    if cp == 8205 { state.skip = true; return 0 }
+    if cp == 65039 {
+        let previous = state.previous
+        state.previous = 0
+        return if previous != 0 && widens(wide,previous) { 1 } else { 0 }
+    }
+    if size > 0 { state.previous = cp }
+    size
+}
+
 pub fn cell_len(text: str, unicode_version: str = "auto") -> u64 {
     if single_count(text) is .Some(n) { return n }
     let version = resolve_version(unicode_version)
@@ -171,28 +190,59 @@ pub fn cell_len(text: str, unicode_version: str = "auto") -> u64 {
         for c in text.chars() { total += width(mut cache,data,c.to_u64()) }
         return total
     }
-    // Width calculation skips the scalar following a joiner, even a leading one.
     let wide = selectors(version)
-    let skip = false
-    let previous: u64 = 0
+    let state = WidthState {}
     for c in text.chars() {
-        if skip { skip = false; continue }
         let cp = c.to_u64()
-        if cp == 8205 { skip = true; continue }
-        if cp == 65039 {
-            if previous != 0 {
-                if widens(wide,previous) { total += 1 }
-                previous = 0
-            }
-            continue
-        }
-        let cells = width(mut cache,data,cp)
-        if cells > 0 { previous = cp; total += cells }
+        total += advance(mut state,cp,width(mut cache,data,cp),wide)
     }
     total
 }
 
 pub fn cached_cell_len(text: str, unicode_version: str = "auto") -> u64 { cell_len(text, unicode_version) }
+
+// Segment cuts use scalar boundaries, even inside a grapheme. Rich starts at
+// a proportional index, so a run of zero-width scalars may fall on either side.
+pub fn _segment_cut(text: str, cut: u64, control: bool) -> (str,str) {
+    if single_count(text) is .Some(count) {
+        let at = single_offset(text,count,cut)
+        return (text[0..at].clone(),text[at..text.len()].clone())
+    }
+    if control { return (text.clone(),"") }
+    let version = resolve_version("auto")
+    let data = widths(version)
+    let wide = selectors(version)
+    let cache = WidthCache {}
+    let state = WidthState {}
+    // Record the byte offset, cumulative cell count and standalone width.
+    // A joined scalar still has a standalone width when testing a half cut.
+    let boundaries: Vec<(u64,u64,u64)> = []
+    let total: u64 = 0
+    for item in std.text.char_indices(text) {
+        let cp = item.1.to_u64()
+        let size = width(mut cache,data,cp)
+        boundaries.push((item.0,total,size))
+        total += advance(mut state,cp,size,wide)
+    }
+    if cut >= total { return (text.clone(),"") }
+    let count = boundaries.len()
+    boundaries.push((text.len(),total,0))
+    let pos = ((cut.to_f64()/total.to_f64())*count.to_f64()).to_u64()
+    while true {
+        let current = boundaries[pos]
+        if current.1 == cut { return (text[0..current.0].clone(),text[current.0..text.len()].clone()) }
+        if current.1 < cut {
+            if current.1+1 == cut && current.2 == 2 { break }
+            pos += 1
+        } else {
+            pos -= 1
+            if current.1 == cut+1 && boundaries[pos].2 == 2 { break }
+        }
+    }
+    let before = text[0..boundaries[pos].0]
+    let after = text[boundaries[pos+1].0..text.len()]
+    ("$before "," $after")
+}
 
 pub fn split_text(text: str, cell_position: i64, unicode_version: str = "auto") -> (str, str) {
     if single_count(text) is .Some(count) {

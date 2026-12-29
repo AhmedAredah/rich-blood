@@ -29,6 +29,7 @@ def pinned_reference():
         "tests/test_syntax.py",
         "tests/test_cells.py",
         "tests/test_columns.py",
+        "tests/test_segment.py",
     ):
         raise SystemExit(
             f"Modified or untracked reference sources under {path / 'rich'}"
