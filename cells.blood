@@ -29,7 +29,7 @@ priv fn width(data: str, cp: u64) -> u64 {
 }
 
 pub fn get_character_cell_size(character: str, unicode_version: str) -> u64 {
-    for c in character.chars() { return width(widths(unicode_version), c.to_u64()) }
+    for c in character.chars() { return width(widths(resolve_version(unicode_version)), c.to_u64()) }
     0
 }
 
@@ -41,8 +41,9 @@ priv fn offsets(text: str) -> Vec<u64> {
 }
 
 pub fn split_graphemes(text: str, unicode_version: str) -> (Vec<CellSpan>, u64) {
-    let data = widths(unicode_version)
-    let wide = selectors(unicode_version)
+    let version = resolve_version(unicode_version)
+    let data = widths(version)
+    let wide = selectors(version)
     let spans: Vec<CellSpan> = []
     let total: u64 = 0
     let skip = false
@@ -76,7 +77,7 @@ pub fn split_graphemes(text: str, unicode_version: str) -> (Vec<CellSpan>, u64) 
 
 pub fn cell_len(text: str, unicode_version: str) -> u64 {
     if text.contains("‍") || text.contains("️") { return split_graphemes(text, unicode_version).1 }
-    let data = widths(unicode_version)
+    let data = widths(resolve_version(unicode_version))
     let total: u64 = 0
     for c in text.chars() { total += width(data, c.to_u64()) }
     total
@@ -138,4 +139,69 @@ test "grapheme widths, selectors, joiners and half cells" {
     assert set_cell_size("😽😽", 3, "auto") == "😽 "
     assert split_text("a中b", 2, "auto").1 == " b"
     assert chop_cells("a中b", 2, "auto").len() == 3
+}
+
+priv fn version_numbers(version: str) -> Option<(i64,i64,i64)> {
+    let components: Vec<i64> = [0,0,0]
+    let parts = version.split(".")
+    for i in 0..parts.len() {
+        let parsed: Option<i64> = try std.num.parse_i64(parts[i].trim())
+        let .Some(n) = parsed else { return .None }
+        if i < 3 { components[i] = n }
+    }
+    .Some((components[0],components[1],components[2]))
+}
+
+pub fn resolve_version(version: str) -> str {
+    if version == "auto" || version == "latest" { return "17.0.0" }
+    let .Some(v) = version_numbers(version) else { return "17.0.0" }
+    let result = "4.1.0"
+    for candidate in unicode_versions() {
+        let n = version_numbers(candidate) ?? (0,0,0)
+        if n.0 > v.0 || (n.0 == v.0 && (n.1 > v.1 || (n.1 == v.1 && n.2 > v.2))) { break }
+        result = candidate.clone()
+    }
+    result
+}
+pub fn cell_table(version: str) -> CellTable {
+    let key = resolve_version(version)
+    let data = widths(key)
+    let entries: Vec<(u64,u64,u64)> = []
+    for i in 0..(data.len()/13) {
+        let offset = i*13
+        entries.push((number(data,offset),number(data,offset+6),data.byte(offset+12).to_u64()-48))
+    }
+    CellTable { unicode_version: key.clone(), widths: entries, narrow_to_wide: selectors(key) }
+}
+
+namespace rich._unicode_data
+pub fn VERSION_SET() -> Vec<str> { rich.cells.unicode_versions() }
+pub fn VERSION_ORDER() -> Vec<(u64,u64,u64)> {
+    let order: Vec<(u64,u64,u64)> = []
+    for version in VERSION_SET() {
+        let parts = version.split(".")
+        order.push((std.num.parse_u64(parts[0]) ?? 0,std.num.parse_u64(parts[1]) ?? 0,std.num.parse_u64(parts[2]) ?? 0))
+    }
+    order
+}
+pub fn load(unicode_version: str) -> rich.cells.CellTable needs { std.sys.Env } {
+    let version = if unicode_version == "auto" { std.sys.Env.var("UNICODE_VERSION") ?? "latest" } else { unicode_version.clone() }
+    rich.cells.cell_table(version)
+}
+namespace rich._unicode_data._versions
+pub fn VERSIONS() -> Vec<str> { rich.cells.unicode_versions() }
+
+test "all source Unicode versions and nearest lower version lookup" {
+    provide { std.sys.Host } {
+        for version in VERSIONS() {
+            let table = rich._unicode_data.load(version)
+            assert table.unicode_version == version
+            assert !table.widths.is_empty()
+        }
+        assert rich.cells.resolve_version("3") == "4.1.0"
+        assert rich.cells.resolve_version("6.2.8") == "6.2.0"
+        assert rich.cells.resolve_version("12.6") == "12.1.0"
+        assert rich.cells.resolve_version("15") == "15.0.0"
+        assert rich.cells.resolve_version("invalid") == "17.0.0"
+    }
 }

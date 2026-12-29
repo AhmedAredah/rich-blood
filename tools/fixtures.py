@@ -25,6 +25,14 @@ for s in ['','abc','😽😽','a中b','a\u0301','👩‍🔧','ภาษาไ�
     for width in [0,1,2,3,6]:
         eq(f'rich.cells.set_cell_size({q(s)}, {width}, "auto")',cells.set_cell_size(s,width))
 end()
+from rich._unicode_data import VERSIONS,load
+group("Unicode versions and width table selection")
+for version in (*VERSIONS,"3.0","4","8.0.1","12.7","13","14.0","15.1","21","invalid"):
+    table=load(version)
+    eq(f'rich.cells.resolve_version({q(version)})',table.unicode_version)
+    for sample in ["©️","👋", "🚀", "🫠", "🧑‍🚀", "界"]:
+        eq(f'rich.cells.cell_len({q(sample)}, {q(version)})', cells.cell_len(sample,version))
+end()
 group('emoji')
 for s in [':warning:',':warning-text:',':warning-emoji:',':not_real:',':pile_of_poo:',':smiley::rocket:','hello :heart:']:
     eq(f'rich.emoji.Emoji.replace({q(s)})',Emoji.replace(s))

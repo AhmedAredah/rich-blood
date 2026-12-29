@@ -76,6 +76,219 @@ test "reference cell width and clipping" {
     assert rich.cells.set_cell_size("🧑‍🚀", 6, "auto") == "🧑‍🚀    "
 }
 
+test "reference Unicode versions and width table selection" {
+    assert rich.cells.resolve_version("4.1.0") == "4.1.0"
+    assert rich.cells.cell_len("©️", "4.1.0") == 2
+    assert rich.cells.cell_len("👋", "4.1.0") == 1
+    assert rich.cells.cell_len("🚀", "4.1.0") == 1
+    assert rich.cells.cell_len("🫠", "4.1.0") == 1
+    assert rich.cells.cell_len("🧑‍🚀", "4.1.0") == 1
+    assert rich.cells.cell_len("界", "4.1.0") == 2
+    assert rich.cells.resolve_version("5.0.0") == "5.0.0"
+    assert rich.cells.cell_len("©️", "5.0.0") == 2
+    assert rich.cells.cell_len("👋", "5.0.0") == 1
+    assert rich.cells.cell_len("🚀", "5.0.0") == 1
+    assert rich.cells.cell_len("🫠", "5.0.0") == 1
+    assert rich.cells.cell_len("🧑‍🚀", "5.0.0") == 1
+    assert rich.cells.cell_len("界", "5.0.0") == 2
+    assert rich.cells.resolve_version("5.1.0") == "5.1.0"
+    assert rich.cells.cell_len("©️", "5.1.0") == 2
+    assert rich.cells.cell_len("👋", "5.1.0") == 1
+    assert rich.cells.cell_len("🚀", "5.1.0") == 1
+    assert rich.cells.cell_len("🫠", "5.1.0") == 1
+    assert rich.cells.cell_len("🧑‍🚀", "5.1.0") == 1
+    assert rich.cells.cell_len("界", "5.1.0") == 2
+    assert rich.cells.resolve_version("5.2.0") == "5.2.0"
+    assert rich.cells.cell_len("©️", "5.2.0") == 2
+    assert rich.cells.cell_len("👋", "5.2.0") == 1
+    assert rich.cells.cell_len("🚀", "5.2.0") == 1
+    assert rich.cells.cell_len("🫠", "5.2.0") == 1
+    assert rich.cells.cell_len("🧑‍🚀", "5.2.0") == 1
+    assert rich.cells.cell_len("界", "5.2.0") == 2
+    assert rich.cells.resolve_version("6.0.0") == "6.0.0"
+    assert rich.cells.cell_len("©️", "6.0.0") == 2
+    assert rich.cells.cell_len("👋", "6.0.0") == 1
+    assert rich.cells.cell_len("🚀", "6.0.0") == 1
+    assert rich.cells.cell_len("🫠", "6.0.0") == 1
+    assert rich.cells.cell_len("🧑‍🚀", "6.0.0") == 1
+    assert rich.cells.cell_len("界", "6.0.0") == 2
+    assert rich.cells.resolve_version("6.1.0") == "6.1.0"
+    assert rich.cells.cell_len("©️", "6.1.0") == 2
+    assert rich.cells.cell_len("👋", "6.1.0") == 1
+    assert rich.cells.cell_len("🚀", "6.1.0") == 1
+    assert rich.cells.cell_len("🫠", "6.1.0") == 1
+    assert rich.cells.cell_len("🧑‍🚀", "6.1.0") == 1
+    assert rich.cells.cell_len("界", "6.1.0") == 2
+    assert rich.cells.resolve_version("6.2.0") == "6.2.0"
+    assert rich.cells.cell_len("©️", "6.2.0") == 2
+    assert rich.cells.cell_len("👋", "6.2.0") == 1
+    assert rich.cells.cell_len("🚀", "6.2.0") == 1
+    assert rich.cells.cell_len("🫠", "6.2.0") == 1
+    assert rich.cells.cell_len("🧑‍🚀", "6.2.0") == 1
+    assert rich.cells.cell_len("界", "6.2.0") == 2
+    assert rich.cells.resolve_version("6.3.0") == "6.3.0"
+    assert rich.cells.cell_len("©️", "6.3.0") == 2
+    assert rich.cells.cell_len("👋", "6.3.0") == 1
+    assert rich.cells.cell_len("🚀", "6.3.0") == 1
+    assert rich.cells.cell_len("🫠", "6.3.0") == 1
+    assert rich.cells.cell_len("🧑‍🚀", "6.3.0") == 1
+    assert rich.cells.cell_len("界", "6.3.0") == 2
+    assert rich.cells.resolve_version("7.0.0") == "7.0.0"
+    assert rich.cells.cell_len("©️", "7.0.0") == 2
+    assert rich.cells.cell_len("👋", "7.0.0") == 1
+    assert rich.cells.cell_len("🚀", "7.0.0") == 1
+    assert rich.cells.cell_len("🫠", "7.0.0") == 1
+    assert rich.cells.cell_len("🧑‍🚀", "7.0.0") == 1
+    assert rich.cells.cell_len("界", "7.0.0") == 2
+    assert rich.cells.resolve_version("8.0.0") == "8.0.0"
+    assert rich.cells.cell_len("©️", "8.0.0") == 2
+    assert rich.cells.cell_len("👋", "8.0.0") == 1
+    assert rich.cells.cell_len("🚀", "8.0.0") == 1
+    assert rich.cells.cell_len("🫠", "8.0.0") == 1
+    assert rich.cells.cell_len("🧑‍🚀", "8.0.0") == 1
+    assert rich.cells.cell_len("界", "8.0.0") == 2
+    assert rich.cells.resolve_version("9.0.0") == "9.0.0"
+    assert rich.cells.cell_len("©️", "9.0.0") == 2
+    assert rich.cells.cell_len("👋", "9.0.0") == 2
+    assert rich.cells.cell_len("🚀", "9.0.0") == 2
+    assert rich.cells.cell_len("🫠", "9.0.0") == 1
+    assert rich.cells.cell_len("🧑‍🚀", "9.0.0") == 1
+    assert rich.cells.cell_len("界", "9.0.0") == 2
+    assert rich.cells.resolve_version("10.0.0") == "10.0.0"
+    assert rich.cells.cell_len("©️", "10.0.0") == 2
+    assert rich.cells.cell_len("👋", "10.0.0") == 2
+    assert rich.cells.cell_len("🚀", "10.0.0") == 2
+    assert rich.cells.cell_len("🫠", "10.0.0") == 1
+    assert rich.cells.cell_len("🧑‍🚀", "10.0.0") == 2
+    assert rich.cells.cell_len("界", "10.0.0") == 2
+    assert rich.cells.resolve_version("11.0.0") == "11.0.0"
+    assert rich.cells.cell_len("©️", "11.0.0") == 2
+    assert rich.cells.cell_len("👋", "11.0.0") == 2
+    assert rich.cells.cell_len("🚀", "11.0.0") == 2
+    assert rich.cells.cell_len("🫠", "11.0.0") == 1
+    assert rich.cells.cell_len("🧑‍🚀", "11.0.0") == 2
+    assert rich.cells.cell_len("界", "11.0.0") == 2
+    assert rich.cells.resolve_version("12.0.0") == "12.0.0"
+    assert rich.cells.cell_len("©️", "12.0.0") == 2
+    assert rich.cells.cell_len("👋", "12.0.0") == 2
+    assert rich.cells.cell_len("🚀", "12.0.0") == 2
+    assert rich.cells.cell_len("🫠", "12.0.0") == 1
+    assert rich.cells.cell_len("🧑‍🚀", "12.0.0") == 2
+    assert rich.cells.cell_len("界", "12.0.0") == 2
+    assert rich.cells.resolve_version("12.1.0") == "12.1.0"
+    assert rich.cells.cell_len("©️", "12.1.0") == 2
+    assert rich.cells.cell_len("👋", "12.1.0") == 2
+    assert rich.cells.cell_len("🚀", "12.1.0") == 2
+    assert rich.cells.cell_len("🫠", "12.1.0") == 1
+    assert rich.cells.cell_len("🧑‍🚀", "12.1.0") == 2
+    assert rich.cells.cell_len("界", "12.1.0") == 2
+    assert rich.cells.resolve_version("13.0.0") == "13.0.0"
+    assert rich.cells.cell_len("©️", "13.0.0") == 2
+    assert rich.cells.cell_len("👋", "13.0.0") == 2
+    assert rich.cells.cell_len("🚀", "13.0.0") == 2
+    assert rich.cells.cell_len("🫠", "13.0.0") == 1
+    assert rich.cells.cell_len("🧑‍🚀", "13.0.0") == 2
+    assert rich.cells.cell_len("界", "13.0.0") == 2
+    assert rich.cells.resolve_version("14.0.0") == "14.0.0"
+    assert rich.cells.cell_len("©️", "14.0.0") == 2
+    assert rich.cells.cell_len("👋", "14.0.0") == 2
+    assert rich.cells.cell_len("🚀", "14.0.0") == 2
+    assert rich.cells.cell_len("🫠", "14.0.0") == 2
+    assert rich.cells.cell_len("🧑‍🚀", "14.0.0") == 2
+    assert rich.cells.cell_len("界", "14.0.0") == 2
+    assert rich.cells.resolve_version("15.0.0") == "15.0.0"
+    assert rich.cells.cell_len("©️", "15.0.0") == 2
+    assert rich.cells.cell_len("👋", "15.0.0") == 2
+    assert rich.cells.cell_len("🚀", "15.0.0") == 2
+    assert rich.cells.cell_len("🫠", "15.0.0") == 2
+    assert rich.cells.cell_len("🧑‍🚀", "15.0.0") == 2
+    assert rich.cells.cell_len("界", "15.0.0") == 2
+    assert rich.cells.resolve_version("15.1.0") == "15.1.0"
+    assert rich.cells.cell_len("©️", "15.1.0") == 2
+    assert rich.cells.cell_len("👋", "15.1.0") == 2
+    assert rich.cells.cell_len("🚀", "15.1.0") == 2
+    assert rich.cells.cell_len("🫠", "15.1.0") == 2
+    assert rich.cells.cell_len("🧑‍🚀", "15.1.0") == 2
+    assert rich.cells.cell_len("界", "15.1.0") == 2
+    assert rich.cells.resolve_version("16.0.0") == "16.0.0"
+    assert rich.cells.cell_len("©️", "16.0.0") == 2
+    assert rich.cells.cell_len("👋", "16.0.0") == 2
+    assert rich.cells.cell_len("🚀", "16.0.0") == 2
+    assert rich.cells.cell_len("🫠", "16.0.0") == 2
+    assert rich.cells.cell_len("🧑‍🚀", "16.0.0") == 2
+    assert rich.cells.cell_len("界", "16.0.0") == 2
+    assert rich.cells.resolve_version("17.0.0") == "17.0.0"
+    assert rich.cells.cell_len("©️", "17.0.0") == 2
+    assert rich.cells.cell_len("👋", "17.0.0") == 2
+    assert rich.cells.cell_len("🚀", "17.0.0") == 2
+    assert rich.cells.cell_len("🫠", "17.0.0") == 2
+    assert rich.cells.cell_len("🧑‍🚀", "17.0.0") == 2
+    assert rich.cells.cell_len("界", "17.0.0") == 2
+    assert rich.cells.resolve_version("3.0") == "4.1.0"
+    assert rich.cells.cell_len("©️", "3.0") == 2
+    assert rich.cells.cell_len("👋", "3.0") == 1
+    assert rich.cells.cell_len("🚀", "3.0") == 1
+    assert rich.cells.cell_len("🫠", "3.0") == 1
+    assert rich.cells.cell_len("🧑‍🚀", "3.0") == 1
+    assert rich.cells.cell_len("界", "3.0") == 2
+    assert rich.cells.resolve_version("4") == "4.1.0"
+    assert rich.cells.cell_len("©️", "4") == 2
+    assert rich.cells.cell_len("👋", "4") == 1
+    assert rich.cells.cell_len("🚀", "4") == 1
+    assert rich.cells.cell_len("🫠", "4") == 1
+    assert rich.cells.cell_len("🧑‍🚀", "4") == 1
+    assert rich.cells.cell_len("界", "4") == 2
+    assert rich.cells.resolve_version("8.0.1") == "8.0.0"
+    assert rich.cells.cell_len("©️", "8.0.1") == 2
+    assert rich.cells.cell_len("👋", "8.0.1") == 1
+    assert rich.cells.cell_len("🚀", "8.0.1") == 1
+    assert rich.cells.cell_len("🫠", "8.0.1") == 1
+    assert rich.cells.cell_len("🧑‍🚀", "8.0.1") == 1
+    assert rich.cells.cell_len("界", "8.0.1") == 2
+    assert rich.cells.resolve_version("12.7") == "12.1.0"
+    assert rich.cells.cell_len("©️", "12.7") == 2
+    assert rich.cells.cell_len("👋", "12.7") == 2
+    assert rich.cells.cell_len("🚀", "12.7") == 2
+    assert rich.cells.cell_len("🫠", "12.7") == 1
+    assert rich.cells.cell_len("🧑‍🚀", "12.7") == 2
+    assert rich.cells.cell_len("界", "12.7") == 2
+    assert rich.cells.resolve_version("13") == "13.0.0"
+    assert rich.cells.cell_len("©️", "13") == 2
+    assert rich.cells.cell_len("👋", "13") == 2
+    assert rich.cells.cell_len("🚀", "13") == 2
+    assert rich.cells.cell_len("🫠", "13") == 1
+    assert rich.cells.cell_len("🧑‍🚀", "13") == 2
+    assert rich.cells.cell_len("界", "13") == 2
+    assert rich.cells.resolve_version("14.0") == "14.0.0"
+    assert rich.cells.cell_len("©️", "14.0") == 2
+    assert rich.cells.cell_len("👋", "14.0") == 2
+    assert rich.cells.cell_len("🚀", "14.0") == 2
+    assert rich.cells.cell_len("🫠", "14.0") == 2
+    assert rich.cells.cell_len("🧑‍🚀", "14.0") == 2
+    assert rich.cells.cell_len("界", "14.0") == 2
+    assert rich.cells.resolve_version("15.1") == "15.1.0"
+    assert rich.cells.cell_len("©️", "15.1") == 2
+    assert rich.cells.cell_len("👋", "15.1") == 2
+    assert rich.cells.cell_len("🚀", "15.1") == 2
+    assert rich.cells.cell_len("🫠", "15.1") == 2
+    assert rich.cells.cell_len("🧑‍🚀", "15.1") == 2
+    assert rich.cells.cell_len("界", "15.1") == 2
+    assert rich.cells.resolve_version("21") == "17.0.0"
+    assert rich.cells.cell_len("©️", "21") == 2
+    assert rich.cells.cell_len("👋", "21") == 2
+    assert rich.cells.cell_len("🚀", "21") == 2
+    assert rich.cells.cell_len("🫠", "21") == 2
+    assert rich.cells.cell_len("🧑‍🚀", "21") == 2
+    assert rich.cells.cell_len("界", "21") == 2
+    assert rich.cells.resolve_version("invalid") == "17.0.0"
+    assert rich.cells.cell_len("©️", "invalid") == 2
+    assert rich.cells.cell_len("👋", "invalid") == 2
+    assert rich.cells.cell_len("🚀", "invalid") == 2
+    assert rich.cells.cell_len("🫠", "invalid") == 2
+    assert rich.cells.cell_len("🧑‍🚀", "invalid") == 2
+    assert rich.cells.cell_len("界", "invalid") == 2
+}
+
 test "reference emoji" {
     assert rich.emoji.Emoji.replace(":warning:") == "⚠"
     assert rich.emoji.Emoji.replace(":warning-text:") == "⚠︎"
