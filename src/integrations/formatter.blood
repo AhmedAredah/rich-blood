@@ -63,6 +63,7 @@ priv fn identifier(ch: u8) -> bool {
 priv fn substitute(pattern: str, fields: Map<str,str>, dollar: bool) -> str fails { std.Malformed, NotFound } {
     let marker: u8 = if dollar { 36 } else { 37 }
     let out = ""
+    let expansion: u64 = 0
     let start: u64 = 0
     let i: u64 = 0
     while i < pattern.len() {
@@ -83,6 +84,7 @@ priv fn substitute(pattern: str, fields: Map<str,str>, dollar: bool) -> str fail
         while i < pattern.len() && identifier(pattern.byte(i)) { i += 1 }
         if name == i { fail std.Malformed { at: i } }
         let value = fields.get(pattern[name..i])?.clone()
+        let original = value.len()
         if enclosed {
             let close: u8 = if dollar { 125 } else { 41 }
             if i >= pattern.len() || pattern.byte(i) != close { fail std.Malformed { at: i } }
@@ -101,11 +103,15 @@ priv fn substitute(pattern: str, fields: Map<str,str>, dollar: bool) -> str fail
                 let width: Option<u64> = try std.num.parse_u64(pattern[digits..i])
                 if width.is_none() { fail std.Malformed { at: digits } }
                 let size = width ?? 0
+                if size > rich.console.MAX_FORMAT_EXPANSION-expansion { fail std.Malformed { at: digits } }
                 let padding = std.text.repeat(if code != 115 && pattern.byte(digits) == 48 { "0" } else { " " },size-std.num.min(size,std.text.char_count(value)))
                 value = if left { "${value}$padding" } else { "${padding}$value" }
             }
             i += 1
         }
+        let added = value.len()-std.num.min(original,value.len())
+        if added > rich.console.MAX_FORMAT_EXPANSION-expansion { fail std.Malformed { at: i } }
+        expansion += added
         out.push(value)
         start = i
     }
@@ -116,7 +122,7 @@ priv fn substitute(pattern: str, fields: Map<str,str>, dollar: bool) -> str fail
 pub fn Formatter.formatMessage(f: Formatter, record: LogRecord) -> str fails { std.Malformed, NotFound } {
     if f.style == "%" && f.fmt == "%(message)s" { return record.message.clone() }
     let fields = record_fields(record,f.defaults)
-    if f.style == "{" { return rich.console.export_template(f.fmt,fields)? }
+    if f.style == "{" { return rich.console.format_fields(f.fmt,fields,["levelno","lineno"])? }
     if f.style != "%" && f.style != "$$" { fail std.Malformed { at: 0 } }
     substitute(f.fmt,fields,f.style == "$$")?
 }
@@ -235,6 +241,8 @@ test "format messages without reinterpreting literal placeholders" {
         assert h.format(record)? == "app.ui ERROR    demo:0042 literal %(name)s {message} %"
         h.setFormatter(Formatter.new("{filename} {message}","","{"))
         assert h.format(record)? == "demo.py literal %(name)s {message}"
+        h.setFormatter(Formatter.new("{lineno:04d} {levelno:#x} {message}","","{"))
+        assert h.format(record)? == "0042 0x28 literal %(name)s {message}"
         h.setFormatter(Formatter.new("$$name $${message}","","$$"))
         assert h.format(record)? == "app.ui literal %(name)s {message}"
         h.setLevel("WARNING")?

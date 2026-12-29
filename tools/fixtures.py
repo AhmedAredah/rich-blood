@@ -450,6 +450,69 @@ for s in [
                 getattr(span, key),
             )
 end()
+from rich.progress import Task, TextColumn
+
+group("task attributes and format specifications")
+task = Task(
+    7,
+    "read {task.completed}",
+    8.0,
+    2.5,
+    lambda: 3.75,
+    fields={"name": "café", "a:b!": "ok"},
+)
+task.start_time = 1.0
+lines.extend(
+    [
+        '    let task = rich.progress.Task { id: rich.progress.TaskID { value: 7 }, description: "read {task.completed}", total: .Some(8.0), completed: 2.5, start_time: .Some(1.0), stop_time: .Some(3.75) }',
+        '    task.fields.insert("name","café")',
+        '    task.fields.insert("a:b!","ok")',
+    ]
+)
+for pattern in [
+    "{task.completed}/{task.total} {task.percentage:>6.2f}%",
+    "{task.id:010,d} {task.fields[a:b!]}",
+    "{task.percentage:.2} {task.percentage:.1g} {task.percentage:.2E}",
+    "{task.id:03d} {task.remaining:g} left, {task.elapsed:.1f}s",
+    "{{task.id}} {{ {task.id} }}",
+    "{task.fields[name]!r} {task.fields[name]:.2}",
+    "{task.started} {task.finished} {task.visible} {task.speed} {task.time_remaining}",
+    "{task.description} {task.completed}",
+    "{task.fields[name]!a} {task.fields[name]:🐍^7}",
+    "{task.completed:+.3e} {task.completed:.1%} {task.total:#.3g}",
+    "{task.id:#06x} {task.id:0{task.id}d}",
+    "{task.start_time} {task.finished_time} {task.finished_speed}",
+]:
+    eq(
+        f'rich.progress.TextColumn.new({q(pattern)},"none","left",false).render(task)?.plain',
+        TextColumn(pattern, markup=False).render(task).plain,
+    )
+for pattern in [
+    "{task.unknown}",
+    "{task.id[0]}",
+    "{task.fields[missing]}",
+    "{task.id",
+    "{task.completed:d}",
+    "{task.speed:.2f}",
+    "{task.id:{task.id:{task.id}}}",
+]:
+    try:
+        TextColumn(pattern, markup=False).render(task)
+    except (KeyError, AttributeError, ValueError, TypeError):
+        lines.append(
+            f'    assert (try rich.progress.TextColumn.new({q(pattern)},"none","left",false).render(task)).is_err()'
+        )
+    else:
+        raise ValueError(f"Accepted invalid task pattern {pattern}")
+task.total = None
+lines.append("    task.total = .None")
+pattern = "{task.total}|{task.remaining}|{task.percentage}"
+eq(
+    f'rich.progress.TextColumn.new({q(pattern)},"none","left",false).render(task)?.plain',
+    TextColumn(pattern, markup=False).render(task).plain,
+)
+end()
+
 group("event metadata literals")
 for event in [
     "close",

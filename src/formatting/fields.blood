@@ -1,0 +1,391 @@
+namespace rich.console
+
+// Bound expansion requested by a template before allocating padding.
+// Literal content and existing render buffers aren't subject to this limit.
+pub const MAX_FORMAT_EXPANSION: u64 = 67108864
+
+priv fn field_size(raw: str) -> u64 fails { std.Malformed } {
+    let size: Option<u64> = try std.num.parse_u64(raw)
+    if size is .Some(value) { if value <= MAX_FORMAT_EXPANSION { return value } }
+    fail std.Malformed { at: 0 }
+}
+
+// Binary64 fractions terminate after at most 1074 decimal places. Avoid
+// allocating large integers for the common precisions handled by std.text.
+priv fn fixed_field(value: f64, precision: u64) -> str {
+    if precision <= 18 { return std.text.fmt_f64_fixed_ties_even(value,precision) }
+    let bits = value.to_bits()
+    let exponent = (bits >> 52) & 2047
+    if exponent == 2047 { return rich.pretty.float_repr(value) }
+    let fraction = bits & 0x000fffffffffffffu64
+    let significand = if exponent == 0 { fraction } else { fraction | (1u64 << 52) }
+    let n = std.num.min(precision,1074)
+    let scaled = std.bigint.BigInt.from_u64(significand).mul(std.bigint.BigInt.from_u64(5).pow(n.to_u32()))
+    let power = std.num.max(exponent,1)+n
+    if power >= 1075 { scaled = scaled.shl(power-1075) }
+    else {
+        let shift = 1075-power
+        let odd = scaled.shr(shift).to_u64_wrapping() & 1
+        let bias = std.bigint.BigInt.one().shl(shift-1).sub(std.bigint.BigInt.from_u64(1-odd))
+        scaled = scaled.add(bias).shr(shift)
+    }
+    let digits = scaled.to_str()
+    let result = if (bits >> 63) == 1 { "-" } else { "" }
+    if digits.len() <= n {
+        result.push("0.")
+        result.push(std.text.repeat("0",n-digits.len()))
+        result.push(digits)
+    } else {
+        result.push(digits[0..digits.len()-n])
+        result.push(".")
+        result.push(digits[digits.len()-n..digits.len()])
+    }
+    result.push(std.text.repeat("0",precision-n))
+    result
+}
+
+// Round the exact binary64 expansion once, using ties to even. The exponent
+// after rounding determines whether general format uses scientific notation.
+priv fn significant(value: f64, precision: u64, scientific: bool, upper: bool, alternate: bool, implicit: bool) -> str {
+    if !implicit && !scientific && precision == 6 && !alternate && !upper { return svg_number(value) }
+    let count = if scientific { precision+1 } else { std.num.max(precision,1) }
+    // If all requested digits fit after the decimal point, round directly.
+    // Large whole parts need the exact digits for rounding left of the point.
+    let places: u64 = 1074
+    if value == 0.0 { places = 1 }
+    else if value >= 0.0001 && value < 1e16 {
+        let magnitude = value
+        let order: i64 = 0
+        while magnitude >= 10.0 { order += 1; magnitude /= 10.0 }
+        while magnitude < 1.0 { order -= 1; magnitude *= 10.0 }
+        if count.to_i64() > order { places = std.num.min(1074,(count.to_i64()-order-1).to_u64()) }
+        else { places = 24 }
+    }
+    let raw = fixed_field(value,places)
+    let point = raw.find(".") ?? raw.len()
+    let digits = raw.replace(".","")
+    let first: u64 = 0
+    while first < digits.len() && digits.byte(first) == 48 { first += 1 }
+    let exponent: i64 = if first == digits.len() { 0 } else { point.to_i64()-first.to_i64()-1 }
+    let end = std.num.min(first+count,digits.len())
+    let kept = digits[first..end].clone()
+    if end < digits.len() && digits.byte(end) >= 53 {
+        let up = digits.byte(end)>53 || digits.byte(end-1)%2 == 1
+        for i in end+1..digits.len() { if digits.byte(i) != 48 { up = true; break } }
+        if up {
+            let i = kept.len()
+            while i > 0 && kept.byte(i-1) == 57 { i -= 1 }
+            if i == 0 { exponent += 1; kept = "1" }
+            else {
+                let digit = kept.byte(i-1).to_u32()+1
+                kept = kept[0..i-1].clone()
+                std.text.push_scalar(mut kept,digit)
+            }
+        }
+    }
+    kept.push(std.text.repeat("0",count-kept.len()))
+    let exp = scientific || exponent < -4 || exponent >= count.to_i64()-(if implicit { 1 } else { 0 })
+    let decimal = if exp { 1 } else { exponent+1 }
+    let result = ""
+    if decimal <= 0 {
+        result.push("0.")
+        result.push(std.text.repeat("0",(-decimal).to_u64()))
+        result.push(kept)
+    } else {
+        let split = decimal.to_u64()
+        result.push(kept[0..split])
+        if alternate || split < kept.len() { result.push(".") }
+        result.push(kept[split..kept.len()])
+    }
+    if !scientific && !alternate { result = trim_fraction(result) }
+    if exp {
+        result.push(if upper { "E" } else { "e" })
+        result.push(if exponent < 0 { "-" } else { "+" })
+        let magnitude = if exponent < 0 { -exponent } else { exponent }
+        if magnitude < 10 { result.push("0") }
+        result.push("$magnitude")
+    }
+    result
+}
+
+priv fn based_integer(raw: str, kind: str) -> str fails { std.Malformed } {
+    let parsed: Option<u64> = try std.num.parse_u64(raw)
+    let .Some(n) = parsed else { fail std.Malformed { at: 0 } }
+    let base: u64 = if kind == "b" { 2 } else if kind == "o" { 8 } else { 16 }
+    let alphabet = if kind == "X" { "0123456789ABCDEF" } else { "0123456789abcdef" }
+    let result = ""
+    loop {
+        let d = n%base
+        let digit = alphabet[d..d+1].clone()
+        result = "${digit}$result"
+        n /= base
+        if n == 0 { break }
+    }
+    result
+}
+
+priv fn grouped(value: str, separator: str, size: u64) -> str {
+    let end: u64 = 0
+    while end < value.len() && value.byte(end) != 46 && value.byte(end) != 37 && (size == 4 || (value.byte(end) != 101 && value.byte(end) != 69)) { end += 1 }
+    let result = ""
+    for i in 0..end {
+        if i > 0 && (end-i)%size == 0 { result.push(separator) }
+        result.push(value[i..i+1])
+    }
+    result.push(value[end..value.len()])
+    result
+}
+
+priv fn field_value(raw: str, spec: str, number: bool, integer: bool) -> str fails { std.Malformed } {
+    if spec.is_empty() { return raw.clone() }
+    let value = raw.clone()
+    let fill = " "
+    let align = if number { ">" } else { "<" }
+    let first: u64 = 0
+    let size = std.text.scalar_len(spec.byte(0))
+    if size < spec.len() && spec.byte(size) < 128 && "<>^=".contains(spec[size..size+1]) {
+        fill = spec[0..size].clone()
+        align = spec[size..size+1].clone()
+        first = size+1
+    } else if size == 1 && "<>^=".contains(spec[0..1]) {
+        align = spec[0..1].clone()
+        first = 1
+    }
+    if !number && align == "=" { fail std.Malformed { at: first } }
+    let explicit = first
+    let prefix = ""
+    if number {
+        if first < spec.len() && (spec.byte(first) == 43 || spec.byte(first) == 45 || spec.byte(first) == 32) {
+            if spec.byte(first) != 45 { prefix = spec[first..first+1].clone() }
+            first += 1
+        }
+        if value.starts_with("-") { value = value[1..value.len()].clone(); prefix = "-" }
+    }
+    let alternate = number && first < spec.len() && spec.byte(first) == 35
+    if alternate { first += 1 }
+    if explicit < 2 && first < spec.len() && spec.byte(first) == 48 {
+        fill = "0"
+        if number && explicit == 0 { align = "=" }
+    }
+    let start = first
+    while first < spec.len() && spec.byte(first) >= 48 && spec.byte(first) <= 57 { first += 1 }
+    let width = if first == start { 0 } else { field_size(spec[start..first].clone())? }
+    let separator = ""
+    if number && first < spec.len() && (spec.byte(first) == 44 || spec.byte(first) == 95) {
+        separator = spec[first..first+1].clone()
+        first += 1
+    }
+    let precise = first < spec.len() && spec.byte(first) == 46
+    let precision: u64 = 6
+    if precise {
+        first += 1
+        let begin = first
+        while first < spec.len() && spec.byte(first) >= 48 && spec.byte(first) <= 57 { first += 1 }
+        precision = field_size(spec[begin..first].clone())?
+    }
+    let kind = spec[first..spec.len()].clone()
+    if kind.len() > 1 { fail std.Malformed { at: first } }
+    let group_size: u64 = 3
+    if number && (value == "inf" || value == "nan") {
+        if kind == "F" || kind == "G" || kind == "E" {
+            value = if value == "inf" { "INF" } else { "NAN" }
+        } else if kind == "%" { value.push("%") }
+        else if kind != "" && kind != "f" && kind != "g" && kind != "e" { fail std.Malformed { at: first } }
+    } else if !number {
+        if kind != "" && kind != "s" { fail std.Malformed { at: first } }
+        if precise {
+            let count: u64 = 0
+            let limit = value.len()
+            for item in std.text.char_indices(value) {
+                if count == precision { limit = item.0; break }
+                count += 1
+            }
+            value = value[0..limit].clone()
+        }
+    } else if kind == "f" || kind == "F" || kind == "%" {
+        let scale = if kind == "%" { 100.0 } else { 1.0 }
+        value = fixed_field(std.num.parse_f64(value)?*scale,precision)
+        if alternate && precision == 0 { value.push(".") }
+        if kind == "%" { value.push("%") }
+    } else if kind == "g" || kind == "G" || kind == "e" || kind == "E" || (kind == "" && precise && !integer) {
+        value = significant(std.num.parse_f64(value)?,precision,kind == "e" || kind == "E",kind == "E" || kind == "G",alternate,kind == "")
+        if kind == "" && !value.contains(".") && !value.contains("e") { value.push(".0") }
+    } else if integer && !precise && (kind == "x" || kind == "X" || kind == "o" || kind == "b") {
+        if separator == "," { fail std.Malformed { at: first } }
+        value = based_integer(value,kind)?
+        if alternate { prefix.push("0$kind") }
+        group_size = 4
+    } else if precise || (kind != "" && (!integer || kind != "d")) { fail std.Malformed { at: first } }
+    if !separator.is_empty() {
+        if align == "=" && fill == "0" && width > prefix.len()+value.len() {
+            let current = grouped(value,separator,group_size)
+            if current.len()+prefix.len() < width {
+                let whole = value.find(".") ?? value.len()
+                let target = width-prefix.len()-(value.len()-whole)
+                let digits = target-target/(group_size+1)
+                if digits > whole {
+                    let padded = std.text.repeat("0",digits-whole)
+                    padded.push(value)
+                    value = move padded
+                }
+            }
+        }
+        value = grouped(value,separator,group_size)
+    }
+    let extra = width-std.num.min(width,std.text.char_count(value)+prefix.len())
+    if extra > MAX_FORMAT_EXPANSION/fill.len() { fail std.Malformed { at: 0 } }
+    if align == "=" {
+        prefix.push(std.text.repeat(fill,extra))
+        prefix.push(value)
+        return move prefix
+    }
+    let left = if align == "^" { extra/2 } else if align == ">" { extra } else { 0 }
+    let result = std.text.repeat(fill,left)
+    result.push(prefix)
+    result.push(value)
+    result.push(std.text.repeat(fill,extra-left))
+    result
+}
+
+priv struct FieldTypes {
+    integers: Vec<str> = []
+    floats: Vec<str> = []
+    literals: Vec<str> = []
+}
+
+priv fn indexed_string(value: str, index: str) -> str fails { NotFound } {
+    let parsed: Option<u64> = try std.num.parse_u64(index)
+    let .Some(wanted) = parsed else { fail NotFound {} }
+    let i: u64 = 0
+    for c in value.chars() {
+        if i == wanted {
+            let out = ""
+            std.text.push_scalar(mut out,c)
+            return move out
+        }
+        i += 1
+    }
+    fail NotFound {}
+}
+
+priv fn substitute_field(field: str, fields: Map<str,str>, types: FieldTypes, nested: bool) -> (str,u64) fails { NotFound, std.Malformed } {
+    let colon = field.len()
+    let bang = field.len()
+    let bracket = false
+    for i in 0..field.len() {
+        let c = field.byte(i)
+        if c == 91 { bracket = true }
+        if c == 93 { bracket = false }
+        if bracket { continue }
+        if c == 58 { colon = i; break }
+        if c == 33 { bang = i; break }
+    }
+    let name = field[0..std.num.min(colon,bang)].clone()
+    if name.is_empty() { fail std.Malformed { at: 0 } }
+    let conversion = ""
+    if bang < field.len() {
+        if bang+1 >= field.len() || field.byte(bang+1) >= 128 { fail std.Malformed { at: bang } }
+        conversion = field[bang+1..bang+2].clone()
+        colon = bang+2
+        if colon < field.len() && field.byte(colon) != 58 { fail std.Malformed { at: colon } }
+    }
+    let value = ""
+    if fields.lookup(name) is .Some(item) { value = item.clone() }
+    else if name.ends_with("]") {
+        let split = name.find("[") ?? name.len()
+        if split >= name.len()-1 { fail NotFound {} }
+        let root = name[0..split].clone()
+        if types.integers.contains(root) || types.floats.contains(root) || types.literals.contains(root) { fail NotFound {} }
+        let .Some(base) = fields.lookup(root) else { fail NotFound {} }
+        value = indexed_string(base,name[split+1..name.len()-1].clone())?
+    } else { fail NotFound {} }
+    let original = value.len()
+    let integer = types.integers.contains(name)
+    let number = integer || types.floats.contains(name)
+    let literal = types.literals.contains(name)
+    if !conversion.is_empty() {
+        if conversion == "r" || conversion == "a" {
+            if !number && !literal {
+                value = if conversion == "a" { rich.pretty.ascii_repr(value) } else { rich.pretty.pretty_repr(value) }
+            }
+        } else if conversion != "s" { fail std.Malformed { at: 0 } }
+    }
+    if colon+1 >= field.len() { return (move value,original) }
+    let spec = field[colon+1..field.len()].clone()
+    if spec.contains("{") {
+        if nested { fail std.Malformed { at: colon } }
+        spec = substitute_fields(spec,fields,types,true)?
+    }
+    if literal && conversion.is_empty() && !spec.is_empty() { fail std.Malformed { at: colon } }
+    (field_value(value,spec,number && conversion.is_empty(),integer)?,original)
+}
+
+// A replacement's content is always literal. Only a format specification can
+// contain another replacement, limited to one level as in str.format.
+priv fn substitute_fields(template: str, fields: Map<str,str>, types: FieldTypes, nested: bool) -> str fails { std.Malformed, NotFound } {
+    let output = ""
+    let expansion: u64 = 0
+    let start: u64 = 0
+    let i: u64 = 0
+    while i < template.len() {
+        let ch = template.byte(i)
+        if ch != 123 && ch != 125 { i += 1; continue }
+        if i+1 < template.len() && template.byte(i+1) == ch {
+            output.push(template[start..i+1])
+            i += 2
+            start = i
+            continue
+        }
+        if ch == 125 { fail std.Malformed { at: i } }
+        let end = i+1
+        let depth: u64 = 0
+        while end < template.len() {
+            if template.byte(end) == 123 { depth += 1 }
+            if template.byte(end) == 125 {
+                if depth == 0 { break }
+                depth -= 1
+            }
+            end += 1
+        }
+        if end == template.len() { fail std.Malformed { at: i } }
+        output.push(template[start..i])
+        let replacement = substitute_field(template[i+1..end],fields,types,nested)?
+        let added = replacement.0.len()-std.num.min(replacement.0.len(),replacement.1)
+        if added > MAX_FORMAT_EXPANSION-expansion { fail std.Malformed { at: i } }
+        expansion += added
+        output.push(replacement.0)
+        i = end+1
+        start = i
+    }
+    output.push(template[start..template.len()])
+    output
+}
+
+pub fn format_fields(template: str, fields: Map<str,str>, integers: Vec<str> = [], floats: Vec<str> = [], literals: Vec<str> = []) -> str fails { std.Malformed, NotFound } {
+    let types = FieldTypes { integers: integers.clone(), floats: floats.clone(), literals: literals.clone() }
+    substitute_fields(template,fields,types,false)?
+}
+
+pub fn export_template(template: str, fields: Map<str,str>) -> str fails { std.Malformed, NotFound } {
+    format_fields(template,fields,["char_height","width","terminal_x","terminal_y"],["line_height","char_width","height","terminal_width","terminal_height"])?
+}
+
+test "format expansion is bounded before allocation" {
+    let fields: Map<str,str> = Map.new()
+    fields.insert("x","1")
+    fields.insert("w","9223372036854775807")
+    for pattern in ["{x:9223372036854775807}","{x:🐍>33554432}","{x:{w}}","{x:.9999999999999999f}"] {
+        let value: Option<str> = try format_fields(pattern,fields,["x"])
+        assert value.is_none()
+    }
+}
+
+test "general formats handle rounding, zero and nonfinite numbers" {
+    assert field_value("12.0",".2",true,false)? == "1.2e+01"
+    assert field_value("0.0",".3e",true,false)? == "0.000e+00"
+    assert field_value("0.000012345",".4g",true,false)? == "1.234e-05"
+    assert field_value("9.999",".3g",true,false)? == "10"
+    assert field_value("-inf","F",true,false)? == "-INF"
+    assert field_value("nan","g",true,false)? == "nan"
+    assert field_value("1234","010,d",true,true)? == "00,001,234"
+}

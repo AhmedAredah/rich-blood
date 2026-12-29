@@ -1382,6 +1382,33 @@ test "reference markup" {
     assert rich.text.Text.from_markup("\\[red]")?.plain == "[red]"
 }
 
+test "reference task attributes and format specifications" {
+    let task = rich.progress.Task { id: rich.progress.TaskID { value: 7 }, description: "read {task.completed}", total: .Some(8.0), completed: 2.5, start_time: .Some(1.0), stop_time: .Some(3.75) }
+    task.fields.insert("name","café")
+    task.fields.insert("a:b!","ok")
+    assert rich.progress.TextColumn.new("{task.completed}/{task.total} {task.percentage:>6.2f}%","none","left",false).render(task)?.plain == "2.5/8.0  31.25%"
+    assert rich.progress.TextColumn.new("{task.id:010,d} {task.fields[a:b!]}","none","left",false).render(task)?.plain == "00,000,007 ok"
+    assert rich.progress.TextColumn.new("{task.percentage:.2} {task.percentage:.1g} {task.percentage:.2E}","none","left",false).render(task)?.plain == "3.1e+01 3e+01 3.12E+01"
+    assert rich.progress.TextColumn.new("{task.id:03d} {task.remaining:g} left, {task.elapsed:.1f}s","none","left",false).render(task)?.plain == "007 5.5 left, 2.8s"
+    assert rich.progress.TextColumn.new("{{task.id}} {{ {task.id} }}","none","left",false).render(task)?.plain == "{task.id} { 7 }"
+    assert rich.progress.TextColumn.new("{task.fields[name]!r} {task.fields[name]:.2}","none","left",false).render(task)?.plain == "'café' ca"
+    assert rich.progress.TextColumn.new("{task.started} {task.finished} {task.visible} {task.speed} {task.time_remaining}","none","left",false).render(task)?.plain == "True False True None None"
+    assert rich.progress.TextColumn.new("{task.description} {task.completed}","none","left",false).render(task)?.plain == "read {task.completed} 2.5"
+    assert rich.progress.TextColumn.new("{task.fields[name]!a} {task.fields[name]:🐍^7}","none","left",false).render(task)?.plain == "'caf\\xe9' 🐍café🐍🐍"
+    assert rich.progress.TextColumn.new("{task.completed:+.3e} {task.completed:.1%} {task.total:#.3g}","none","left",false).render(task)?.plain == "+2.500e+00 250.0% 8.00"
+    assert rich.progress.TextColumn.new("{task.id:#06x} {task.id:0{task.id}d}","none","left",false).render(task)?.plain == "0x0007 0000007"
+    assert rich.progress.TextColumn.new("{task.start_time} {task.finished_time} {task.finished_speed}","none","left",false).render(task)?.plain == "1.0 None None"
+    assert (try rich.progress.TextColumn.new("{task.unknown}","none","left",false).render(task)).is_err()
+    assert (try rich.progress.TextColumn.new("{task.id[0]}","none","left",false).render(task)).is_err()
+    assert (try rich.progress.TextColumn.new("{task.fields[missing]}","none","left",false).render(task)).is_err()
+    assert (try rich.progress.TextColumn.new("{task.id","none","left",false).render(task)).is_err()
+    assert (try rich.progress.TextColumn.new("{task.completed:d}","none","left",false).render(task)).is_err()
+    assert (try rich.progress.TextColumn.new("{task.speed:.2f}","none","left",false).render(task)).is_err()
+    assert (try rich.progress.TextColumn.new("{task.id:{task.id:{task.id}}}","none","left",false).render(task)).is_err()
+    task.total = .None
+    assert rich.progress.TextColumn.new("{task.total}|{task.remaining}|{task.percentage}","none","left",false).render(task)?.plain == "None|None|0.0"
+}
+
 test "reference event metadata literals" {
     assert rich.markup.render("[@click=close]x[/]")?.spans[0].meta[0].value == "('close', ())"
     assert rich.markup.render("[@click=close()]x[/]")?.spans[0].meta[0].value == "('close', ())"

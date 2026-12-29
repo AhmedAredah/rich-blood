@@ -35,7 +35,7 @@ Use a vector for multiple positional print objects of the same type. Blood gener
 
 ## HTML and SVG templates
 
-Pass a template to `export_html` or `export_svg` to choose the output fields. Omit it for the standard document. An empty template produces an empty string. Escape literal braces with `{{` and `}}`. Both exporters handle named fields, alignment, string truncation, decimal widths, fixed precision, and the `!s` and `!r` conversions. They do not implement the entire Python format language, including nested format specifications and attribute expressions.
+Pass a template to `export_html` or `export_svg` to choose the output fields. Omit it for the standard document. An empty template produces an empty string. Escape literal braces with `{{` and `}}`. Both exporters support named fields, string indexing, Unicode fill, alignment, string truncation and the `!s`, `!r` and `!a` conversions. Numeric fields support signs, grouping, integer bases, fixed, scientific, general and percent formats. A format specification can contain another field, as in `{width:{terminal_x}d}`. Attribute traversal on arbitrary Python objects is unavailable. The formatter limits widths and precision to 67,108,864 and the added output to 64 MiB per template. Existing recorded text does not count toward this expansion limit.
 
 Use `?` to propagate the export failures. Unknown names raise `NotFound` and malformed templates raise `std.Malformed`. If formatting fails, HTML preserves the recorded output. SVG clears the recording before formatting when `clear` is true, as Rich does. The save methods also propagate filesystem errors.
 
@@ -52,6 +52,8 @@ For mixed table rows, pass a `Vec<rich.table.Cell>` with variants such as `.Raw(
 Construct prompts with `Prompt.new("Name")?` or call `Prompt.ask("Name")?` directly. Use `new_text` and `ask_text` for styled Text arguments. Invalid markup fails when the prompt is created. A typed default must match the result type. An empty choice vector means unrestricted input for text and numeric prompts. The `pre_prompt` trait supplies the default hook. Blood does not dynamically dispatch Python subclass overrides.
 
 A supplied string stream retains line endings. End of input selects a supplied default. When the supplied stream is exhausted after invalid input and no usable response is possible, validation can return `EndOfInput`. Password entry uses the TTY.
+
+`TextColumn` and `TaskProgressColumn` format task attributes and `{task.fields[name]}` before parsing markup. Replacement text stays literal even if it contains braces. For example, `{task.completed:.1f}/{task.total:g}` preserves fractional progress. Task amounts use Blood floats. Custom fields are strings, so numeric format codes apply only to numeric task attributes. Invalid formats and missing fields propagate as `MarkupError` through the column rendering API.
 
 Progress columns expose `get_table_column`, `render` and a mutable `__call__` that caches results by task. `add_task` and instance methods that create tasks may refresh a running display, so they require the standard output service and propagate rendering errors. Use `.Renderable` with a tagged table cell for a column in a mixed table.
 

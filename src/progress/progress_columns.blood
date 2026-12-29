@@ -188,11 +188,63 @@ pub fn DownloadColumn.render(c: DownloadColumn, task: Task) -> rich.text.Text {
     rich.text.Text { plain: "$completed/$total ${unit.1}", style: "progress.download" }
 }
 
+priv fn task_number(mut fields: Map<str,str>, mut floats: Vec<str>, mut literals: Vec<str>, name: str, value: Option<f64>) {
+    if value is .Some(n) {
+        fields.insert(name.clone(),rich.pretty.float_repr(n))
+        floats.push(name.clone())
+    } else {
+        fields.insert(name.clone(),"None")
+        literals.push(name.clone())
+    }
+}
+
+priv fn task_format(pattern: str, task: Task) -> str fails { rich.errors.MarkupError } {
+    if pattern == "{task.description}" { return task.description.clone() }
+    if pattern == "[progress.percentage]{task.percentage:>3.0f}%" {
+        let result = "[progress.percentage]"
+        std.text.push_pad_start(mut result,std.text.fmt_f64_fixed_ties_even(task.percentage(),0),3,std.text.Char(' '))
+        result.push("%")
+        return move result
+    }
+    if !pattern.contains("{") && !pattern.contains("}") { return pattern.clone() }
+    let fields: Map<str,str> = Map.new()
+    let floats: Vec<str> = []
+    let integers: Vec<str> = ["task.id"]
+    let literals: Vec<str> = ["task.started","task.finished","task.visible"]
+    fields.insert("task.description",task.description.clone())
+    fields.insert("task.id","${task.id.value}")
+    fields.insert("task.started",if task.started() { "True" } else { "False" })
+    fields.insert("task.finished",if task.finished() { "True" } else { "False" })
+    fields.insert("task.visible",if task.visible { "True" } else { "False" })
+    if pattern.contains("{task.fields[") {
+        for key in task.fields.keys() { fields.insert("task.fields[$key]",task.fields.lookup(key) ?? "") }
+    }
+    if pattern.contains("{task.percentage") { task_number(mut fields,mut floats,mut literals,"task.percentage",.Some(task.percentage())) }
+    if pattern.contains("{task.completed") { task_number(mut fields,mut floats,mut literals,"task.completed",.Some(task.completed)) }
+    if pattern.contains("{task.total") { task_number(mut fields,mut floats,mut literals,"task.total",task.total) }
+    if pattern.contains("{task.remaining") { task_number(mut fields,mut floats,mut literals,"task.remaining",task.remaining()) }
+    if pattern.contains("{task.elapsed") { task_number(mut fields,mut floats,mut literals,"task.elapsed",task.elapsed()) }
+    if pattern.contains("{task.speed") { task_number(mut fields,mut floats,mut literals,"task.speed",task.speed()) }
+    if pattern.contains("{task.finished_speed") { task_number(mut fields,mut floats,mut literals,"task.finished_speed",task.finished_speed) }
+    if pattern.contains("{task.start_time") { task_number(mut fields,mut floats,mut literals,"task.start_time",task.start_time) }
+    if pattern.contains("{task.stop_time") { task_number(mut fields,mut floats,mut literals,"task.stop_time",task.stop_time) }
+    if pattern.contains("{task.finished_time") { task_number(mut fields,mut floats,mut literals,"task.finished_time",task.finished_time) }
+    if pattern.contains("{task.time_remaining") {
+        if task.time_remaining() is .Some(n) {
+            fields.insert("task.time_remaining","${n.to_i64()}")
+            integers.push("task.time_remaining")
+        } else {
+            fields.insert("task.time_remaining","None")
+            literals.push("task.time_remaining")
+        }
+    }
+    let formatted: Option<str> = try rich.console.format_fields(pattern,fields,integers,floats,literals)
+    let .Some(result) = formatted else { fail rich.errors.MarkupError { message: "Invalid task format '$pattern'" } }
+    result
+}
+
 pub fn TextColumn.render(c: TextColumn, task: Task) -> rich.text.Text fails { rich.errors.MarkupError } {
-    let percent = ""
-    std.text.push_pad_start(mut percent,std.text.fmt_f64_fixed_ties_even(task.percentage(),0),3,std.text.Char(' '))
-    let value = c.text_format.replace("{task.description}",task.description).replace("{task.percentage:>3.0f}",percent).replace("{task.completed}","${task.completed.to_i64()}")
-    for key in task.fields.keys() { value = value.replace("{task.fields[$key]}",task.fields.lookup(key) ?? "") }
+    let value = task_format(c.text_format,task)?
     let text = if c.markup { rich.text.Text.from_markup(value)? } else { rich.text.Text.new(value) }
     text.style = c.style.clone()
     text.justify = c.justify.clone()

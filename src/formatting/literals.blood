@@ -35,11 +35,15 @@ priv fn quoted(text: str) -> str {
     "'$content'"
 }
 
-priv fn string_repr(value: str) -> str {
+pub fn ascii_repr(value: str) -> str {
+    string_repr(value,true)
+}
+
+priv fn string_repr(value: str, ascii_only: bool = false) -> str {
     let out = ""
     for item in std.text.char_indices(value) {
         let cp = item.1
-        if cp == 92 || !rich.cells.is_printable(cp.to_u64()) { escaped_scalar(mut out,cp) }
+        if cp == 92 || (ascii_only && cp > 127) || !rich.cells.is_printable(cp.to_u64()) { escaped_scalar(mut out,cp) }
         else { std.text.push_scalar(mut out,cp) }
     }
     quoted(out)

@@ -46,6 +46,9 @@ for name, contents in (
         )
     for template in (
         "{width} {height} {terminal_width} {terminal_height}",
+        "{width:+,d} {width:08x} {terminal_width:,.2f} {char_width:.3g}",
+        "{width:{terminal_x}d} {char_width:.{terminal_x}f}",
+        "{width:#010X} {width:#b} {width:#o} {line_height:.3E} {height:+.3G}",
         "{styles}",
         "{backgrounds}",
         "{matrix}",
@@ -77,7 +80,7 @@ for name, theme, title, aspect, width in [
     )
     contents = "[bold green on blue]界[/] {chrome}"
     console.print(contents)
-    html_format = "{{code}} {background} {foreground:>12} {foreground::>11} {background:010} {stylesheet} {code} {code!r} {code:.12}"
+    html_format = "{{code}} {background} {foreground:>12} {foreground::>11} {background:010} {stylesheet} {code} {code!r} {code:.12} {code!a} {code[0]:🐍^5}"
     svg_format = (
         "{{width}} {width:05d} {height:>08.2f} {height:.20f} {terminal_width} {terminal_height} "
         "{char_width} {char_height} {line_height} {terminal_x} {terminal_y} "
