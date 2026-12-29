@@ -26,6 +26,7 @@ def pinned_reference():
         "--",
         "rich",
         "tests/test_markdown.py",
+        "tests/test_syntax.py",
     ):
         raise SystemExit(
             f"Modified or untracked reference sources under {path / 'rich'}"

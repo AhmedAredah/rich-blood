@@ -214,8 +214,9 @@ priv fn stack_text(t: Traceback, stack: Stack, width: u64, console: rich.console
             let available = std.num.max(1,width-std.num.min(width,6))
             let limit = std.num.max(1,std.num.min(available,t.code_width ?? available))
             for j in start..end {
-                let syntax = rich.syntax.Syntax.new(source[j],lexer,theme: t.theme.clone(),indent_guides: t.indent_guides)
+                let syntax = rich.syntax.Syntax.new(source[j],lexer,theme: t.theme.clone(),indent_guides: t.indent_guides,word_wrap: t.word_wrap)
                 let code = syntax.highlight(source[j])
+                code.remove_suffix("\n")
                 if t.indent_guides { code = code.with_indent_guides(.Some(syntax.tab_size),"│","dim") }
                 let rows: Vec<rich.text.Text> = []
                 if t.word_wrap { rows = code.wrap(console,limit).lines.clone() }

@@ -9,6 +9,7 @@ from project import pinned_reference
 
 reference = pinned_reference()
 sys.path.insert(0, str(reference))
+from pygments.lexers.python import PythonLexer
 from pygments.styles import STYLES
 from pygments.token import string_to_tokentype
 from rich import box
@@ -287,8 +288,28 @@ pub fn SPINNERS() -> Map<str,Animation> { rich.spinner.all_animations() }
         "Token.Name.Builtin",
         "Token.Text",
         "Token.Name",
+        "Token.Name.Exception",
+        "Token.Name.Class",
+        "Token.Keyword.Constant",
+        "Token.Operator.Word",
+        "Token.Literal.String.Doc",
+        "Token.Name.Builtin.Pseudo",
     )
     emit("namespace rich.syntax")
+    emit("priv fn python_identifier(word: str) -> str {")
+    emit("    match word {")
+    for state in ("keywords", "builtins"):
+        for expression, token, *_ in PythonLexer.tokens[state]:
+            if hasattr(expression, "words"):
+                names = " | ".join(map(lit, sorted(expression.words)))
+                emit(f"        {names} => {lit(str(token))}")
+    emit(
+        '        "self" | "cls" | "Ellipsis" | "NotImplemented" => "Token.Name.Builtin.Pseudo"'
+    )
+    emit('        "and" | "or" | "in" | "is" | "not" => "Token.Operator.Word"')
+    emit('        _ => "Token.Name"')
+    emit("    }")
+    emit("}")
     emit("priv fn theme_styles(name: str) -> Map<str,str> {")
     emit("    let packed = match name {")
     for name in sorted(

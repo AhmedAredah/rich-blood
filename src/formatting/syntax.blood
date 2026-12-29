@@ -134,29 +134,92 @@ pub fn ANSISyntaxTheme.get_background_style(s: ANSISyntaxTheme) -> str { s.style
 pub fn PygmentsSyntaxTheme.get_style_for_token(s: PygmentsSyntaxTheme, token_type: syntax.Tone) -> str { Syntax.get_theme(s.theme).get_style_for_token(token_type) }
 pub fn PygmentsSyntaxTheme.get_background_style(s: PygmentsSyntaxTheme) -> str { Syntax.get_theme(s.theme).get_background_style() }
 
+priv fn SyntaxTheme.token_style(theme: SyntaxTheme, key: str) -> str {
+    let name = key.clone()
+    while !name.is_empty() {
+        if theme.styles.lookup(name) is .Some(style) { return style.clone() }
+        let dot = name.rfind(".") ?? 0
+        name = name[0..dot].clone()
+    }
+    ""
+}
+
 pub fn Syntax.highlight(s: Syntax, code: str, line_range: Option<(Option<u64>,Option<u64>)> = .None) -> rich.text.Text {
+    let text = highlight_code(s,code,line_range,Syntax.get_theme(s.theme),false)
+    if !text.plain.ends_with("\n") { text.append("\n") }
+    text.justify = if text.style.is_empty() { "default" } else { "left" }
+    text.tab_size = s.tab_size
+    text.no_wrap = .Some(!s.word_wrap)
+    text
+}
+
+priv fn indentation(line: str) -> u64 {
+    let n: u64 = 0
+    while n < line.len() && (line.byte(n) == 32 || line.byte(n) == 9) { n += 1 }
+    n
+}
+
+// Python expands source tabs by Unicode character position, before terminal layout.
+priv fn expand_code_tabs(line: str, size: u64) -> str {
+    if size == 0 { return line.replace("\t","") }
+    let result = ""
+    let column: u64 = 0
+    let start: u64 = 0
+    while start < line.len() {
+        let stop = line.find_from("\t",start) ?? line.len()
+        if stop == line.len() { break }
+        let run = line[start..stop]
+        result.push(run)
+        column += std.text.char_count(run)
+        let spaces = size-column%size
+        result.push(std.text.repeat(" ",spaces))
+        column += spaces
+        start = stop+1
+    }
+    result.push(line[start..line.len()])
+    result
+}
+
+priv fn highlight_code(s: Syntax, code: str, line_range: Option<(Option<u64>,Option<u64>)>, theme: SyntaxTheme, rendering: bool) -> rich.text.Text {
     let bounds = line_range ?? (.None,.None)
     let lexer = syntax.start(s.lexer)
     let language = syntax.lang_from_name(s.lexer)
-    let theme = Syntax.get_theme(s.theme)
     let result = rich.text.Text { style: if s.background_color.is_empty() { theme.get_background_style() } else { "on ${s.background_color}" } }
-    let lines = code.split("\n")
+    let clean = code.strip_prefix("﻿") ?? code.clone()
+    if clean.contains("\r") { clean = clean.replace("\r\n","\n").replace("\r","\n") }
+    let lines = clean.split("\n")
     let indent: u64 = 0
-    if s.dedent {
-        indent = code.len()
-        for line in lines { if !line.trim().is_empty() { indent = std.num.min(indent,line.len()-std.text.trim_start(line).len()) } }
+    if rendering && s.dedent {
+        let first = true
+        let prefix = ""
+        for line in lines {
+            let n = indentation(line)
+            if n == line.len() { continue }
+            if first { prefix = line[0..n].clone(); indent = n; first = false }
+            else {
+                indent = std.num.min(indent,n)
+                for j in 0..indent { if prefix.byte(j) != line.byte(j) { indent = j; break } }
+            }
+            if indent == 0 { break }
+        }
     }
+    let end_line = if (bounds.1 ?? 0) == 0 { lines.len() } else { std.num.max(bounds.0 ?? 1,bounds.1 ?? 0) }
     for i in 0..lines.len() {
         if i > 0 { result.append("\n","") }
-        if i+1 > (bounds.1 ?? lines.len()) { break }
+        if i+1 > end_line { break }
         let line = lines[i].clone()
-        if indent > 0 && !line.trim().is_empty() && line.is_char_boundary(indent) { line = line[indent..line.len()].clone() }
+        if rendering && s.dedent {
+            if indentation(line) == line.len() { line = "" }
+            else if indent > 0 { line = line[indent..line.len()].clone() }
+        }
+        if line.contains("\t") && (rendering || s.tab_size > 0) { line = expand_code_tabs(line,s.tab_size) }
         let row = rich.text.Text.new(line)
-        row.expand_tabs(s.tab_size)
         let tokens: Vec<syntax.Span> = []
         if language is .Plain {
             if i+1 >= (bounds.0 ?? 1) && !row.plain.is_empty() { row.stylize(theme.styles.lookup("Token.Text") ?? theme.get_style_for_token(.Plain)) }
         } else { syntax.lex_line(mut lexer,row.plain,mut tokens) }
+        let declaration = ""
+        let doc = language is .Python && (std.text.trim_start(row.plain).starts_with("\"\"\"") || std.text.trim_start(row.plain).starts_with("'''"))
         let importing = false
         let from_module = false
         let offset: u64 = 0
@@ -176,17 +239,30 @@ pub fn Syntax.highlight(s: Syntax, code: str, line_range: Option<(Option<u64>,Op
                     from_module = word == "from"
                     ink = theme.styles.lookup("Token.Keyword.Namespace") ?? ink.clone()
                 } else if token.tone is .Space {
-                    if !importing { ink = theme.styles.lookup("Token.Text") ?? ink.clone() }
-                } else if importing && (token.tone is .Plain || token.tone is .Variable || token.tone is .Type || token.tone is .Property) && word != "as" {
+                    if !importing && declaration.is_empty() && !(doc && a == 0) { ink = theme.token_style("Token.Text") }
+                } else if importing && word == "," {
+                    ink = theme.token_style("Token.Operator")
+                } else if importing && (word == "." || token.tone is .Plain || token.tone is .Variable || token.tone is .Type || token.tone is .Property) && word != "as" {
                     ink = theme.styles.lookup("Token.Name.Namespace") ?? ink.clone()
-                } else if word == "as" || word == ";" { importing = false }
-                else if token.tone is .Punctuation {
-                    ink = theme.styles.lookup("Token.Punctuation") ?? ink.clone()
+                } else if word == "def" || word == "class" {
+                    declaration = word.clone()
+                    ink = theme.token_style("Token.Keyword")
+                } else if !declaration.is_empty() {
+                    ink = theme.token_style(if declaration == "class" { "Token.Name.Class" } else { "Token.Name.Function" })
+                    declaration = ""
+                } else if word == "as" { ink = theme.token_style("Token.Keyword") }
+                else if word == ";" { importing = false; ink = theme.token_style("Token.Punctuation") }
+                else if word == "->" || token.tone is .Punctuation {
+                    if word != "->" { ink = theme.token_style("Token.Punctuation") }
                     for j in a.to_u64()..b.to_u64() {
                         row.spans.push(rich.text.Span { start: j.to_i64(), end: j.to_i64()+1, style: ink.clone() })
                     }
                     continue
                 } else if token.tone is .StringLit && b-a >= 2 {
+                    if doc && b-a >= 6 && std.text.trim_start(row.plain).starts_with(word) {
+                        row.spans.push(rich.text.Span { start: a, end: b, style: theme.token_style("Token.Literal.String.Doc") })
+                        continue
+                    }
                     let quote = word.byte(0)
                     if (quote == 39 || quote == 34) && word.byte(word.len()-1) == quote {
                         row.spans.push(rich.text.Span { start: a, end: a+1, style: ink.clone() })
@@ -194,6 +270,9 @@ pub fn Syntax.highlight(s: Syntax, code: str, line_range: Option<(Option<u64>,Op
                         row.spans.push(rich.text.Span { start: b-1, end: b, style: move ink })
                         continue
                     }
+                } else if token.tone is .Type || token.tone is .Variable || token.tone is .Function || token.tone is .Property || token.tone is .Parameter || token.tone is .Plain || token.tone is .Constant || word == "in" || word == "and" || word == "or" || word == "not" || word == "is" {
+                    let key = if token.start > 0 && row.plain.byte(token.start-1) == 46 { "Token.Name" } else { python_identifier(word) }
+                    ink = theme.token_style(key)
                 }
             }
             if a < b && !ink.is_empty() { row.spans.push(rich.text.Span { start: a, end: b, style: move ink }) }
@@ -216,6 +295,28 @@ pub fn Syntax.default_lexer(s: Syntax) -> str { "text" }
 pub fn ANSISyntaxTheme.new(style_map: Map<str,str>) -> ANSISyntaxTheme { ANSISyntaxTheme { style_map: style_map.clone() } }
 pub fn PygmentsSyntaxTheme.new(theme: str) -> PygmentsSyntaxTheme { PygmentsSyntaxTheme { theme: theme.clone() } }
 
+priv fn gutter_styles(theme: SyntaxTheme, console: rich.console.Console, base: str) -> (str,str) {
+    if base.is_empty() { return ("dim","") }
+    if console.color_system != "truecolor" && console.color_system != "256" { return ("$base dim",base.clone()) }
+    let text = theme.token_style("Token.Text")
+    let foreground = rich.style.Style.parse(text) ?? rich.style.Style.null()
+    let background = rich.style.Style.parse(base) ?? rich.style.Style.null()
+    let normal = "default"
+    let active = "default"
+    if background.bgcolor is .Some(bg) && !bg.is_system_defined() {
+        if foreground.color is .Some(fg) {
+            if fg.is_system_defined() { normal = fg.name.clone(); active = normal.clone() }
+            else {
+                let start = bg.get_truecolor()
+                let end = fg.get_truecolor()
+                normal = rich.color.blend_rgb(start,end,0.3).hex()
+                active = rich.color.blend_rgb(start,end,0.9).hex()
+            }
+        }
+    }
+    ("$text $normal $base","$text bold $active $base")
+}
+
 priv fn number_width(value: Syntax) -> u64 {
     if !value.line_numbers { return 0 }
     let last = value.start_line + value.code.split("\n").len()-1
@@ -237,55 +338,89 @@ impl rich.console.ConsoleRenderable for Syntax {
         rich.measure.Measurement { minimum: numbers.to_i64(), maximum: width.to_i64() }
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
-        let text = value.highlight(value.code)
-        if value.indent_guides { text = text.with_indent_guides(.Some(value.tab_size),"│","dim") }
-        let lines = text.split("\n",false,false)
+        let theme = Syntax.get_theme(value.theme)
+        let text = highlight_code(value,value.code,.None,theme,true)
+        if value.indent_guides && !options.ascii_only() {
+            let comment = theme.get_style_for_token(.Comment)
+            let upright = if value.line_numbers || value.word_wrap || value.line_range is .Some(_) { " not italic" } else { "" }
+            text = text.with_indent_guides(.Some(value.tab_size),"│","$comment dim$upright")
+        }
+        let inks = if value.line_numbers { gutter_styles(theme,console,text.style) } else { ("","") }
+        let lines = text.split("\n",false,true)
         let bounds = value.line_range ?? (.None,.None)
         let pad = rich.padding.Padding.unpack(value.padding) ?? (0,0,0,0)
         let numbers = number_width(value)
         let gutter = if value.line_numbers { numbers+1 } else { 0 }
         let margin = pad.1+pad.3+gutter
         let available = options.max_width-std.num.min(options.max_width,margin)
-        let width = std.num.min(available,value.code_width ?? available)
-        let fill = !text.style.is_empty() || pad.1+pad.3 > 0
+        let uncropped = (options.no_wrap ?? false) && !value.word_wrap && (value.line_numbers || value.line_range is .Some(_))
+        let width = if uncropped { available } else { std.num.min(available,value.code_width ?? available) }
+        let padded = pad.0+pad.1+pad.2+pad.3 > 0
+        let fill = !text.style.is_empty()
         let result: Vec<rich.text.Text> = []
-        let blank = rich.text.Text.new(std.text.repeat(" ",options.max_width))
+        let blank = rich.text.Text.new(std.text.repeat(" ",options.max_width),text.style)
         for y in 0..pad.0 { result.push(blank.clone()) }
         for i in 0..lines.len() {
             if i+1 < (bounds.0 ?? 1) || i+1 > (bounds.1 ?? lines.len()) { continue }
             let n = i+value.start_line
             let line = lines.lines[i].clone()
-            let parts = line.wrap(console,width,"","fold",value.tab_size,.Some(!value.word_wrap))
+            let parts = line.wrap(console,width,"","fold",value.tab_size,.Some(!value.word_wrap || (options.no_wrap ?? false)))
             for j in 0..parts.len() {
-                let row = rich.text.Text.new(std.text.repeat(" ",pad.3))
+                let row = rich.text.Text.new()
+                if pad.3 > 0 { row.append(std.text.repeat(" ",pad.3),text.style) }
                 if value.line_numbers && j == 0 {
-                    let prefix = if value.highlight_lines.contains(n) { "❱ " } else { "  " }
+                    let selected = value.highlight_lines.contains(n)
+                    if selected { row.append(if options.legacy_windows { "> " } else { "❱ " },"red") }
+                    else { row.append("  ",inks.1) }
+                    let prefix = ""
                     std.text.push_u64_pad_start(mut prefix,n,numbers-2,std.text.Char(' '))
-                    row.append("$prefix ","dim")
-                } else if gutter > 0 { row.pad_right(gutter," ") }
+                    if selected { row.append("$prefix ",inks.1) }
+                    else { row.append("$prefix ",inks.0) }
+                } else if gutter > 0 { row.append(std.text.repeat(" ",gutter),text.style) }
                 let piece = parts.lines[j].clone()
-                piece.truncate(width,"crop",fill)
+                piece.style = text.style.clone()
+                piece.truncate(width,"crop",fill && !uncropped)
                 row.append_text(piece)
-                row.pad_right(pad.1," ")
-                row.truncate(options.max_width,"crop",pad.1+pad.3 > 0)
+                if pad.1 > 0 { row.append(std.text.repeat(" ",pad.1),text.style) }
+                row.truncate(options.max_width,"crop",false)
+                if padded {
+                    let used = row.cell_len()
+                    if used < options.max_width { row.append(std.text.repeat(" ",options.max_width-used),text.style) }
+                }
                 result.push(move row)
             }
         }
         for y in 0..pad.2 { result.push(blank.clone()) }
-        let output = rich.text.Text.new("\n").join(result)
-        output.style = text.style.clone()
-        output
+        rich.text.Text.new("\n").join(result)
     }
 }
 
 test "syntax lexer and token offsets" {
     let s = Syntax.new("x = 42","python")
     let text = s.highlight(s.code)
-    assert text.plain == s.code
+    assert text.plain == "x = 42\n"
+    assert text.no_wrap == .Some(true) && text.justify == "left" && text.tab_size == 4
     assert !text.spans.is_empty()
     assert Syntax.guess_lexer("app.html","<%= @foo %>") == "rhtml"
     assert Syntax.guess_lexer("app.html","{{something|filter:3}}") == "html+django"
     assert Syntax.guess_lexer("app.py","") == "python"
+}
+
+test "syntax highlight normalizes newlines and the leading byte order mark" {
+    let s = Syntax.new("","python",dedent: true)
+    let text = s.highlight("﻿  a\rb\r\nc",.Some((.Some(1),.Some(0))))
+    assert text.plain == "  a\nb\nc\n"
+    assert s.highlight("x\n\n").plain == "x\n\n"
+    assert s.highlight("").plain == "\n"
+}
+
+test "syntax tabs count characters before display cell measurement" {
+    let s = Syntax.new("","python")
+    assert s.highlight("界\tb").plain == "界   b\n"
+    assert s.highlight("a\t\t").plain == "a       \n"
+    assert s.highlight("a\nb\nc\nd",.Some((.Some(3),.Some(1)))).plain == "a\nb\nc\n"
+    s.tab_size = 0
+    assert s.highlight("界\tb").plain == "界\tb\n"
 }
 
 test "ANSI theme lookup uses the nearest parent token" {
@@ -327,8 +462,8 @@ test "background override covers highlighted tokens and padding" {
     let code = Syntax.new("x = 1","python",padding: [1,3],background_color: "red")
     let output = code.__rich_console__(c,c.options())?
     let red = rich.style.Style.parse("on red")?.bgcolor
-    for offset in 0..output.len() {
-        assert output.get_style_at_offset(c,offset).bgcolor == red
+    for line in output.split("\n").lines {
+        for offset in 0..line.len() { assert line.get_style_at_offset(c,offset).bgcolor == red }
     }
     let ansi = c.format(output)
     assert ansi.contains("\x1b[41m") && !ansi.contains("48;2;39;40;34")
