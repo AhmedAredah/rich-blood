@@ -67,7 +67,20 @@ Progress columns expose `get_table_column`, `render` and a mutable `__call__` th
 
 ## Live output and context managers
 
-`Live.new` accepts a typed `get_renderable` callback. `Live.update` checks the refresh interval, and a caller running an event loop can call `Live.tick()` while idle. There is no independent refresh thread. Send standard output or error through `Live.write` to apply the configured stream redirection. Native process-wide output streams are unchanged.
+`Live.new` accepts a typed `get_renderable` callback. `Live.update` checks the refresh interval, and a caller running an event loop can call `Live.tick()` while idle. Send standard output or error through `Live.write` to apply the configured stream redirection. Native process-wide output streams are unchanged.
+
+For automatic redraws during idle work, call `Live.background()` or `Status.background()` instead of entering the display. Blood requires a dedicated thread handle to be consumed exactly once. A cloneable `Live` cannot own that handle, so a linear `rich.live.Background` session owns the worker and serializes its terminal output. Use a native build with `std.sys.Threads` and a stateless `std.sys.Stdio` provider.
+
+```blood
+let status = console.status("Working")?
+let session = status.background()?
+let refreshed = session.wait_for_refresh(1000000000)
+let restored = rich.live.Background.stop(move session)?
+```
+
+Always join with `Background.stop`, including on error paths. It returns the updated console, including captures, or reports a worker error. `update`, `write` and `refresh` report whether the queue accepted the request. A successful send may precede the actual redraw. `wait_for_refresh(timeout_ns)` consumes a notification. Multiple notifications can coalesce.
+
+The worker receives a snapshot of the console, with a prepared sequence of frames for spinners and statuses. Other values render once on the caller's thread and retain that frame until the next update. An already running display, nested live stack, render hooks, custom console callbacks and a live provider cannot transfer to the worker. Use cooperative refresh with those features. The worker refreshes automatically only on an interactive terminal.
 
 For nested displays, start the inner display with `console: outer.console.clone()`. When the inner display stops, assign `outer.console = inner.console.clone()` before resuming the outer one. Blood consoles own their recording, cursor state and display stack. Passing the updated snapshot back lets the outer display clear the full height of the previous frame. The outer display controls overflow for the group. Alternate screens crop and pad the frame to the terminal size.
 
@@ -114,7 +127,7 @@ let output = console.capture_with({ mut target: rich.console.Console =>
 
 `Tree.new` and `Tree.add` take strings or values implementing `rich.table.CellContent`. A child index identifies its position in the owned `children` vector. `Columns.new` accepts strings. For typed items use `Columns.from_renderables` or `add_renderable`. The typed constructors let Blood infer a concrete element type even when the ordinary constructor has an empty default.
 
-`Progress.get_renderable()` returns a group of tables. Task updates, start, stop and refresh that perform terminal writes require a standard I/O provider and propagate failures with `?`. Auto-refresh is cooperative. The elapsed interval is evaluated on updates or when the application calls `tick()` on a live display.
+`Progress.get_renderable()` returns a group of tables. Task updates, start, stop and refresh that perform terminal writes require a standard I/O provider and propagate failures with `?`. Progress refresh is cooperative. The elapsed interval is evaluated on updates, task advances, tracked reads and explicit calls to `Progress.tick()`.
 
 ## Traceback input
 

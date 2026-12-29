@@ -1,0 +1,300 @@
+namespace rich.live
+
+// The worker owns the only active display. Render callbacks stay on the
+// calling thread. Only styled frames and a portable console snapshot cross.
+pub struct Frames {
+    items: Vec<rich.text.Text>
+    interval: f64 = 0.0
+}
+
+priv enum Command {
+    Update(Frames,bool)
+    Refresh
+    Write(str,bool)
+}
+
+priv struct Settings {
+    console: rich.console.ConsoleSnapshot
+    screen: bool
+    transient: bool
+    redirect_stdout: bool
+    redirect_stderr: bool
+    vertical_overflow: str
+    rate: f64
+    automatic: bool
+    supplied: bool
+}
+
+priv enum Finished {
+    Done(rich.console.ConsoleSnapshot)
+    Io(std.sys.IoError)
+    Markup(str)
+    Render(str)
+}
+
+priv linear struct Work {
+    settings: Settings
+    frames: Frames
+    commands: std.sync.Channel<Command>
+    painted: std.sync.Sink<()>
+}
+
+pub linear struct Background {
+    priv commands: std.sync.Sink<Command>
+    priv painted: std.sync.Channel<()>
+    priv thread: std.sys.Thread<Finished>
+    priv console: rich.console.Console
+}
+
+priv fn select_frame(mut live: Live<rich.text.Text>, frames: Frames, start: f64) {
+    if frames.items.len() < 2 || frames.interval <= 0.0 { return }
+    let elapsed = live.console.get_time()-start
+    let index = (elapsed/frames.interval).to_u64() % frames.items.len()
+    live.renderable = frames.items[index].clone()
+}
+
+priv fn worker(settings: Settings, mut frames: Frames, commands: std.sync.Channel<Command>, painted: std.sync.Sink<()>) -> rich.console.ConsoleSnapshot needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    let live = Live.new(frames.items[0],console: settings.console.restore(),screen: settings.screen,
+        transient: settings.transient,redirect_stdout: settings.redirect_stdout,redirect_stderr: settings.redirect_stderr,
+        vertical_overflow: settings.vertical_overflow.clone(),auto_refresh: settings.automatic,refresh_per_second: settings.rate)
+    live.start(settings.supplied)?
+    errdefer { let _: Option<()> = try live.stop() }
+    let start = live.console.get_time()
+    let timed = settings.automatic && live.console.is_terminal() && live.console.is_interactive()
+    let interval = 1.0/settings.rate
+    loop {
+        let now = live.console.get_time()
+        let left = interval-(now-live.last_refresh)
+        let nanos = if timed { std.num.clamp(left*1000000000.0,0.0,1.0e18).to_u64() } else { std.u64.MAX }
+        let request = commands.recv_timeout(nanos)
+        select_frame(mut live,frames,start)
+        match request {
+            .Err(.Closed) => break,
+            .Err(.Timeout) => {
+                if !timed { continue }
+                live.refresh()?
+                let _ = painted.try_send(())
+            }
+            .Ok(command) => {
+                match command {
+                    .Refresh => { live.refresh()?; let _ = painted.try_send(()) }
+                    .Write(text,stderr) => live.write(text,stderr)?,
+                    .Update(next,refresh) => {
+                        frames = next.clone()
+                        start = live.console.get_time()
+                        let before = live.last_refresh
+                        live.update(frames.items[0],refresh)?
+                        if refresh || live.last_refresh != before { let _ = painted.try_send(()) }
+                    }
+                }
+            }
+        }
+    }
+    live.stop()?
+    live.console.snapshot()
+}
+
+priv fn run_worker(move work: Work) -> Finished needs { std.sys.Stdio } {
+    let Work { settings,frames,commands,painted } = move work
+    defer std.sync.Channel.release(move commands)
+    defer std.sync.Sink.release(move painted)
+    try { Finished.Done(worker(settings,mut frames,commands,painted)?) } catch {
+        std.sys.IoError { kind,path } => .Io(std.sys.io(kind,path)),
+        rich.errors.MarkupError { message } => .Markup(message),
+        rich.errors.NotRenderableError { message } => .Render(message),
+    }
+}
+
+priv fn launch<T>(live: Live<T>, move frames: Frames) -> Background needs { std.sys.Threads, std.sys.Stdio } fails { std.sys.IoError } {
+    if frames.items.is_empty() || !live.refresh_per_second.is_finite() || live.refresh_per_second <= 0.0 {
+        fail std.sys.io(.Invalid,"background display requires frames and a finite positive refresh rate")
+    }
+    if live.is_started || live.provider.is_some() || !live.console.live_stack.is_empty() ||
+        live.console.has_custom_clock() || live.console.settings.highlighter.is_some() ||
+        live.console.settings.get_datetime.is_some() || !live.console.hooks.is_empty() {
+        fail std.sys.io(.Invalid,"background display requires an idle console without callbacks")
+    }
+    let settings = Settings {
+        console: live.console.snapshot(), screen: live.screen, transient: live.transient,
+        redirect_stdout: live.redirect_stdout, redirect_stderr: live.redirect_stderr,
+        vertical_overflow: live.vertical_overflow.clone(), rate: live.refresh_per_second,
+        automatic: live.auto_refresh, supplied: live.supplied
+    }
+    let commands = std.sync.Channel.new<Command>(16)
+    let sender = commands.sink()
+    let painted = std.sync.Channel.new<()>(1)
+    let work = Work { settings, frames: move frames, commands: move commands, painted: painted.sink() }
+    match std.sys.Thread.spawn(move work, { move input => run_worker(move input) }) {
+        .Ok(thread) => Background { commands: move sender, painted: move painted, thread: move thread, console: live.console.clone() },
+        .Err(err) => {
+            let std.sys.Thread.SpawnError { arg,error } = move err
+            let Work { commands: queue, painted: signal, .. } = move arg
+            std.sync.Sink.release(move sender)
+            std.sync.Sink.release(move signal)
+            std.sync.Channel.release(move queue)
+            std.sync.Channel.release(move painted)
+            fail error
+        }
+    }
+}
+
+pub fn Live.background<T: rich.console.ConsoleRenderable>(live: Live<T>) -> Background needs { std.sys.Threads, std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    launch(live,live.renderable.background_frames(live.console)?)?
+}
+
+pub fn Background.update<T: rich.console.ConsoleRenderable>(session: Background, renderable: T, refresh: bool = false) -> bool fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    let frames = renderable.background_frames(session.console)?
+    if frames.items.is_empty() { fail rich.errors.NotRenderableError { message: "background frame sequence is empty" } }
+    session.commands.send(.Update(move frames,refresh)).is_ok()
+}
+pub fn Background.refresh(session: Background) -> bool { session.commands.send(.Refresh).is_ok() }
+pub fn Background.write(session: Background, text: str, stderr: bool = false) -> bool {
+    session.commands.send(.Write(text.clone(),stderr)).is_ok()
+}
+pub fn Background.wait_for_refresh(session: Background, timeout_ns: u64) -> bool {
+    session.painted.recv_timeout(timeout_ns).is_ok()
+}
+pub fn Background.stop(move session: Background) -> rich.console.Console fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    let Background { commands,painted,thread,.. } = move session
+    std.sync.Sink.release(move commands)
+    std.sync.Channel.release(move painted)
+    match std.sys.Thread.join(move thread) {
+        .Done(snapshot) => snapshot.restore(),
+        .Io(error) => fail error,
+        .Markup(message) => fail rich.errors.MarkupError { message },
+        .Render(message) => fail rich.errors.NotRenderableError { message },
+    }
+}
+
+test "an idle background display refreshes and joins before returning its capture" {
+    provide { std.sys.Host, std.sys.Threads.Live } {
+        let c = rich.console.Console.new(force_terminal: .Some(true))
+        c.begin_capture()
+        let live = Live.new("idle",console: c,refresh_per_second: 50.0)
+        let session = live.background()?
+        let painted = session.wait_for_refresh(3000000000)
+        let sent: Option<bool> = try session.update("done",true)
+        let result = Background.stop(move session)?
+        let output = result.end_capture()
+        assert painted && (sent ?? false)
+        assert output.contains("idle") && output.contains("done")
+        assert output.ends_with("\x1b[?25h")
+    }
+}
+
+pub fn animation(spinner: rich.spinner.Spinner, console: rich.console.Console) -> Frames fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    let state = spinner.playback()
+    let speed = if state.pending_speed == 0.0 { state.speed } else { state.pending_speed }
+    let seconds = if speed > 0.0 { spinner.interval/(speed*1000.0) } else { 0.0 }
+    let result = Frames { items: [], interval: seconds }
+    let sample = spinner.clone()
+    sample.speed = 0.0
+    let count = if seconds == 0.0 { 1u64 } else { sample.frames.len() }
+    for i in 0..count {
+        sample.frame_no_offset = state.offset+i.to_f64()
+        result.items.push(sample.__rich_console__(console,console.options())?)
+    }
+    result
+}
+
+namespace rich.status
+pub fn Status.background(status: Status) -> rich.live.Background needs { std.sys.Threads, std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    let live = status.live.clone()
+    live.renderable = status.renderable.clone()
+    live.background()?
+}
+
+test "background status advances without caller updates" {
+    provide { std.sys.Host, std.sys.Threads.Live } {
+        let c = rich.console.Console.new(force_terminal: .Some(true),color_system: "")
+        c.begin_capture()
+        let status = c.status("work",refresh_per_second: 25.0)?
+        let session = status.background()?
+        let first = session.wait_for_refresh(3000000000)
+        let second = session.wait_for_refresh(3000000000)
+        let third = session.wait_for_refresh(3000000000)
+        let result = rich.live.Background.stop(move session)?
+        let output = result.end_capture()
+        assert first && second && third
+        assert output.contains("⠋ work")
+        let changed = false
+        for i in 1..status.renderable.frames.len() {
+            if output.contains(status.renderable.frames[i]) { changed = true; break }
+        }
+        assert changed
+        assert output.split("work").len() >= 4
+        assert output.contains("\x1b[?25h")
+    }
+}
+
+namespace rich.live
+test "manual refresh wakes a waiter and queued updates drain before joining" {
+    provide { std.sys.Host, std.sys.Threads.Live } {
+        let c = rich.console.Console.new(force_terminal: .Some(true))
+        c.begin_capture()
+        let live = Live.new("start",console: c,auto_refresh: false)
+        let session = live.background()?
+        let idle = session.wait_for_refresh(1000000)
+        let sent = session.refresh()
+        let awake = session.wait_for_refresh(3000000000)
+        let queued: Option<bool> = try session.update("last",true)
+        let result = Background.stop(move session)?
+        assert !idle && sent && awake && (queued ?? false)
+        assert result.end_capture().contains("last")
+    }
+}
+
+test "denied background workers return an error without starting the display" {
+    provide { std.sys.Host, std.sys.Threads.Denied } {
+        let live = Live.new("unused")
+        let refused = try {
+            let session = live.background()?
+            let _ = Background.stop(move session)?
+            false
+        } catch {
+            std.sys.IoError { kind,.. } => kind is .Denied,
+            rich.errors.MarkupError { .. } => false,
+            rich.errors.NotRenderableError { .. } => false,
+        }
+        assert refused
+    }
+}
+
+test "manual background spinner refresh samples elapsed time" {
+    provide { std.sys.Host, std.sys.Threads.Live } {
+        let c = rich.console.Console.new(force_terminal: .Some(true),color_system: "")
+        c.begin_capture()
+        let spinner = rich.spinner.Spinner.new("dots","work")?
+        let live = Live.new(spinner,console: c,auto_refresh: false)
+        let session = live.background()?
+        let sent = session.refresh()
+        let ready = session.wait_for_refresh(3000000000)
+        let unsolicited = session.wait_for_refresh(120000000)
+        let again = session.refresh()
+        let painted = session.wait_for_refresh(3000000000)
+        let result = Background.stop(move session)?
+        let output = result.end_capture()
+        assert sent && ready && !unsolicited && again && painted
+        let changed = false
+        for i in 1..spinner.frames.len() {
+            if output.contains(spinner.frames[i]) { changed = true; break }
+        }
+        assert changed
+    }
+}
+test "invalid background rates fail before spawning" {
+    provide { std.sys.Host, std.sys.Threads.Denied } {
+        let live = Live.new("unused")
+        live.refresh_per_second = 0.0
+        let invalid = try {
+            let session = live.background()?
+            let _ = Background.stop(move session)?
+            false
+        } catch {
+            std.sys.IoError { kind,.. } => kind is .Invalid,
+            rich.errors.MarkupError { .. } => false,
+            rich.errors.NotRenderableError { .. } => false,
+        }
+        assert invalid
+    }
+}

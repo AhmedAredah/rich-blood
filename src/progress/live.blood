@@ -300,6 +300,9 @@ pub fn Status.__enter__(mut s: Status) -> view Status from { s } needs { std.sys
 pub fn Status.__exit__(mut s: Status, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } { s.stop()? }
 
 impl rich.console.ConsoleRenderable for Status {
+    fn background_frames(value: Self, console: rich.console.Console) -> rich.live.Frames fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+        rich.live.animation(value.renderable,console)?
+    }
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         value.renderable.__rich_measure__(console,options)?
     }

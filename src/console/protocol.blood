@@ -11,6 +11,9 @@ pub trait ConsoleRenderable {
     fn is_sequence(value: Self) -> bool { false }
     fn has_controls(value: Self) -> bool { false }
     fn uses_print_end(value: Self) -> bool { !(value.render_kind() is .Protocol) }
+    fn background_frames(value: Self, console: Console) -> rich.live.Frames from {} fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+        rich.live.Frames { items: [value.__rich_console__(console,console.options())?] }
+    }
     fn print_item(value: Self, console: Console, options: ConsoleOptions) -> (rich.text.Text,bool) from {} fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
         let inline = value.uses_print_end()
         let child = options.clone()
