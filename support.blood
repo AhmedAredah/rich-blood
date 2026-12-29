@@ -107,7 +107,7 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Style
 }
 
 namespace rich.protocol
-pub fn is_renderable<T: rich.console.ConsoleRenderable>(value: T) -> bool { true }
+pub fn is_renderable<T: rich.console.ConsoleRenderable>(check_object: T) -> bool { true }
 pub fn rich_cast<T: rich.console.ConsoleRenderable + std.Clone>(renderable: T) -> T { renderable.clone() }
 
 namespace rich._fileno
@@ -115,4 +115,17 @@ pub trait FileLike { fn fileno(file: Self) -> i64 fails { NotFound } }
 pub fn get_fileno<T: FileLike>(file_like: T) -> Option<i64> {
     let result: Option<i64> = try file_like.fileno()
     result
+}
+
+namespace rich.file_proxy
+pub fn FileProxy.new(console: rich.console.Console, file: i64) -> FileProxy { FileProxy { console: console.clone(), file } }
+pub fn FileProxy.rich_proxied_file(proxy: FileProxy) -> i64 { proxy.file }
+
+namespace rich._timer
+pub struct Timer { pub subject: str, priv start: u64 = 0 }
+pub fn timer(subject: str = "time") -> Timer { Timer { subject: subject.clone(), start: std.perf.now_ns() } }
+pub fn Timer.__enter__(mut timer: Timer) { timer.start = std.perf.now_ns() }
+pub fn Timer.__exit__(timer: Timer) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let elapsed = std.text.fmt_f64_fixed_ties_even((std.perf.now_ns()-timer.start).to_f64()/1000000.0,1)
+    std.sys.Stdio.write_out("${timer.subject} elapsed ${elapsed}ms\n")?
 }

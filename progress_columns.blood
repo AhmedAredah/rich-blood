@@ -1,21 +1,47 @@
 namespace rich.progress
-pub struct ProgressColumn { pub table_column: rich.table.Column = rich.table.Column {} }
+pub struct ProgressColumn {
+    pub table_column: rich.table.Column = rich.table.Column {}
+    pub max_refresh: Option<f64> = .None
+    pub renderer: Option<fn(Task) -> rich.text.Text> = .None
+    priv cache: Map<u64,(f64,rich.text.Text)> = Map.new()
+}
+pub struct AbstractColumn {}
+pub fn ProgressColumn.new(table_column: Option<rich.table.Column> = .None) -> ProgressColumn {
+    ProgressColumn { table_column: (table_column ?? rich.table.Column {}).clone() }
+}
+pub fn ProgressColumn.render(c: ProgressColumn, task: Task) -> rich.text.Text fails { AbstractColumn } {
+    if c.renderer is .Some(render) { return render(task.clone()).clone() }
+    fail AbstractColumn {}
+}
+pub fn ProgressColumn.__call__(mut c: ProgressColumn, task: Task) -> rich.text.Text fails { AbstractColumn } {
+    let now = task.get_time()
+    if c.max_refresh is .Some(period) {
+        if task.completed == 0.0 {
+            if c.cache.lookup(task.id.value) is .Some(previous) {
+                if previous.0 + period > now { return previous.1.clone() }
+            }
+        }
+    }
+    let text = c.render(task)?
+    c.cache.insert(task.id.value,(now,text.clone()))
+    text
+}
 pub fn ProgressColumn.get_table_column(c: ProgressColumn) -> rich.table.Column { c.table_column.clone() }
-pub struct RenderableColumn<T> { pub renderable: T }
+pub struct RenderableColumn<T> { pub table_column: Option<rich.table.Column> = .None, pub renderable: T }
 pub fn RenderableColumn.render<T: std.Clone>(c: RenderableColumn<T>, task: Task) -> T { c.renderable.clone() }
-pub struct TextColumn { pub text_format: str, pub style: str = "", pub justify: str = "left", pub markup: bool = true }
-pub struct TaskProgressColumn { pub show_speed: bool = false, pub text_format: str = "[progress.percentage]{task.percentage:>3.0f}%", pub text_format_no_percentage: str = "" }
+pub struct TextColumn { pub highlighter: Option<fn(mut rich.text.Text) -> ()> = .None, pub table_column: Option<rich.table.Column> = .None, pub text_format: str, pub style: str = "", pub justify: str = "left", pub markup: bool = true }
+pub struct TaskProgressColumn { pub style: str = "none", pub justify: str = "left", pub markup: bool = true, pub highlighter: Option<fn(mut rich.text.Text) -> ()> = .None, pub table_column: Option<rich.table.Column> = .None, pub show_speed: bool = false, pub text_format: str = "[progress.percentage]{task.percentage:>3.0f}%", pub text_format_no_percentage: str = "" }
 pub struct TimeElapsedColumn {}
-pub struct TimeRemainingColumn { pub compact: bool = false, pub elapsed_when_finished: bool = false }
+pub struct TimeRemainingColumn { pub max_refresh: f64 = 0.5, pub table_column: Option<rich.table.Column> = .None, pub compact: bool = false, pub elapsed_when_finished: bool = false }
 pub struct FileSizeColumn {}
 pub struct TotalFileSizeColumn {}
 pub struct TransferSpeedColumn {}
-pub struct MofNCompleteColumn { pub separator: str = "/" }
-pub struct DownloadColumn { pub binary_units: bool = false }
-pub struct BarColumn { pub bar_width: Option<u64> = .Some(40), pub style: str = "bar.back", pub complete_style: str = "bar.complete", pub finished_style: str = "bar.finished", pub pulse_style: str = "bar.pulse" }
-pub struct SpinnerColumn { pub spinner: rich.spinner.Spinner, pub finished_text: str = " " }
+pub struct MofNCompleteColumn { pub table_column: Option<rich.table.Column> = .None, pub separator: str = "/" }
+pub struct DownloadColumn { pub table_column: Option<rich.table.Column> = .None, pub binary_units: bool = false }
+pub struct BarColumn { pub table_column: Option<rich.table.Column> = .None, pub bar_width: Option<u64> = .Some(40), pub style: str = "bar.back", pub complete_style: str = "bar.complete", pub finished_style: str = "bar.finished", pub pulse_style: str = "bar.pulse" }
+pub struct SpinnerColumn { pub table_column: Option<rich.table.Column> = .None, pub spinner: rich.spinner.Spinner, pub finished_text: str = " " }
 
-pub fn SpinnerColumn.set_spinner(mut c: SpinnerColumn, spinner_name: str, spinner_style: str, speed: f64) fails { NotFound, rich.errors.MarkupError } {
+pub fn SpinnerColumn.set_spinner(mut c: SpinnerColumn, spinner_name: str, spinner_style: str = "progress.spinner", speed: f64 = 1.0) fails { NotFound, rich.errors.MarkupError } {
     c.spinner = rich.spinner.Spinner.new(spinner_name,"",spinner_style,speed)?
 }
 pub fn SpinnerColumn.render(mut c: SpinnerColumn, task: Task) -> rich.text.Text {
@@ -91,6 +117,7 @@ pub fn TextColumn.render(c: TextColumn, task: Task) -> rich.text.Text fails { ri
     let text = if c.markup { rich.text.Text.from_markup(value)? } else { rich.text.Text.new(value) }
     text.style = c.style.clone()
     text.justify = c.justify.clone()
+    if c.highlighter is .Some(highlight) { highlight(mut text) }
     text
 }
 
@@ -106,12 +133,12 @@ pub fn TaskProgressColumn.render_speed(speed: Option<f64>) -> rich.text.Text {
 
 pub fn TaskProgressColumn.render(c: TaskProgressColumn, task: Task) -> rich.text.Text fails { rich.errors.MarkupError } {
     if task.total.is_none() && c.show_speed { return TaskProgressColumn.render_speed(if task.finished_speed.is_some() { task.finished_speed } else { task.speed() }) }
-    let column = TextColumn { text_format: if task.total.is_none() { c.text_format_no_percentage.clone() } else { c.text_format.clone() } }
+    let column = TextColumn { style: c.style.clone(), justify: c.justify.clone(), markup: c.markup, highlighter: c.highlighter.clone(), text_format: if task.total.is_none() { c.text_format_no_percentage.clone() } else { c.text_format.clone() } }
     column.render(task)?
 }
 
 pub fn Progress.make_tasks_table(p: Progress, tasks: Vec<Task>) -> rich.table.Table fails { rich.errors.MarkupError } {
-    let table = rich.table.Table.grid([0,1])
+    let table = rich.table.Table.grid([],[0,1])
     table.expand = p.expand
     let percent = TaskProgressColumn {}
     let time = TimeRemainingColumn {}
@@ -134,4 +161,41 @@ test "progress column formatting" {
     assert download.render(task).plain == "1.0/2.0 kB"
     assert percent.render(task)?.plain == " 50%"
     assert remaining.render(task).plain == "-:--:--"
+}
+
+pub fn RenderableColumn.new<T: std.Clone>(renderable: T, table_column: Option<rich.table.Column> = .None) -> RenderableColumn<T> {
+    RenderableColumn<T> { renderable: renderable.clone(), table_column: table_column.clone() }
+}
+pub fn SpinnerColumn.new(spinner_name: str = "dots", style: str = "progress.spinner", speed: f64 = 1.0, finished_text: str = " ", table_column: Option<rich.table.Column> = .None) -> SpinnerColumn fails { NotFound,rich.errors.MarkupError } {
+    SpinnerColumn { spinner: rich.spinner.Spinner.new(spinner_name,"",style,speed)?, finished_text: finished_text.clone(), table_column: table_column.clone() }
+}
+pub fn TextColumn.new(text_format: str, style: str = "none", justify: str = "left", markup: bool = true, highlighter: Option<fn(mut rich.text.Text) -> ()> = .None, table_column: Option<rich.table.Column> = .None) -> TextColumn {
+    TextColumn { text_format: text_format.clone(), style: style.clone(), justify: justify.clone(), markup, highlighter: highlighter.clone(), table_column: table_column.clone() }
+}
+pub fn BarColumn.new(bar_width: Option<u64> = .Some(40), style: str = "bar.back", complete_style: str = "bar.complete", finished_style: str = "bar.finished", pulse_style: str = "bar.pulse", table_column: Option<rich.table.Column> = .None) -> BarColumn {
+    BarColumn { bar_width, style: style.clone(), complete_style: complete_style.clone(), finished_style: finished_style.clone(), pulse_style: pulse_style.clone(), table_column: table_column.clone() }
+}
+pub fn TaskProgressColumn.new(text_format: str = "[progress.percentage]{task.percentage:>3.0f}%", text_format_no_percentage: str = "", style: str = "none", justify: str = "left", markup: bool = true, highlighter: Option<fn(mut rich.text.Text) -> ()> = .None, table_column: Option<rich.table.Column> = .None, show_speed: bool = false) -> TaskProgressColumn {
+    TaskProgressColumn { text_format: text_format.clone(), text_format_no_percentage: text_format_no_percentage.clone(), style: style.clone(), justify: justify.clone(), markup, highlighter: highlighter.clone(), table_column: table_column.clone(), show_speed }
+}
+pub fn TimeRemainingColumn.new(compact: bool = false, elapsed_when_finished: bool = false, table_column: Option<rich.table.Column> = .None) -> TimeRemainingColumn {
+    TimeRemainingColumn { compact, elapsed_when_finished, table_column: table_column.clone() }
+}
+pub fn MofNCompleteColumn.new(separator: str = "/", table_column: Option<rich.table.Column> = .None) -> MofNCompleteColumn {
+    MofNCompleteColumn { separator: separator.clone(), table_column: table_column.clone() }
+}
+pub fn DownloadColumn.new(binary_units: bool = false, table_column: Option<rich.table.Column> = .None) -> DownloadColumn {
+    DownloadColumn { binary_units, table_column: table_column.clone() }
+}
+priv fn description(task: Task) -> rich.text.Text { rich.text.Text.new(task.description) }
+test "custom progress column cache and refresh on advance" {
+    let c = ProgressColumn.new(.None)
+    c.max_refresh = .Some(60.0)
+    c.renderer = .Some(description)
+    let task = Task { id: TaskID { value: 3 }, description: "before" }
+    assert c.__call__(task)?.plain == "before"
+    task.description = "after"
+    assert c.__call__(task)?.plain == "before"
+    task.completed = 1.0
+    assert c.__call__(task)?.plain == "after"
 }

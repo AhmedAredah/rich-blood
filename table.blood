@@ -51,26 +51,31 @@ pub struct Table {
     pub highlight: bool = false
 }
 
-pub fn Table.new(headers: Vec<str>) -> Table {
-    let table = Table {}
+pub fn Table.new(headers: Vec<str> = [], settings: Table = Table {}) -> Table {
+    let table = settings.clone()
     for header in headers { table.add_column(header) }
     table
 }
 
-pub fn Table.grid(padding: Vec<u64>) -> Table {
-    Table { padding: padding.clone(), box: .None, show_header: false, show_edge: false, collapse_padding: true, pad_edge: false }
+pub fn Table.grid(headers: Vec<str> = [], padding: Vec<u64> = [0], collapse_padding: bool = true, pad_edge: bool = false, expand: bool = false) -> Table {
+    let t = Table { padding: padding.clone(), box: .None, show_header: false, show_edge: false, collapse_padding, pad_edge, expand }
+    for header in headers { t.add_column(header) }
+    t
 }
 
-pub fn Table.add_column(mut t: Table, header: str) {
-    t.columns.push(Column { header: header.clone(), cells: Vec.filled(t.rows.len(), "") })
+pub fn Table.add_column(mut t: Table, header: str = "", config: Column = Column {}) {
+    let column = config.clone()
+    column.header = header.clone()
+    column.cells = Vec.filled(t.rows.len(), "")
+    t.columns.push(move column)
 }
-pub fn Table.add_row(mut t: Table, renderables: Vec<str>) {
+pub fn Table.add_row(mut t: Table, renderables: Vec<str>, options: Row = Row {}) {
     while t.columns.len() < renderables.len() { t.add_column("") }
     for i in 0..t.columns.len() {
         let text = if i < renderables.len() { renderables[i].clone() } else { "" }
         t.columns[i].cells.push(move text)
     }
-    t.rows.push(Row {})
+    t.rows.push(options.clone())
 }
 pub fn Table.add_section(mut t: Table) {
     let n = t.rows.len()
@@ -265,7 +270,7 @@ test "table with automatic widths and grid padding" {
         c.begin_capture()
         c.print(t)?
         assert c.end_capture() == "┏━━━━━┳━━━┓\n┃ A   ┃ B ┃\n┡━━━━━╇━━━┩\n│ x   │ 2 │\n│ abc │ 3 │\n└─────┴───┘\n"
-        let grid = Table.grid([1])
+        let grid = Table.grid([],[1])
         grid.add_row(["x","2"])
         grid.add_row(["abc","3"])
         c.begin_capture()

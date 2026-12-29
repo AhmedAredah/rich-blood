@@ -30,7 +30,7 @@ pub struct TerminalTheme {
     pub foreground_color: rich.color_triplet.ColorTriplet
     pub ansi_colors: rich.palette.Palette
 }
-pub fn TerminalTheme.new(background: str, foreground: str, normal: str) -> TerminalTheme {
+pub fn TerminalTheme.from_hex(background: str, foreground: str, normal: str) -> TerminalTheme {
     let black = rich.color_triplet.ColorTriplet { red: 0, green: 0, blue: 0 }
     TerminalTheme { background_color: rich.color.parse_rgb_hex(background) ?? black, foreground_color: rich.color.parse_rgb_hex(foreground) ?? black, ansi_colors: rich.palette.Palette.from_hex(normal) }
 }
@@ -41,7 +41,7 @@ pub fn Color.system(c: Color) -> ColorSystem {
 }
 pub fn Color.is_system_defined(c: Color) -> bool { c.system() == .STANDARD || c.system() == .WINDOWS }
 
-pub fn Color.get_truecolor(c: Color, theme: rich.terminal_theme.TerminalTheme, foreground: bool) -> rich.color_triplet.ColorTriplet {
+pub fn Color.get_truecolor(c: Color, theme: rich.terminal_theme.TerminalTheme, foreground: bool = true) -> rich.color_triplet.ColorTriplet {
     if c.triplet is .Some(rgb) { return rgb }
     if c.number is .Some(i) {
         if c.r#type == .EIGHT_BIT { return rich._palettes.EIGHT_BIT_PALETTE().colors[i] }
@@ -85,7 +85,7 @@ pub fn Color.downgrade(c: Color, system: ColorSystem) -> Color {
 priv fn blend(a: u8, b: u8, fraction: f64) -> u8 {
     (a.to_f64() + (b.to_f64() - a.to_f64()) * fraction).to_u8()
 }
-pub fn blend_rgb(color1: rich.color_triplet.ColorTriplet, color2: rich.color_triplet.ColorTriplet, cross_fade: f64) -> rich.color_triplet.ColorTriplet {
+pub fn blend_rgb(color1: rich.color_triplet.ColorTriplet, color2: rich.color_triplet.ColorTriplet, cross_fade: f64 = 0.5) -> rich.color_triplet.ColorTriplet {
     rich.color_triplet.ColorTriplet { red: blend(color1.red,color2.red,cross_fade), green: blend(color1.green,color2.green,cross_fade), blue: blend(color1.blue,color2.blue,cross_fade) }
 }
 
@@ -120,4 +120,19 @@ impl rich.console.ConsoleRenderable for Palette {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         value.__rich__().__rich_console__(console,options)?
     }
+}
+
+namespace rich.terminal_theme
+pub fn TerminalTheme.new(background: rich.color_triplet.ColorTriplet, foreground: rich.color_triplet.ColorTriplet, normal: Vec<rich.color_triplet.ColorTriplet>, bright: Option<Vec<rich.color_triplet.ColorTriplet>> = .None) -> TerminalTheme {
+    let colors = normal.clone()
+    let extra = bright ?? normal.clone()
+    if extra.is_empty() { for color in normal { colors.push(color) } }
+    else { for color in extra { colors.push(color) } }
+    TerminalTheme { background_color: background, foreground_color: foreground, ansi_colors: rich.palette.Palette.new(colors) }
+}
+test "terminal theme repeats normal colors when no bright set is supplied" {
+    let template = DEFAULT_TERMINAL_THEME()
+    let theme = TerminalTheme.new(template.background_color,template.foreground_color,[template.background_color],.None)
+    assert theme.ansi_colors.colors.len() == 2
+    assert theme.ansi_colors.__getitem__(-1)? == template.background_color
 }

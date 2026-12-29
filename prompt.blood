@@ -24,7 +24,7 @@ namespace rich.prompt
 pub struct PromptError { pub message: str }
 pub struct InvalidResponse { pub message: str }
 pub struct PromptBase {
-    pub console: rich.console.Console = rich.console.Console.new()
+    pub console: rich.console.Console = rich.console.default_console()
     pub password: bool = false
     pub validate_error_message: str = "[prompt.invalid]Please enter a valid value"
     pub illegal_choice_message: str = "[prompt.invalid.choice]Please select one of the available options"
@@ -174,7 +174,7 @@ pub fn Confirm.ask(prompt: str, r#default: Option<bool>) -> bool needs { std.sys
 
 pub fn InvalidResponse.new(message: str) -> InvalidResponse { InvalidResponse { message: message.clone() } }
 pub fn InvalidResponse.__rich__(error: InvalidResponse) -> str { error.message.clone() }
-pub fn PromptBase.new(prompt: str, console: rich.console.Console, password: bool, choices: Vec<str>, case_sensitive: bool, show_default: bool, show_choices: bool) -> PromptBase {
+pub fn PromptBase.new(prompt: str, console: rich.console.Console, password: bool = false, choices: Vec<str> = [], case_sensitive: bool = true, show_default: bool = true, show_choices: bool = true) -> PromptBase {
     PromptBase { prompt: prompt.clone(), console: console.clone(), password, choices: choices.clone(), case_sensitive, show_default, show_choices }
 }
 pub fn Confirm.render_default(p: Confirm, r#default: bool) -> rich.text.Text {

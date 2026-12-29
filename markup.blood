@@ -46,13 +46,13 @@ pub fn escape(markup: str) -> str {
     result
 }
 
-priv fn literal(mut text: rich.text.Text, value: str, emoji: bool) {
+priv fn literal(mut text: rich.text.Text, value: str, emoji: bool, emoji_variant: str) {
     let plain = value.replace("\\[", "[")
-    if emoji { text.append(rich.emoji.Emoji.replace(plain), "") }
+    if emoji { text.append(rich.emoji.replace_variant(plain,emoji_variant), "") }
     else { text.append(plain, "") }
 }
 
-pub fn render(markup: str, style: str, emoji: bool, emoji_variant: str) -> rich.text.Text fails { rich.errors.MarkupError } {
+pub fn render(markup: str, style: str = "", emoji: bool = true, emoji_variant: str = "") -> rich.text.Text fails { rich.errors.MarkupError } {
     let text = rich.text.Text { style: style.clone() }
     let stack: Vec<(str, u64)> = []
     let start: u64 = 0
@@ -62,7 +62,7 @@ pub fn render(markup: str, style: str, emoji: bool, emoji_variant: str) -> rich.
         if markup.byte(i) == 92 { slashes += 1; i += 1; continue }
         let j = closing(markup, i)
         if j == 0 { slashes = 0; i += 1; continue }
-        literal(mut text, markup[start..i - slashes], emoji)
+        literal(mut text, markup[start..i - slashes], emoji,emoji_variant)
         text.plain.push(std.text.repeat("\\", slashes / 2))
         let escaped = slashes % 2 == 1
         slashes = 0
@@ -98,15 +98,19 @@ pub fn render(markup: str, style: str, emoji: bool, emoji_variant: str) -> rich.
         }
         i = start
     }
-    literal(mut text, markup[start..markup.len()], emoji)
+    literal(mut text, markup[start..markup.len()], emoji,emoji_variant)
     let end = text.len()
     for pair in stack { text.spans[pair.1].end = end }
     text
 }
 
 namespace rich.text
-pub fn Text.from_markup(text: str) -> Text fails { rich.errors.MarkupError } {
-    rich.markup.render(text, "", true, "")?
+pub fn Text.from_markup(text: str, style: str = "", emoji: bool = true, emoji_variant: str = "", justify: str = "", overflow: str = "", end: str = "\n") -> Text fails { rich.errors.MarkupError } {
+    let result = rich.markup.render(text,style,emoji,emoji_variant)?
+    result.justify = justify.clone()
+    result.overflow = overflow.clone()
+    result.end = end.clone()
+    result
 }
 
 test "overlapping markup, shorthand tags and escape sequences" {
@@ -119,3 +123,11 @@ test "overlapping markup, shorthand tags and escape sequences" {
     assert Text.from_markup("\\[red]")?.plain == "[red]"
     assert (try Text.from_markup("[/red]")).is_err()
 }
+
+namespace rich.markup
+pub fn Tag.__str__(tag: Tag) -> str {
+    if tag.parameters is .Some(params) { return "${tag.name} $params" }
+    tag.name.clone()
+}
+pub const RE_TAGS: str = "((\\\\*)\\[([a-z#/@][^[]*?)])"
+pub const RE_HANDLER: str = "^([\\w.]*?)(\\(.*?\\))?$$"

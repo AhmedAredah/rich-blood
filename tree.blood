@@ -10,12 +10,34 @@ pub struct Tree {
     pub hide_root: bool = false
 }
 
-pub fn Tree.new(label: str) -> Tree { Tree { label: label.clone() } }
+pub struct TreeOptions {
+    pub style: str = "tree"
+    pub guide_style: str = "tree.line"
+    pub expanded: bool = true
+    pub highlight: bool = false
+    pub hide_root: bool = false
+}
+pub fn Tree.new(label: str, options: TreeOptions = TreeOptions {}) -> Tree {
+    Tree {
+        label: label.clone(),
+        style: options.style.clone(),
+        guide_style: options.guide_style.clone(),
+        expanded: options.expanded.clone(),
+        highlight: options.highlight.clone(),
+        hide_root: options.hide_root.clone(),
+    }
+}
 
+pub struct ChildOptions {
+    pub style: str = ""
+    pub guide_style: str = ""
+    pub expanded: bool = true
+    pub highlight: bool = false
+}
 /// The returned index addresses the inserted child in the parent's owned vector.
-pub fn Tree.add(mut t: Tree, label: str) -> u64 {
+pub fn Tree.add(mut t: Tree, label: str, options: ChildOptions = ChildOptions {}) -> u64 {
     let index = t.children.len()
-    let child = Tree { label: label.clone(), style: t.style.clone(), guide_style: t.guide_style.clone() }
+    let child = Tree { label: label.clone(), style: if options.style.is_empty() { t.style.clone() } else { options.style.clone() }, guide_style: if options.guide_style.is_empty() { t.guide_style.clone() } else { options.guide_style.clone() }, expanded: options.expanded, highlight: options.highlight }
     t.children.push(move child)
     index
 }

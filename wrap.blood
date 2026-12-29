@@ -25,7 +25,7 @@ pub fn words(text: str) -> Vec<(u64,u64,str)> {
     out
 }
 
-pub fn divide_line(text: str, width: u64, fold: bool) -> Vec<u64> {
+pub fn divide_line(text: str, width: u64, fold: bool = true) -> Vec<u64> {
     let breaks: Vec<u64> = []
     let used: u64 = 0
     for item in words(text) {
@@ -53,13 +53,13 @@ pub struct Lines { pub lines: Vec<rich.text.Text> = [] }
 pub fn Lines.len(l: Lines) -> u64 { l.lines.len() }
 pub fn Lines.append(mut l: Lines, line: rich.text.Text) { l.lines.push(line.clone()) }
 pub fn Lines.extend(mut l: Lines, lines: Vec<rich.text.Text>) { for line in lines { l.append(line) } }
-pub fn Lines.pop(mut l: Lines, index: i64) -> rich.text.Text fails { NotFound } {
+pub fn Lines.pop(mut l: Lines, index: i64 = -1) -> rich.text.Text fails { NotFound } {
     let i = if index < 0 { l.len().to_i64() + index } else { index }
     if i < 0 { fail NotFound {} }
     l.lines.remove(i.to_u64())?
 }
 
-pub fn Lines.justify(mut l: Lines, console: rich.console.Console, width: u64, justify: str, overflow: str) {
+pub fn Lines.justify(mut l: Lines, console: rich.console.Console, width: u64, justify: str = "left", overflow: str = "fold") {
     for i in 0..l.len() {
         if justify == "left" { l.lines[i].truncate(width,overflow,true) }
         else if justify == "center" || justify == "right" {
@@ -120,7 +120,7 @@ pub fn Text.divide(t: Text, offsets: Vec<u64>) -> rich.containers.Lines {
     result
 }
 
-pub fn Text.split(t: Text, separator: str, include_separator: bool, allow_blank: bool) -> rich.containers.Lines {
+pub fn Text.split(t: Text, separator: str = "\n", include_separator: bool = false, allow_blank: bool = false) -> rich.containers.Lines {
     if separator.is_empty() || !t.plain.contains(separator) { return rich.containers.Lines { lines: [t.clone()] } }
     let pieces = t.plain.split(separator)
     let cuts: Vec<u64> = []
@@ -190,7 +190,7 @@ test "wrap styles across line breaks and preserve blank lines" {
 }
 
 namespace rich.containers
-pub fn Lines.new(lines: Vec<rich.text.Text>) -> Lines { Lines { lines: lines.clone() } }
+pub fn Lines.new(lines: Vec<rich.text.Text> = []) -> Lines { Lines { lines: lines.clone() } }
 pub fn Lines.__len__(l: Lines) -> u64 { l.len() }
 pub fn Lines.__iter__(l: Lines) -> Vec<rich.text.Text> { l.lines.clone() }
 pub fn Lines.__repr__(l: Lines) -> str {

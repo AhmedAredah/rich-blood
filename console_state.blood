@@ -1,0 +1,152 @@
+namespace rich.console
+
+pub const WINDOWS: bool = std.os.target() == .Windows
+pub fn COLOR_SYSTEMS() -> Map<str,rich.color.ColorSystem> {
+    let systems: Map<str,rich.color.ColorSystem> = Map.new()
+    systems.insert("standard",.STANDARD)
+    systems.insert("256",.EIGHT_BIT)
+    systems.insert("truecolor",.TRUECOLOR)
+    systems.insert("windows",.WINDOWS)
+    systems
+}
+
+pub struct ConsoleThreadLocals {
+    pub theme_stack: rich.theme.ThemeStack = rich.theme.ThemeStack.new(rich.themes.DEFAULT())
+    pub buffer: Vec<rich.segment.Segment> = []
+    pub buffer_index: u64 = 0
+}
+
+pub fn Console.__repr__(c: Console) -> str {
+    let system = if COLOR_SYSTEMS().lookup(c.color_system) is .Some(s) { s.__str__() } else { "None" }
+    "<console width=${c.width} $system>"
+}
+pub fn Console.is_dumb_terminal(c: Console) -> bool {
+    let term = std.text.ascii_lower_str(c.term)
+    c.is_terminal() && (term == "dumb" || term == "unknown")
+}
+pub fn Console.on_broken_pipe(mut c: Console) { c.quiet = true }
+pub fn Console.__enter__(mut c: Console) { c.buffer_index += 1 }
+pub fn Console.__exit__(mut c: Console) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if c.buffer_index == 0 { return }
+    c.buffer_index -= 1
+    if c.buffer_index == 0 && !c.buffer.is_empty() {
+        let text = std.mem.take(mut c.buffer)
+        write_output(mut c,text)?
+    }
+}
+priv fn write_output(mut c: Console, text: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if c.file == 2 { std.sys.Stdio.write_err_bytes(text)? }
+    else if !std.sys.Stdio.write_out_or_broken_pipe(text)? { c.on_broken_pipe() }
+}
+pub fn Console.set_live<T>(mut c: Console, live: rich.live.Live<T>) -> bool {
+    c.live_stack.push(live.screen)
+    c.live_stack.len() == 1
+}
+pub fn Console.clear_live(mut c: Console) fails { NotFound } { let _ = c.live_stack.pop()? }
+
+pub fn Console.from_environment() -> Console needs { std.sys.Stdio,std.sys.Env } {
+    let c = Console.new()
+    c.term = std.sys.Env.var("TERM") ?? ""
+    c.force_terminal = std.sys.Stdio.is_tty(1)
+    let forced = std.sys.Env.var("FORCE_COLOR") ?? "unset"
+    if forced != "unset" { c.force_terminal = !forced.is_empty() }
+    c.no_color = (std.sys.Env.var("NO_COLOR") ?? "unset") != "unset"
+    let cols = std.sys.Env.var("COLUMNS") ?? ""
+    let rows = std.sys.Env.var("LINES") ?? ""
+    c.width = std.num.parse_u64(cols) ?? c.width
+    c.height = std.num.parse_u64(rows) ?? c.height
+    if c.is_terminal() && !c.is_dumb_terminal() {
+        let mode = std.text.ascii_lower_str(std.sys.Env.var("COLORTERM") ?? "")
+        c.color_system = if mode == "truecolor" || mode == "24bit" { "truecolor" }
+            else if c.term.contains("256color") { "256" } else { "standard" }
+    }
+    c
+}
+
+test "nested console buffers flush once to the selected stream" {
+    provide { std.sys.Stdio.Capture } {
+        let c = Console.new()
+        c.__enter__()
+        c.print("one")?
+        c.__enter__()
+        c.print("two")?
+        c.__exit__()?
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+        c.__exit__()?
+        assert std.sys.Stdio.Capture.stdout_text()? == "one\ntwo\n"
+        c.file = 2
+        c.print("three")?
+        assert std.sys.Stdio.Capture.stderr_text()? == "three\n"
+    }
+}
+namespace rich.color
+pub const WINDOWS: bool = std.os.target() == .Windows
+namespace rich.syntax
+pub const WINDOWS: bool = std.os.target() == .Windows
+namespace rich.traceback
+pub const WINDOWS: bool = std.os.target() == .Windows
+
+namespace rich.console
+pub struct RenderHook { pub process: fn(Vec<rich.text.Text>) -> Vec<rich.text.Text> }
+pub fn RenderHook.process_renderables(hook: RenderHook, renderables: Vec<rich.text.Text>) -> Vec<rich.text.Text> {
+    let process = hook.process
+    process(renderables.clone()).clone()
+}
+pub fn Console.push_render_hook(mut c: Console, hook: RenderHook) { c.hooks.push(hook.clone()) }
+pub fn Console.pop_render_hook(mut c: Console) fails { NotFound } { let _ = c.hooks.pop()? }
+
+priv fn prefix_items(items: Vec<rich.text.Text>) -> Vec<rich.text.Text> {
+    let result: Vec<rich.text.Text> = [rich.text.Text.new("before")]
+    for item in items { result.push(item.clone()) }
+    result
+}
+priv fn suffix_items(items: Vec<rich.text.Text>) -> Vec<rich.text.Text> {
+    let result = items.clone()
+    result.push(rich.text.Text.new("after"))
+    result
+}
+test "render hooks run in insertion order and pop in reverse" {
+    provide { std.sys.Host } {
+        let c = Console.new()
+        c.push_render_hook(RenderHook { process: prefix_items })
+        c.push_render_hook(RenderHook { process: suffix_items })
+        c.begin_capture()
+        c.print("content")?
+        c.pop_render_hook()?
+        c.print("second")?
+        assert c.end_capture() == "before\ncontent\nafter\nbefore\nsecond\n"
+    }
+}
+
+namespace rich.live
+pub fn Live.process_renderables<T: rich.console.ConsoleRenderable + std.Clone>(live: Live<T>, renderables: Vec<rich.text.Text>) -> Vec<rich.text.Text> fails { rich.errors.MarkupError } {
+    let out: Vec<rich.text.Text> = []
+    if live.console.is_terminal() {
+        let display = rich.live_render.LiveRender<T> { renderable: live.renderable.clone(), last_render_height: live.last_render_height, vertical_overflow: live.vertical_overflow.clone() }
+        let cursor = if live.console.is_alt_screen() { rich.control.Control.home() } else { display.position_cursor() }
+        out.push(rich.text.Text { plain: cursor.text.clone(), end: "" })
+        for text in renderables { out.push(text.clone()) }
+        out.push(display.render(live.console)?)
+    } else {
+        for text in renderables { out.push(text.clone()) }
+        if !live.is_started && !live.transient { out.push(live.renderable.__rich_console__(live.console,live.console.options())?) }
+    }
+    out
+}
+
+namespace rich.console
+test "labeled console options and print overrides are local to one call" {
+    provide { std.sys.Host } {
+        let c = Console.new(width: 8, highlight: false)
+        c.begin_capture()
+        c.print("[red]abc[/]",end: " !")?
+        c.print("[b]x[/]",markup: .Some(false))?
+        c.print("[b]y[/]")?
+        assert c.end_capture() == "abc ![b]x[/]\ny\n"
+        assert c.width == 8 && c.markup
+        let t = rich.text.Text.new("example")
+        t.stylize("bold")
+        assert rich.cells.cell_len("世界") == 4
+        assert rich.filesize.decimal(30000) == "30.0 kB"
+    }
+}

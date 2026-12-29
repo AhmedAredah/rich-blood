@@ -7,7 +7,7 @@ pub struct Token {
     pub content: str = ""
     pub attrs: Map<str,str> = Map.new()
 }
-pub fn MarkdownContext.new(console: rich.console.Console, options: rich.console.ConsoleOptions, style: str, inline_code_lexer: str, inline_code_theme: str) -> MarkdownContext {
+pub fn MarkdownContext.new(console: rich.console.Console, options: rich.console.ConsoleOptions, style: str, inline_code_lexer: str = "", inline_code_theme: str = "monokai") -> MarkdownContext {
     MarkdownContext { console: console.clone(), options: options.clone(), style_stack: [style.clone()], inline_code_lexer: inline_code_lexer.clone(), inline_code_theme: inline_code_theme.clone() }
 }
 pub fn MarkdownContext.current_style(c: MarkdownContext) -> rich.style.Style {

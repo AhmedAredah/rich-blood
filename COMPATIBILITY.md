@@ -2,10 +2,14 @@
 
 The source contract is Textualize Rich 15.1.0 at the revision in UPSTREAM. Keep the Python spelling of every public module, type, field and operation.
 
-Blood 0.0.26 uses dotted namespaces, companion functions and explicit borrowing. Use `rich.color.Color.parse("red")` and `rich.text.Text.new("hi")`. Computed Python properties such as `ColorTriplet.hex` are methods. Reserved names use the raw identifier syntax, such as `Control.r#move`. Python exceptions map to typed failures. Blood uses explicit arguments for Python function defaults and struct field defaults for options. A Python variadic sequence maps to a Blood vector. Module objects requiring runtime construction, including box presets, use zero-argument functions. Span offsets count Unicode code points.
+Blood 0.0.26 uses dotted namespaces, companion functions and explicit borrowing. Use `rich.color.Color.parse("red")` and `rich.text.Text.new("hi")`. Computed Python properties such as `ColorTriplet.hex` are methods. Reserved names use the raw identifier syntax, such as `Control.r#move`. Python exceptions map to typed failures. Blood supports trailing defaults and labeled fields on an options struct. For example, use `Console.new(width: 28, highlight: false)`. Optional values use `.Some(value)` or `.None`. A Python variadic sequence maps to a Blood vector. Module objects requiring runtime construction, including box presets, use zero-argument functions. Span offsets count Unicode code points.
 
 ## Outstanding differences
 
-The checklist tracks unfinished behavior. The inventory is a source reference, not a compatibility claim. The package currently targets native Blood callers. No Python import bridge has been implemented. Numeric values are bounded by Blood field types. Automatic Unicode version selection currently uses the latest table. Unknown versions also select that table. Cell length caching, complete exception parity and platform-specific behavior require review.
+The checklist tracks unfinished behavior. The inventory is a source reference, not a compatibility claim. The package currently targets native Blood callers. No Python import bridge has been implemented. Numeric values are bounded by Blood field types. Pure width helpers use the latest table for auto. The environment-aware `rich._unicode_data.load()` reads UNICODE_VERSION. Numeric versions select the nearest supported version at or below the request, bounded by the oldest table. Cell length caching, complete exception parity and platform-specific behavior require review.
 
 Blood reserves the method name `copy`. Use the built-in `.clone()` for Python `Text.copy()`.
+
+Use a vector for multiple positional print objects of the same type. Blood generic constraints require a common element type. The scoped `rich.ConfiguredConsole` provider preserves settings and captured output across calls to the module-level functions. Function callbacks stay local to a console because Blood shared state requires portable data. A tree owns its children. `Tree.add` returns the child index for use with `tree.children[index]`.
+
+[Name coverage](REVIEW.md) and [parameter coverage](SIGNATURES.md) flag remaining differences. These reports cannot establish runtime equivalence.

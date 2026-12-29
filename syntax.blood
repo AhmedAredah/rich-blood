@@ -22,9 +22,40 @@ pub struct Syntax {
     pub padding: Vec<u64> = [0]
     pub ranges: Vec<(str,(u64,u64),(u64,u64))> = []
 }
-pub fn Syntax.new(code: str, lexer: str) -> Syntax { Syntax { code: code.clone(), lexer: lexer.clone() } }
+pub struct SyntaxOptions {
+    pub theme: str = "monokai"
+    pub dedent: bool = false
+    pub line_numbers: bool = false
+    pub start_line: u64 = 1
+    pub line_range: Option<(Option<u64>,Option<u64>)> = .None
+    pub highlight_lines: Vec<u64> = []
+    pub code_width: Option<u64> = .None
+    pub tab_size: u64 = 4
+    pub word_wrap: bool = false
+    pub background_color: str = ""
+    pub indent_guides: bool = false
+    pub padding: Vec<u64> = [0]
+}
+pub fn Syntax.new(code: str, lexer: str, options: SyntaxOptions = SyntaxOptions {}) -> Syntax {
+    Syntax {
+        code: code.clone(),
+        lexer: lexer.clone(),
+        theme: options.theme.clone(),
+        dedent: options.dedent.clone(),
+        line_numbers: options.line_numbers.clone(),
+        start_line: options.start_line.clone(),
+        line_range: options.line_range.clone(),
+        highlight_lines: options.highlight_lines.clone(),
+        code_width: options.code_width.clone(),
+        tab_size: options.tab_size.clone(),
+        word_wrap: options.word_wrap.clone(),
+        background_color: options.background_color.clone(),
+        indent_guides: options.indent_guides.clone(),
+        padding: options.padding.clone(),
+    }
+}
 pub fn Syntax.get_theme(name: str) -> SyntaxTheme { SyntaxTheme { name: name.clone() } }
-pub fn Syntax.guess_lexer(path: str, code: str) -> str {
+pub fn Syntax.guess_lexer(path: str, code: str = "") -> str {
     let parts = path.split(".")
     let ext = std.text.ascii_lower_str(parts[parts.len()-1])
     match ext {

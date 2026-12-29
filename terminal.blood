@@ -3,16 +3,16 @@ pub fn Console.control(mut c: Console, control: rich.control.Control) needs { st
     if c.is_terminal() { emit(mut c,"",control.text)? }
 }
 pub fn Console.bell(mut c: Console) needs { std.sys.Stdio } fails { std.sys.IoError } { c.control(rich.control.Control.bell())? }
-pub fn Console.clear(mut c: Console, home: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+pub fn Console.clear(mut c: Console, home: bool = true) needs { std.sys.Stdio } fails { std.sys.IoError } {
     c.control(rich.control.Control.clear())?
     if home { c.control(rich.control.Control.home())? }
 }
-pub fn Console.show_cursor(mut c: Console, show: bool) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+pub fn Console.show_cursor(mut c: Console, show: bool = true) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
     if !c.is_terminal() { return false }
     c.control(rich.control.Control.show_cursor(show))?
     true
 }
-pub fn Console.set_alt_screen(mut c: Console, enable: bool) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+pub fn Console.set_alt_screen(mut c: Console, enable: bool = true) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
     if !c.is_terminal() || c.legacy_windows { return false }
     c.control(rich.control.Control.alt_screen(enable))?
     c.alt_screen = enable
@@ -24,7 +24,7 @@ pub fn Console.set_window_title(mut c: Console, title: str) -> bool needs { std.
     true
 }
 
-pub fn Console.render_lines<T: ConsoleRenderable>(c: Console, renderable: T, options: ConsoleOptions, style: str, pad: bool, new_lines: bool) -> Vec<Vec<rich.segment.Segment>> fails { rich.errors.MarkupError } {
+pub fn Console.render_lines<T: ConsoleRenderable>(c: Console, renderable: T, options: ConsoleOptions, style: str = "", pad: bool = true, new_lines: bool = false) -> Vec<Vec<rich.segment.Segment>> fails { rich.errors.MarkupError } {
     let text = renderable.__rich_console__(c,options)?
     let lines: Vec<Vec<rich.segment.Segment>> = []
     let wrapped = text.wrap(c,options.max_width,options.justify,options.overflow,text.tab_size,options.no_wrap)
@@ -38,7 +38,7 @@ pub fn Console.render_lines<T: ConsoleRenderable>(c: Console, renderable: T, opt
     lines
 }
 
-pub fn Console.update_screen_lines(mut c: Console, lines: Vec<Vec<rich.segment.Segment>>, x: u64, y: u64) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.NoAltScreen } {
+pub fn Console.update_screen_lines(mut c: Console, lines: Vec<Vec<rich.segment.Segment>>, x: u64 = 0, y: u64 = 0) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.NoAltScreen } {
     if !c.alt_screen { fail rich.errors.NoAltScreen { message: "Alt screen must be enabled to call update_screen" } }
     for i in 0..lines.len() {
         c.control(rich.control.Control.move_to(x.to_i64(),(y+i).to_i64()))?
@@ -136,26 +136,26 @@ test "live cursor positioning and vertical overflow" {
 }
 
 namespace rich.console
-pub fn Group.new<T: std.Clone>(renderables: Vec<T>, fit: bool) -> Group<T> { Group<T> { renderables: renderables.clone(), fit } }
-pub fn group<T: std.Clone>(renderables: Vec<T>, fit: bool) -> Group<T> { Group.new(renderables,fit) }
-pub fn NewLine.new(count: u64) -> NewLine { NewLine { count } }
+pub fn Group.new<T: std.Clone>(renderables: Vec<T>, fit: bool = true) -> Group<T> { Group<T> { renderables: renderables.clone(), fit } }
+pub fn group<T: std.Clone>(renderables: Vec<T>, fit: bool = true) -> Group<T> { Group.new(renderables,fit) }
+pub fn NewLine.new(count: u64 = 1) -> NewLine { NewLine { count } }
 pub fn ScreenUpdate.new(lines: Vec<Vec<rich.segment.Segment>>, x: u64, y: u64) -> ScreenUpdate {
     ScreenUpdate { lines: lines.clone(), x, y }
 }
 pub fn Capture.new(console: Console) -> Capture { console.capture() }
-pub fn ThemeContext.new(console: Console, theme: rich.theme.Theme, inherit: bool) -> ThemeContext { console.use_theme(theme,inherit) }
+pub fn ThemeContext.new(console: Console, theme: rich.theme.Theme, inherit: bool = true) -> ThemeContext { console.use_theme(theme,inherit) }
 pub fn ScreenContext.new(console: Console, hide_cursor: bool) -> ScreenContext { console.screen(hide_cursor) }
-pub fn PagerContext.new(console: Console, pager: rich.pager.SystemPager, styles: bool, links: bool) -> PagerContext {
+pub fn PagerContext.new(console: Console, pager: rich.pager.SystemPager, styles: bool = false, links: bool = false) -> PagerContext {
     console.pager(pager,styles,links)
 }
 
 namespace rich.screen
-pub fn Screen.new<T: std.Clone>(renderable: T, style: str, application_mode: bool) -> Screen<T> {
-    Screen<T> { renderable: renderable.clone(), style: style.clone(), application_mode }
+pub fn Screen.new<T: std.Clone>(renderables: T, style: str = "", application_mode: bool = false) -> Screen<T> {
+    Screen<T> { renderable: renderables.clone(), style: style.clone(), application_mode }
 }
 
 namespace rich.live_render
-pub fn LiveRender.new<T: std.Clone>(renderable: T, style: str, vertical_overflow: str) -> LiveRender<T> {
+pub fn LiveRender.new<T: std.Clone>(renderable: T, style: str = "", vertical_overflow: str = "ellipsis") -> LiveRender<T> {
     LiveRender<T> { renderable: renderable.clone(), style: style.clone(), vertical_overflow: vertical_overflow.clone() }
 }
 impl<T: rich.console.ConsoleRenderable + std.Clone> rich.console.ConsoleRenderable for LiveRender<T> {

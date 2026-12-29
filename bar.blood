@@ -55,7 +55,7 @@ pub fn ProgressBar.percentage_completed(b: ProgressBar) -> Option<f64> {
     }
     .None
 }
-pub fn ProgressBar.update(mut b: ProgressBar, completed: f64, total: Option<f64>) {
+pub fn ProgressBar.update(mut b: ProgressBar, completed: f64, total: Option<f64> = .None) {
     b.completed = completed
     if total.is_some() { b.total = total }
 }
@@ -121,14 +121,14 @@ test "fractional bars and progress updates" {
 }
 
 namespace rich.bar
-pub fn Bar.new(size: f64, begin: f64, end: f64, width: Option<u64>, color: str, bgcolor: str) -> Bar {
+pub fn Bar.new(size: f64, begin: f64, end: f64, width: Option<u64> = .None, color: str = "default", bgcolor: str = "default") -> Bar {
     Bar { size, begin, end, width, color: color.clone(), bgcolor: bgcolor.clone() }
 }
 pub fn Bar.__repr__(b: Bar) -> str { "Bar(${b.size}, ${b.begin}, ${b.end})" }
 
 namespace rich.progress_bar
 pub const PULSE_SIZE: u64 = 20
-pub fn ProgressBar.new(total: Option<f64>, completed: f64, width: Option<u64>, pulse: bool, style: str, complete_style: str, finished_style: str, pulse_style: str, animation_time: Option<f64>) -> ProgressBar {
+pub fn ProgressBar.new(total: Option<f64> = .Some(100.0), completed: f64 = 0.0, width: Option<u64> = .None, pulse: bool = false, style: str = "bar.back", complete_style: str = "bar.complete", finished_style: str = "bar.finished", pulse_style: str = "bar.pulse", animation_time: Option<f64> = .None) -> ProgressBar {
     ProgressBar { total, completed, width, pulse, style: style.clone(), complete_style: complete_style.clone(), finished_style: finished_style.clone(), pulse_style: pulse_style.clone(), animation_time }
 }
 pub fn ProgressBar.__repr__(bar: ProgressBar) -> str {

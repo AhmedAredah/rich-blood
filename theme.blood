@@ -3,7 +3,7 @@ namespace rich.theme
 pub struct Theme { pub styles: Map<str,str> = Map.new() }
 pub struct ThemeStackError { pub message: str }
 
-pub fn Theme.new(styles: Map<str,str>, inherit: bool) -> Theme {
+pub fn Theme.new(styles: Map<str,str>, inherit: bool = true) -> Theme {
     let result: Map<str,str> = if inherit { rich.default_styles.DEFAULT_STYLES() } else { Map.new() }
     for name in styles.keys() { result.insert(name.clone(),styles.lookup(name) ?? "") }
     Theme { styles: result }
@@ -21,7 +21,7 @@ pub fn Theme.config(t: Theme) -> str {
     "[styles]\n$body"
 }
 
-pub fn Theme.from_file(config_file: str, inherit: bool) -> Theme fails { rich.errors.StyleSyntaxError } {
+pub fn Theme.from_file(config_file: str, inherit: bool = true) -> Theme fails { rich.errors.StyleSyntaxError } {
     let styles: Map<str,str> = Map.new()
     let active = false
     for line in config_file.split("\n") {
@@ -38,14 +38,14 @@ pub fn Theme.from_file(config_file: str, inherit: bool) -> Theme fails { rich.er
     Theme.new(styles,inherit)
 }
 
-pub fn Theme.read(path: str, inherit: bool) -> Theme needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, rich.errors.StyleSyntaxError } {
+pub fn Theme.read(path: str, inherit: bool = true) -> Theme needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, rich.errors.StyleSyntaxError } {
     Theme.from_file(std.sys.Fs.read_text(path)?,inherit)?
 }
 
 pub struct ThemeStack { pub entries: Vec<Theme> }
 pub fn ThemeStack.new(theme: Theme) -> ThemeStack { ThemeStack { entries: [theme.clone()] } }
 pub fn ThemeStack.get(s: ThemeStack, name: str) -> Option<str> { s.entries[s.entries.len()-1].styles.lookup(name) }
-pub fn ThemeStack.push_theme(mut s: ThemeStack, theme: Theme, inherit: bool) {
+pub fn ThemeStack.push_theme(mut s: ThemeStack, theme: Theme, inherit: bool = true) {
     let next = if inherit { s.entries[s.entries.len()-1].clone() } else { Theme {} }
     for name in theme.styles.keys() { next.styles.insert(name.clone(),theme.styles.lookup(name) ?? "") }
     s.entries.push(move next)
@@ -59,13 +59,27 @@ namespace rich.themes
 pub fn DEFAULT() -> rich.theme.Theme { rich.theme.Theme { styles: rich.default_styles.DEFAULT_STYLES() } }
 
 namespace rich.console
-pub fn Console.get_style(c: Console, name: str) -> rich.style.Style fails { rich.errors.MissingStyle } {
+pub fn Console.get_style(c: Console, name: str, r#default: Option<rich.style.Style> = .None) -> rich.style.Style fails { rich.errors.MissingStyle } {
     let definition = c.themes.get(name) ?? name.clone()
     let parsed = try rich.style.Style.parse(definition)
     if parsed is .Ok(style) { return style.clone() }
+    if name.contains(" ") {
+        let parts: Vec<str> = []
+        let literal = false
+        for word in name.split(" ") {
+            if word.is_empty() { continue }
+            if literal { parts.push(word.clone()); literal = false; continue }
+            if word == "link" || word == "on" || word == "not" { parts.push(word.clone()); literal = true; continue }
+            let layer = c.themes.get(word) ?? word.clone()
+            if layer != "none" { parts.push(layer.clone()) }
+        }
+        let combined = try rich.style.Style.parse(std.text.join(parts," "))
+        if combined is .Ok(style) { return style.clone() }
+    }
+    if r#default is .Some(fallback) { return fallback.clone() }
     fail rich.errors.MissingStyle { message: "Failed to get style '$name'" }
 }
-pub fn Console.push_theme(mut c: Console, theme: rich.theme.Theme, inherit: bool) { c.themes.push_theme(theme,inherit) }
+pub fn Console.push_theme(mut c: Console, theme: rich.theme.Theme, inherit: bool = true) { c.themes.push_theme(theme,inherit) }
 pub fn Console.pop_theme(mut c: Console) fails { rich.theme.ThemeStackError } { c.themes.pop_theme()? }
 
 test "theme configuration, inheritance and stack restoration" {
@@ -76,4 +90,14 @@ test "theme configuration, inheritance and stack restoration" {
     assert c.get_style("warning")?.render("x","standard",false) == "\x1b[1;31mx\x1b[0m"
     c.pop_theme()?
     assert (try c.pop_theme()).is_err()
+}
+
+test "overlapping named styles combine in span order" {
+    let styles: Map<str,str> = Map.new()
+    styles.insert("warning","bold red")
+    styles.insert("muted","dim not bold")
+    let c = Console.new(theme: .Some(rich.theme.Theme.new(styles)))
+    let style = c.get_style("warning muted")?
+    assert style.__str__() == "not bold dim red"
+    assert c.get_style("missing",.Some(rich.style.Style.null()))?.__str__() == "none"
 }

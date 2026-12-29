@@ -58,7 +58,7 @@ priv fn format_node(n: Node, width: u64, indent: u64, depth: u64, expand: bool) 
     out
 }
 
-pub fn Node.render(n: Node, max_width: u64, indent_size: u64, expand_all: bool) -> str {
+pub fn Node.render(n: Node, max_width: u64 = 80, indent_size: u64 = 4, expand_all: bool = false) -> str {
     format_node(n,max_width,indent_size,0,expand_all)
 }
 
@@ -110,7 +110,7 @@ impl<T: Represent + std.Clone> Represent for Map<str,T> {
 
 pub fn traverse<T: Represent>(object: T) -> Node { object.to_node() }
 pub fn is_expandable<T: Represent>(obj: T) -> bool { !obj.to_node().open_brace.is_empty() }
-pub fn pretty_repr<T: Represent>(object: T, max_width: u64, indent_size: u64, expand_all: bool) -> str {
+pub fn pretty_repr<T: Represent>(object: T, max_width: u64 = 80, indent_size: u64 = 4, expand_all: bool = false) -> str {
     traverse(object).render(max_width,indent_size,expand_all)
 }
 pub struct Pretty<T> {
@@ -126,7 +126,33 @@ pub struct Pretty<T> {
     pub expand_all: bool = false
     pub margin: u64 = 0
 }
-pub fn Pretty.new<T: std.Clone>(object: T) -> Pretty<T> { Pretty<T> { object: object.clone() } }
+pub struct PrettyOptions {
+    pub indent_size: u64 = 4
+    pub justify: str = ""
+    pub overflow: str = "crop"
+    pub no_wrap: bool = false
+    pub indent_guides: bool = false
+    pub max_length: Option<u64> = .None
+    pub max_string: Option<u64> = .None
+    pub max_depth: Option<u64> = .None
+    pub expand_all: bool = false
+    pub margin: u64 = 0
+}
+pub fn Pretty.new<T: std.Clone>(object: T, options: PrettyOptions = PrettyOptions {}) -> Pretty<T> {
+    Pretty<T> {
+        object: object.clone(),
+        indent_size: options.indent_size.clone(),
+        justify: options.justify.clone(),
+        overflow: options.overflow.clone(),
+        no_wrap: options.no_wrap.clone(),
+        indent_guides: options.indent_guides.clone(),
+        max_length: options.max_length.clone(),
+        max_string: options.max_string.clone(),
+        max_depth: options.max_depth.clone(),
+        expand_all: options.expand_all.clone(),
+        margin: options.margin.clone(),
+    }
+}
 impl<T: Represent> rich.console.ConsoleRenderable for Pretty<T> {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let width = options.max_width - std.num.min(options.max_width,value.margin)
@@ -134,7 +160,7 @@ impl<T: Represent> rich.console.ConsoleRenderable for Pretty<T> {
         rich.text.Text { plain, justify: value.justify.clone(), overflow: value.overflow.clone(), no_wrap: value.no_wrap }
     }
 }
-pub fn pprint<T: Represent + std.Clone>(object: T) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+pub fn pprint<T: Represent + std.Clone>(object: T) needs { std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, rich.errors.MarkupError } {
     rich.print(Pretty.new(object))?
 }
 
@@ -148,10 +174,10 @@ test "pretty lists, tuples and mapping keys" {
 }
 
 namespace rich.scope
-pub fn render_scope<T: rich.pretty.Represent + std.Clone>(scope: Map<str,T>, title: str, sort_keys: bool) -> rich.panel.Panel<rich.table.Table> {
+pub fn render_scope<T: rich.pretty.Represent + std.Clone>(scope: Map<str,T>, title: str = "", sort_keys: bool = true) -> rich.panel.Panel<rich.table.Table> {
     let keys = scope.keys()
     if sort_keys { keys.sort() }
-    let table = rich.table.Table.grid([0,1])
+    let table = rich.table.Table.grid([],[0,1])
     table.add_column("")
     table.columns[0].justify = "right"
     for key in keys {
@@ -163,3 +189,6 @@ pub fn render_scope<T: rich.pretty.Represent + std.Clone>(scope: Map<str,T>, tit
     panel.title = title.clone()
     panel
 }
+
+namespace rich.pretty
+pub fn Node.__str__(node: Node) -> str { std.text.join(node.iter_tokens(),"") }

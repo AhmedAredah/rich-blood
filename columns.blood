@@ -11,7 +11,11 @@ pub struct Columns {
     pub title: str = ""
 }
 
-pub fn Columns.new(renderables: Vec<str>) -> Columns { Columns { renderables: renderables.clone() } }
+pub fn Columns.new(renderables: Vec<str> = [], options: Columns = Columns {}) -> Columns {
+    let columns = options.clone()
+    columns.renderables = renderables.clone()
+    columns
+}
 pub fn Columns.add_renderable(mut c: Columns, renderable: str) { c.renderables.push(renderable.clone()) }
 
 priv fn position(n: u64, count: u64, row: u64, col: u64, down: bool) -> u64 {
@@ -55,7 +59,7 @@ impl rich.console.ConsoleRenderable for Columns {
                 count = next_count
             }
         }
-        let table = rich.table.Table.grid(value.padding)
+        let table = rich.table.Table.grid([],value.padding)
         table.title = value.title.clone()
         table.expand = value.expand
         for col in 0..count {

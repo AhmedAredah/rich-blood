@@ -9,7 +9,25 @@ pub struct Markdown {
     pub inline_code_lexer: str = ""
     pub inline_code_theme: str = ""
 }
-pub fn Markdown.new(markup: str) -> Markdown { Markdown { markup: markup.clone() } }
+pub struct MarkdownOptions {
+    pub code_theme: str = "monokai"
+    pub justify: str = "left"
+    pub style: str = "none"
+    pub hyperlinks: bool = true
+    pub inline_code_lexer: str = ""
+    pub inline_code_theme: str = ""
+}
+pub fn Markdown.new(markup: str, options: MarkdownOptions = MarkdownOptions {}) -> Markdown {
+    Markdown {
+        markup: markup.clone(),
+        code_theme: options.code_theme.clone(),
+        justify: options.justify.clone(),
+        style: options.style.clone(),
+        hyperlinks: options.hyperlinks.clone(),
+        inline_code_lexer: options.inline_code_lexer.clone(),
+        inline_code_theme: options.inline_code_theme.clone(),
+    }
+}
 pub struct MarkdownContext {
     pub inline_code_lexer: str = ""
     pub inline_code_theme: str = "monokai"
@@ -18,7 +36,7 @@ pub struct MarkdownContext {
     pub style_stack: Vec<str> = []
     pub text: rich.text.Text = rich.text.Text {}
 }
-pub fn MarkdownContext.enter_style(mut context: MarkdownContext, style: str) { context.style_stack.push(style.clone()) }
+pub fn MarkdownContext.enter_style(mut context: MarkdownContext, style_name: str) { context.style_stack.push(style_name.clone()) }
 pub fn MarkdownContext.leave_style(mut context: MarkdownContext) -> str { context.style_stack.pop() ?? "" }
 pub fn MarkdownContext.on_text(mut context: MarkdownContext, text: str) {
     context.text.append(text,std.text.join(context.style_stack," "))

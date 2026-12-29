@@ -46,7 +46,7 @@ pub fn Padding.indent<T: std.Clone>(renderable: T, level: u64) -> Padding<T> {
     Padding<T> { renderable: renderable.clone(), left: level, expand: false }
 }
 
-pub fn Padding.new<T: std.Clone>(renderable: T, pad: Vec<u64>) -> Padding<T> fails { InvalidPadding } {
+pub fn Padding.new<T: std.Clone>(renderable: T, pad: Vec<u64> = [0, 0, 0, 0]) -> Padding<T> fails { InvalidPadding } {
     let p = Padding.unpack(pad)?
     Padding<T> { renderable: renderable.clone(), top: p.0, right: p.1, bottom: p.2, left: p.3 }
 }
@@ -96,9 +96,22 @@ pub struct Align<T> {
     pub height: Option<u64> = .None
 }
 
-pub fn Align.left<T: std.Clone>(renderable: T) -> Align<T> { Align<T> { renderable: renderable.clone() } }
-pub fn Align.center<T: std.Clone>(renderable: T) -> Align<T> { Align<T> { renderable: renderable.clone(), align: "center" } }
-pub fn Align.right<T: std.Clone>(renderable: T) -> Align<T> { Align<T> { renderable: renderable.clone(), align: "right" } }
+pub struct AlignOptions {
+    pub style: str = ""
+    pub vertical: str = "top"
+    pub pad: bool = true
+    pub width: Option<u64> = .None
+    pub height: Option<u64> = .None
+}
+pub fn Align.left<T: std.Clone>(renderable: T, options: AlignOptions = AlignOptions {}) -> Align<T> {
+    Align<T> { renderable: renderable.clone(), align: "left", style: options.style.clone(), vertical: options.vertical.clone(), pad: options.pad, width: options.width, height: options.height }
+}
+pub fn Align.center<T: std.Clone>(renderable: T, options: AlignOptions = AlignOptions {}) -> Align<T> {
+    Align<T> { renderable: renderable.clone(), align: "center", style: options.style.clone(), vertical: options.vertical.clone(), pad: options.pad, width: options.width, height: options.height }
+}
+pub fn Align.right<T: std.Clone>(renderable: T, options: AlignOptions = AlignOptions {}) -> Align<T> {
+    Align<T> { renderable: renderable.clone(), align: "right", style: options.style.clone(), vertical: options.vertical.clone(), pad: options.pad, width: options.width, height: options.height }
+}
 
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Align<T> {
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
@@ -162,14 +175,14 @@ test "padding, alignment and width measurements" {
 
 namespace rich.align
 pub struct InvalidAlignment { pub value: str }
-pub fn Align.new<T: std.Clone>(renderable: T, align: str, style: str, vertical: str, pad: bool, width: Option<u64>, height: Option<u64>) -> Align<T> fails { InvalidAlignment } {
+pub fn Align.new<T: std.Clone>(renderable: T, align: str = "left", style: str = "", vertical: str = "", pad: bool = true, width: Option<u64> = .None, height: Option<u64> = .None) -> Align<T> fails { InvalidAlignment } {
     if align != "left" && align != "center" && align != "right" { fail InvalidAlignment { value: align.clone() } }
     if !vertical.is_empty() && vertical != "top" && vertical != "middle" && vertical != "bottom" { fail InvalidAlignment { value: vertical.clone() } }
     Align<T> { renderable: renderable.clone(), align: align.clone(), style: style.clone(), vertical: vertical.clone(), pad, width, height }
 }
 
 pub struct VerticalCenter<T> { pub renderable: T, pub style: str = "" }
-pub fn VerticalCenter.new<T: std.Clone>(renderable: T, style: str) -> VerticalCenter<T> {
+pub fn VerticalCenter.new<T: std.Clone>(renderable: T, style: str = "") -> VerticalCenter<T> {
     VerticalCenter<T> { renderable: renderable.clone(), style: style.clone() }
 }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for VerticalCenter<T> {
@@ -194,7 +207,7 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Verti
 }
 
 namespace rich.constrain
-pub fn Constrain.new<T: std.Clone>(renderable: T, width: Option<u64>) -> Constrain<T> { Constrain<T> { renderable: renderable.clone(), width } }
+pub fn Constrain.new<T: std.Clone>(renderable: T, width: Option<u64> = .Some(80)) -> Constrain<T> { Constrain<T> { renderable: renderable.clone(), width } }
 
 namespace rich.styled
 pub fn Styled.new<T: std.Clone>(renderable: T, style: str) -> Styled<T> { Styled<T> { renderable: renderable.clone(), style: style.clone() } }

@@ -63,7 +63,7 @@ pub fn ratio_reduce(total: i64, ratios: Vec<i64>, maximums: Vec<i64>, values: Ve
     result
 }
 
-pub fn ratio_distribute(total: i64, ratios: Vec<i64>, minimums: Option<Vec<i64>>) -> Vec<i64> {
+pub fn ratio_distribute(total: i64, ratios: Vec<i64>, minimums: Option<Vec<i64>> = .None) -> Vec<i64> {
     let weights = ratios.clone()
     let mins = minimums.clone() ?? Vec.filled(ratios.len(), 0)
     let sum: i64 = 0

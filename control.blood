@@ -23,7 +23,7 @@ pub fn Control.title(title: str) -> Control { Control.new([rich.segment.ControlC
 pub fn Control.move_to(x: i64, y: i64) -> Control {
     Control.new([rich.segment.ControlCode { code: .CURSOR_MOVE_TO, parameters: ["$x","$y"] }])
 }
-pub fn Control.r#move(x: i64, y: i64) -> Control {
+pub fn Control.r#move(x: i64 = 0, y: i64 = 0) -> Control {
     let codes: Vec<rich.segment.ControlCode> = []
     if x > 0 { codes.push(rich.segment.ControlCode { code: .CURSOR_FORWARD, parameters: ["$x"] }) }
     if x < 0 { codes.push(rich.segment.ControlCode { code: .CURSOR_BACKWARD, parameters: ["${-x}"] }) }
@@ -31,7 +31,7 @@ pub fn Control.r#move(x: i64, y: i64) -> Control {
     if y < 0 { codes.push(rich.segment.ControlCode { code: .CURSOR_UP, parameters: ["${-y}"] }) }
     Control.new(codes)
 }
-pub fn Control.move_to_column(x: i64, y: i64) -> Control {
+pub fn Control.move_to_column(x: i64, y: i64 = 0) -> Control {
     let codes: Vec<rich.segment.ControlCode> = [rich.segment.ControlCode { code: .CURSOR_MOVE_TO_COLUMN, parameters: ["$x"] }]
     for item in Control.r#move(0,y).codes { codes.push(item.clone()) }
     Control.new(codes)

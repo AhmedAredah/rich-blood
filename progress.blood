@@ -56,7 +56,7 @@ pub fn Task.time_remaining(t: Task) -> Option<f64> {
 }
 
 pub struct Progress {
-    pub console: rich.console.Console = rich.console.Console.new()
+    pub console: rich.console.Console = rich.console.default_console()
     pub tasks: Vec<Task> = []
     pub speed_estimate_period: f64 = 30.0
     pub disable: bool = false
@@ -84,7 +84,7 @@ priv fn find_task(p: Progress, id: TaskID) -> u64 fails { NotFound } {
     for i in 0..p.tasks.len() { if p.tasks[i].id == id { return i } }
     fail NotFound {}
 }
-pub fn Progress.add_task(mut p: Progress, description: str, start: bool, total: Option<f64>, completed: f64, visible: bool) -> TaskID {
+pub fn Progress.add_task(mut p: Progress, description: str, start: bool = true, total: Option<f64> = .Some(100.0), completed: f64 = 0.0, visible: bool = true) -> TaskID {
     let id = TaskID { value: p.next_id }
     p.next_id += 1
     let task = Task { id, description: description.clone(), total, completed, visible }
@@ -147,7 +147,7 @@ pub fn Progress.update(mut p: Progress, task_id: TaskID, changes: Update) fails 
     let period = p.speed_estimate_period
     apply(mut p.tasks[i],changes,period)
 }
-pub fn Progress.advance(mut p: Progress, task_id: TaskID, advance: f64) fails { NotFound } {
+pub fn Progress.advance(mut p: Progress, task_id: TaskID, advance: f64 = 1.0) fails { NotFound } {
     p.update(task_id,Update { advance: .Some(advance) })?
 }
 pub fn Progress.reset(mut p: Progress, task_id: TaskID, start: bool, changes: Update) fails { NotFound } {

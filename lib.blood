@@ -24,7 +24,7 @@ pub fn Measurement.with_minimum(m: Measurement, width: i64) -> Measurement {
     Measurement { minimum: std.num.max(m.minimum, low), maximum: std.num.max(m.maximum, low) }
 }
 
-pub fn Measurement.clamp(m: Measurement, min_width: Option<i64>, max_width: Option<i64>) -> Measurement {
+pub fn Measurement.clamp(m: Measurement, min_width: Option<i64> = .None, max_width: Option<i64> = .None) -> Measurement {
     let result = m
     if min_width is .Some(low) { result = result.with_minimum(low) }
     if max_width is .Some(high) { result = result.with_maximum(high) }

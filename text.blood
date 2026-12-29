@@ -33,14 +33,16 @@ pub struct Text {
     pub spans: Vec<Span> = []
 }
 
-pub fn Text.new(text: str) -> Text { Text { plain: rich.control.strip_control_codes(text) } }
+pub fn Text.new(text: str = "", style: str = "", justify: str = "", overflow: str = "", no_wrap: bool = false, end: str = "\n", tab_size: u64 = 8, spans: Vec<Span> = []) -> Text {
+    Text { plain: rich.control.strip_control_codes(text), style: style.clone(), justify: justify.clone(), overflow: overflow.clone(), no_wrap, end: end.clone(), tab_size, spans: spans.clone() }
+}
 pub fn Text.len(t: Text) -> i64 { std.text.char_count(t.plain).to_i64() }
 pub fn Text.cell_len(t: Text) -> u64 { rich.cells.cell_len(t.plain, "auto") }
-pub fn Text.blank_copy(t: Text, plain: str) -> Text {
+pub fn Text.blank_copy(t: Text, plain: str = "") -> Text {
     Text { plain: plain.clone(), style: t.style.clone(), justify: t.justify.clone(), overflow: t.overflow.clone(), no_wrap: t.no_wrap, end: t.end.clone(), tab_size: t.tab_size }
 }
 
-pub fn Text.stylize(mut t: Text, style: str, start: i64, end: Option<i64>) {
+pub fn Text.stylize(mut t: Text, style: str, start: i64 = 0, end: Option<i64> = .None) {
     let length = t.len()
     let a = if start < 0 { length + start } else { start }
     let b = end ?? length
@@ -50,13 +52,13 @@ pub fn Text.stylize(mut t: Text, style: str, start: i64, end: Option<i64>) {
     }
 }
 
-pub fn Text.stylize_before(mut t: Text, style: str, start: i64, end: Option<i64>) {
+pub fn Text.stylize_before(mut t: Text, style: str, start: i64 = 0, end: Option<i64> = .None) {
     let old = std.mem.take(mut t.spans)
     t.stylize(style, start, end)
     for span in old { t.spans.push(span.clone()) }
 }
 
-pub fn Text.append(mut t: Text, text: str, style: str) {
+pub fn Text.append(mut t: Text, text: str, style: str = "") {
     let start = t.len()
     t.plain.push(rich.control.strip_control_codes(text))
     t.stylize(style, start, .None)
@@ -95,7 +97,7 @@ pub fn Text.remove_suffix(mut t: Text, suffix: str) {
     }
 }
 
-pub fn Text.right_crop(mut t: Text, amount: u64) {
+pub fn Text.right_crop(mut t: Text, amount: u64 = 1) {
     let size = std.text.char_count(t.plain)
     if amount >= size { t.plain = "" }
     else if amount > 0 {
@@ -116,7 +118,7 @@ pub fn Text.set_length(mut t: Text, new_length: u64) {
     else { t.pad_right(new_length - current, " ") }
 }
 
-pub fn Text.pad_left(mut t: Text, count: u64, character: str) {
+pub fn Text.pad_left(mut t: Text, count: u64, character: str = " ") {
     let padding = std.text.repeat(character, count)
     t.plain = "$padding${t.plain}"
     for i in 0..t.spans.len() {
@@ -125,10 +127,10 @@ pub fn Text.pad_left(mut t: Text, count: u64, character: str) {
     }
 }
 
-pub fn Text.pad_right(mut t: Text, count: u64, character: str) { t.plain.push(std.text.repeat(character, count)) }
-pub fn Text.pad(mut t: Text, count: u64, character: str) { t.pad_left(count, character); t.pad_right(count, character) }
+pub fn Text.pad_right(mut t: Text, count: u64, character: str = " ") { t.plain.push(std.text.repeat(character, count)) }
+pub fn Text.pad(mut t: Text, count: u64, character: str = " ") { t.pad_left(count, character); t.pad_right(count, character) }
 
-pub fn Text.truncate(mut t: Text, max_width: u64, overflow: str, pad: bool) {
+pub fn Text.truncate(mut t: Text, max_width: u64, overflow: str = "", pad: bool = false) {
     let mode = if overflow.is_empty() { t.overflow.clone() } else { overflow.clone() }
     if mode == "ignore" { return }
     let n = t.cell_len()
@@ -141,7 +143,7 @@ pub fn Text.truncate(mut t: Text, max_width: u64, overflow: str, pad: bool) {
     } else if pad { t.pad_right(max_width - n, " ") }
 }
 
-pub fn Text.align(mut t: Text, align: str, width: u64, character: str) {
+pub fn Text.align(mut t: Text, align: str, width: u64, character: str = " ") {
     t.truncate(width, "", false)
     let n = t.cell_len()
     if n >= width { return }
@@ -166,13 +168,18 @@ test "Text offsets count codepoints while alignment counts terminal cells" {
 pub const DEFAULT_JUSTIFY: str = "default"
 pub const DEFAULT_OVERFLOW: str = "fold"
 
-pub fn Text.styled(text: str, style: str) -> Text {
-    let t = Text.new(text)
+pub fn Text.styled(text: str, style: str = "", justify: str = "", overflow: str = "") -> Text {
+    let t = Text.new(text,"",justify,overflow)
     t.stylize(style,0,.None)
     t
 }
 
-pub fn Text.assemble(parts: Vec<Text>) -> Text { Text.new("").join(parts) }
+pub fn Text.assemble(parts: Vec<Text>, style: str = "", justify: str = "", overflow: str = "", no_wrap: bool = false, end: str = "\n", tab_size: u64 = 8, meta: Map<str,str> = Map.new()) -> Text {
+    let result = Text.new("",style,justify,overflow,no_wrap,end,tab_size)
+    for part in parts { result.append_text(part) }
+    if !meta.is_empty() { result.apply_meta(meta,0,.None) }
+    result
+}
 pub fn Text.append_tokens(mut t: Text, tokens: Vec<(str,str)>) {
     for item in tokens { t.append(item.0,item.1) }
 }
@@ -198,7 +205,7 @@ pub fn Text.extend_style(mut t: Text, spaces: u64) {
     t.pad_right(spaces," ")
 }
 
-pub fn Text.render(t: Text, console: rich.console.Console, end: str) -> Vec<rich.segment.Segment> {
+pub fn Text.render(t: Text, console: rich.console.Console, end: str = "") -> Vec<rich.segment.Segment> {
     let segments = console.render(t)
     if !end.is_empty() { segments.push(rich.segment.Segment { text: end.clone() }) }
     segments
@@ -240,7 +247,7 @@ pub fn Text.detect_indentation(t: Text) -> u64 {
     std.num.max(1,gcd)
 }
 
-pub fn Text.with_indent_guides(t: Text, indent_size: Option<u64>, character: str, style: str) -> Text {
+pub fn Text.with_indent_guides(t: Text, indent_size: Option<u64> = .None, character: str = "│", style: str = "dim green") -> Text {
     let size = std.num.max(1,indent_size ?? t.detect_indentation())
     let result = t.clone()
     result.expand_tabs(t.tab_size)
@@ -296,7 +303,8 @@ pub fn Text.__eq__(t: Text, other: Text) -> bool {
 }
 pub fn Text.__contains__(t: Text, other: str) -> bool { t.plain.contains(other) }
 pub fn Text.__add__(t: Text, other: Text) -> Text { let result = t.clone(); result.append_text(other); result }
-pub fn Text.__getitem__(t: Text, index: i64) -> Text fails { NotFound } {
+pub fn Text.__getitem__(t: Text, slice: i64) -> Text fails { NotFound } {
+    let index = slice
     let offset = if index < 0 { t.len()+index } else { index }
     if offset < 0 || offset >= t.len() { fail NotFound {} }
     let start = offset.to_u64()
@@ -321,7 +329,7 @@ test "text indexing, representation and measurement use character offsets" {
     assert m.minimum == 2 && m.maximum == 4
 }
 
-pub fn Text.apply_meta(mut text: Text, meta: Map<str,str>, start: i64, end: Option<i64>) {
+pub fn Text.apply_meta(mut text: Text, meta: Map<str,str>, start: i64 = 0, end: Option<i64> = .None) {
     let length = text.len()
     let first = if start < 0 { start+length } else { start }
     let last = end ?? length

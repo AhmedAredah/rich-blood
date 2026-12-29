@@ -42,14 +42,14 @@ pub fn Capture.get(capture: Capture) -> str fails { CaptureError } {
 }
 
 pub struct ThemeContext { pub console: Console, pub theme: rich.theme.Theme, pub inherit: bool = true }
-pub fn Console.use_theme(c: Console, theme: rich.theme.Theme, inherit: bool) -> ThemeContext {
+pub fn Console.use_theme(c: Console, theme: rich.theme.Theme, inherit: bool = true) -> ThemeContext {
     ThemeContext { console: c.clone(), theme: theme.clone(), inherit }
 }
 pub fn ThemeContext.__enter__(mut ctx: ThemeContext) { ctx.console.push_theme(ctx.theme,ctx.inherit) }
 pub fn ThemeContext.__exit__(mut ctx: ThemeContext) fails { rich.theme.ThemeStackError } { ctx.console.pop_theme()? }
 
 pub struct ScreenContext { pub console: Console, pub hide_cursor: bool = true }
-pub fn Console.screen(c: Console, hide_cursor: bool) -> ScreenContext { ScreenContext { console: c.clone(), hide_cursor } }
+pub fn Console.screen(c: Console, hide_cursor: bool = true) -> ScreenContext { ScreenContext { console: c.clone(), hide_cursor } }
 pub fn ScreenContext.__enter__(mut ctx: ScreenContext) needs { std.sys.Stdio } fails { std.sys.IoError } {
     let _ = ctx.console.set_alt_screen(true)?
     if ctx.hide_cursor { let _ = ctx.console.show_cursor(false)? }
@@ -64,7 +64,7 @@ pub fn ScreenContext.update<T: ConsoleRenderable>(mut ctx: ScreenContext, render
 }
 
 pub struct PagerContext { pub console: Console, pub pager: rich.pager.SystemPager, pub styles: bool = false, pub links: bool = false }
-pub fn Console.pager(c: Console, pager: rich.pager.SystemPager, styles: bool, links: bool) -> PagerContext {
+pub fn Console.pager(c: Console, pager: rich.pager.SystemPager, styles: bool = false, links: bool = false) -> PagerContext {
     PagerContext { console: c.clone(), pager: pager.clone(), styles, links }
 }
 pub fn PagerContext.__enter__(mut ctx: PagerContext) { ctx.console.begin_capture() }

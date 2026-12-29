@@ -68,7 +68,7 @@ pub fn Color.parse(color: str) -> Color fails { ColorParseError } {
     result
 }
 
-pub fn Color.get_ansi_codes(c: Color, foreground: bool) -> Vec<str> {
+pub fn Color.get_ansi_codes(c: Color, foreground: bool = true) -> Vec<str> {
     let base: u64 = if foreground { 30 } else { 40 }
     if c.triplet is .Some(t) { return ["${base + 8}", "2", "${t.red}", "${t.green}", "${t.blue}"] }
     if c.number is .Some(n) {

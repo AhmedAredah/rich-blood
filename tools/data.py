@@ -51,7 +51,7 @@ with (root/"data.blood").open("w") as f:
     for key,theme in vars(terminal_theme).items():
         if isinstance(theme,terminal_theme.TerminalTheme):
             values=''.join('%02x%02x%02x'%c for c in theme.ansi_colors._colors)
-            emit('pub fn '+key+'() -> TerminalTheme { TerminalTheme.new('+lit(theme.background_color.hex[1:])+', '+lit(theme.foreground_color.hex[1:])+', '+lit(values)+') }')
+            emit('pub fn '+key+'() -> TerminalTheme { TerminalTheme.from_hex('+lit(theme.background_color.hex[1:])+', '+lit(theme.foreground_color.hex[1:])+', '+lit(values)+') }')
     from rich.default_styles import DEFAULT_STYLES
     emit('namespace rich.default_styles\npub fn DEFAULT_STYLES() -> Map<str,str> {\n    let result: Map<str,str> = Map.new()')
     for k,v in sorted(DEFAULT_STYLES.items()): emit('    result.insert('+lit(k)+', '+lit(str(v))+')')

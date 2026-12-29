@@ -36,9 +36,7 @@ with tempfile.TemporaryDirectory(prefix="rich-consumer-") as directory:
     (app / "package.blood").write_text('Package { name: "app", entry: "app.main", deps: [Dep { name: "rich" }] }\n')
     (app / "main.blood").write_text('''namespace app
 pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
-    let console = rich.console.Console.new()
-    console.width = 28
-    console.highlight = false
+    let console = rich.console.Console.new(width: 28, highlight: false)
     console.print("[bold]Welcome[/] :rocket:")?
     console.print(rich.panel.Panel.fit("Hello, 世界"))?
     let table = rich.table.Table.new(["Name","Value"])

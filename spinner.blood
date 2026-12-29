@@ -11,7 +11,7 @@ pub struct Spinner {
     priv update_speed: f64 = 0.0
 }
 
-pub fn Spinner.new(name: str, text: str, style: str, speed: f64) -> Spinner fails { NotFound, rich.errors.MarkupError } {
+pub fn Spinner.new(name: str, text: str = "", style: str = "", speed: f64 = 1.0) -> Spinner fails { NotFound, rich.errors.MarkupError } {
     let spec = animation(name)
     if spec.0 == 0 { fail NotFound {} }
     Spinner { text: rich.text.Text.from_markup(text)?, name: name.clone(), frames: spec.1.clone(), interval: spec.0.to_f64(), style: style.clone(), speed }
@@ -35,7 +35,7 @@ pub fn Spinner.render(mut s: Spinner, time: f64) -> rich.text.Text {
     result
 }
 
-pub fn Spinner.update(mut s: Spinner, text: str, style: str, speed: Option<f64>) fails { rich.errors.MarkupError } {
+pub fn Spinner.update(mut s: Spinner, text: str = "", style: str = "", speed: Option<f64> = .None) fails { rich.errors.MarkupError } {
     if !text.is_empty() { s.text = rich.text.Text.from_markup(text)? }
     if !style.is_empty() { s.style = style.clone() }
     if speed is .Some(value) { s.update_speed = value }

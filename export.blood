@@ -29,18 +29,18 @@ priv fn html_fragment(c: Console, segments: Vec<rich.segment.Segment>, theme: ri
     (code,std.text.join(rules,"\n"))
 }
 
-pub fn Console.export_html(mut c: Console, theme: rich.terminal_theme.TerminalTheme, clear: bool, code_format: str, inline_styles: bool) -> str {
+pub fn Console.export_html(mut c: Console, theme: rich.terminal_theme.TerminalTheme, clear: bool = true, code_format: str = "", inline_styles: bool = false) -> str {
     let template = if code_format.is_empty() { rich._export_format.CONSOLE_HTML_FORMAT } else { code_format.clone() }
     let parts = html_fragment(c,c.recorded_segments,theme,inline_styles)
     if clear { let _ = c.export_text(true,false) }
     template.replace("{{","{").replace("}}","}").replace("{foreground}",theme.foreground_color.hex()).replace("{background}",theme.background_color.hex()).replace("{stylesheet}",parts.1).replace("{code}",parts.0)
 }
 
-pub fn Console.save_html(mut c: Console, path: str, theme: rich.terminal_theme.TerminalTheme, clear: bool, code_format: str, inline_styles: bool) needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn Console.save_html(mut c: Console, path: str, theme: rich.terminal_theme.TerminalTheme, clear: bool, code_format: str, inline_styles: bool = false) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.write_text(path,c.export_html(theme,clear,code_format,inline_styles))?
 }
 
-pub fn Console.export_svg(mut c: Console, title: str, theme: rich.terminal_theme.TerminalTheme, clear: bool, unique_id: str) -> str {
+pub fn Console.export_svg(mut c: Console, title: str, theme: rich.terminal_theme.TerminalTheme, clear: bool = true, unique_id: str = "") -> str {
     let lines = rich.segment.Segment.split_lines(c.recorded_segments)
     let width = c.width*12+24
     let height = lines.len()*24+60
@@ -69,7 +69,7 @@ pub fn Console.export_svg(mut c: Console, title: str, theme: rich.terminal_theme
     svg
 }
 
-pub fn Console.save_svg(mut c: Console, path: str, title: str, theme: rich.terminal_theme.TerminalTheme, clear: bool, unique_id: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn Console.save_svg(mut c: Console, path: str, title: str, theme: rich.terminal_theme.TerminalTheme, clear: bool = true, unique_id: str = "") needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.write_text(path,c.export_svg(title,theme,clear,unique_id))?
 }
 
@@ -105,4 +105,31 @@ pub fn display(segments: Vec<rich.segment.Segment>, text: str) -> JupyterRendera
         code.push(value)
     }
     JupyterRenderable { html: JUPYTER_HTML_FORMAT.replace("{code}",code), text: text.clone() }
+}
+
+pub fn JupyterRenderable.new(html: str, text: str) -> JupyterRenderable { JupyterRenderable { html: html.clone(), text: text.clone() } }
+pub struct JupyterMixin<T> { pub renderable: T }
+pub fn JupyterMixin._repr_mimebundle_<T: rich.console.ConsoleRenderable>(value: JupyterMixin<T>, include: Vec<str>, exclude: Vec<str>) -> Map<str,str> fails { rich.errors.MarkupError } {
+    let c = rich.console.Console.new()
+    c.width = rich.console.JUPYTER_DEFAULT_COLUMNS
+    c.height = rich.console.JUPYTER_DEFAULT_LINES
+    let text = value.renderable.__rich_console__(c,c.options())?
+    let segments = text.render(c,text.end)
+    display(segments,"${text.plain}${text.end}")._repr_mimebundle_(include,exclude)
+}
+pub service Display {
+    fn publish(bundle: Map<str,str>)
+}
+pub fn print<T: rich.console.ConsoleRenderable + std.Clone>(value: T) needs { Display } fails { rich.errors.MarkupError } {
+    let wrapper = JupyterMixin<T> { renderable: value.clone() }
+    Display.publish(wrapper._repr_mimebundle_([],[])?)
+}
+
+test "notebook MIME representation honors includes and excludes" {
+    let wrapper = JupyterMixin<str> { renderable: "[bold]a < b[/]" }
+    let data = wrapper._repr_mimebundle_([],[])?
+    assert (data.lookup("text/plain") ?? "") == "a < b\n"
+    assert (data.lookup("text/html") ?? "").contains("a &lt; b")
+    assert !wrapper._repr_mimebundle_(["text/plain"],[])?.contains("text/html")
+    assert !wrapper._repr_mimebundle_([],["text/plain"])?.contains("text/plain")
 }

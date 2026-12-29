@@ -10,7 +10,7 @@ pub struct LogRecord {
 }
 
 pub struct RichHandler {
-    pub console: rich.console.Console = rich.console.Console.new()
+    pub console: rich.console.Console = rich.console.default_console()
     pub level: u64 = 0
     pub show_time: bool = true
     pub omit_repeated_times: bool = true

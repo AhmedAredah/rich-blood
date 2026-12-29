@@ -2,7 +2,7 @@ namespace rich.repr
 pub struct ReprError { pub message: str }
 pub struct Argument { pub name: str = "", pub value: str, pub r#default: Option<str> = .None }
 pub trait RichReprResult { fn __rich_repr__(value: Self) -> Vec<Argument> from {} }
-pub fn rich_repr(name: str, args: Vec<Argument>, angular: bool) -> str {
+pub fn rich_repr(name: str, args: Vec<Argument>, angular: bool = false) -> str {
     let parts: Vec<str> = []
     for item in args {
         if item.name.is_empty() { parts.push(item.value.clone()); continue }
@@ -57,7 +57,7 @@ impl<T: std.Show> rich.console.ConsoleRenderable for Inspect<T> {
 }
 
 namespace rich
-pub fn inspect<T: std.Show + std.Clone>(obj: T) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+pub fn inspect<T: std.Show + std.Clone>(obj: T) needs { std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, rich.errors.MarkupError } {
     rich.print(rich._inspect.Inspect<T> { obj: obj.clone() })?
 }
 
@@ -67,9 +67,9 @@ pub trait RichRenderable {
 }
 
 namespace rich.diagnose
-pub fn report() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+pub fn report() needs { std.sys.Env, std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, rich.errors.MarkupError } {
     let variables: Vec<str> = ["CLICOLOR","COLORTERM","COLUMNS","JPY_PARENT_PID","JUPYTER_COLUMNS","JUPYTER_LINES","LINES","NO_COLOR","TERM","TERM_PROGRAM","TTY_COMPATIBLE","TTY_INTERACTIVE","VSCODE_VERBOSE_LOGGING"]
-    let table = rich.table.Table.grid([0,1])
+    let table = rich.table.Table.grid([],[0,1])
     for key in variables {
         let value = std.sys.Env.var(key) ?? "None"
         table.add_row([key.clone(),rich.markup.escape(rich.control.escape_control_codes(value))])

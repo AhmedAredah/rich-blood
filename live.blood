@@ -12,8 +12,24 @@ pub struct Live<T> {
     pub last_render_height: u64 = 0
 }
 
-pub fn Live.new<T: std.Clone>(renderable: T) -> Live<T> {
-    Live<T> { console: rich.console.Console.new(), renderable: renderable.clone() }
+pub struct LiveOptions {
+    pub console: rich.console.Console = rich.console.default_console()
+    pub screen: bool = false
+    pub auto_refresh: bool = true
+    pub refresh_per_second: f64 = 4.0
+    pub transient: bool = false
+    pub vertical_overflow: str = "ellipsis"
+}
+pub fn Live.new<T: std.Clone>(renderable: T, options: LiveOptions = LiveOptions {}) -> Live<T> {
+    Live<T> {
+        renderable: renderable.clone(),
+        console: options.console.clone(),
+        screen: options.screen.clone(),
+        auto_refresh: options.auto_refresh.clone(),
+        refresh_per_second: options.refresh_per_second.clone(),
+        transient: options.transient.clone(),
+        vertical_overflow: options.vertical_overflow.clone(),
+    }
 }
 pub fn Live.get_renderable<T: std.Clone>(live: Live<T>) -> T { live.renderable.clone() }
 pub fn Live.refresh<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
@@ -25,14 +41,14 @@ pub fn Live.refresh<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Liv
         live.last_render_height = render.last_render_height
     } else if !live.is_started && !live.transient { live.console.print(live.renderable)? }
 }
-pub fn Live.start<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, refresh: bool) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+pub fn Live.start<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, refresh: bool = false) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
     if live.is_started { return }
     if live.screen { let _ = live.console.set_alt_screen(true)? }
     let _ = live.console.show_cursor(false)?
     live.is_started = true
     if refresh { live.refresh()? }
 }
-pub fn Live.update<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, renderable: T, refresh: bool) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+pub fn Live.update<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, renderable: T, refresh: bool = false) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
     live.renderable = renderable.clone()
     if refresh { live.refresh()? }
 }
@@ -61,7 +77,7 @@ pub struct Status {
     pub renderable: rich.spinner.Spinner
     pub live: rich.live.Live<rich.text.Text>
 }
-pub fn Status.new(status: str, spinner: str, spinner_style: str, speed: f64) -> Status fails { NotFound, rich.errors.MarkupError } {
+pub fn Status.new(status: str, spinner: str = "dots", spinner_style: str = "status.spinner", speed: f64 = 1.0) -> Status fails { NotFound, rich.errors.MarkupError } {
     let animation = rich.spinner.Spinner.new(spinner,status,spinner_style,speed)?
     let live = rich.live.Live.new(rich.text.Text {})
     live.transient = true
@@ -73,7 +89,7 @@ pub fn Status.start(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoErr
     s.live.start(true)?
 }
 pub fn Status.stop(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } { s.live.stop()? }
-pub fn Status.update(mut s: Status, status: Option<str>, spinner: Option<str>, spinner_style: Option<str>, speed: Option<f64>) needs { std.sys.Stdio } fails { NotFound, rich.errors.MarkupError, std.sys.IoError } {
+pub fn Status.update(mut s: Status, status: Option<str> = .None, spinner: Option<str> = .None, spinner_style: Option<str> = .None, speed: Option<f64> = .None) needs { std.sys.Stdio } fails { NotFound, rich.errors.MarkupError, std.sys.IoError } {
     if status is .Some(value) { s.status = value.clone() }
     if spinner_style is .Some(style) { s.spinner_style = style.clone() }
     if speed is .Some(n) { s.speed = n }

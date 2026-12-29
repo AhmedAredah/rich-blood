@@ -11,7 +11,7 @@ pub fn pick_unit_and_suffix(size: u64, suffixes: Vec<str>, base: u64) -> (u64, s
     (unit, suffix)
 }
 
-pub fn decimal(size: u64, precision: u64, separator: str) -> str {
+pub fn decimal(size: u64, precision: u64 = 1, separator: str = " ") -> str {
     if size == 1 { return "1 byte" }
     if size < 1000 { return "$size bytes" }
     let scale = pick_unit_and_suffix(size, ["B", "kB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"], 1000)

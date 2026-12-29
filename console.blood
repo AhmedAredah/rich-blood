@@ -3,6 +3,7 @@ namespace rich.console
 @derive(Copy)
 pub struct ConsoleDimensions { pub width: u64, pub height: u64 }
 pub struct ConsoleOptions {
+    pub sep: str = " "
     pub size: ConsoleDimensions = ConsoleDimensions { width: 80, height: 25 }
     pub legacy_windows: bool = false
     pub min_width: u64 = 1
@@ -41,6 +42,14 @@ pub fn ConsoleOptions.reset_height(o: ConsoleOptions) -> ConsoleOptions {
 }
 
 pub struct Console {
+    pub file: i32 = 1
+    pub term: str = ""
+    pub encoding: str = "utf-8"
+    priv buffer: str = ""
+    priv buffer_index: u64 = 0
+    priv live_stack: Vec<bool> = []
+    priv settings: ConsoleSettings = ConsoleSettings {}
+    priv hooks: Vec<RenderHook> = []
     pub width: u64 = 80
     pub height: u64 = 25
     pub color_system: str = ""
@@ -61,20 +70,100 @@ pub struct Console {
     priv alt_screen: bool = false
 }
 
-pub fn Console.new() -> Console { Console {} }
+pub struct ConsoleSettings {
+    pub color_system: str = "auto"
+    pub force_terminal: bool = false
+    pub force_jupyter: bool = false
+    pub force_interactive: Option<bool> = .None
+    pub soft_wrap: bool = false
+    pub theme: Option<rich.theme.Theme> = .None
+    pub stderr: bool = false
+    pub file: Option<i32> = .None
+    pub quiet: bool = false
+    pub width: u64 = 0
+    pub height: u64 = 0
+    pub style: str = ""
+    pub no_color: bool = false
+    pub tab_size: u64 = 8
+    pub record: bool = false
+    pub markup: bool = true
+    pub emoji: bool = true
+    pub emoji_variant: str = ""
+    pub highlight: bool = true
+    pub log_time: bool = true
+    pub log_path: bool = true
+    pub log_time_format: str = "[%X]"
+    pub highlighter: Option<fn(mut rich.text.Text) -> ()> = .None
+    pub legacy_windows: bool = false
+    pub safe_box: bool = true
+    pub get_datetime: Option<fn() -> str> = .None
+    pub get_time: Option<fn() -> f64> = .None
+    pub _environ: Map<str,str> = Map.new()
+}
+pub fn default_console() -> Console { Console {} }
+pub fn Console.new(settings: ConsoleSettings = ConsoleSettings {}) -> Console {
+    let c = Console {}
+    c.file = settings.file ?? (if settings.stderr { 2 } else { 1 })
+    c.term = settings._environ.lookup("TERM") ?? ""
+    c.force_terminal = settings.force_terminal
+    c.legacy_windows = settings.legacy_windows
+    c.no_color = settings.no_color || settings._environ.contains("NO_COLOR")
+    c.quiet = settings.quiet
+    c.record = settings.record
+    c.markup = settings.markup
+    c.emoji = settings.emoji
+    c.highlight = settings.highlight
+    c.settings = settings.clone()
+    if settings.theme is .Some(theme) { c.themes = rich.theme.ThemeStack.new(theme) }
+    let cols = settings._environ.lookup("COLUMNS") ?? ""
+    let rows = settings._environ.lookup("LINES") ?? ""
+    c.width = if settings.width > 0 { settings.width } else { std.num.parse_u64(cols) ?? (if settings.force_jupyter { 115 } else { 80 }) }
+    c.height = if settings.height > 0 { settings.height } else { std.num.parse_u64(rows) ?? (if settings.force_jupyter { 100 } else { 25 }) }
+    if settings.color_system != "auto" { c.color_system = settings.color_system.clone() }
+    else if settings.force_jupyter { c.color_system = "truecolor" }
+    else if c.force_terminal && !c.is_dumb_terminal() {
+        let mode = settings._environ.lookup("COLORTERM") ?? ""
+        c.color_system = if c.legacy_windows { "windows" } else if mode == "truecolor" || mode == "24bit" { "truecolor" }
+            else if c.term.contains("256color") { "256" } else { "standard" }
+    }
+    c
+}
+
 pub fn Console.size(c: Console) -> ConsoleDimensions { ConsoleDimensions { width: c.width, height: c.height } }
 pub fn Console.options(c: Console) -> ConsoleOptions {
-    ConsoleOptions { size: c.size(), max_width: c.width, max_height: c.height, legacy_windows: c.legacy_windows, is_terminal: c.force_terminal, markup: c.markup, highlight: c.highlight }
+    ConsoleOptions { size: c.size(), encoding: c.encoding.clone(), max_width: c.width, max_height: c.height, legacy_windows: c.legacy_windows, is_terminal: c.force_terminal, markup: c.markup, highlight: c.highlight }
 }
 
 pub fn Console.begin_capture(mut c: Console) { c.captures.push("") }
 pub fn Console.end_capture(mut c: Console) -> str { c.captures.pop() ?? "" }
 pub fn Console.is_terminal(c: Console) -> bool { c.force_terminal }
 pub fn Console.is_alt_screen(c: Console) -> bool { c.alt_screen }
-pub fn Console.render_str(c: Console, text: str) -> rich.text.Text fails { rich.errors.MarkupError } {
-    if c.markup { return rich.markup.render(text, "", c.emoji, "")? }
-    if c.emoji { return rich.text.Text.new(rich.emoji.Emoji.replace(text)) }
-    rich.text.Text.new(text)
+pub struct RenderStrOptions {
+    pub style: str = ""
+    pub justify: str = ""
+    pub overflow: str = ""
+    pub emoji: Option<bool> = .None
+    pub markup: Option<bool> = .None
+    pub highlight: Option<bool> = .None
+    pub highlighter: Option<fn(mut rich.text.Text) -> ()> = .None
+}
+pub fn Console.render_str(c: Console, text: str, config: RenderStrOptions = RenderStrOptions {}) -> rich.text.Text fails { rich.errors.MarkupError } {
+    let use_emoji = config.emoji ?? c.emoji
+    let parsed = if config.markup ?? c.markup {
+        rich.markup.render(text,config.style,use_emoji,c.settings.emoji_variant)?
+    } else {
+        let plain = if use_emoji { rich.emoji.replace_variant(text,c.settings.emoji_variant) } else { text.clone() }
+        rich.text.Text.new(plain,config.style)
+    }
+    parsed.justify = config.justify.clone()
+    parsed.overflow = config.overflow.clone()
+    parsed.tab_size = c.settings.tab_size
+    if config.highlight ?? c.highlight {
+        if config.highlighter is .Some(custom) { custom(mut parsed) }
+        else if c.settings.highlighter is .Some(default_highlighter) { default_highlighter(mut parsed) }
+        else if !c.color_system.is_empty() || c.record { rich.highlighter.highlight_repr(mut parsed) }
+    }
+    parsed
 }
 
 pub fn Console.render(c: Console, text: rich.text.Text) -> Vec<rich.segment.Segment> {
@@ -116,7 +205,7 @@ priv fn emit(mut c: Console, plain: str, styled: str) needs { std.sys.Stdio } fa
     let n = c.captures.len()
     if n > 0 { c.captures[n-1].push(styled); return }
     if c.record { c.recorded.push(plain); c.styled.push(styled); c.recorded_segments.push(rich.segment.Segment { text: plain.clone() }) }
-    std.sys.Stdio.write_out(styled)?
+    if c.buffer_index > 0 { c.buffer.push(styled) } else { write_output(mut c,styled)? }
 }
 
 pub fn Console.print_text(mut c: Console, text: rich.text.Text) needs { std.sys.Stdio } fails { std.sys.IoError } {
@@ -129,27 +218,70 @@ pub fn Console.print_text(mut c: Console, text: rich.text.Text) needs { std.sys.
     }
 }
 
-pub fn Console.print<T: ConsoleRenderable>(mut c: Console, text: T) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
-    let rendered = text.__rich_console__(c, c.options())?
-    c.print_text(rendered)?
+pub struct PrintOptions {
+    pub sep: str = " "
+    pub end: str = "\n"
+    pub style: str = ""
+    pub justify: str = ""
+    pub overflow: str = ""
+    pub no_wrap: Option<bool> = .None
+    pub emoji: Option<bool> = .None
+    pub markup: Option<bool> = .None
+    pub highlight: Option<bool> = .None
+    pub width: u64 = 0
+    pub height: Option<u64> = .None
+    pub crop: bool = true
+    pub soft_wrap: Option<bool> = .None
+    pub new_line_start: bool = false
+}
+
+pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: PrintOptions = PrintOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+    let options = c.options()
+    if config.width > 0 { options = options.update_width(config.width) }
+    if config.height is .Some(h) { options = options.update_height(h) }
+    options.sep = config.sep.clone()
+    options.justify = config.justify.clone()
+    options.overflow = config.overflow.clone()
+    options.no_wrap = config.no_wrap ?? false
+    if config.soft_wrap ?? c.settings.soft_wrap {
+        options.no_wrap = true
+        if options.overflow.is_empty() { options.overflow = "ignore" }
+    }
+    let rendered = if config.emoji.is_some() || config.markup.is_some() || config.highlight.is_some() {
+        let target = c.clone()
+        target.emoji = config.emoji ?? c.emoji
+        target.markup = config.markup ?? c.markup
+        target.highlight = config.highlight ?? c.highlight
+        options.markup = target.markup
+        options.highlight = target.highlight
+        objects.__rich_console__(target,options)?
+    } else { objects.__rich_console__(c,options)? }
+    if config.end != "\n" { rendered.end = config.end.clone() }
+    if !config.style.is_empty() { rendered.stylize_before(config.style,0,.None) }
+    if !c.settings.style.is_empty() { rendered.stylize_before(c.settings.style,0,.None) }
+    if config.new_line_start && rendered.plain.contains("\n") { c.line(1)? }
+    if c.hooks.is_empty() { c.print_text(rendered)?; return }
+    let items: Vec<rich.text.Text> = [move rendered]
+    for hook in c.hooks { items = hook.process_renderables(items) }
+    for item in items { c.print_text(item)? }
 }
 
 pub fn Console.out(mut c: Console, text: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
     emit(mut c, "$text\n", "$text\n")?
 }
 
-pub fn Console.line(mut c: Console, count: u64) needs { std.sys.Stdio } fails { std.sys.IoError } {
+pub fn Console.line(mut c: Console, count: u64 = 1) needs { std.sys.Stdio } fails { std.sys.IoError } {
     let value = std.text.repeat("\n", count)
     emit(mut c, value, value)?
 }
 
-pub fn Console.export_text(mut c: Console, clear: bool, styles: bool) -> str {
+pub fn Console.export_text(mut c: Console, clear: bool = true, styles: bool = false) -> str {
     let output = if styles { c.styled.clone() } else { c.recorded.clone() }
     if clear { c.styled = ""; c.recorded = ""; c.recorded_segments.clear() }
     output
 }
 
-pub fn Console.save_text(mut c: Console, path: str, clear: bool, styles: bool) needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn Console.save_text(mut c: Console, path: str, clear: bool = true, styles: bool = false) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.write_text(path, c.export_text(clear, styles))?
 }
 
@@ -162,9 +294,180 @@ test "capture styled text and nested tags" {
     }
 }
 
+// Function callbacks remain local to a console. The shared state only holds
+// portable values so that it can cross Blood service boundaries.
+pub struct ConsoleSnapshot {
+    priv file: i32
+    priv term: str
+    priv encoding: str
+    priv buffer: str
+    priv buffer_index: u64
+    priv live_stack: Vec<bool>
+    priv width: u64
+    priv height: u64
+    priv color_system: str
+    priv force_terminal: bool
+    priv legacy_windows: bool
+    priv markup: bool
+    priv emoji: bool
+    priv highlight: bool
+    priv record: bool
+    priv quiet: bool
+    priv no_color: bool
+    priv themes: rich.theme.ThemeStack
+    priv input_buffer: str
+    priv captures: Vec<str>
+    priv recorded_segments: Vec<rich.segment.Segment>
+    priv recorded: str
+    priv styled: str
+    priv alt_screen: bool
+    priv force_jupyter: bool
+    priv force_interactive: Option<bool>
+    priv soft_wrap: bool
+    priv theme: Option<rich.theme.Theme>
+    priv stderr: bool
+    priv style: str
+    priv tab_size: u64
+    priv emoji_variant: str
+    priv log_time: bool
+    priv log_path: bool
+    priv log_time_format: str
+    priv safe_box: bool
+    priv _environ: Map<str,str>
+}
+
+pub fn Console.snapshot(c: Console) -> ConsoleSnapshot {
+    ConsoleSnapshot {
+        file: c.file.clone(),
+        term: c.term.clone(),
+        encoding: c.encoding.clone(),
+        buffer: c.buffer.clone(),
+        buffer_index: c.buffer_index.clone(),
+        live_stack: c.live_stack.clone(),
+        width: c.width.clone(),
+        height: c.height.clone(),
+        color_system: c.color_system.clone(),
+        force_terminal: c.force_terminal.clone(),
+        legacy_windows: c.legacy_windows.clone(),
+        markup: c.markup.clone(),
+        emoji: c.emoji.clone(),
+        highlight: c.highlight.clone(),
+        record: c.record.clone(),
+        quiet: c.quiet.clone(),
+        no_color: c.no_color.clone(),
+        themes: c.themes.clone(),
+        input_buffer: c.input_buffer.clone(),
+        captures: c.captures.clone(),
+        recorded_segments: c.recorded_segments.clone(),
+        recorded: c.recorded.clone(),
+        styled: c.styled.clone(),
+        alt_screen: c.alt_screen.clone(),
+        force_jupyter: c.settings.force_jupyter.clone(),
+        force_interactive: c.settings.force_interactive.clone(),
+        soft_wrap: c.settings.soft_wrap.clone(),
+        theme: c.settings.theme.clone(),
+        stderr: c.settings.stderr.clone(),
+        style: c.settings.style.clone(),
+        tab_size: c.settings.tab_size.clone(),
+        emoji_variant: c.settings.emoji_variant.clone(),
+        log_time: c.settings.log_time.clone(),
+        log_path: c.settings.log_path.clone(),
+        log_time_format: c.settings.log_time_format.clone(),
+        safe_box: c.settings.safe_box.clone(),
+        _environ: c.settings._environ.clone(),
+    }
+}
+pub fn ConsoleSnapshot.restore(state: ConsoleSnapshot) -> Console {
+    let c = Console.new()
+    c.file = state.file.clone()
+    c.term = state.term.clone()
+    c.encoding = state.encoding.clone()
+    c.buffer = state.buffer.clone()
+    c.buffer_index = state.buffer_index.clone()
+    c.live_stack = state.live_stack.clone()
+    c.width = state.width.clone()
+    c.height = state.height.clone()
+    c.color_system = state.color_system.clone()
+    c.force_terminal = state.force_terminal.clone()
+    c.legacy_windows = state.legacy_windows.clone()
+    c.markup = state.markup.clone()
+    c.emoji = state.emoji.clone()
+    c.highlight = state.highlight.clone()
+    c.record = state.record.clone()
+    c.quiet = state.quiet.clone()
+    c.no_color = state.no_color.clone()
+    c.themes = state.themes.clone()
+    c.input_buffer = state.input_buffer.clone()
+    c.captures = state.captures.clone()
+    c.recorded_segments = state.recorded_segments.clone()
+    c.recorded = state.recorded.clone()
+    c.styled = state.styled.clone()
+    c.alt_screen = state.alt_screen.clone()
+    c.settings.force_jupyter = state.force_jupyter.clone()
+    c.settings.force_interactive = state.force_interactive.clone()
+    c.settings.soft_wrap = state.soft_wrap.clone()
+    c.settings.theme = state.theme.clone()
+    c.settings.stderr = state.stderr.clone()
+    c.settings.style = state.style.clone()
+    c.settings.tab_size = state.tab_size.clone()
+    c.settings.emoji_variant = state.emoji_variant.clone()
+    c.settings.log_time = state.log_time.clone()
+    c.settings.log_path = state.log_path.clone()
+    c.settings.log_time_format = state.log_time_format.clone()
+    c.settings.safe_box = state.safe_box.clone()
+    c.settings._environ = state._environ.clone()
+    c
+}
+
 namespace rich
-pub fn get_console() -> rich.console.Console { rich.console.Console.new() }
-pub fn print<T: rich.console.ConsoleRenderable>(text: T) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+pub service ConsoleState default DefaultConsole {
+    fn current() -> rich.console.Console
+    fn save(console: rich.console.Console)
+}
+pub service ConsoleConfiguration {
+    fn replace(console: rich.console.Console)
+}
+pub layer DefaultConsole: ConsoleState {
+    fn current() -> rich.console.Console { rich.console.Console.new() }
+    fn save(console: rich.console.Console) {}
+}
+priv fn shared_console() -> std.sync.Shared<std.sync.Mutex<rich.console.ConsoleSnapshot>> {
+    std.sync.Shared.new_mutex<rich.console.ConsoleSnapshot>(rich.console.Console.new().snapshot())
+}
+pub layer ConfiguredConsole: ConsoleState, ConsoleConfiguration {
+    let state: std.sync.Shared<std.sync.Mutex<rich.console.ConsoleSnapshot>> = shared_console()
+    fn current() -> rich.console.Console {
+        let result = rich.console.Console.new()
+        std.sync.Shared.with_mutex<rich.console.ConsoleSnapshot, ()>(state, |mut c: rich.console.ConsoleSnapshot| {
+            result = c.restore()
+        })
+        result
+    }
+    fn replace(console: rich.console.Console) {
+        std.sync.Shared.with_mutex<rich.console.ConsoleSnapshot, ()>(state, |mut c: rich.console.ConsoleSnapshot| { c = console.snapshot() })
+    }
+    fn save(console: rich.console.Console) {
+        std.sync.Shared.with_mutex<rich.console.ConsoleSnapshot, ()>(state, |mut c: rich.console.ConsoleSnapshot| { c = console.snapshot() })
+    }
+}
+pub fn reconfigure(console: rich.console.Console) needs { ConsoleConfiguration } { ConsoleConfiguration.replace(console) }
+pub fn get_console() -> rich.console.Console needs { ConsoleState } { ConsoleState.current() }
+pub fn print<T: rich.console.ConsoleRenderable>(objects: T, config: rich.console.PrintOptions = rich.console.PrintOptions {}) needs { std.sys.Stdio, ConsoleState } fails { std.sys.IoError, rich.errors.MarkupError } {
     let console = get_console()
-    console.print(text)?
+    console.print(objects,config)?
+    ConsoleState.save(console)
+}
+
+test "configured console persists captures across top level print calls" {
+    provide { std.sys.Host, ConfiguredConsole } {
+        let c = get_console()
+        c.width = 5
+        c.begin_capture()
+        reconfigure(c)
+        rich.print("hello world")?
+        rich.print("again")?
+        let saved = get_console()
+        assert saved.width == 5
+        assert saved.end_capture() == "hello\nworld\nagain\n"
+    }
 }

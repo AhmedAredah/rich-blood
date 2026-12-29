@@ -42,3 +42,28 @@ impl ConsoleRenderable for rich.emoji.Emoji {
         rich.text.Text { plain: value.char.clone(), style: value.style.clone() }
     }
 }
+
+impl<T: ConsoleRenderable> ConsoleRenderable for Vec<T> {
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let elements: Vec<rich.text.Text> = []
+        for item in value {
+            let text = item.__rich_console__(console,options)?
+            elements.push(move text)
+        }
+        let separator = rich.text.Text.new(options.sep)
+        let joined = separator.join(elements)
+        layout_text(joined,console,options)
+    }
+}
+
+test "separated objects, custom endings and named style overrides" {
+    provide { std.sys.Host } {
+        let c = Console.new(highlight: false)
+        let items: Vec<str> = ["left","right"]
+        c.begin_capture()
+        c.print(items,sep: " | ",end: " !")?
+        assert c.end_capture() == "left | right !"
+        let styled = c.render_str("example",style: "bold",justify: "center")?
+        assert styled.style == "bold" && styled.justify == "center"
+    }
+}

@@ -28,7 +28,7 @@ priv fn width(data: str, cp: u64) -> u64 {
     1
 }
 
-pub fn get_character_cell_size(character: str, unicode_version: str) -> u64 {
+pub fn get_character_cell_size(character: str, unicode_version: str = "auto") -> u64 {
     for c in character.chars() { return width(widths(resolve_version(unicode_version)), c.to_u64()) }
     0
 }
@@ -40,7 +40,7 @@ priv fn offsets(text: str) -> Vec<u64> {
     out
 }
 
-pub fn split_graphemes(text: str, unicode_version: str) -> (Vec<CellSpan>, u64) {
+pub fn split_graphemes(text: str, unicode_version: str = "auto") -> (Vec<CellSpan>, u64) {
     let version = resolve_version(unicode_version)
     let data = widths(version)
     let wide = selectors(version)
@@ -75,7 +75,7 @@ pub fn split_graphemes(text: str, unicode_version: str) -> (Vec<CellSpan>, u64) 
     (spans, total)
 }
 
-pub fn cell_len(text: str, unicode_version: str) -> u64 {
+pub fn cell_len(text: str, unicode_version: str = "auto") -> u64 {
     if text.contains("‍") || text.contains("️") { return split_graphemes(text, unicode_version).1 }
     let data = widths(resolve_version(unicode_version))
     let total: u64 = 0
@@ -83,9 +83,9 @@ pub fn cell_len(text: str, unicode_version: str) -> u64 {
     total
 }
 
-pub fn cached_cell_len(text: str, unicode_version: str) -> u64 { cell_len(text, unicode_version) }
+pub fn cached_cell_len(text: str, unicode_version: str = "auto") -> u64 { cell_len(text, unicode_version) }
 
-pub fn split_text(text: str, cell_position: i64, unicode_version: str) -> (str, str) {
+pub fn split_text(text: str, cell_position: i64, unicode_version: str = "auto") -> (str, str) {
     if cell_position <= 0 { return ("", text.clone()) }
     let limit = cell_position.to_u64()
     let indices = offsets(text)
@@ -104,7 +104,7 @@ pub fn split_text(text: str, cell_position: i64, unicode_version: str) -> (str, 
     (text.clone(), "")
 }
 
-pub fn set_cell_size(text: str, total: u64, unicode_version: str) -> str {
+pub fn set_cell_size(text: str, total: u64, unicode_version: str = "auto") -> str {
     if total == 0 { return "" }
     let size = cell_len(text, unicode_version)
     if size > total { return split_text(text, total.to_i64(), unicode_version).0 }
@@ -113,7 +113,7 @@ pub fn set_cell_size(text: str, total: u64, unicode_version: str) -> str {
     out
 }
 
-pub fn chop_cells(text: str, width: u64, unicode_version: str) -> Vec<str> {
+pub fn chop_cells(text: str, width: u64, unicode_version: str = "auto") -> Vec<str> {
     let out: Vec<str> = []
     let indices = offsets(text)
     let result = split_graphemes(text, unicode_version)
@@ -184,7 +184,7 @@ pub fn VERSION_ORDER() -> Vec<(u64,u64,u64)> {
     }
     order
 }
-pub fn load(unicode_version: str) -> rich.cells.CellTable needs { std.sys.Env } {
+pub fn load(unicode_version: str = "auto") -> rich.cells.CellTable needs { std.sys.Env } {
     let version = if unicode_version == "auto" { std.sys.Env.var("UNICODE_VERSION") ?? "latest" } else { unicode_version.clone() }
     rich.cells.cell_table(version)
 }

@@ -39,7 +39,7 @@ impl rich.console.ConsoleRenderable for Rule {
 }
 
 namespace rich.console
-pub fn Console.rule(mut c: Console, title: str) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
+pub fn Console.rule(mut c: Console, title: str = "") needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
     c.print(rich.rule.Rule { title: title.clone() })?
 }
 
@@ -53,7 +53,7 @@ test "rule with centered title" {
 }
 
 namespace rich.rule
-pub fn Rule.new(title: str, characters: str, style: str, end: str, align: str) -> Rule fails { InvalidRule } {
+pub fn Rule.new(title: str = "", characters: str = "─", style: str = "rule.line", end: str = "\n", align: str = "center") -> Rule fails { InvalidRule } {
     if rich.cells.cell_len(characters,"auto") == 0 || (align != "left" && align != "center" && align != "right") { fail InvalidRule {} }
     Rule { title: title.clone(), characters: characters.clone(), style: style.clone(), end: end.clone(), align: align.clone() }
 }
