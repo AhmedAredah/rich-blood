@@ -1,5 +1,6 @@
 namespace rich.console
 pub fn Console.control(mut c: Console, control: rich.control.Control) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if c.legacy_windows && c.color_system.is_empty() { return }
     if c.is_terminal() && !c.is_dumb_terminal() { emit(mut c,"",control.text)? }
 }
 pub fn Console.bell(mut c: Console) needs { std.sys.Stdio } fails { std.sys.IoError } { c.control(rich.control.Control.bell())? }

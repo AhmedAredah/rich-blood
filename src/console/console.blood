@@ -158,6 +158,7 @@ pub fn Console.begin_capture(mut c: Console) { c.captures.push("") }
 pub fn Console.end_capture(mut c: Console) -> str { c.captures.pop() ?? "" }
 pub fn Console.is_jupyter(c: Console) -> bool { c.settings.force_jupyter }
 pub fn Console.is_interactive(c: Console) -> bool {
+    if c.legacy_windows && c.color_system.is_empty() { return false }
     if c.settings.force_interactive is .Some(value) { return value }
     let setting = c.settings._environ.lookup("TTY_INTERACTIVE") ?? ""
     if setting == "0" { return false }

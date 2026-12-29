@@ -42,6 +42,14 @@ Build the feature card with `blood build rich.demo.main -o ./rich-demo` and run 
 
 The optional package in [adapters/win32](adapters/win32) binds the legacy Windows console operations to Kernel32. Add it to the workspace as `rich_win32`, alongside `rich`. An application using this adapter declares `Dep { name: "rich_win32", allow_ffi: true }`. Provide `rich_win32.Kernel` and `rich_win32.Native` at the application entry point for calls to `rich._win32_console.LegacyWindowsTerm` and `rich._windows_renderer.legacy_windows_render`. The ordinary Rich dependency needs no FFI permission.
 
+For automatic dispatch in a Windows application, use the following inside the provider scope. The adapter checks the destination handle, writes ANSI for virtual terminals, translates segments to Kernel32 calls on legacy consoles and strips styling and controls when redirected. The caller owns the segment buffer. The adapter writes it directly, outside console recording and capture.
+
+```blood
+let console = rich.console.Console.from_environment()
+let segments = console.render(rich.text.Text.new("Ready", "bold green"))?
+rich._windows_renderer.windows_render(segments,console)?
+```
+
 Run `python tools/windows_adapter.py` to type-check the two packages in a separate workspace and exercise the adapter tests. On Linux these tests check coordinate packing and the unsupported-platform error. With Clang installed, add `--cross` to compile a consumer for x86-64 Windows, check all ten Kernel32 calls in the emitted IR and assemble the Windows object files. The cross-compilation probe is never executed. On Windows with an attached terminal, the same tool builds and runs a separate read-only probe of console mode, screen geometry and cursor information. Other platforms type-check that probe. The main test suite also checks rendering against a simulated 80-column console.
 
 For a full local review, run `python tools/verify.py`. It regenerates data, reference output and API reports in a temporary directory, checks for drift, then runs the compiler, linter, native tests and isolated application builds. Use `--references-only` to check the generated files without compiling.

@@ -3,15 +3,16 @@ namespace rich._win32_console
 // A fixed 80-column screen with its cursor on row 3, column 5.
 priv layer TestScreen: Win32 {
     fn standard_handle(id: i32) -> u64 fails { LegacyWindowsError } {
-        assert id == STDOUT
-        42
+        assert id == STDOUT || id == -12
+        if id == -12 { 43 } else { 42 }
     }
     fn mode(handle: u64) -> u32 fails { LegacyWindowsError } {
-        assert handle == 42
+        if handle == 43 { return 0 }
+        if handle != 42 { fail LegacyWindowsError { operation: "GetConsoleMode" } }
         ENABLE_VIRTUAL_TERMINAL_PROCESSING
     }
     fn buffer(handle: u64) -> CONSOLE_SCREEN_BUFFER_INFO fails { LegacyWindowsError } {
-        assert handle == 42
+        assert handle == 42 || handle == 43
         let size = COORD { x: 80, y: 25 }
         CONSOLE_SCREEN_BUFFER_INFO {
             dwSize: size, dwCursorPosition: COORD { x: 5, y: 3 },
@@ -29,7 +30,7 @@ priv layer TestScreen: Win32 {
         length
     }
     fn set_attribute(handle: u64, attributes: u16) fails { LegacyWindowsError } {
-        assert handle == 42 && (attributes == 4 || attributes == 7)
+        assert (handle == 42 || handle == 43) && (attributes == 4 || attributes == 7)
     }
     fn set_position(handle: u64, point: COORD) fails { LegacyWindowsError } {
         assert handle == 42 && point.x == 8 && point.y == 2
@@ -60,5 +61,43 @@ test "legacy rendering translates controls and uses screen buffer geometry" {
         ]
         rich._windows_renderer.legacy_windows_render(segments,term)?
         assert (try term.set_title(std.text.repeat("x",255))).is_err()
+    }
+}
+
+test "Windows dispatch distinguishes VT, legacy stderr and redirected output" {
+    provide { TestScreen, std.sys.Stdio.Capture } {
+        assert rich._windows_renderer.output_mode(42) == .VirtualTerminal
+        assert rich._windows_renderer.output_mode(43) == .Legacy
+        assert rich._windows_renderer.output_mode(0) == .Redirected
+        let c = rich.console.Console.new(force_terminal: .Some(true),color_system: "standard")
+        let buffer: Vec<rich.segment.Segment> = [
+            rich.control.Control.move_to(9,3).segment(),
+            rich.segment.Segment { text: "red",style: "red" }
+        ]
+        rich._windows_renderer.windows_render(buffer,c)?
+        let err = rich.console.Console.new(stderr: true)
+        assert !err.is_terminal() && err.windows_output(43).0 == .Legacy
+        let carriage = rich.control.Control.new([rich.segment.ControlCode { code: .CARRIAGE_RETURN }])
+        rich._windows_renderer.windows_render([carriage.segment(),rich.segment.Segment { text: "red",style: "red" }],err)?
+        let redirected = rich.console.Console.new(force_terminal: .Some(false))
+        rich._windows_renderer.windows_render(buffer,redirected)?
+        let output = std.sys.Stdio.Capture.stdout_text()?
+        let move_text = buffer[0].text.clone()
+        assert output == "$move_text\x1b[31mred\x1b[0mred"
+        assert std.sys.Stdio.Capture.stderr_text()? == "\rred"
+    }
+}
+
+test "explicitly disabled color stays off for both Windows backends" {
+    provide { TestScreen, std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(color_system: "")
+        let buffer: Vec<rich.segment.Segment> = [rich.segment.Segment { text: "blue",style: "blue" }]
+        assert c.windows_output(42).1.is_empty()
+        assert c.windows_output(43).1.is_empty()
+        rich._windows_renderer.windows_render(buffer,c)?
+        c.file = 2
+        rich._windows_renderer.windows_render(buffer,c)?
+        assert std.sys.Stdio.Capture.stdout_text()? == "blue"
+        assert std.sys.Stdio.Capture.stderr_text()? == "blue"
     }
 }

@@ -146,10 +146,10 @@ pub fn LegacyWindowsTerm.move_cursor_to(term: LegacyWindowsTerm, new_position: W
 }
 
 priv fn erase(term: LegacyWindowsTerm, mode: u64) needs { Win32 } fails { LegacyWindowsError } {
-    let pos = term.cursor_position()?
-    let size = term.screen_size()?
-    let start = WindowsCoordinates { row: pos.row, col: if mode == 0 { pos.col } else { 0 } }
-    let length = if mode == 1 { pos.col } else { size.col-start.col }
+    let screen = GetConsoleScreenBufferInfo(term.handle)?
+    let pos = screen.dwCursorPosition
+    let start = WindowsCoordinates { row: pos.y, col: if mode == 0 { pos.x } else { 0 } }
+    let length = if mode == 1 { pos.x } else { screen.dwSize.x-start.col }
     if length <= 0 { return }
     let _ = FillConsoleOutputCharacter(term.handle," ",length.to_u32(),start)?
     let _ = FillConsoleOutputAttribute(term.handle,term.default_text & 119,length.to_u32(),start)?
@@ -197,11 +197,18 @@ test "legacy text colors reorder ANSI bits and retain intensity" {
 
 namespace rich._windows_renderer
 pub fn legacy_windows_render(buffer: Vec<rich.segment.Segment>, term: rich._win32_console.LegacyWindowsTerm) needs { rich._win32_console.Win32,std.sys.Stdio } fails { rich._win32_console.LegacyWindowsError,std.sys.IoError } {
-    let console = rich.console.Console.new()
+    write_legacy(buffer,term,rich.console.Console.new(),true)?
+}
+
+priv fn write_legacy(buffer: Vec<rich.segment.Segment>, term: rich._win32_console.LegacyWindowsTerm, console: rich.console.Console, styled: bool) needs { rich._win32_console.Win32,std.sys.Stdio } fails { rich._win32_console.LegacyWindowsError,std.sys.IoError } {
     for segment in buffer {
         if !segment.is_control() {
-            if segment.style.is_empty() { term.write_text(segment.text)? }
-            else { term.write_styled(segment.text,console.get_style(segment.style) ?? rich.style.Style.null())? }
+            if !styled || segment.style.is_empty() { term.write_text(segment.text)? }
+            else {
+                let style = console.get_style(segment.style) ?? rich.style.Style.null()
+                if console.no_color { style = style.without_color() }
+                term.write_styled(segment.text,style)?
+            }
             continue
         }
         for control in segment.control {
@@ -230,4 +237,56 @@ pub fn legacy_windows_render(buffer: Vec<rich.segment.Segment>, term: rich._win3
             }
         }
     }
+}
+
+// Query the mode of the destination handle. Standard output and standard
+// error may point to different devices.
+@derive(Copy, Eq)
+pub enum OutputMode { Redirected, VirtualTerminal, Legacy }
+
+pub fn output_mode(handle: u64) -> OutputMode needs { rich._win32_console.Win32 } {
+    let .Ok(mode) = try rich._win32_console.GetConsoleMode(handle) else { return .Redirected }
+    if (mode & rich._win32_console.ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0 { .VirtualTerminal } else { .Legacy }
+}
+
+namespace rich.console
+pub fn Console.windows_output(c: Console, handle: u64) -> (rich._windows_renderer.OutputMode,str) needs { rich._win32_console.Win32 } {
+    let term = std.text.ascii_lower_str(c.term)
+    if term == "dumb" || term == "unknown" { return (.Redirected,"") }
+    if !(c.settings.force_terminal ?? true) { return (.Redirected,"") }
+    if c.settings.force_terminal.is_none() && (c.settings._environ.lookup("TTY_COMPATIBLE") ?? "") == "0" { return (.Redirected,"") }
+    let mode = rich._windows_renderer.output_mode(handle)
+    let system = if mode == .Redirected { "" }
+        else if c.settings.color_system != "auto" { c.color_system.clone() }
+        else if mode == .Legacy { "windows" }
+        else if c.legacy_windows || c.color_system.is_empty() { "256" }
+        else { c.color_system.clone() }
+    (mode,move system)
+}
+
+namespace rich._windows_renderer
+pub fn windows_render(buffer: Vec<rich.segment.Segment>, console: rich.console.Console) needs { rich._win32_console.Win32,std.sys.Stdio } fails { rich._win32_console.LegacyWindowsError,std.sys.IoError } {
+    if console.quiet || buffer.is_empty() { return }
+    let handle = rich._win32_console.GetStdHandle(if console.file == 2 { -12 } else { -11 })?
+    let destination = console.windows_output(handle)
+    let mode = destination.0
+    if mode == .Legacy {
+        let screen = rich._win32_console.GetConsoleScreenBufferInfo(handle)?
+        let term = rich._win32_console.LegacyWindowsTerm { file: console.file, handle, default_text: screen.wAttributes }
+        write_legacy(buffer,term,console,!destination.1.is_empty())?
+        return
+    }
+    let text = ""
+    for segment in buffer {
+        if mode == .Redirected {
+            if !segment.is_control() { text.push(segment.text) }
+        } else if segment.is_control() { text.push(segment.text) }
+        else {
+            let style = console.get_style(segment.style) ?? rich.style.Style.null()
+            if console.no_color { style = style.without_color() }
+            text.push(style.render(segment.text,destination.1,false))
+        }
+    }
+    if console.file == 2 { std.sys.Stdio.write_err_bytes(text)? }
+    else { std.sys.Stdio.write_out(text)? }
 }

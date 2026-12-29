@@ -79,7 +79,43 @@ pub fn Console.from_environment() -> Console needs { std.sys.Stdio,std.sys.Env }
     for name in names {
         if std.sys.Env.var(name) is .Some(value) { settings._environ.insert(name.clone(),value.clone()) }
     }
-    resolve_console(settings,std.sys.Stdio.is_tty(1))
+    let tty = std.sys.Stdio.is_tty(1)
+    if WINDOWS { return windows_environment(settings,tty,get_windows_console_features()) }
+    resolve_console(settings,tty)
+}
+
+priv fn windows_environment(settings: ConsoleSettings, tty: bool, features: rich._windows.WindowsConsoleFeatures) -> Console {
+    let detected = settings.clone()
+    detected.legacy_windows = !features.vt && !settings.force_jupyter
+    let c = resolve_console(detected,tty)
+    if settings.color_system == "auto" && !c.is_jupyter() && c.is_terminal() && !c.is_dumb_terminal() {
+        // Without the optional Kernel32 renderer a legacy console accepts plain text.
+        c.color_system = if !features.vt { "" } else if features.truecolor { "truecolor" } else { "256" }
+    }
+    c
+}
+
+test "environment console respects Windows terminal features and redirected output" {
+    let legacy = rich._windows.features(0,10,19045)
+    let modern = rich._windows.features(4,10,19045)
+    let old = rich._windows.features(4,10,14393)
+    let settings = ConsoleSettings {}
+    let c = windows_environment(settings,true,legacy)
+    assert c.legacy_windows && c.color_system.is_empty() && c.width == 79
+    assert !c.is_interactive()
+    assert windows_environment(settings,true,modern).color_system == "truecolor"
+    assert windows_environment(settings,true,old).color_system == "256"
+    assert windows_environment(settings,false,modern).color_system.is_empty()
+    settings.color_system = "standard"
+    assert windows_environment(settings,true,modern).color_system == "standard"
+    provide { std.sys.Stdio.Capture } {
+        c.control(rich.control.Control.home())?
+        let home = rich.control.Control.home()
+        assert home.__rich_console__(c,c.options())?.plain.is_empty()
+        c.print(home)?
+        c.print("[bold red]text[/]")?
+        assert std.sys.Stdio.Capture.stdout_text()? == "text\n"
+    }
 }
 
 test "nested console buffers flush once to the selected stream" {
