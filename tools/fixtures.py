@@ -352,7 +352,7 @@ for terminal in (False, True):
         lines.extend(
             [
                 "    provide { std.sys.Stdio.Capture } {",
-                f'        let c = rich.console.Console.new(width: 14,force_terminal: {str(terminal).lower()},highlight: false,color_system: "")',
+                f'        let c = rich.console.Console.new(width: 14,force_terminal: .Some({str(terminal).lower()}),highlight: false,color_system: "")',
                 '        let columns: Vec<rich.progress.ColumnSpec> = [.Text(rich.progress.TextColumn.new("{task.description}"))]',
                 f"        let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: {str(transient).lower()})",
                 '        let task = p.add_task("ready",true,.Some(2.0))',

@@ -102,27 +102,35 @@ pub fn RichHandler.render_message(h: RichHandler, record: LogRecord, message: st
     result
 }
 
-pub fn RichHandler.render(mut h: RichHandler, record: LogRecord, traceback: Option<rich.traceback.Traceback>, message_renderable: rich.text.Text) -> rich.text.Text fails { rich.errors.MarkupError } {
-    let output = rich.text.Text {}
+pub fn RichHandler.render(mut h: RichHandler, record: LogRecord, traceback: Option<rich.traceback.Traceback>, message_renderable: rich.text.Text) -> rich.table.Table fails { rich.errors.MarkupError } {
+    let table = rich.table.Table.grid([],[0,1])
+    table.expand = true
+    let cells: Vec<rich.text.Text> = []
     if h.show_time {
-        let time = if h.omit_repeated_times && h.last_time == record.time { std.text.repeat(" ",record.time.len()) } else { record.time.clone() }
+        let time = if h.omit_repeated_times && h.last_time == record.time { std.text.repeat(" ",rich.cells.cell_len(record.time,"auto")) } else { record.time.clone() }
         h.last_time = record.time.clone()
-        output.append("$time ","log.time")
+        table.add_column("",style: "log.time")
+        cells.push(rich.text.Text.new(time))
     }
-    if h.show_level { output.append_text(h.get_level_text(record)); output.append(" ","") }
-    output.append_text(message_renderable)
-    if h.show_path && !record.pathname.is_empty() {
-        let parts = record.pathname.split("/")
-        let tail = "${parts[parts.len()-1]}:${record.lineno}"
-        let used = output.cell_len()+rich.cells.cell_len(tail,"auto")
-        output.pad_right(if used < h.console.width { h.console.width-used } else { 1 }," ")
-        output.append(tail,"log.path")
+    if h.show_level {
+        table.add_column("",style: "log.level",width: .Some(8))
+        cells.push(h.get_level_text(record))
     }
+    table.add_column("",ratio: .Some(1),style: "log.message",overflow: "fold")
+    let message = message_renderable.clone()
     if traceback is .Some(report) {
-        output.append("\n","")
-        output.append_text(report.__rich_console__(h.console,h.console.options())?)
+        message.append("\n")
+        message.append_text(report.__rich_console__(h.console,h.console.options())?)
     }
-    output
+    cells.push(move message)
+    if h.show_path && !record.pathname.is_empty() {
+        let path = record.pathname.replace("\\","/")
+        let parts = path.split("/")
+        table.add_column("",style: "log.path")
+        cells.push(rich._log_render.source_path(parts[parts.len()-1],record.lineno,if h.enable_link_path { path.clone() } else { "" }))
+    }
+    table.add_row(cells)
+    table
 }
 
 pub fn RichHandler.emit(mut h: RichHandler, record: LogRecord) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, rich.errors.MarkupError } {
@@ -145,7 +153,7 @@ pub fn RichHandler.emit(mut h: RichHandler, record: LogRecord) needs { std.sys.S
         }
     }
     let output = h.render(item,exception,message)?
-    h.console.print_text(output)?
+    h.console.print(output)?
 }
 
 namespace rich.console
@@ -209,13 +217,22 @@ test "level formatting and repeated log times" {
     let h = rich.logging.RichHandler.new(show_path: false)
     let record = rich.logging.LogRecord { time: "[10:00]", message: "GET /" }
     let msg = h.render_message(record,record.message)?
-    assert h.render(record,.None,msg)?.plain == "[10:00] INFO     GET /"
-    assert h.render(record,.None,msg)?.plain == "        INFO     GET /"
+    assert h.render(record,.None,msg)?.__rich_console__(h.console,h.console.options())?.plain.trim_end() == "[10:00] INFO     GET /"
+    assert h.render(record,.None,msg)?.__rich_console__(h.console,h.console.options())?.plain.trim_end() == "        INFO     GET /"
     assert msg.spans[0].style == "repr.path"
     assert msg.spans[1].style == "logging.keyword"
 }
 
 namespace rich._log_render
+pub fn source_path(path: str, line_no: u64, link_path: str) -> rich.text.Text {
+    let text = rich.text.Text.new(path,if link_path.is_empty() { "" } else { "link file://$link_path" })
+    if line_no != 0 {
+        text.append(":")
+        text.append("$line_no",if link_path.is_empty() { "" } else { "link file://$link_path#$line_no" })
+    }
+    text
+}
+
 pub struct LogRender {
     pub show_time: bool = true
     pub show_level: bool = false
@@ -256,13 +273,7 @@ pub fn LogRender.__call__<T: rich.console.ConsoleRenderable>(mut log: LogRender,
     cells.push(std.text.join(messages,"\n"))
     if log.show_path && !path.is_empty() {
         table.add_column("",style: "log.path")
-        let source = rich.text.Text.new(path,if link_path.is_empty() { "" } else { "link file://$link_path" })
-        if line_no is .Some(n) {
-            if n != 0 {
-                source.append(":")
-                source.append("$n",if link_path.is_empty() { "" } else { "link file://$link_path#$n" })
-            }
-        }
+        let source = source_path(path,line_no ?? 0,link_path)
         cells.push(source.markup())
     }
     table.add_row(cells)
@@ -278,5 +289,35 @@ test "log grid places a level, a message group and source location in separate c
         assert table.columns[0].cells[0] == "INFO"
         assert table.columns[1].cells[0] == "first\nsecond"
         assert table.columns[2].cells[0] == "demo.py:12"
+    }
+}
+
+namespace rich.logging
+test "path links can be disabled independently of the path" {
+    let c = rich.console.Console.new(width: 20,force_terminal: .Some(true),color_system: "standard")
+    let h = RichHandler.new(console: c,show_time: false,show_level: false,enable_link_path: false)
+    let record = LogRecord { pathname: "/tmp/foo.py", lineno: 42, message: "ok" }
+    let message = rich.text.Text.new("ok")
+    let plain = h.render(record,.None,message)?.__rich_console__(h.console,h.console.options())?
+    assert h.console.format(plain) == "ok         \x1b[2mfoo.py:42\x1b[0m"
+    h.enable_link_path = true
+    let linked = h.render(record,.None,message)?.__rich_console__(h.console,h.console.options())?
+    let result = h.console.format(linked)
+    assert result.contains(";file:///tmp/foo.py\x1b")
+    assert result.contains(";file:///tmp/foo.py#42\x1b")
+}
+
+test "log path reserves its own column while long messages fold" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 15,color_system: "")
+        let h = RichHandler.new(console: c,show_time: false,show_level: false,enable_link_path: false)
+        let record = LogRecord { pathname: "/tmp/foo.py", lineno: 42, message: "abcdefghij" }
+        h.console.begin_capture()
+        h.emit(record)?
+        assert h.console.end_capture() == "abcde foo.py:42\nfghij          \n"
+        h.show_path = false
+        h.console.begin_capture()
+        h.emit(record)?
+        assert h.console.end_capture() == "abcdefghij     \n"
     }
 }

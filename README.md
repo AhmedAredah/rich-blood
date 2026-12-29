@@ -42,7 +42,7 @@ Build the feature card with `blood build rich.demo.main -o ./rich-demo` and run 
 
 The optional package in [adapters/win32](adapters/win32) binds the legacy Windows console operations to Kernel32. Add it to the workspace as `rich_win32`, alongside `rich`. An application using this adapter declares `Dep { name: "rich_win32", allow_ffi: true }`. Provide `rich_win32.Kernel` and `rich_win32.Native` at the application entry point for calls to `rich._win32_console.LegacyWindowsTerm` and `rich._windows_renderer.legacy_windows_render`. The ordinary Rich dependency needs no FFI permission.
 
-Run `python tools/windows_adapter.py` to type-check the two packages in a separate workspace and exercise the adapter tests. On Linux these tests check coordinate packing and the unsupported-platform error. A Windows run is still required for the Kernel32 calls.
+Run `python tools/windows_adapter.py` to type-check the two packages in a separate workspace and exercise the adapter tests. On Linux these tests check coordinate packing and the unsupported-platform error. With Clang installed, add `--cross` to compile a consumer for x86-64 Windows, check all ten Kernel32 calls in the emitted IR and assemble the Windows object files. The probe is never executed. A Windows run is still required for the Kernel32 calls.
 
 For a full local review, run `python tools/verify.py`. It regenerates data, reference output and API reports in a temporary directory, checks for drift, then runs the compiler, linter, native tests and isolated application builds. Use `--references-only` to check the generated files without compiling.
 
@@ -55,3 +55,7 @@ Run `python tools/unicode_tables.py` to compare the complete decoded Unicode dat
 The package manifest is at the repository root. Library code lives under [src](src), with the generated data in [src/generated](src/generated). Small unit tests live beside the implementation. The differential cases under [tests/reference](tests/reference) come from the pinned Python package. The optional Windows adapter has its own manifest. The [reference reports](docs/reference) record declarations and parameter differences separately from the behavioral checklist.
 
 Run `ruff check tools` and `ruff format --check tools` for the Python tooling. Run `python tools/benchmark.py` to build an isolated consumer and measure disjoint and overlapping styles on Unicode text. The benchmark checks segment boundaries and style precedence, warms up once and reports the median of nine runs for each size.
+
+## Notebook integration
+
+Install `ipykernel` and `jupyter-client` alongside the reference dependencies and run `python tools/notebook.py`, or include it in the full suite with `python tools/verify.py --notebook`. The test builds a separate Blood application, compares its plain text and HTML at nine columns with Rich, and checks that a local IPython kernel publishes both representations unchanged. It does not exercise a browser frontend.

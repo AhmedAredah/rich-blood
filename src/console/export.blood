@@ -197,13 +197,11 @@ pub fn display(segments: Vec<rich.segment.Segment>, text: str) -> JupyterRendera
 
 pub fn JupyterRenderable.new(html: str, text: str) -> JupyterRenderable { JupyterRenderable { html: html.clone(), text: text.clone() } }
 pub struct JupyterMixin<T> { pub renderable: T }
-pub fn JupyterMixin._repr_mimebundle_<T: rich.console.ConsoleRenderable>(value: JupyterMixin<T>, include: Vec<str> = [], exclude: Vec<str> = []) -> Map<str,str> fails { rich.errors.MarkupError } {
-    let c = rich.console.Console.new()
-    c.width = rich.console.JUPYTER_DEFAULT_COLUMNS
-    c.height = rich.console.JUPYTER_DEFAULT_LINES
-    let text = value.renderable.__rich_console__(c,c.options())?
-    let segments = text.render(c,text.end)
-    display(segments,"${text.plain}${text.end}")._repr_mimebundle_(include,exclude)
+pub fn JupyterMixin._repr_mimebundle_<T: rich.console.ConsoleRenderable>(value: JupyterMixin<T>, include: Vec<str> = [], exclude: Vec<str> = []) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError } {
+    let c = rich.get_console()
+    let segments = c.render(value.renderable)?
+    let text = rich.text.from_segments(segments)
+    display(segments,c.format(text))._repr_mimebundle_(include,exclude)
 }
 pub service Display default NoDisplay {
     fn publish(bundle: Map<str,str>)
@@ -236,10 +234,12 @@ test "notebook print delegates to the configured console and handles options" {
 }
 
 test "notebook MIME representation honors includes and excludes" {
-    let wrapper = JupyterMixin<str> { renderable: "[bold]a < b[/]" }
-    let data = wrapper._repr_mimebundle_([],[])?
-    assert (data.lookup("text/plain") ?? "") == "a < b\n"
-    assert (data.lookup("text/html") ?? "").contains("a &lt; b")
-    assert !wrapper._repr_mimebundle_(["text/plain"],[])?.contains("text/html")
-    assert !wrapper._repr_mimebundle_([],["text/plain"])?.contains("text/plain")
+    provide { rich.ConfiguredConsole } {
+        let wrapper = JupyterMixin<str> { renderable: "[bold]a < b[/]" }
+        let data = wrapper._repr_mimebundle_([],[])?
+        assert (data.lookup("text/plain") ?? "") == "a < b\n"
+        assert (data.lookup("text/html") ?? "").contains("a &lt; b")
+        assert !wrapper._repr_mimebundle_(["text/plain"],[])?.contains("text/html")
+        assert !wrapper._repr_mimebundle_([],["text/plain"])?.contains("text/plain")
+    }
 }

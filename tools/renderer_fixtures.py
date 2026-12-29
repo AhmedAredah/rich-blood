@@ -44,7 +44,7 @@ def check(name, width, cases, *, ansi=False):
     )
     if ansi:
         lines[-2] = (
-            '        let c = rich.console.Console.new(force_terminal: true, color_system: "standard", highlight: false)'
+            '        let c = rich.console.Console.new(force_terminal: .Some(true), color_system: "standard", highlight: false)'
         )
     for expression, renderable in cases:
         with console.capture() as capture:
@@ -221,6 +221,57 @@ check(
     ansi=True,
 )
 
+from rich.screen import Screen
+from rich.styled import Styled
+from rich.text import Text
+
+check(
+    "padding and styled precedence",
+    5,
+    [
+        (
+            'rich.padding.Padding.new(rich.text.Text.new("X","red"),[0,1],"on blue")?',
+            Padding(Text("X", style="red"), (0, 1), style="on blue"),
+        ),
+        (
+            'rich.styled.Styled.new(rich.text.Text.new("X","red"),"bold blue")',
+            Styled(Text("X", style="red"), "bold blue"),
+        ),
+    ],
+    ansi=True,
+)
+
+for application_mode in (False, True):
+    console = Console(
+        width=5,
+        height=2,
+        force_terminal=True,
+        color_system="standard",
+        no_color=False,
+        highlight=False,
+    )
+    with console.capture() as capture:
+        console.print(
+            Screen(
+                Text("X", style="red"),
+                style="on blue",
+                application_mode=application_mode,
+            )
+        )
+    lines.extend(
+        [
+            "",
+            f'test "reference screen application mode {application_mode}" {{',
+            "    provide { std.sys.Host } {",
+            '        let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "standard",highlight: false)',
+            "        c.begin_capture()",
+            f'        c.print(rich.screen.Screen.new(rich.text.Text.new("X","red"),"on blue",{str(application_mode).lower()}))?',
+            f"        assert c.end_capture() == {quote(capture.get())}",
+            "    }",
+            "}",
+        ]
+    )
+
 from rich.layout import Layout
 
 for name, width, height, renderable, setup in [
@@ -257,7 +308,7 @@ for name, width, height, renderable, setup in [
     )
     with console.capture() as capture:
         console.print(renderable)
-    color = ', force_terminal: true, color_system: "standard"' if ansi else ""
+    color = ', force_terminal: .Some(true), color_system: "standard"' if ansi else ""
     lines.extend(
         [
             "",
@@ -310,7 +361,7 @@ for mode, styles in [
                 f'        styles.insert("{key}","{color}")'
                 for key, color in styles.items()
             ),
-            '        let c = rich.console.Console.new(width: 15, force_terminal: true, color_system: "standard",theme: .Some(rich.theme.Theme.new(styles)))',
+            '        let c = rich.console.Console.new(width: 15, force_terminal: .Some(true), color_system: "standard",theme: .Some(rich.theme.Theme.new(styles)))',
             '        let table = rich.table.Table.new([],title: "Top",caption: "End",box: .None,padding: [0],show_footer: true)',
             '        table.add_column("Head",footer: "Foot")',
             '        table.add_row(["cell"])',

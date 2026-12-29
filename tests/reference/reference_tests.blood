@@ -1077,7 +1077,7 @@ test "reference terminal clipping, custom endings and soft wrapping" {
 
 test "reference progress lifecycle terminal False transient False" {
     provide { std.sys.Stdio.Capture } {
-        let c = rich.console.Console.new(width: 14,force_terminal: false,highlight: false,color_system: "")
+        let c = rich.console.Console.new(width: 14,force_terminal: .Some(false),highlight: false,color_system: "")
         let columns: Vec<rich.progress.ColumnSpec> = [.Text(rich.progress.TextColumn.new("{task.description}"))]
         let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: false)
         let task = p.add_task("ready",true,.Some(2.0))
@@ -1090,7 +1090,7 @@ test "reference progress lifecycle terminal False transient False" {
 
 test "reference progress lifecycle terminal False transient True" {
     provide { std.sys.Stdio.Capture } {
-        let c = rich.console.Console.new(width: 14,force_terminal: false,highlight: false,color_system: "")
+        let c = rich.console.Console.new(width: 14,force_terminal: .Some(false),highlight: false,color_system: "")
         let columns: Vec<rich.progress.ColumnSpec> = [.Text(rich.progress.TextColumn.new("{task.description}"))]
         let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: true)
         let task = p.add_task("ready",true,.Some(2.0))
@@ -1103,7 +1103,7 @@ test "reference progress lifecycle terminal False transient True" {
 
 test "reference progress lifecycle terminal True transient False" {
     provide { std.sys.Stdio.Capture } {
-        let c = rich.console.Console.new(width: 14,force_terminal: true,highlight: false,color_system: "")
+        let c = rich.console.Console.new(width: 14,force_terminal: .Some(true),highlight: false,color_system: "")
         let columns: Vec<rich.progress.ColumnSpec> = [.Text(rich.progress.TextColumn.new("{task.description}"))]
         let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: false)
         let task = p.add_task("ready",true,.Some(2.0))
@@ -1116,7 +1116,7 @@ test "reference progress lifecycle terminal True transient False" {
 
 test "reference progress lifecycle terminal True transient True" {
     provide { std.sys.Stdio.Capture } {
-        let c = rich.console.Console.new(width: 14,force_terminal: true,highlight: false,color_system: "")
+        let c = rich.console.Console.new(width: 14,force_terminal: .Some(true),highlight: false,color_system: "")
         let columns: Vec<rich.progress.ColumnSpec> = [.Text(rich.progress.TextColumn.new("{task.description}"))]
         let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: true)
         let task = p.add_task("ready",true,.Some(2.0))

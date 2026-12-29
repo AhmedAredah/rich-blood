@@ -22,6 +22,20 @@ pub fn Span.extend(s: Span, cells: i64) -> Span {
     Span { start: s.start, end: s.end + cells, style: s.style.clone(), meta: s.meta.clone() }
 }
 
+// Segment assembly tracks scalar offsets once, including wide and combining characters.
+pub fn from_segments(segments: Vec<rich.segment.Segment>) -> Text {
+    let text = Text { end: "" }
+    let offset: i64 = 0
+    for s in segments {
+        if s.is_control() || s.text.is_empty() { continue }
+        let next = offset + std.text.char_count(s.text).to_i64()
+        text.plain.push(s.text)
+        if !s.style.is_empty() { text.spans.push(Span { start: offset, end: next, style: s.style.clone() }) }
+        offset = next
+    }
+    text
+}
+
 pub struct Text {
     pub plain: str = ""
     pub style: str = ""

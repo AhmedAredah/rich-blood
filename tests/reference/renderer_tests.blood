@@ -549,7 +549,7 @@ test "reference bar at 19" {
 
 test "reference styled tree labels" {
     provide { std.sys.Host } {
-        let c = rich.console.Console.new(force_terminal: true, color_system: "standard", highlight: false)
+        let c = rich.console.Console.new(force_terminal: .Some(true), color_system: "standard", highlight: false)
         c.width = 20
         c.begin_capture()
         c.print(rich.tree.Tree.new("[bold]root[/]"))?
@@ -565,7 +565,7 @@ test "reference styled tree labels" {
 
 test "reference styled rule alignment" {
     provide { std.sys.Host } {
-        let c = rich.console.Console.new(force_terminal: true, color_system: "standard", highlight: false)
+        let c = rich.console.Console.new(force_terminal: .Some(true), color_system: "standard", highlight: false)
         c.width = 15
         c.begin_capture()
         c.print(rich.rule.Rule.new("[bold]R[/]", "─", "rule.line", "\n", "left")?)?
@@ -579,9 +579,40 @@ test "reference styled rule alignment" {
     }
 }
 
+test "reference padding and styled precedence" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(force_terminal: .Some(true), color_system: "standard", highlight: false)
+        c.width = 5
+        c.begin_capture()
+        c.print(rich.padding.Padding.new(rich.text.Text.new("X","red"),[0,1],"on blue")?)?
+        assert c.end_capture() == "\x1b[44m \x1b[0m\x1b[31;44mX\x1b[0m\x1b[44m  \x1b[0m\x1b[44m \x1b[0m\n"
+        c.begin_capture()
+        c.print(rich.styled.Styled.new(rich.text.Text.new("X","red"),"bold blue"))?
+        assert c.end_capture() == "\x1b[1;31mX\x1b[0m\n"
+    }
+}
+
+test "reference screen application mode False" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        c.begin_capture()
+        c.print(rich.screen.Screen.new(rich.text.Text.new("X","red"),"on blue",false))?
+        assert c.end_capture() == "\x1b[31;44mX\x1b[0m\x1b[44m    \x1b[0m\n\x1b[44m     \x1b[0m"
+    }
+}
+
+test "reference screen application mode True" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        c.begin_capture()
+        c.print(rich.screen.Screen.new(rich.text.Text.new("X","red"),"on blue",true))?
+        assert c.end_capture() == "\x1b[31;44mX\x1b[0m\x1b[44m    \x1b[0m\n\r\x1b[44m     \x1b[0m"
+    }
+}
+
 test "reference inherited tree styles" {
     provide { std.sys.Host } {
-        let c = rich.console.Console.new(width: 20, height: 5, highlight: false, force_terminal: true, color_system: "standard")
+        let c = rich.console.Console.new(width: 20, height: 5, highlight: false, force_terminal: .Some(true), color_system: "standard")
         let item = rich.tree.Tree.new("Root",style: "bold",guide_style: "bold red")
         let _ = item.add("a",style: "blue",guide_style: "green")
         c.begin_capture()
@@ -603,7 +634,7 @@ test "reference layout placeholder" {
 test "reference default table theme" {
     provide { std.sys.Host } {
         let styles: Map<str,str> = Map.new()
-        let c = rich.console.Console.new(width: 15, force_terminal: true, color_system: "standard",theme: .Some(rich.theme.Theme.new(styles)))
+        let c = rich.console.Console.new(width: 15, force_terminal: .Some(true), color_system: "standard",theme: .Some(rich.theme.Theme.new(styles)))
         let table = rich.table.Table.new([],title: "Top",caption: "End",box: .None,padding: [0],show_footer: true)
         table.add_column("Head",footer: "Foot")
         table.add_row(["cell"])
@@ -620,7 +651,7 @@ test "reference custom table theme" {
         styles.insert("table.footer","green")
         styles.insert("table.title","cyan")
         styles.insert("table.caption","blue")
-        let c = rich.console.Console.new(width: 15, force_terminal: true, color_system: "standard",theme: .Some(rich.theme.Theme.new(styles)))
+        let c = rich.console.Console.new(width: 15, force_terminal: .Some(true), color_system: "standard",theme: .Some(rich.theme.Theme.new(styles)))
         let table = rich.table.Table.new([],title: "Top",caption: "End",box: .None,padding: [0],show_footer: true)
         table.add_column("Head",footer: "Foot")
         table.add_row(["cell"])

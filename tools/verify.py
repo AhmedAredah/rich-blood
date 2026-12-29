@@ -66,3 +66,5 @@ if __name__ == "__main__":
         run(root, "blood", "test", "--engine", "native")
         for test in ("unicode_tables", "consumer", "windows_adapter"):
             run(root, sys.executable, f"tools/{test}.py")
+        if "--notebook" in sys.argv:
+            run(root, sys.executable, "tools/notebook.py")

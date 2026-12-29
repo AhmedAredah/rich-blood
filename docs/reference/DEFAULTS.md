@@ -2,9 +2,9 @@
 
 Each Python default is compared with the Blood parameter or its labeled option. Overloads are counted separately. Matching literals have identical types and values after unwrapping an optional value. Expressions and alternative representations such as an empty style string for None need manual review. A required Blood argument can also indicate an overload or a typed context parameter.
 
-- Different literal — 163
+- Different literal — 161
 - Expression — 62
-- Matching literal — 649
+- Matching literal — 651
 - No named parameter — 3
 - Required in Blood — 3
 
@@ -38,12 +38,10 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.console.ConsoleOptions.update` | `height` | `NO_CHANGE` | `.None` | `Expression` |
 | `rich.console.PagerContext.__init__` | `pager` | `None` | `rich.pager.SystemPager {}` | `Expression` |
 | `rich.console.ScreenContext.update` | `style` | `None` | `""` | `Different literal` |
-| `rich.console.Console.__init__` | `force_terminal` | `None` | `false` | `Different literal` |
 | `rich.console.Console.__init__` | `force_jupyter` | `None` | `false` | `Different literal` |
 | `rich.console.Console.__init__` | `width` | `None` | `0` | `Different literal` |
 | `rich.console.Console.__init__` | `height` | `None` | `0` | `Different literal` |
 | `rich.console.Console.__init__` | `style` | `None` | `""` | `Different literal` |
-| `rich.console.Console.__init__` | `no_color` | `None` | `false` | `Different literal` |
 | `rich.console.Console.__init__` | `emoji_variant` | `None` | `""` | `Different literal` |
 | `rich.console.Console.__init__` | `highlighter` | `ReprHighlighter()` | `.None` | `Expression` |
 | `rich.console.Console.__init__` | `legacy_windows` | `None` | `false` | `Different literal` |

@@ -74,9 +74,13 @@ pub fn Live.write<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<
 pub fn Live.refresh<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
     live.last_refresh = live.console.get_time()
     let render = rich.live_render.LiveRender<T> { renderable: live.get_renderable(), last_render_height: live.last_render_height, vertical_overflow: live.vertical_overflow.clone() }
-    if live.console.is_terminal() {
+    if live.console.is_terminal() && !live.console.is_dumb_terminal() && live.console.is_interactive() {
         live.last_render_height = rich.live_render.write_frame(mut live.console,render)?
-    } else if !live.is_started && !live.transient { live.console.print(render.renderable)? }
+    } else if !live.is_started && !live.transient {
+        let final_frame = render.render(live.console)?
+        live.last_render_height = render.last_render_height
+        live.console.print_text(final_frame)?
+    }
 }
 pub fn Live.start<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, refresh: bool = false) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
     if live.is_started { return }
@@ -154,7 +158,7 @@ pub fn Status.new(status: str, options: StatusOptions = StatusOptions {}) -> Sta
 }
 pub fn Status.start(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } {
     s.live.renderable = s.renderable.render(std.perf.now_ns().to_f64()/1000000000.0)
-    s.live.start(true)?
+    s.live.start()?
 }
 pub fn Status.stop(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError } { s.live.stop()? }
 pub fn Status.update(mut s: Status, status: Option<str> = .None, spinner: Option<str> = .None, spinner_style: Option<str> = .None, speed: Option<f64> = .None) needs { std.sys.Stdio } fails { NotFound, rich.errors.MarkupError, std.sys.IoError } {
@@ -186,7 +190,7 @@ test "non-terminal live displays only the final frame" {
         live.start(true)?
         live.update("done",true)?
         live.stop()?
-        assert live.console.end_capture() == "done\n"
+        assert live.console.end_capture() == "done"
     }
 }
 
@@ -215,7 +219,7 @@ namespace rich.live
 priv fn current_frame() -> str { "callback" }
 test "live provider, refresh interval and stream redirection" {
     provide { std.sys.Host } {
-        let console = rich.console.Console.new(force_terminal: true)
+        let console = rich.console.Console.new(force_terminal: .Some(true))
         let live = Live.new("initial",console: console.clone(),get_renderable: .Some(current_frame))
         assert live.get_renderable() == "callback"
         live.console.begin_capture()
@@ -236,7 +240,7 @@ test "live provider, refresh interval and stream redirection" {
 namespace rich.live
 test "invalid live markup unwinds terminal state" {
     provide { std.sys.Host } {
-        let c = rich.console.Console.new(force_terminal: true)
+        let c = rich.console.Console.new(force_terminal: .Some(true))
         let display = Live.new("[/bad]",console: c)
         display.console.begin_capture()
         let started: Option<()> = try display.start(true)
@@ -249,7 +253,7 @@ test "invalid live markup unwinds terminal state" {
 
 test "live preserves an existing alternate screen" {
     provide { std.sys.Host } {
-        let c = rich.console.Console.new(force_terminal: true)
+        let c = rich.console.Console.new(force_terminal: .Some(true))
         c.begin_capture()
         assert c.set_alt_screen(true)?
         let display = Live.new("x",console: c)
@@ -268,4 +272,44 @@ pub fn write_frame<T: rich.console.ConsoleRenderable + std.Clone>(mut console: r
     let text = current.render(console)?
     console.print_text(text)?
     current.last_render_height
+}
+
+namespace rich.live
+test "terminal compatibility, interactivity and final live frames" {
+    provide { std.sys.Stdio.Capture } {
+        let env: Map<str,str> = Map.new()
+        env.insert("FORCE_COLOR","1")
+        env.insert("TTY_COMPATIBLE","0")
+        env.insert("NO_COLOR","")
+        let file = rich.console.Console.new(_environ: env.clone())
+        assert !file.is_terminal() && !file.no_color
+        let first = Live.new("x",console: file,auto_refresh: false)
+        first.console.begin_capture()
+        first.start(true)?
+        first.stop()?
+        assert first.console.end_capture() == "x"
+        env.insert("TTY_COMPATIBLE","1")
+        env.insert("TTY_INTERACTIVE","0")
+        env.insert("NO_COLOR","1")
+        env.insert("TERM","xterm-kitty")
+        let tty = rich.console.Console.new(_environ: env.clone(),no_color: .Some(false))
+        assert tty.is_terminal() && !tty.is_interactive() && !tty.no_color && tty.color_system == "256"
+        let second = Live.new("x",console: tty,auto_refresh: false)
+        second.console.begin_capture()
+        second.start(true)?
+        second.stop()?
+        assert second.console.end_capture() == "\x1b[?25lx\n\x1b[?25h"
+        env.insert("TERM","dumb")
+        let dumb = rich.console.Console.new(_environ: env.clone())
+        let third = Live.new("x",console: dumb,auto_refresh: false)
+        third.console.begin_capture()
+        third.start(true)?
+        third.stop()?
+        assert third.console.end_capture() == "x\n"
+        env.insert("COLORTERM"," TrueColor ")
+        env.insert("TERM","vt100")
+        let override = rich.console.Console.new(_environ: env.clone(),force_interactive: .Some(true))
+        assert override.is_interactive() && override.color_system == "truecolor"
+        assert !rich.console.Console.new(_environ: env,force_terminal: .Some(false)).is_terminal()
+    }
 }

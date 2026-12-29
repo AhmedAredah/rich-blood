@@ -105,7 +105,7 @@ pub fn make_test_card() -> rich.table.Table {
 pub fn run() needs { std.sys.Stdio,std.sys.Env } fails { std.sys.IoError,rich.errors.MarkupError } {
     let console = rich.console.Console.from_environment()
     let card = make_test_card()
-    let benchmark = rich.console.Console.new(width: console.width,force_terminal: true)
+    let benchmark = rich.console.Console.new(width: console.width,force_terminal: .Some(true))
     let times: Vec<str> = []
     for i in 0..2 {
         benchmark.begin_capture()

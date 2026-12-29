@@ -136,7 +136,7 @@ pub fn Progress.stop(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.Io
     p.live.console = p.console.clone()
     defer { p.console = p.live.console.clone() }
     p.live.stop()?
-    if p.transient && !p.live.console.is_terminal() && !p.live.console.is_jupyter() { p.live.console.line()? }
+    if !p.live.console.is_interactive() && !p.live.console.is_jupyter() { p.live.console.line()? }
     if result is .Err(error) { fail error.clone() }
 }
 pub fn Progress.refresh(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
@@ -144,7 +144,7 @@ pub fn Progress.refresh(mut p: Progress) needs { std.sys.Stdio } fails { std.sys
     let frame = progress_frame(p)?
     p.live.renderable = move frame
     p.live.last_refresh = p.console.get_time()
-    if p.console.is_terminal() {
+    if p.console.is_terminal() && !p.console.is_dumb_terminal() && p.console.is_interactive() {
         let render = rich.live_render.LiveRender<rich.text.Text> {
             renderable: p.live.get_renderable(),
             last_render_height: p.live.last_render_height,
@@ -340,7 +340,7 @@ test "sample retention prunes expired entries and reserves capacity only on inse
 test "progress restores the console on failure of the final frame" {
     provide { std.sys.Host } {
         let columns: Vec<ColumnSpec> = [.Text(TextColumn.new("{task.description}"))]
-        let p = Progress.new(columns,console: rich.console.Console.new(force_terminal: true))
+        let p = Progress.new(columns,console: rich.console.Console.new(force_terminal: .Some(true)))
         p.console.begin_capture()
         let _ = p.add_task("valid")
         p.start()?

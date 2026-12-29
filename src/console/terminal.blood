@@ -1,6 +1,6 @@
 namespace rich.console
 pub fn Console.control(mut c: Console, control: rich.control.Control) needs { std.sys.Stdio } fails { std.sys.IoError } {
-    if c.is_terminal() { emit(mut c,"",control.text)? }
+    if c.is_terminal() && !c.is_dumb_terminal() { emit(mut c,"",control.text)? }
 }
 pub fn Console.bell(mut c: Console) needs { std.sys.Stdio } fails { std.sys.IoError } { c.control(rich.control.Control.bell())? }
 pub fn Console.clear(mut c: Console, home: bool = true) needs { std.sys.Stdio } fails { std.sys.IoError } {
@@ -62,6 +62,13 @@ pub fn Console.update_screen<T: ConsoleRenderable>(mut c: Console, renderable: T
 
 pub struct Group<T> { pub renderables: Vec<T>, pub fit: bool = true }
 impl<T: ConsoleRenderable> ConsoleRenderable for Group<T> {
+    fn render_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError } {
+        let result: Vec<rich.segment.Segment> = []
+        for item in value.renderables {
+            for s in console.render(item,.Some(options.clone()))? { result.push(s.clone()) }
+        }
+        result
+    }
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
         if value.fit { return rich.measure.measure_renderables(console,options,value.renderables)? }
         let width = options.max_width.to_i64()
@@ -81,14 +88,18 @@ impl<T: ConsoleRenderable> ConsoleRenderable for Group<T> {
 namespace rich.screen
 pub struct Screen<T> { pub renderable: T, pub style: str = "", pub application_mode: bool = false }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Screen<T> {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError } {
         let opts = options.update_dimensions(options.size.width,options.size.height)
         let lines = console.render_lines(value.renderable,.Some(opts),value.style,true,false)?
-        let text = rich.text.Text { end: "" }
+        let result: Vec<rich.segment.Segment> = []
         for i in 0..lines.len() {
-            if i > 0 { text.plain.push(if value.application_mode { "\n\r" } else { "\n" }) }
-            for s in lines[i] { text.append(s.text,s.style) }
+            if i > 0 { result.push(rich.segment.Segment { text: if value.application_mode { "\n\r" } else { "\n" } }) }
+            for s in lines[i] { result.push(s.clone()) }
         }
+        result
+    }
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let text = rich.text.from_segments(value.render_segments(console,options)?)
         text
     }
 }
@@ -169,5 +180,28 @@ impl<T: rich.console.ConsoleRenderable + std.Clone> rich.console.ConsoleRenderab
         target.width = options.max_width
         target.height = options.max_height
         render.render(target)?
+    }
+}
+
+namespace rich.console
+test "nested renderables retain terminal controls and empty padding has no newline" {
+    let c = Console.new(width: 4,force_terminal: .Some(false))
+    let bell = rich.control.Control.bell()
+    let styled = rich.styled.Styled<rich.control.Control> { renderable: bell.clone(), style: "red" }
+    let group = Group<rich.control.Control> { renderables: [bell.clone()] }
+    let a = c.render(styled)?
+    let b = c.render(group)?
+    assert a.len() == 1 && a[0].is_control() && a[0].style.is_empty()
+    assert b.len() == 1 && b[0].is_control()
+    let padded = c.render(rich.padding.Padding.new(bell,[0,1])?)?
+    assert padded[1].is_control()
+    assert c.render(rich.padding.Padding.new("x",[0,2])?)?.is_empty()
+}
+test "print styles are applied beneath the renderable base style" {
+    provide { std.sys.Stdio.Capture } {
+        let c = Console.new(width: 10,force_terminal: .Some(true),color_system: "standard")
+        c.begin_capture()
+        c.print(rich.text.Text.new("X","red"),style: "bold blue")?
+        assert c.end_capture() == "\x1b[1;31mX\x1b[0m\n"
     }
 }

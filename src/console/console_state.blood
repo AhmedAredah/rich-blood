@@ -45,22 +45,12 @@ pub fn Console.set_live<T>(mut c: Console, live: rich.live.Live<T>) -> bool {
 pub fn Console.clear_live(mut c: Console) fails { NotFound } { let _ = c.live_stack.pop()? }
 
 pub fn Console.from_environment() -> Console needs { std.sys.Stdio,std.sys.Env } {
-    let c = Console.new()
-    c.term = std.sys.Env.var("TERM") ?? ""
-    c.force_terminal = std.sys.Stdio.is_tty(1)
-    let forced = std.sys.Env.var("FORCE_COLOR") ?? "unset"
-    if forced != "unset" { c.force_terminal = !forced.is_empty() }
-    c.no_color = (std.sys.Env.var("NO_COLOR") ?? "unset") != "unset"
-    let cols = std.sys.Env.var("COLUMNS") ?? ""
-    let rows = std.sys.Env.var("LINES") ?? ""
-    c.width = std.num.parse_u64(cols) ?? c.width
-    c.height = std.num.parse_u64(rows) ?? c.height
-    if c.is_terminal() && !c.is_dumb_terminal() {
-        let mode = std.text.ascii_lower_str(std.sys.Env.var("COLORTERM") ?? "")
-        c.color_system = if mode == "truecolor" || mode == "24bit" { "truecolor" }
-            else if c.term.contains("256color") { "256" } else { "standard" }
+    let settings = ConsoleSettings {}
+    let names: Vec<str> = ["TERM","COLORTERM","FORCE_COLOR","NO_COLOR","COLUMNS","LINES","TTY_COMPATIBLE","TTY_INTERACTIVE"]
+    for name in names {
+        if std.sys.Env.var(name) is .Some(value) { settings._environ.insert(name.clone(),value.clone()) }
     }
-    c
+    resolve_console(settings,std.sys.Stdio.is_tty(1))
 }
 
 test "nested console buffers flush once to the selected stream" {
@@ -121,7 +111,7 @@ test "render hooks run in insertion order and pop in reverse" {
 namespace rich.live
 pub fn Live.process_renderables<T: rich.console.ConsoleRenderable + std.Clone>(live: Live<T>, renderables: Vec<rich.text.Text>) -> Vec<rich.text.Text> fails { rich.errors.MarkupError } {
     let out: Vec<rich.text.Text> = []
-    if live.console.is_terminal() {
+    if live.console.is_interactive() {
         let display = rich.live_render.LiveRender<T> { renderable: live.get_renderable(), last_render_height: live.last_render_height, vertical_overflow: live.vertical_overflow.clone() }
         let cursor = if live.console.is_alt_screen() { rich.control.Control.home() } else { display.position_cursor() }
         out.push(rich.text.Text { plain: cursor.text.clone(), end: "" })

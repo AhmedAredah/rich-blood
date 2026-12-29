@@ -74,7 +74,7 @@ pub struct Console {
 
 pub struct ConsoleSettings {
     pub color_system: str = "auto"
-    pub force_terminal: bool = false
+    pub force_terminal: Option<bool> = .None
     pub force_jupyter: bool = false
     pub force_interactive: Option<bool> = .None
     pub soft_wrap: bool = false
@@ -85,7 +85,7 @@ pub struct ConsoleSettings {
     pub width: u64 = 0
     pub height: u64 = 0
     pub style: str = ""
-    pub no_color: bool = false
+    pub no_color: Option<bool> = .None
     pub tab_size: u64 = 8
     pub record: bool = false
     pub markup: bool = true
@@ -104,12 +104,21 @@ pub struct ConsoleSettings {
 }
 pub fn default_console() -> Console { Console {} }
 pub fn Console.new(settings: ConsoleSettings = ConsoleSettings {}) -> Console {
+    resolve_console(settings,false)
+}
+priv fn resolve_console(settings: ConsoleSettings, tty: bool) -> Console {
     let c = Console {}
     c.file = settings.file ?? (if settings.stderr { 2 } else { 1 })
     c.term = settings._environ.lookup("TERM") ?? ""
-    c.force_terminal = settings.force_terminal
+    let compatible = settings._environ.lookup("TTY_COMPATIBLE") ?? ""
+    let forced = settings._environ.lookup("FORCE_COLOR")
+    c.force_terminal = settings.force_terminal ?? (if settings.force_jupyter { false }
+        else if compatible == "0" { false }
+        else if compatible == "1" { true }
+        else if forced is .Some(value) { !value.is_empty() }
+        else { tty })
     c.legacy_windows = settings.legacy_windows
-    c.no_color = settings.no_color || settings._environ.contains("NO_COLOR")
+    c.no_color = settings.no_color ?? !(settings._environ.lookup("NO_COLOR") ?? "").is_empty()
     c.safe_box = settings.safe_box
     c.tab_size = settings.tab_size
     c.quiet = settings.quiet
@@ -126,9 +135,11 @@ pub fn Console.new(settings: ConsoleSettings = ConsoleSettings {}) -> Console {
     if settings.color_system != "auto" { c.color_system = settings.color_system.clone() }
     else if settings.force_jupyter { c.color_system = "truecolor" }
     else if c.force_terminal && !c.is_dumb_terminal() {
-        let mode = settings._environ.lookup("COLORTERM") ?? ""
+        let mode = std.text.ascii_lower_str((settings._environ.lookup("COLORTERM") ?? "").trim())
+        let parts = std.text.ascii_lower_str(c.term.trim()).split("-")
+        let suffix = parts[parts.len()-1]
         c.color_system = if c.legacy_windows { "windows" } else if mode == "truecolor" || mode == "24bit" { "truecolor" }
-            else if c.term.contains("256color") { "256" } else { "standard" }
+            else if suffix == "256color" || suffix == "kitty" { "256" } else { "standard" }
     }
     c
 }
@@ -142,6 +153,13 @@ pub fn Console.options(c: Console) -> ConsoleOptions {
 pub fn Console.begin_capture(mut c: Console) { c.captures.push("") }
 pub fn Console.end_capture(mut c: Console) -> str { c.captures.pop() ?? "" }
 pub fn Console.is_jupyter(c: Console) -> bool { c.settings.force_jupyter }
+pub fn Console.is_interactive(c: Console) -> bool {
+    if c.settings.force_interactive is .Some(value) { return value }
+    let setting = c.settings._environ.lookup("TTY_INTERACTIVE") ?? ""
+    if setting == "0" { return false }
+    if setting == "1" { return true }
+    c.is_terminal() && !c.is_dumb_terminal()
+}
 pub fn Console.is_terminal(c: Console) -> bool { c.force_terminal }
 pub fn Console.is_alt_screen(c: Console) -> bool { c.alt_screen }
 pub struct RenderStrOptions {
@@ -215,11 +233,9 @@ pub fn Console.render_spans(c: Console, text: rich.text.Text) -> Vec<rich.segmen
             let combined = text.style.clone()
             for id in active { combined.push(" "); combined.push(text.spans[id].style) }
             let style = combined.trim()
-            if style != previous {
-                if item.0 > start { result.push(rich.segment.Segment { text: text.plain[start..item.0].clone(), style: previous.clone() }) }
-                previous = move style
-                start = item.0
-            }
+            if item.0 > start { result.push(rich.segment.Segment { text: text.plain[start..item.0].clone(), style: previous.clone() }) }
+            previous = move style
+            start = item.0
         }
         index += 1
     }
@@ -357,8 +373,8 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
         objects.__rich_console__(c,options)?
     } else { objects.__rich_console__(c,options)? }
     if objects.uses_print_end() { rendered.end = config.end.clone() }
-    if !config.style.is_empty() { rendered.stylize_before(config.style,0,.None) }
-    if !c.settings.style.is_empty() { rendered.stylize_before(c.settings.style,0,.None) }
+    if !config.style.is_empty() { rendered.style = "${config.style} ${rendered.style}".trim() }
+    if !c.settings.style.is_empty() { rendered.style = "${c.settings.style} ${rendered.style}".trim() }
     if config.new_line_start {
         let output = "${rendered.plain}${rendered.end}"
         let body = output.strip_suffix("\n") ?? output.clone()

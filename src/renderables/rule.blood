@@ -32,10 +32,17 @@ impl rich.console.ConsoleRenderable for Rule {
         title.truncate(width - required, "ellipsis", false)
         let extra = width - title.cell_len()
         let left: u64 = match value.align { "left" => 0, "right" => extra, _ => extra / 2 }
-        let gap = if value.align == "center" { value.style.clone() } else { "" }
-        if left > 0 { result.append(fill(chars, left - 1), value.style); result.append(" ", gap) }
+        if left > 0 {
+            let line = fill(chars,left-1)
+            if value.align == "center" { result.append("$line ",value.style) }
+            else { result.append(line,value.style); result.append(" ") }
+        }
         result.append_text(title)
-        if extra > left { result.append(" ", gap); result.append(fill(chars, extra - left - 1), value.style) }
+        if extra > left {
+            let line = fill(chars,extra-left-1)
+            if value.align == "center" { result.append(" $line",value.style) }
+            else { result.append(" "); result.append(line,value.style) }
+        }
         result
     }
 }

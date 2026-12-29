@@ -60,28 +60,31 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Paddi
         let m = rich.measure.Measurement { minimum: inner.minimum+extra, maximum: inner.maximum+extra }
         m.with_maximum(width)
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
-        let width = options.max_width
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError } {
         let margin = value.left + value.right
-        let available = width - std.num.min(width, margin)
-        let inner = value.renderable.__rich_console__(console, options.update_width(available))?
-        let lines = inner.plain.split("\n")
-        if !value.expand {
-            width = 0
-            for line in lines { width = std.num.max(width, rich.cells.cell_len(line, "auto") + margin) }
-            width = std.num.min(width, options.max_width)
-        }
-        let out: Vec<str> = []
-        let blank = std.text.repeat(" ", width)
-        for i in 0..value.top { out.push(blank.clone()) }
+        let width = if value.expand { options.max_width }
+            else { std.num.min(options.max_width,rich.measure.Measurement.get(console,options,value.renderable)?.maximum.to_u64()+margin) }
+        let child = options.update_width(width-std.num.min(width,margin))
+        if options.height is .Some(h) { child = child.update_height(h-std.num.min(h,value.top+value.bottom)) }
+        let lines = console.render_lines(value.renderable,.Some(child),value.style,true,false)?
+        let result: Vec<rich.segment.Segment> = []
+        let blank = rich.segment.Segment { text: std.text.repeat(" ",width), style: value.style.clone() }
+        let left = std.text.repeat(" ",std.num.min(width,value.left))
+        let right = std.text.repeat(" ",std.num.min(width-left.len(),value.right))
+        for i in 0..value.top { result.push(blank.clone()); result.push(rich.segment.Segment.line()) }
         for line in lines {
-            let row = std.text.repeat(" ", value.left)
-            row.push(rich.cells.set_cell_size(line, width - std.num.min(width, margin), "auto"))
-            row.push(std.text.repeat(" ", value.right))
-            out.push(rich.cells.set_cell_size(row, width, "auto"))
+            if !left.is_empty() { result.push(rich.segment.Segment { text: left.clone(), style: value.style.clone() }) }
+            for s in line { result.push(s.clone()) }
+            if !right.is_empty() { result.push(rich.segment.Segment { text: right.clone(), style: value.style.clone() }) }
+            result.push(rich.segment.Segment.line())
         }
-        for i in 0..value.bottom { out.push(blank.clone()) }
-        rich.text.Text { plain: std.text.join(out, "\n"), style: value.style.clone() }
+        for i in 0..value.bottom { result.push(blank.clone()); result.push(rich.segment.Segment.line()) }
+        result
+    }
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let text = rich.text.from_segments(value.render_segments(console,options)?)
+        if !text.plain.is_empty() { text.remove_suffix("\n"); text.end = "\n" }
+        text
     }
 }
 

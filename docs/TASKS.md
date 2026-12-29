@@ -21,7 +21,9 @@ Pinned source revision in UPSTREAM. The full module list is in MODULES.md and so
 - [x] Compare HTML and SVG output for plain, styled Unicode and multiline text.
 - [x] Build a separate application and compare console, emoji, panel and table output with Python Rich.
 - [ ] Close remaining parameter, protocol and default-value gaps.
-- [ ] Verify notebook and Windows integrations with their native hosts.
+- [x] Compare notebook MIME output and verify publication through a local IPython kernel.
+- [x] Cross-compile all ten Kernel32 bindings to Windows objects.
+- [ ] Run the Windows adapter on a native Windows console.
 - [ ] Rebuild and repeat behavior and installation reviews after the remaining ports.
 - [x] Compare Python default arguments to native declarations and report required arguments, expressions and differing literal values.
 - [ ] Review the remaining default values, including optional object arguments and the difference between unset and empty values.

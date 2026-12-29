@@ -112,12 +112,15 @@ pub fn Stack.pop<T>(mut s: Stack<T>) -> T fails { NotFound } { s.items.pop()? }
 namespace rich.styled
 pub struct Styled<T> { pub renderable: T, pub style: str }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Styled<T> {
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError } {
+        rich.segment.Segment.apply_style(console.render(value.renderable,.Some(options.clone()))?,value.style)
+    }
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
         rich.measure.Measurement.get(console,options,value.renderable)?
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let text = value.renderable.__rich_console__(console,options)?
-        text.stylize_before(value.style,0,.None)
+        text.style = "${value.style} ${text.style}".trim()
         text
     }
 }

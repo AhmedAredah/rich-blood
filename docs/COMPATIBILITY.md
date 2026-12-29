@@ -53,7 +53,7 @@ Context exit methods accept optional exception type and value strings and an opt
 
 ## Notebook rendering
 
-`rich.jupyter.print` takes the same print options as the console and uses the configured console. For a notebook, provide a `rich.jupyter.Display` implementation with a `publish` method and configure `force_jupyter: true`. The default display discards bundles when no notebook host is present. `Console.print_jupyter` exposes the host-aware path explicitly. Regular `Console.print` writes to the selected Blood stream. A real notebook kernel has yet to be exercised.
+`rich.jupyter.print` takes the same print options as the console and uses the configured console. For a notebook, provide a `rich.jupyter.Display` implementation with a `publish` method and configure `force_jupyter: true`. The default display discards bundles when no notebook host is present. `Console.print_jupyter` exposes the host-aware path explicitly. Regular `Console.print` writes to the selected Blood stream. The integration test compares a narrow configured console with Rich and publishes both representations through a local IPython kernel.
 
 
 ## JSON object graphs
@@ -97,3 +97,7 @@ Supply the whole source file as a vector of lines in `Frame.source` for contextu
 `Box.new` and `Box.get_row` fail with `rich.box.InvalidBox` for invalid border data and level names. Handle those calls with `?`. The generated built-in boxes retain their identity for platform substitutions. Custom boxes preserve their original line endings.
 
 The ISO 8601 highlighter uses a lookahead to enforce consistent separators because Blood's regex engine rejects Python's named conditional groups. The differential cases check every capture name and offset for compact and separated timestamps and reject mixed forms.
+
+## Terminal settings
+
+The `force_terminal`, `no_color` and `force_interactive` options take `Option<bool>` to distinguish a missing override from an explicit false. Use `.Some(false)` to override an environment setting. `Console.new` uses the supplied `_environ` map. Use `Console.from_environment()` with the I/O and environment services to read the host environment and inspect standard output. `is_interactive()` also checks `TTY_INTERACTIVE`, independently of color support.
