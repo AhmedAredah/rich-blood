@@ -69,7 +69,7 @@ pub fn Lines.justify(mut l: Lines, console: rich.console.Console, width: u64, ju
             l.lines[i].align(justify,width," ")
         } else if justify == "full" && i + 1 < l.len() {
             let pieces = l.lines[i].split(" ",false,false)
-            if pieces.len() < 2 { continue }
+            if pieces.len() == 0 { l.lines[i] = rich.text.Text {}; continue }
             let total: u64 = 0
             for part in pieces.lines { total += part.cell_len() }
             let gaps = pieces.len() - 1
@@ -115,7 +115,10 @@ pub fn Text.divide(t: Text, offsets: Vec<u64>) -> rich.containers.Lines {
     let start: u64 = 0
     for i in 0..(offsets.len()+1) {
         let end = if i == offsets.len() { indices.len()-1 } else { std.num.clamp(offsets[i],start,indices.len()-1) }
-        result.lines.push(t.blank_copy(t.plain[indices[start]..indices[end]].clone()))
+        result.lines.push(Text {
+            plain: t.plain[indices[start]..indices[end]].clone(),
+            style: t.style.clone(), justify: t.justify.clone(), overflow: t.overflow.clone()
+        })
         bounds.push(end.to_i64())
         start = end
     }
@@ -197,10 +200,14 @@ pub fn Text.wrap(t: Text, console: rich.console.Console, width: u64, justify: st
     for row in rows.lines {
         let line = row.clone()
         line.expand_tabs(if tab_size == 0 { console.tab_size } else { tab_size })
-        if mode == "ignore" { out.append(line); continue }
-        let offsets: Vec<u64> = if no_wrap ?? (t.no_wrap ?? false) { [] } else { rich._wrap.divide_line(line.plain,width,mode == "fold") }
-        let parts = line.divide(offsets)
-        for i in 0..parts.len() { parts.lines[i].rstrip_end(width) }
+        if overflow == "ignore" { out.append(line); continue }
+        let parts = if no_wrap ?? (t.no_wrap ?? false) {
+            rich.containers.Lines { lines: [line.clone()] }
+        } else {
+            let wrapped = line.divide(rich._wrap.divide_line(line.plain,width,mode == "fold"))
+            for i in 0..wrapped.len() { wrapped.lines[i].rstrip_end(width) }
+            wrapped
+        }
         parts.justify(console,width,align,mode)
         for i in 0..parts.len() { parts.lines[i].truncate(width,mode,false) }
         out.extend(parts.lines)

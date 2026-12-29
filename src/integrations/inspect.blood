@@ -193,7 +193,7 @@ priv fn diagnostics(mut c: rich.console.Console, features: rich._windows.Windows
     c.print("platform=\"$platform\"")?
 }
 
-pub fn report() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn report() needs { std.sys.Tty, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let c = rich.console.Console.from_environment()
     let env: Map<str,Option<str>> = Map.new()
     for key in environment_keys() { env.insert(key.clone(),std.sys.Env.var(key)) }

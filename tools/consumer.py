@@ -27,6 +27,9 @@ console.print(Panel.fit("Hello, 世界"))
 table = Table("Name", "Value")
 table.add_row("answer", "42")
 console.print(table)
+mapping = {"a": 1, "b": 2}
+console.print(mapping, end="!")
+console.print(mapping, width=12)
 
 
 class Message:
@@ -191,6 +194,11 @@ pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, rich.
     let table = rich.table.Table.new(["Name","Value"])
     table.add_row(["answer","42"])
     console.print(table)?
+    let mapping: Map<str,i64> = Map.new()
+    mapping.insert("a",1)
+    mapping.insert("b",2)
+    console.print(mapping,end: "!")?
+    console.print(mapping,width: 12)?
     console.print(rich.panel.Panel.fit(Envelope {},padding: [0]))?
     provide { std.sys.Tty.Live, rich.console.BufferedInput } {
 """

@@ -79,7 +79,7 @@ impl rich.console.ConsoleRenderable for Columns {
                 if !patterns.is_empty() {
                     let highlighted = rich.text.Text.new(text.plain)
                     if rich.highlighter.repr_candidate(text.plain) {
-                        for pattern in patterns { let _ = highlighted.highlight_matcher(pattern,"","repr.") }
+                        for pattern in patterns { let _ = highlighted.highlight_matcher(pattern,"","repr.") ?? 0 }
                     }
                     highlighted.copy_styles(text)
                     text = move highlighted

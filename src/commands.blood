@@ -69,13 +69,11 @@ priv fn input(path: str) -> str needs { std.sys.Fs, std.sys.Stdio } fails { std.
     text.replace("\r\n","\n").replace("\r","\n")
 }
 
-priv fn output(width: Option<u64>, color: bool) -> rich.console.Console needs { std.sys.Env, std.sys.Stdio } {
-    let console = rich.console.Console.from_environment(if color { .Some(true) } else { .None })
-    if width is .Some(n) { console.width = n }
-    console
+priv fn output(width: Option<u64>, color: bool) -> rich.console.Console needs { std.sys.Tty, std.sys.Env, std.sys.Stdio } {
+    rich.console.Console.from_environment(if color { .Some(true) } else { .None },width)
 }
 
-priv fn styles(html: bool) needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+priv fn styles(html: bool) needs { std.sys.Tty, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let console = if html { rich.console.Console.new(width: 70,record: true) } else { rich.console.Console.from_environment() }
     let table = rich.table.Table.new(["Name","Styling"])
     let defaults = rich.default_styles.DEFAULT_STYLES()
@@ -90,7 +88,7 @@ priv fn styles(html: bool) needs { std.sys.Env, std.sys.Stdio } fails { std.sys.
     std.sys.Stdio.write_out("$document\n")?
 }
 
-priv fn emoji(path: Option<str>) needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+priv fn emoji(path: Option<str>) needs { std.sys.Tty, std.sys.Env, std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let console = rich.console.Console.from_environment()
     console.record = path.is_some()
     let codes = rich.emoji.all_codes()
@@ -106,7 +104,7 @@ priv fn emoji(path: Option<str>) needs { std.sys.Env, std.sys.Stdio, std.sys.Fs 
     if path is .Some(file) { console.save_html(file)? }
 }
 
-priv fn run(module: str, args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, cli.Usage } {
+priv fn run(module: str, args: Vec<str>) -> u8 needs { std.sys.Tty, std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, cli.Usage } {
     if module == "json" {
         let options = cli.parse_versioned<JsonArgs>("json","",args)?
         let source = try { input(options.path)? } catch {
@@ -177,7 +175,7 @@ priv fn run(module: str, args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Stdi
     0
 }
 
-pub fn launch(module: str) needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+pub fn launch(module: str) needs { std.sys.Tty, std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
     let args = std.os.args()
     let name = module.clone()
     if name.is_empty() && !args.is_empty() {
@@ -204,22 +202,22 @@ pub fn launch(module: str) needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.s
 }
 
 namespace rich.commands
-pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } { rich.commands.launch("")? }
+pub fn main() needs { std.sys.Tty, std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } { rich.commands.launch("")? }
 
 namespace rich.json
-pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } { rich.commands.launch("json")? }
+pub fn main() needs { std.sys.Tty, std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } { rich.commands.launch("json")? }
 
 namespace rich.markdown
-pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } { rich.commands.launch("markdown")? }
+pub fn main() needs { std.sys.Tty, std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } { rich.commands.launch("markdown")? }
 
 namespace rich.syntax
-pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } { rich.commands.launch("syntax")? }
+pub fn main() needs { std.sys.Tty, std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } { rich.commands.launch("syntax")? }
 
 namespace rich.emoji
-pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } { rich.commands.launch("emoji")? }
+pub fn main() needs { std.sys.Tty, std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } { rich.commands.launch("emoji")? }
 
 namespace rich.default_styles
-pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } { rich.commands.launch("default_styles")? }
+pub fn main() needs { std.sys.Tty, std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } { rich.commands.launch("default_styles")? }
 
 namespace rich.diagnose
-pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } { rich.commands.launch("diagnose")? }
+pub fn main() needs { std.sys.Tty, std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } { rich.commands.launch("diagnose")? }

@@ -1488,6 +1488,38 @@ test "reference event metadata literals" {
     assert (try rich.markup.render("[@click=a(3,4))]x[/]")).is_err()
 }
 
+test "reference log record types, timestamps and percent conversions" {
+    let extras: Map<str,str> = Map.new()
+    extras.insert("request-id","abc")
+    let record = rich.logging.LogRecord { name: "app.ui",levelno: 30,levelname: "WARNING",pathname: "/tmp/.env",lineno: 42,message: "café 100%",created: .Some(std.time.Timestamp { ns: 1700000000125000000 }),extra: extras.clone() }
+    assert rich.logging.Formatter.new("%(created).3f %(msecs)03d").formatMessage(record)? == "1700000000.125 125"
+    assert rich.logging.Formatter.new("%(lineno)r %(levelno)r").formatMessage(record)? == "42 30"
+    assert rich.logging.Formatter.new("%(message).3s | %(name)-8.3s").formatMessage(record)? == "caf | app     "
+    assert rich.logging.Formatter.new("%(levelno)+04d %(lineno)#06x").formatMessage(record)? == "+030 0x002a"
+    assert rich.logging.Formatter.new("%(lineno)-05d").formatMessage(record)? == "42   "
+    assert rich.logging.Formatter.new("%(request-id)s %(message)s").formatMessage(record)? == "abc café 100%"
+    assert rich.logging.Formatter.new("%(module)s %(message)a").formatMessage(record)? == ".env 'caf\\xe9 100%'"
+    assert rich.logging.Formatter.new("%(lineno)8.4d %(levelno)#o").formatMessage(record)? == "    0042 0o36"
+    assert rich.logging.Formatter.new("%(lineno)c %(levelno)u %(lineno).2e").formatMessage(record)? == "* 30 4.20e+01"
+    assert rich.logging.Formatter.new("%(msecs)s %(created)r").formatMessage(record)? == "125.0 1700000000.125"
+    assert rich.logging.Formatter.new("%(levelno)#08X %(lineno) .3i").formatMessage(record)? == "0X00001E  042"
+    assert rich.logging.Formatter.new("%(message)-12.4r %%").formatMessage(record)? == "'caf         %"
+    assert rich.logging.Formatter.new("{created:.3f} {msecs:03.0f} {module}","","{").formatMessage(record)? == "1700000000.125 125 .env"
+    let invalid: Option<str> = try rich.logging.Formatter.new("%(message)d").formatMessage(record)
+    assert invalid.is_none()
+}
+
+test "reference log timestamps inside the message without a time column" {
+    provide { std.sys.Host } {
+        let h = rich.logging.RichHandler.new(console: rich.console.Console.new(width: 40),show_time: false,show_level: false,show_path: false)
+        h.setFormatter(rich.logging.Formatter.new("%(created).3f %(msecs)03d %(message)s"))
+        let record = rich.logging.LogRecord { message: "café 100%",created: .Some(std.time.Timestamp { ns: 1700000000125000000 }) }
+        h.console.begin_capture()
+        h.emit(record)?
+        assert h.console.end_capture() == "1700000000.125 125 café 100%            \n"
+    }
+}
+
 test "reference Unicode word highlighting and zero-length matches" {
     let t0 = rich.text.Text.new("CAFÉ café")
     assert t0.highlight_words(["café"],"bold",false) == 2
@@ -2181,6 +2213,339 @@ test "reference styled line breaking 3" {
     assert rows2.lines[2].spans[0].style == "magenta"
     assert rows2.lines[3].plain == ""
     assert rows2.lines[3].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 0" {
+    let text = rich.text.Text.new("foo bar baz","","","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),3,"","")
+    assert rows.len() == 3
+    assert rows.lines[0].plain == "foo"
+    assert rows.lines[0].spans.len() == 0
+    assert rows.lines[1].plain == "bar"
+    assert rows.lines[1].spans.len() == 0
+    assert rows.lines[2].plain == "baz"
+    assert rows.lines[2].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 1" {
+    let text = rich.text.Text.new("foo bar baz","","left","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")
+    assert rows.len() == 3
+    assert rows.lines[0].plain == "foo "
+    assert rows.lines[0].spans.len() == 0
+    assert rows.lines[1].plain == "bar "
+    assert rows.lines[1].spans.len() == 0
+    assert rows.lines[2].plain == "baz "
+    assert rows.lines[2].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 2" {
+    let text = rich.text.Text.new("1234 12345678","","","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),7,"","")
+    assert rows.len() == 3
+    assert rows.lines[0].plain == "1234 "
+    assert rows.lines[0].spans.len() == 0
+    assert rows.lines[1].plain == "1234567"
+    assert rows.lines[1].spans.len() == 0
+    assert rows.lines[2].plain == "8"
+    assert rows.lines[2].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 3" {
+    let text = rich.text.Text.new("わさび","","","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")
+    assert rows.len() == 2
+    assert rows.lines[0].plain == "わさ"
+    assert rows.lines[0].spans.len() == 0
+    assert rows.lines[1].plain == "び"
+    assert rows.lines[1].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 4" {
+    let text = rich.text.Text.new("わさび","","","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),3,"","")
+    assert rows.len() == 3
+    assert rows.lines[0].plain == "わ"
+    assert rows.lines[0].spans.len() == 0
+    assert rows.lines[1].plain == "さ"
+    assert rows.lines[1].spans.len() == 0
+    assert rows.lines[2].plain == "び"
+    assert rows.lines[2].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 5" {
+    let text = rich.text.Text.new("123ありがとうございました","","","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),8,"","")
+    assert rows.len() == 4
+    assert rows.lines[0].plain == "123あり"
+    assert rows.lines[0].spans.len() == 0
+    assert rows.lines[1].plain == "がとうご"
+    assert rows.lines[1].spans.len() == 0
+    assert rows.lines[2].plain == "ざいまし"
+    assert rows.lines[2].spans.len() == 0
+    assert rows.lines[3].plain == "た"
+    assert rows.lines[3].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 6" {
+    let text = rich.text.Text.new("abracadabra","","left","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")
+    assert rows.len() == 3
+    assert rows.lines[0].plain == "abra"
+    assert rows.lines[0].spans.len() == 0
+    assert rows.lines[1].plain == "cada"
+    assert rows.lines[1].spans.len() == 0
+    assert rows.lines[2].plain == "bra "
+    assert rows.lines[2].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 7" {
+    let text = rich.text.Text.new("👩‍🔧👩‍🔧👩‍🔧👩‍🔧👩‍🔧","","left","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")
+    assert rows.len() == 3
+    assert rows.lines[0].plain == "👩‍🔧👩‍🔧"
+    assert rows.lines[0].spans.len() == 0
+    assert rows.lines[1].plain == "👩‍🔧👩‍🔧"
+    assert rows.lines[1].spans.len() == 0
+    assert rows.lines[2].plain == "👩‍🔧  "
+    assert rows.lines[2].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 8" {
+    let text = rich.text.Text.new("Some more words","","","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","ellipsis")
+    assert rows.len() == 3
+    assert rows.lines[0].plain == "Some"
+    assert rows.lines[0].spans.len() == 0
+    assert rows.lines[1].plain == "more"
+    assert rows.lines[1].spans.len() == 0
+    assert rows.lines[2].plain == "wor…"
+    assert rows.lines[2].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 9" {
+    let text = rich.text.Text.new("bigwordbigwordbigwordbigwordbigwordbigwordbigwordbigwordbigwordbigword","","","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","ellipsis")
+    assert rows.len() == 1
+    assert rows.lines[0].plain == "big…"
+    assert rows.lines[0].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 10" {
+    let text = rich.text.Text.new("XX 12345678912","","","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")
+    assert rows.len() == 4
+    assert rows.lines[0].plain == "XX "
+    assert rows.lines[0].spans.len() == 0
+    assert rows.lines[1].plain == "1234"
+    assert rows.lines[1].spans.len() == 0
+    assert rows.lines[2].plain == "5678"
+    assert rows.lines[2].spans.len() == 0
+    assert rows.lines[3].plain == "912"
+    assert rows.lines[3].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 11" {
+    let text = rich.text.Text.new("Hello, World...123","","","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),10,"","")
+    assert rows.len() == 3
+    assert rows.lines[0].plain == "Hello, "
+    assert rows.lines[0].spans.len() == 0
+    assert rows.lines[1].plain == "World...12"
+    assert rows.lines[1].spans.len() == 0
+    assert rows.lines[2].plain == "3"
+    assert rows.lines[2].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 12" {
+    let text = rich.text.Text.new("123 12345678 123 123","","","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),6,"","")
+    assert rows.len() == 4
+    assert rows.lines[0].plain == "123 "
+    assert rows.lines[0].spans.len() == 0
+    assert rows.lines[1].plain == "123456"
+    assert rows.lines[1].spans.len() == 0
+    assert rows.lines[2].plain == "78 123"
+    assert rows.lines[2].spans.len() == 0
+    assert rows.lines[3].plain == "123"
+    assert rows.lines[3].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 13" {
+    let text = rich.text.Text.new("123456 12345678 123 123","","","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),6,"","")
+    assert rows.len() == 4
+    assert rows.lines[0].plain == "123456"
+    assert rows.lines[0].spans.len() == 0
+    assert rows.lines[1].plain == "123456"
+    assert rows.lines[1].spans.len() == 0
+    assert rows.lines[2].plain == "78 123"
+    assert rows.lines[2].spans.len() == 0
+    assert rows.lines[3].plain == "123"
+    assert rows.lines[3].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 14" {
+    let text = rich.text.Text.new("123456    12345678 123 123","","","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),6,"","")
+    assert rows.len() == 4
+    assert rows.lines[0].plain == "123456"
+    assert rows.lines[0].spans.len() == 0
+    assert rows.lines[1].plain == "123456"
+    assert rows.lines[1].spans.len() == 0
+    assert rows.lines[2].plain == "78 123"
+    assert rows.lines[2].spans.len() == 0
+    assert rows.lines[3].plain == "123"
+    assert rows.lines[3].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 15" {
+    let text = rich.text.Text.new("👩‍🔧👩‍🔧👩‍🔧👩‍🔧👩‍🔧👩‍🔧 👩‍🔧👩‍🔧👩‍🔧👩‍🔧","","","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),12,"","")
+    assert rows.len() == 2
+    assert rows.lines[0].plain == "👩‍🔧👩‍🔧👩‍🔧👩‍🔧👩‍🔧👩‍🔧"
+    assert rows.lines[0].spans.len() == 0
+    assert rows.lines[1].plain == "👩‍🔧👩‍🔧👩‍🔧👩‍🔧"
+    assert rows.lines[1].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 16" {
+    let text = rich.text.Text.new("X 123456789","","left","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")
+    assert rows.len() == 4
+    assert rows.lines[0].plain == "X   "
+    assert rows.lines[0].spans.len() == 0
+    assert rows.lines[1].plain == "1234"
+    assert rows.lines[1].spans.len() == 0
+    assert rows.lines[2].plain == "5678"
+    assert rows.lines[2].spans.len() == 0
+    assert rows.lines[3].plain == "9   "
+    assert rows.lines[3].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 17" {
+    let text = rich.text.Text.new("   123  456 789   ","","","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")
+    assert rows.len() == 4
+    assert rows.lines[0].plain == "   1"
+    assert rows.lines[0].spans.len() == 0
+    assert rows.lines[1].plain == "23  "
+    assert rows.lines[1].spans.len() == 0
+    assert rows.lines[2].plain == "456 "
+    assert rows.lines[2].spans.len() == 0
+    assert rows.lines[3].plain == "789 "
+    assert rows.lines[3].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 18" {
+    let text = rich.text.Text.new("foo\tbar","","left","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")
+    assert rows.len() == 2
+    assert rows.lines[0].plain == "foo "
+    assert rows.lines[0].spans.len() == 0
+    assert rows.lines[1].plain == "bar "
+    assert rows.lines[1].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 19" {
+    let text = rich.text.Text.new("1234     ","","","ellipsis",.Some(true))
+    let rows = text.wrap(rich.console.Console.new(width: 20),5,"","")
+    assert rows.len() == 1
+    assert rows.lines[0].plain == "1234…"
+    assert rows.lines[0].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 20" {
+    let text = rich.text.Text.new("one two three","","","ignore",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),5,"","")
+    assert rows.len() == 3
+    assert rows.lines[0].plain == "one "
+    assert rows.lines[0].spans.len() == 0
+    assert rows.lines[1].plain == "two "
+    assert rows.lines[1].spans.len() == 0
+    assert rows.lines[2].plain == "three"
+    assert rows.lines[2].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 21" {
+    let text = rich.text.Text.new("one two three","","","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),5,"","ignore")
+    assert rows.len() == 1
+    assert rows.lines[0].plain == "one two three"
+    assert rows.lines[0].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 22" {
+    let text = rich.text.Text.new("foo bar","","full","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),5,"","")
+    assert rows.len() == 2
+    assert rows.lines[0].plain == "foo"
+    assert rows.lines[0].spans.len() == 0
+    assert rows.lines[1].plain == "bar"
+    assert rows.lines[1].spans.len() == 0
+}
+
+test "reference line partitioning preserves only shared style and layout" {
+    let text = rich.text.Text.new("abcdef","red","right","fold",.Some(true),"!",3)
+    let rows0 = text.divide([])
+    assert rows0.lines[0].plain == "abcdef"
+    assert rows0.lines[0].style == "red"
+    assert rows0.lines[0].justify == "right"
+    assert rows0.lines[0].overflow == "fold"
+    assert rows0.lines[0].end == "!"
+    assert rows0.lines[0].tab_size == 3
+    assert rows0.lines[0].no_wrap is .Some(true)
+    let rows1 = text.divide([2])
+    assert rows1.lines[0].plain == "ab"
+    assert rows1.lines[0].style == "red"
+    assert rows1.lines[0].justify == "right"
+    assert rows1.lines[0].overflow == "fold"
+    assert rows1.lines[0].end == "\n"
+    assert rows1.lines[0].tab_size == 0
+    assert rows1.lines[0].no_wrap is .None
+    assert rows1.lines[1].plain == "cdef"
+    assert rows1.lines[1].style == "red"
+    assert rows1.lines[1].justify == "right"
+    assert rows1.lines[1].overflow == "fold"
+    assert rows1.lines[1].end == "\n"
+    assert rows1.lines[1].tab_size == 0
+    assert rows1.lines[1].no_wrap is .None
+    let rows2 = text.divide([0, 2, 2, 6])
+    assert rows2.lines[0].plain == ""
+    assert rows2.lines[0].style == "red"
+    assert rows2.lines[0].justify == "right"
+    assert rows2.lines[0].overflow == "fold"
+    assert rows2.lines[0].end == "\n"
+    assert rows2.lines[0].tab_size == 0
+    assert rows2.lines[0].no_wrap is .None
+    assert rows2.lines[1].plain == "ab"
+    assert rows2.lines[1].style == "red"
+    assert rows2.lines[1].justify == "right"
+    assert rows2.lines[1].overflow == "fold"
+    assert rows2.lines[1].end == "\n"
+    assert rows2.lines[1].tab_size == 0
+    assert rows2.lines[1].no_wrap is .None
+    assert rows2.lines[2].plain == ""
+    assert rows2.lines[2].style == "red"
+    assert rows2.lines[2].justify == "right"
+    assert rows2.lines[2].overflow == "fold"
+    assert rows2.lines[2].end == "\n"
+    assert rows2.lines[2].tab_size == 0
+    assert rows2.lines[2].no_wrap is .None
+    assert rows2.lines[3].plain == "cdef"
+    assert rows2.lines[3].style == "red"
+    assert rows2.lines[3].justify == "right"
+    assert rows2.lines[3].overflow == "fold"
+    assert rows2.lines[3].end == "\n"
+    assert rows2.lines[3].tab_size == 0
+    assert rows2.lines[3].no_wrap is .None
+    assert rows2.lines[4].plain == ""
+    assert rows2.lines[4].style == "red"
+    assert rows2.lines[4].justify == "right"
+    assert rows2.lines[4].overflow == "fold"
+    assert rows2.lines[4].end == "\n"
+    assert rows2.lines[4].tab_size == 0
+    assert rows2.lines[4].no_wrap is .None
 }
 
 test "reference whole block justification and explicit zero width" {

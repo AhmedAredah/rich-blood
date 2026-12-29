@@ -389,3 +389,85 @@ test "general formats handle rounding, zero and nonfinite numbers" {
     assert field_value("nan","g",true,false)? == "nan"
     assert field_value("1234","010,d",true,true)? == "00,001,234"
 }
+
+// Translate a single percent conversion to the same numeric and string
+// formatting operations used by brace fields. Values never become templates.
+pub fn log_conversion(pattern: str, at: u64, raw: str, key: str) -> (str,u64) fails { std.Malformed } {
+    let integer = key == "levelno" || key == "lineno"
+    let number = integer || key == "created" || key == "msecs"
+    let i = at
+    let left = false
+    let zero = false
+    let sign = ""
+    let alternate = false
+    while i < pattern.len() {
+        let ch = pattern.byte(i)
+        if ch == 45 { left = true }
+        else if ch == 48 { zero = true }
+        else if ch == 35 { alternate = true }
+        else if ch == 43 { sign = "+" }
+        else if ch == 32 { if sign.is_empty() { sign = " " } }
+        else { break }
+        i += 1
+    }
+    let begin = i
+    while i < pattern.len() && pattern.byte(i) >= 48 && pattern.byte(i) <= 57 { i += 1 }
+    let width = pattern[begin..i].clone()
+    let precision = ""
+    if i < pattern.len() && pattern.byte(i) == 46 {
+        i += 1
+        let digits = i
+        while i < pattern.len() && pattern.byte(i) >= 48 && pattern.byte(i) <= 57 { i += 1 }
+        precision = "."
+        precision.push(if i == digits { "0" } else { pattern[digits..i].clone() })
+    }
+    if i < pattern.len() && (pattern.byte(i) == 104 || pattern.byte(i) == 108 || pattern.byte(i) == 76) { i += 1 }
+    if i >= pattern.len() || pattern.byte(i) >= 128 { fail std.Malformed { at: i } }
+    let kind = pattern[i..i+1].clone()
+    let value = raw.clone()
+    if "srac".contains(kind) {
+        if kind == "c" {
+            if integer {
+                let cp = std.num.parse_u64(value) ?? 1114112
+                if cp > 1114111 || (cp >= 55296 && cp <= 57343) { fail std.Malformed { at } }
+                value = ""
+                std.text.push_scalar(mut value,cp.to_u32())
+            } else if number || std.text.char_count(value) != 1 { fail std.Malformed { at } }
+            precision = ""
+        } else if !number {
+            if kind == "a" { value = rich.pretty.ascii_repr(value) }
+            if kind == "r" { value = rich.pretty.pretty_repr(value) }
+        }
+        let spec = if left { "<" } else { ">" }
+        spec.push(width)
+        spec.push(precision)
+        return (field_value(value,spec,false,false)?,i+1)
+    }
+    if !number || !"diuoxXeEfFgG".contains(kind) { fail std.Malformed { at: i } }
+    let decimal = "diu".contains(kind)
+    let integral = decimal || "oxX".contains(kind)
+    if integral && !integer {
+        if !decimal { fail std.Malformed { at: i } }
+        let n = std.num.parse_f64(value)?.to_i64()
+        value = "$n"
+    }
+    let spec = if left { "<" } else { "" }
+    spec.push(sign)
+    if alternate && !decimal { spec.push("#") }
+    if zero && !left { spec.push("0") }
+    spec.push(width)
+    if integral && !precision.is_empty() {
+        let digits = field_size(precision[1..precision.len()].clone())?
+        let prefix: u64 = if alternate && !decimal { 2 } else { 0 }
+        let minimum = digits+prefix+(if sign.is_empty() && !value.starts_with("-") { 0 } else { 1 })
+        let code = if decimal { "d" } else { kind.clone() }
+        let extra = if prefix == 0 { "" } else { "#" }
+        let target = if zero && !left && !width.is_empty() { std.num.max(minimum,field_size(width)?) } else { minimum }
+        let padded = field_value(value,"${sign}${extra}0$target$code",true,true)?
+        let alignment = if left { "<" } else { ">" }
+        return (field_value(padded,"$alignment$width",false,false)?,i+1)
+    }
+    spec.push(precision)
+    spec.push(if decimal { "d" } else { kind.clone() })
+    (field_value(value,spec,true,integral)?,i+1)
+}

@@ -107,7 +107,7 @@ pub fn make_test_card() -> rich.table.Table {
     table
 }
 
-pub fn run() needs { std.sys.Stdio,std.sys.Env } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn run() needs { std.sys.Stdio,std.sys.Env,std.sys.Tty } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let console = rich.console.Console.from_environment()
     let card = make_test_card()
     let benchmark = rich.console.Console.new(width: console.width,force_terminal: .Some(true))
@@ -138,6 +138,6 @@ test "feature card covers nine sections and a five line color ramp" {
 }
 
 namespace rich.demo
-pub fn main() needs { std.sys.Stdio,std.sys.Env } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn main() needs { std.sys.Stdio,std.sys.Env,std.sys.Tty } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
     rich.__main__.run()?
 }

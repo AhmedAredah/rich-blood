@@ -20,12 +20,12 @@ pub trait HighlightPattern {
 impl HighlightPattern for str {
     fn apply_pattern(pattern: Self, mut text: Text, style: str, prefix: str, callback: Option<fn(str) -> Option<rich.style.Style>>) -> u64 fails { regex.Refused } {
         let matcher = regex.compile_pcre(pattern)?
-        text.highlight_matcher(matcher,style,prefix,callback)
+        text.highlight_matcher(matcher,style,prefix,callback,.Some(pattern.clone()))?
     }
 }
 impl HighlightPattern for regex.PcreMatcher {
     fn apply_pattern(pattern: Self, mut text: Text, style: str, prefix: str, callback: Option<fn(str) -> Option<rich.style.Style>>) -> u64 fails { regex.Refused } {
-        text.highlight_matcher(pattern,style,prefix,callback)
+        text.highlight_matcher(pattern,style,prefix,callback)?
     }
 }
 
@@ -37,14 +37,31 @@ pub fn Text.highlight_regex_with<P: HighlightPattern>(mut text: Text, re_highlig
     re_highlight.apply_pattern(mut text,"",style_prefix,.Some(style))?
 }
 
-pub fn Text.highlight_matcher(mut text: Text, matcher: regex.PcreMatcher, style: str, style_prefix: str, callback: Option<fn(str) -> Option<rich.style.Style>> = .None) -> u64 {
+pub fn Text.highlight_matcher(mut text: Text, matcher: regex.PcreMatcher, style: str, style_prefix: str, callback: Option<fn(str) -> Option<rich.style.Style>> = .None, source: Option<str> = .None) -> u64 fails { regex.Refused } {
     let offset = Offset {}
     let names = matcher.capture_names()
     let input = std.bytes.of_str(text.plain)
     let count: u64 = 0
     let start: u64 = 0
+    let scratch = matcher.scratch()
+    let retry: Option<regex.PcreMatcher> = .None
+    let after_empty = false
     while start <= input.len() {
-        let .Some(groups) = matcher.captures_at(input,start) else { break }
+        let hit = if after_empty && retry is .Some(nonempty) {
+            nonempty.captures_at_scratch(input,start,mut scratch)
+        } else {
+            matcher.captures_at_scratch(input,start,mut scratch)
+        }
+        if scratch.budget_exceeded() {
+            fail regex.Refused { from: 0, to: (source ?? "").len(), why: "regular expression match budget exceeded" }
+        }
+        let .Some(groups) = hit else {
+            if !after_empty { break }
+            after_empty = false
+            start += 1
+            while start < input.len() && !text.plain.is_char_boundary(start) { start += 1 }
+            continue
+        }
         let .Some(whole) = groups[0] else { break }
         if callback is .Some(select) {
             if text.plain.is_char_boundary(whole.lo) && text.plain.is_char_boundary(whole.hi) {
@@ -68,7 +85,14 @@ pub fn Text.highlight_matcher(mut text: Text, matcher: regex.PcreMatcher, style:
             }
         }
         count += 1
-        start = if whole.hi > whole.lo { whole.hi } else { whole.hi+1 }
+        // finditer allows a consuming alternative at the same position after
+        // an empty match. Both search anchors refer to the current byte offset.
+        after_empty = whole.lo == whole.hi && source.is_some() && whole.hi < input.len()
+        if after_empty && retry.is_none() {
+            let pattern = source ?? ""
+            retry = .Some(regex.compile_pcre("\\G(?:$pattern)(?!\\G)")?)
+        }
+        start = if after_empty || whole.hi > whole.lo { whole.hi } else { whole.hi+1 }
         while start < input.len() && !text.plain.is_char_boundary(start) { start += 1 }
     }
     count
@@ -308,4 +332,14 @@ test "compiled highlight patterns and style callbacks preserve spans and metadat
     assert text.spans[1].style == "label.name" && text.spans[2].start == 6
     assert text.highlight_regex(matcher,"italic")? == 2
     assert text.highlight_regex_with("skip",choose_highlight)? == 1
+}
+
+test "empty regex alternatives can precede a consuming match at the same offset" {
+    let text = Text.new("ab")
+    assert text.highlight_regex("(?P<t>^|a)","","label.")? == 2
+    assert text.spans.len() == 1
+    assert text.spans[0].start == 0 && text.spans[0].end == 1 && text.spans[0].style == "label.t"
+    let unicode = Text.new("éé")
+    assert unicode.highlight_regex("|é","bold")? == 5
+    assert unicode.spans.len() == 2
 }

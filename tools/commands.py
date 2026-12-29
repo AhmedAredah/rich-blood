@@ -163,10 +163,78 @@ def check(program, work, standalone=False):
         failed.append(
             ("emoji", result.returncode, result.stdout[:100], result.stderr[:100])
         )
+    terminal_cases = 0
+    if os.name == "posix":
+        import pty
+        import termios
+        import tty
+
+        def terminal(command, data, overrides):
+            child_env = {**env, **overrides}
+            child_env.pop("LINES", None)
+            if "COLUMNS" not in overrides:
+                child_env.pop("COLUMNS", None)
+            master, slave = pty.openpty()
+            try:
+                tty.setraw(slave)
+                if hasattr(termios, "tcsetwinsize"):
+                    termios.tcsetwinsize(slave, (24, 36))
+                else:
+                    import fcntl
+                    import struct
+
+                    fcntl.ioctl(
+                        slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 36, 0, 0)
+                    )
+                subprocess.run(
+                    command,
+                    cwd=work,
+                    env=child_env,
+                    input=data.encode(),
+                    stdout=slave,
+                    stderr=subprocess.PIPE,
+                    check=True,
+                    timeout=15,
+                )
+                os.set_blocking(master, False)
+                chunks = []
+                while True:
+                    try:
+                        block = os.read(master, 4096)
+                    except BlockingIOError:
+                        break
+                    if not block:
+                        break
+                    chunks.append(block)
+                return b"".join(chunks)
+            finally:
+                os.close(slave)
+                os.close(master)
+
+        for module, args, data in [
+            ("json", ["-"], '{"x":[1,true,null]}'),
+            ("markdown", ["-"], "**hi**"),
+            ("syntax", ["-", "-x", "python", "-w", "16"], "print(42)"),
+        ]:
+            for overrides in [
+                {"TERM": "xterm-256color"},
+                {"TERM": "dumb"},
+                {"TERM": "xterm", "NO_COLOR": "1"},
+                {"TERM": "xterm", "COLORTERM": "truecolor"},
+                {"TERM": "xterm", "COLUMNS": "28"},
+            ]:
+                expected_tty = terminal(
+                    [sys.executable, "-m", "rich." + module, *args], data, overrides
+                )
+                command = [binaries[module]] if standalone else [program, module]
+                actual_tty = terminal([*command, *args], data, overrides)
+                if expected_tty != actual_tty:
+                    failed.append((module, overrides, expected_tty, actual_tty))
+                terminal_cases += 1
     if failed:
         raise SystemExit("\n".join(map(str, failed)))
     print(
-        f"{len(scenarios)} reference outputs, five CLI failures and four help pages, diagnostics and emoji export verified"
+        f"{len(scenarios)} reference outputs, {terminal_cases} terminal comparisons, five CLI failures and four help pages, diagnostics and emoji export verified"
     )
 
 

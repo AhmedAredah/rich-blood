@@ -108,9 +108,20 @@ pub struct ConsoleSettings {
 }
 pub fn default_console() -> Console { Console {} }
 pub fn Console.new(settings: ConsoleSettings = ConsoleSettings {}) -> Console {
-    resolve_console(settings,false)
+    resolve_console(settings,false,ConsoleDimensions { width: 80, height: 25 })
 }
-priv fn resolve_console(settings: ConsoleSettings, tty: bool) -> Console {
+priv fn environment_dimension(value: str) -> Option<u64> {
+    if value.is_empty() { return .None }
+    let digits = ""
+    for scalar in value.chars() {
+        let digit = rich.cells.decimal_digit(scalar)
+        if digit < 48 || digit > 57 { return .None }
+        std.text.push_scalar(mut digits,digit)
+    }
+    try std.num.parse_u64(digits)
+}
+
+priv fn resolve_console(settings: ConsoleSettings, tty: bool, size: ConsoleDimensions) -> Console {
     let c = Console {}
     c.file = settings.file ?? (if settings.stderr { 2 } else { 1 })
     c.term = settings._environ.lookup("TERM") ?? ""
@@ -134,9 +145,23 @@ priv fn resolve_console(settings: ConsoleSettings, tty: bool) -> Console {
     if settings.theme is .Some(theme) { c.themes = rich.theme.ThemeStack.new(theme) }
     let cols = settings._environ.lookup(if settings.force_jupyter { "JUPYTER_COLUMNS" } else { "COLUMNS" }) ?? ""
     let rows = settings._environ.lookup(if settings.force_jupyter { "JUPYTER_LINES" } else { "LINES" }) ?? ""
-    c.width = if settings.width != std.u64.MAX { settings.width } else { std.num.parse_u64(cols) ?? (if settings.force_jupyter { 115 } else { 80 }) }
-    c.height = if settings.height != std.u64.MAX { settings.height } else { std.num.parse_u64(rows) ?? (if settings.force_jupyter { 100 } else { 25 }) }
-    if c.legacy_windows && c.width > 0 && (settings.width == std.u64.MAX || settings.height != std.u64.MAX) { c.width -= 1 }
+    let env_width = environment_dimension(cols)
+    let env_height = environment_dimension(rows)
+    let fixed_width = settings.width != std.u64.MAX || env_width.is_some() || settings.force_jupyter
+    let fixed_height = settings.height != std.u64.MAX || env_height.is_some() || settings.force_jupyter
+    if c.is_dumb_terminal() && !(fixed_width && fixed_height) {
+        c.width = 80
+        c.height = 25
+    } else {
+        let fallback_width = if settings.force_jupyter { 115 } else if size.width == 0 { 80 } else { size.width }
+        let fallback_height = if settings.force_jupyter { 100 } else if size.height == 0 { 25 } else { size.height }
+        c.width = if settings.width != std.u64.MAX { settings.width } else { env_width ?? fallback_width }
+        c.height = if settings.height != std.u64.MAX { settings.height } else { env_height ?? fallback_height }
+        if c.legacy_windows {
+            if !settings.force_jupyter && settings.width == std.u64.MAX && env_width.is_some() && c.width > 0 { c.width -= 1 }
+            if (!fixed_width || fixed_height) && c.width > 0 { c.width -= 1 }
+        }
+    }
     if settings.color_system != "auto" { c.color_system = settings.color_system.clone() }
     else if settings.force_jupyter { c.color_system = "truecolor" }
     else if c.force_terminal && !c.is_dumb_terminal() {
@@ -768,4 +793,31 @@ test "print overrides do not leak across calls or markup errors" {
         c.print("[red]literal[/] :rocket:")?
         assert c.end_capture() == "[red]literal[/] 🚀\n"
     }
+}
+
+test "terminal sizes distinguish fixed dimensions, unavailable axes and dumb terminals" {
+    let settings = ConsoleSettings {}
+    let size = ConsoleDimensions { width: 36, height: 0 }
+    let detected = resolve_console(settings,true,size)
+    assert detected.width == 36 && detected.height == 25
+    settings._environ.insert("TERM","dumb")
+    settings.width = 16
+    assert resolve_console(settings,true,size).width == 80
+    settings._environ.insert("LINES","24")
+    let fixed = resolve_console(settings,true,size)
+    assert fixed.width == 16 && fixed.height == 24
+    settings._environ.insert("COLUMNS","50")
+    settings.width = std.u64.MAX
+    assert resolve_console(settings,true,size).width == 50
+}
+
+test "environment dimensions accept decimal digits without a sign" {
+    let env: Map<str,str> = Map.new()
+    env.insert("COLUMNS","+123")
+    env.insert("LINES","٤٣")
+    let c = Console.new(_environ: env.clone())
+    assert c.width == 80 && c.height == 43
+    env.insert("JUPYTER_COLUMNS","90")
+    let notebook = Console.new(_environ: env.clone(),force_jupyter: true,legacy_windows: true)
+    assert notebook.width == 89
 }

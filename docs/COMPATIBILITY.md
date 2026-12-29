@@ -122,7 +122,7 @@ The ISO 8601 highlighter uses a lookahead to enforce consistent separators becau
 
 ## Terminal settings
 
-The `force_terminal`, `no_color` and `force_interactive` options take `Option<bool>` to distinguish a missing override from an explicit false. Use `.Some(false)` to override an environment setting. `Console.new` uses the supplied `_environ` map. Use `Console.from_environment()` with the I/O and environment services to read the host environment and inspect standard output. `is_interactive()` also checks `TTY_INTERACTIVE`, independently of color support.
+The `force_terminal`, `no_color` and `force_interactive` options take `Option<bool>` to distinguish a missing override from an explicit false. Use `.Some(false)` to override an environment setting. `Console.new` uses the supplied `_environ` map. Use `Console.from_environment()` with `std.sys.Stdio`, `std.sys.Env` and `std.sys.Tty` to read the host environment and measure the terminal. The console takes a snapshot at construction. After a resize, call `set_size` or construct a new console. `is_interactive()` also checks `TTY_INTERACTIVE`, independently of color support.
 
 ## Layout, palettes and pagers
 
@@ -138,7 +138,7 @@ Markup handlers store the parsed handler and argument tuple as a string in the s
 
 Built-in highlighters accept strings or text. For a custom implementation, call `rich.highlighter.Highlighter.__call__(highlighter,input)?`. Blood 0.0.26 rejects a generic method body on this trait.
 
-`Text.highlight_regex` accepts a pattern string or a compiled `regex.PcreMatcher`. For a callable style use `Text.highlight_regex_with(pattern, selector, style_prefix)`. Blood needs a separate method to distinguish a function from the optional string argument. The selector has type `fn(str) -> Option<rich.style.Style>`. Returning `.None` skips styling the whole match. Named captures still receive their prefixed styles.
+`Text.highlight_regex` accepts a pattern string or a compiled `regex.PcreMatcher`. For a callable style use `Text.highlight_regex_with(pattern, selector, style_prefix)`. Blood needs a separate method to distinguish a function from the optional string argument. The selector has type `fn(str) -> Option<rich.style.Style>`. Returning `.None` skips styling the whole match. Named captures still receive their prefixed styles. A string pattern can retry a consuming alternative after an empty match at the same position. A compiled matcher does not expose its pattern or offer that retry, so use a string for alternatives such as `^|a`.
 
 Use `Spinner.update_renderable` to supply a non-string label. Call `spinner.render(time)` for stateful frame selection. The borrowed render protocol uses elapsed time since construction, or the configured clock measured from zero, until an explicit render establishes the start. Use `LiveRender.render` on the mutable value to retain the measured height across calls.
 

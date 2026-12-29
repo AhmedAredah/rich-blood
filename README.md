@@ -57,7 +57,7 @@ Build the feature card with `blood build rich.demo.main -o ./rich-demo` and run 
 
 The optional package in [adapters/win32](adapters/win32) binds the legacy Windows console operations to Kernel32. Add it to the workspace as `rich_win32`, alongside `rich`. An application using this adapter declares `Dep { name: "rich_win32", allow_ffi: true }`. Provide `rich_win32.Kernel` and `rich_win32.Native` at the application entry point for calls to `rich._win32_console.LegacyWindowsTerm` and `rich._windows_renderer.legacy_windows_render`. The ordinary Rich dependency needs no FFI permission.
 
-For automatic dispatch in a Windows application, use the following inside the provider scope. The adapter checks the destination handle, writes ANSI for virtual terminals, translates segments to Kernel32 calls on legacy consoles and strips styling and controls when redirected. The caller owns the segment buffer. The adapter writes it directly, outside console recording and capture.
+For automatic dispatch in a Windows application, declare `needs { std.sys.Stdio, std.sys.Env, std.sys.Tty }` and use the following inside the provider scope. The adapter checks the destination handle, writes ANSI for virtual terminals, translates segments to Kernel32 calls on legacy consoles and strips styling and controls when redirected. The caller owns the segment buffer. The adapter writes it directly, outside console recording and capture.
 
 ```blood
 let console = rich.console.Console.from_environment()

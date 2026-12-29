@@ -609,7 +609,75 @@ for event in [
     else:
         raise ValueError(f"Unexpectedly accepted handler {event}")
 end()
+import logging
+
+from rich.logging import RichHandler
 from rich.text import Text
+
+group("log record types, timestamps and percent conversions")
+record = logging.LogRecord("app.ui", 30, "/tmp/.env", 42, "café 100%", (), None)
+record.created = 1700000000.125
+record.msecs = 125.0
+record.__dict__["request-id"] = "abc"
+record.message = record.getMessage()
+lines.extend(
+    [
+        "    let extras: Map<str,str> = Map.new()",
+        '    extras.insert("request-id","abc")',
+        '    let record = rich.logging.LogRecord { name: "app.ui",levelno: 30,levelname: "WARNING",pathname: "/tmp/.env",lineno: 42,message: "café 100%",created: .Some(std.time.Timestamp { ns: 1700000000125000000 }),extra: extras.clone() }',
+    ]
+)
+for fmt in (
+    "%(created).3f %(msecs)03d",
+    "%(lineno)r %(levelno)r",
+    "%(message).3s | %(name)-8.3s",
+    "%(levelno)+04d %(lineno)#06x",
+    "%(lineno)-05d",
+    "%(request-id)s %(message)s",
+    "%(module)s %(message)a",
+    "%(lineno)8.4d %(levelno)#o",
+    "%(lineno)c %(levelno)u %(lineno).2e",
+    "%(msecs)s %(created)r",
+    "%(levelno)#08X %(lineno) .3i",
+    "%(message)-12.4r %%",
+):
+    eq(
+        f"rich.logging.Formatter.new({q(fmt)}).formatMessage(record)?",
+        logging.Formatter(fmt).formatMessage(record),
+    )
+fmt = "{created:.3f} {msecs:03.0f} {module}"
+eq(
+    f'rich.logging.Formatter.new({q(fmt)},"","{{").formatMessage(record)?',
+    logging.Formatter(fmt, style="{").formatMessage(record),
+)
+lines.append(
+    '    let invalid: Option<str> = try rich.logging.Formatter.new("%(message)d").formatMessage(record)'
+)
+lines.append("    assert invalid.is_none()")
+end()
+
+group("log timestamps inside the message without a time column")
+console = Console(width=40, color_system=None)
+handler = RichHandler(
+    console=console, show_time=False, show_level=False, show_path=False
+)
+fmt = "%(created).3f %(msecs)03d %(message)s"
+handler.setFormatter(logging.Formatter(fmt))
+with console.capture() as capture:
+    handler.emit(record)
+lines.extend(
+    [
+        "    provide { std.sys.Host } {",
+        "        let h = rich.logging.RichHandler.new(console: rich.console.Console.new(width: 40),show_time: false,show_level: false,show_path: false)",
+        f"        h.setFormatter(rich.logging.Formatter.new({q(fmt)}))",
+        '        let record = rich.logging.LogRecord { message: "café 100%",created: .Some(std.time.Timestamp { ns: 1700000000125000000 }) }',
+        "        h.console.begin_capture()",
+        "        h.emit(record)?",
+        f"        assert h.console.end_capture() == {q(capture.get())}",
+        "    }",
+    ]
+)
+end()
 
 group("Unicode word highlighting and zero-length matches")
 for i, (sample, words) in enumerate(
@@ -843,6 +911,75 @@ for index, markup in enumerate(
         for row, text in enumerate(rows):
             check_text(text, f"rows{number}.lines[{row}]")
     end()
+
+mechanic = "👩\u200d🔧"
+wrap_cases = [
+    ("foo bar baz", 3),
+    ("foo bar baz", 4, "left"),
+    ("1234 12345678", 7),
+    ("わさび", 4),
+    ("わさび", 3),
+    ("123ありがとうございました", 8),
+    ("abracadabra", 4, "left"),
+    (mechanic * 5, 4, "left"),
+    ("Some more words", 4, "", "ellipsis"),
+    ("bigword" * 10, 4, "", "ellipsis"),
+    ("XX 12345678912", 4),
+    ("Hello, World...123", 10),
+    ("123 12345678 123 123", 6),
+    ("123456 12345678 123 123", 6),
+    ("123456    12345678 123 123", 6),
+    (mechanic * 6 + " " + mechanic * 4, 12),
+    ("X 123456789", 4, "left"),
+    ("   123  456 789   ", 4),
+    ("foo\tbar", 4, "left"),
+    ("1234     ", 5, "", "", "ellipsis", True),
+    ("one two three", 5, "", "", "ignore"),
+    ("one two three", 5, "", "ignore"),
+    ("foo bar", 5, "full"),
+]
+
+
+def wrap_case(index, source, width, justify="", override="", overflow="", nowrap=False):
+    group(f"word wrapping and overflow {index}")
+    text = Text(
+        source, justify=justify or None, overflow=overflow or None, no_wrap=nowrap
+    )
+    rows = text.wrap(Console(width=20), width, overflow=override or None)
+    lines.append(
+        f'    let text = rich.text.Text.new({q(source)},"",{q(justify)},{q(overflow)},.Some({q(nowrap)}))'
+    )
+    lines.append(
+        f'    let rows = text.wrap(rich.console.Console.new(width: 20),{width},"",{q(override)})'
+    )
+    eq("rows.len()", len(rows))
+    for row, value in enumerate(rows):
+        check_text(value, f"rows.lines[{row}]")
+    end()
+
+
+for index, case in enumerate(wrap_cases):
+    wrap_case(index, *case)
+
+group("line partitioning preserves only shared style and layout")
+lines.append(
+    '    let text = rich.text.Text.new("abcdef","red","right","fold",.Some(true),"!",3)'
+)
+text = Text(
+    "abcdef", "red", justify="right", overflow="fold", no_wrap=True, end="!", tab_size=3
+)
+for i, offsets in enumerate(([], [2], [0, 2, 2, 6])):
+    lines.append(f"    let rows{i} = text.divide({offsets})")
+    for j, value in enumerate(text.divide(offsets)):
+        target = f"rows{i}.lines[{j}]"
+        for field in ("plain", "style", "justify", "overflow", "end"):
+            eq(f"{target}.{field}", getattr(value, field))
+        eq(f"{target}.tab_size", value.tab_size or 0)
+        lines.append(
+            f"    assert {target}.no_wrap is "
+            + (".None" if value.no_wrap is None else ".Some(true)")
+        )
+end()
 
 from rich.panel import Panel
 

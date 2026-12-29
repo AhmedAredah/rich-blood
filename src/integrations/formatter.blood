@@ -41,6 +41,13 @@ priv fn record_fields(record: LogRecord, defaults: Map<str,str>) -> Map<str,str>
     let parts = path.split("/")
     let filename = parts[parts.len()-1].clone()
     let dot = filename.rfind(".") ?? filename.len()
+    if filename[0..dot].clone().replace(".","").is_empty() { dot = filename.len() }
+    if record.created is .Some(stamp) {
+        let seconds = stamp.ns.to_f64()/1000000000.0
+        let millis = ((stamp.ns%1000000000+1000000000)%1000000000)/1000000
+        fields.insert("created",rich.pretty.float_repr(seconds))
+        fields.insert("msecs",rich.pretty.float_repr(millis.to_f64()))
+    }
     fields.insert("name",record.name.clone())
     fields.insert("message",record.message.clone())
     fields.insert("msg",record.message.clone())
@@ -81,9 +88,20 @@ priv fn substitute(pattern: str, fields: Map<str,str>, dollar: bool) -> str fail
         if !dollar && pattern.byte(i) != 40 { fail std.Malformed { at: i } }
         if enclosed { i += 1 }
         let name = i
-        while i < pattern.len() && identifier(pattern.byte(i)) { i += 1 }
+        if dollar {
+            if i < pattern.len() && pattern.byte(i) >= 48 && pattern.byte(i) <= 57 { fail std.Malformed { at: i } }
+            while i < pattern.len() && identifier(pattern.byte(i)) { i += 1 }
+        } else {
+            let depth: u64 = 1
+            while i < pattern.len() {
+                if pattern.byte(i) == 40 { depth += 1 }
+                if pattern.byte(i) == 41 { depth -= 1; if depth == 0 { break } }
+                i += 1
+            }
+        }
         if name == i { fail std.Malformed { at: i } }
-        let value = fields.get(pattern[name..i])?.clone()
+        let key = pattern[name..i].clone()
+        let value = fields.get(key)?.clone()
         let original = value.len()
         if enclosed {
             let close: u8 = if dollar { 125 } else { 41 }
@@ -91,23 +109,9 @@ priv fn substitute(pattern: str, fields: Map<str,str>, dollar: bool) -> str fail
             i += 1
         }
         if !dollar {
-            let left = i < pattern.len() && pattern.byte(i) == 45
-            if left { i += 1 }
-            let digits = i
-            while i < pattern.len() && pattern.byte(i) >= 48 && pattern.byte(i) <= 57 { i += 1 }
-            if i == pattern.len() { fail std.Malformed { at: i } }
-            let code = pattern.byte(i)
-            if code == 114 { value = rich.pretty.pretty_repr(value) }
-            else if code != 115 && code != 100 && code != 105 { fail std.Malformed { at: i } }
-            if digits != i {
-                let width: Option<u64> = try std.num.parse_u64(pattern[digits..i])
-                if width.is_none() { fail std.Malformed { at: digits } }
-                let size = width ?? 0
-                if size > rich.console.MAX_FORMAT_EXPANSION-expansion { fail std.Malformed { at: digits } }
-                let padding = std.text.repeat(if code != 115 && pattern.byte(digits) == 48 { "0" } else { " " },size-std.num.min(size,std.text.char_count(value)))
-                value = if left { "${value}$padding" } else { "${padding}$value" }
-            }
-            i += 1
+            let result = rich.console.log_conversion(pattern,i,value,key)?
+            value = result.0.clone()
+            i = result.1
         }
         let added = value.len()-std.num.min(original,value.len())
         if added > rich.console.MAX_FORMAT_EXPANSION-expansion { fail std.Malformed { at: i } }
@@ -122,7 +126,7 @@ priv fn substitute(pattern: str, fields: Map<str,str>, dollar: bool) -> str fail
 pub fn Formatter.formatMessage(f: Formatter, record: LogRecord) -> str fails { std.Malformed, NotFound } {
     if f.style == "%" && f.fmt == "%(message)s" { return record.message.clone() }
     let fields = record_fields(record,f.defaults)
-    if f.style == "{" { return rich.console.format_fields(f.fmt,fields,["levelno","lineno"])? }
+    if f.style == "{" { return rich.console.format_fields(f.fmt,fields,["levelno","lineno"],["created","msecs"])? }
     if f.style != "%" && f.style != "$$" { fail std.Malformed { at: 0 } }
     substitute(f.fmt,fields,f.style == "$$")?
 }
@@ -153,9 +157,12 @@ pub fn Formatter.formatException(f: Formatter, report: rich.traceback.Traceback)
     std.text.join(lines,"\n")
 }
 pub fn Formatter.format(f: Formatter, record: LogRecord) -> str needs { std.sys.Clock } fails { std.sys.IoError, std.Malformed, NotFound } {
-    let message = if f.usesTime() {
+    let time = f.usesTime()
+    let missing = record.created.is_none() && (f.fmt.contains("created") || f.fmt.contains("msecs"))
+    let message = if time || missing {
         let item = record.clone()
-        item.asctime = f.formatTime(record,f.datefmt)?
+        if item.created.is_none() { item.created = .Some(std.sys.Clock.wall()) }
+        if time { item.asctime = f.formatTime(item,f.datefmt)? }
         f.formatMessage(item)?
     } else { f.formatMessage(record)? }
     if record.traceback is .Some(report) {

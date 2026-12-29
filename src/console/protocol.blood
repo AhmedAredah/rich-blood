@@ -59,6 +59,14 @@ impl ConsoleRenderable for rich.emoji.Emoji {
     }
 }
 
+impl<T: rich.pretty.Represent + std.Clone> ConsoleRenderable for Map<str,T> {
+    fn render_kind(value: Self) -> RenderKind { .Fallback }
+    fn uses_print_end(value: Self) -> bool { false }
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+        rich.pretty.Pretty.new(value.to_node()).__rich_console__(console,options)?
+    }
+}
+
 impl<T: ConsoleRenderable> ConsoleRenderable for Vec<T> {
     fn is_sequence(value: Self) -> bool { true }
     fn uses_print_end(value: Self) -> bool {
