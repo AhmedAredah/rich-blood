@@ -69,3 +69,30 @@ test "OSC 8 hyperlinks identify the style and close the link" {
     assert style.render("x") == "\x1b]8;id=$id;https://example.org\x1b\\x\x1b]8;;\x1b\\"
     assert style.render("x","standard",true) == "x"
 }
+
+test "measurement, segment controls and line styles" {
+    let c = rich.console.Console.new()
+    let json = rich.json.JSON.new("1")?
+    let size = c.measure(json)?
+    assert size.minimum == 1 && size.maximum == 1
+    let options = c.options().update(markup: .Some(false))
+    assert c.measure("[red]x[/]",.Some(options.clone()))?.maximum == 9
+    assert c.render("[red]x[/]",.Some(options.clone()))?[0].text == "[red]x[/]"
+    let bell = c.render(rich.control.Control.bell())?
+    assert bell.len() == 1 && bell[0].is_control() && bell[0].cell_length() == 0
+    let blue = rich.text.Text.new("x","blue")
+    let lines = c.render_lines(blue,.None,"bold",false)?
+    assert lines[0][0].style == "bold blue"
+    assert c.render(rich.constrain.Constrain.new("abc",.Some(0)))?.is_empty()
+}
+
+test "print endings follow the input type" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.begin_capture()
+        c.print(rich.emoji.Emoji.new("rocket")?,end: "?")?
+        c.print(rich.text.Text { plain: "text", end: "!" })?
+        c.print("end",end: ".")?
+        assert c.end_capture() == "🚀text\nend."
+    }
+}

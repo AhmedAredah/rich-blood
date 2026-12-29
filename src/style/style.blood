@@ -1,5 +1,5 @@
 namespace rich.style
-pub struct Style { pub color: Option<rich.color.Color> = .None, pub bgcolor: Option<rich.color.Color> = .None, pub link: str = "", pub attributes: Map<str,bool> = Map.new(), pub meta: Map<str,str> = Map.new() }
+pub struct Style { priv link_identity: str = "", pub color: Option<rich.color.Color> = .None, pub bgcolor: Option<rich.color.Color> = .None, pub link: str = "", pub attributes: Map<str,bool> = Map.new(), pub meta: Map<str,str> = Map.new() }
 
 pub fn Style.STYLE_ATTRIBUTES() -> Map<str,str> {
     let names: Map<str,str> = Map.new()
@@ -96,12 +96,13 @@ pub fn Style.parse(style_definition: str) -> Style fails { rich.errors.StyleSynt
 }
 
 pub fn Style.without_color(s: Style) -> Style {
-    Style { attributes: s.attributes.clone(), meta: s.meta.clone(), link: s.link.clone() }
+    Style { attributes: s.attributes.clone(), meta: s.meta.clone(), link: s.link.clone(), link_identity: s.link_identity.clone() }
 }
 
 pub fn Style.update_link(s: Style, link: str = "") -> Style {
     let result = s.clone()
     result.link = link.clone()
+    result.link_identity = if link.is_empty() { "" } else { "${std.perf.now_ns()}" }
     result
 }
 
@@ -110,7 +111,7 @@ pub fn Style.combine(styles: Vec<Style>) -> Style {
     for s in styles {
         if s.color.is_some() { result.color = s.color.clone() }
         if s.bgcolor.is_some() { result.bgcolor = s.bgcolor.clone() }
-        if !s.link.is_empty() { result.link = s.link.clone() }
+        if !s.link.is_empty() { result.link = s.link.clone(); result.link_identity = s.link_identity.clone() }
         for key in s.meta.keys() { result.meta.insert(key.clone(),s.meta.lookup(key) ?? "") }
         for key in s.attributes.keys() {
             result.attributes.insert(key.clone(), s.attributes.lookup(key) ?? false)
@@ -262,7 +263,13 @@ pub fn Style.__hash__(s: Style) -> u64 {
     }
     std.hash.xxh64(std.bytes.of_str(serialized),0)
 }
+pub fn Style.duplicate(s: Style) -> Style {
+    if s.link.is_empty() { return s.clone() }
+    s.update_link(s.link)
+}
+
 pub fn Style.link_id(s: Style) -> str {
+    if !s.link_identity.is_empty() { return s.link_identity.clone() }
     if s.link.is_empty() && s.meta.is_empty() { return "" }
     "${s.__hash__()}"
 }
@@ -310,4 +317,11 @@ test "style options distinguish explicit off from an inherited attribute" {
     assert !(style.attributes.lookup("bold") ?? true)
     assert style.attributes.lookup("italic") ?? false
     assert !Style.new().attributes.contains("bold")
+}
+
+test "duplicating a hyperlink gives it an independent identity" {
+    let s = Style.parse("bold link https://example.org")?
+    let fresh = s.duplicate()
+    assert s.__eq__(fresh)
+    assert s.link_id() != fresh.link_id()
 }

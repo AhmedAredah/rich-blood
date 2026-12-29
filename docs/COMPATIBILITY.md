@@ -8,7 +8,16 @@ Blood 0.0.26 uses dotted namespaces, companion functions and explicit borrowing.
 
 The checklist tracks unfinished behavior. The inventory is a source reference, not a compatibility claim. The package currently targets native Blood callers. No Python import bridge has been implemented. Numeric values are bounded by Blood field types. Pure width helpers use the latest table for auto. The environment-aware `rich._unicode_data.load()` reads UNICODE_VERSION. Numeric versions select the nearest supported version at or below the request, bounded by the oldest table. Cell length caching, complete exception parity and platform-specific behavior require review.
 
-Blood reserves the method name `copy`. Use the built-in `.clone()` for Python `Text.copy()`.
+Blood reserves the method names `copy` and `clone`, including escaped spellings. The four affected methods have these equivalents.
+
+| Rich operation | Blood operation | Result |
+|---|---|---|
+| `Text.copy()` | `text.clone()` | Independent text and spans |
+| `ConsoleOptions.copy()` | `options.clone()` | Independent settings |
+| `Column.copy()` | `column.duplicate()` | Column configuration without cells |
+| `Style.copy()` | `style.duplicate()` | Equivalent style with an independent hyperlink identity |
+
+Blood rejects a string default for a generic renderable parameter. Pass `""` to `Live.new` or `RenderableColumn.new` for an empty initial value. `Traceback.new` requires an explicit trace because Blood has no implicit active Python exception. The `_visited_exceptions` argument has no native analogue when supplying structured traces. The `frames` option on console logging supplies source locations and local values that Python obtains by inspecting its call stack.
 
 Use a vector for multiple positional print objects of the same type. Blood generic constraints require a common element type. The scoped `rich.ConfiguredConsole` provider preserves settings and captured output across calls to the module-level functions. Function callbacks stay local to a console because Blood shared state requires portable data. A tree owns its children. `Tree.add` returns the child index for use with `tree.children[index]`.
 

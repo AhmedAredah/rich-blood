@@ -204,6 +204,14 @@ pub fn Segment.divide(segments: Vec<Segment>, cuts: Vec<u64>) -> Vec<Vec<Segment
 }
 
 impl rich.console.ConsoleRenderable for Segments {
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError } {
+        let result: Vec<Segment> = []
+        for item in value.segments {
+            result.push(item.clone())
+            if value.new_lines { result.push(Segment.line()) }
+        }
+        result
+    }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let result = rich.text.Text { end: "" }
         for segment in value.segments {
@@ -214,6 +222,14 @@ impl rich.console.ConsoleRenderable for Segments {
     }
 }
 impl rich.console.ConsoleRenderable for SegmentLines {
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError } {
+        let result: Vec<Segment> = []
+        for line in value.lines {
+            for item in line { result.push(item.clone()) }
+            if value.new_lines { result.push(Segment.line()) }
+        }
+        result
+    }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let result = rich.text.Text { end: "" }
         for line in value.lines {

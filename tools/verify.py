@@ -61,7 +61,8 @@ def check_references():
 if __name__ == "__main__":
     check_references()
     if "--references-only" not in sys.argv:
-        for command in ("check", "lint", "test"):
+        for command in ("check", "lint"):
             run(root, "blood", command)
+        run(root, "blood", "test", "--engine", "native")
         for test in ("unicode_tables", "consumer", "windows_adapter"):
             run(root, sys.executable, f"tools/{test}.py")

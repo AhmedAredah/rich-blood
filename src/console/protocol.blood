@@ -5,6 +5,11 @@ pub enum RenderKind { Protocol, String, Fallback }
 /// The native equivalent of Rich's renderable protocol.
 pub trait ConsoleRenderable {
     fn render_kind(value: Self) -> RenderKind { .Protocol }
+    fn uses_print_end(value: Self) -> bool { !(value.render_kind() is .Protocol) }
+    fn render_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> from {} fails { rich.errors.MarkupError } {
+        let text = value.__rich_console__(console,options)?
+        text.render(console,text.end)
+    }
     fn __rich_measure__(value: Self, console: Console, options: ConsoleOptions) -> rich.measure.Measurement from {} fails { rich.errors.MarkupError } {
         rich.measure.Measurement { minimum: 0, maximum: options.max_width.to_i64() }
     }
@@ -27,11 +32,12 @@ impl ConsoleRenderable for str {
         console.render_str(value,markup: .Some(options.markup),highlight: .Some(false))?.measure_content(console,options)
     }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
-        layout_text(console.render_str(value)?,console,options)
+        layout_text(console.render_str(value,markup: .Some(options.markup),highlight: .Some(options.highlight))?,console,options)
     }
 }
 
 impl ConsoleRenderable for rich.text.Text {
+    fn uses_print_end(value: Self) -> bool { true }
     fn __rich_measure__(value: Self, console: Console, options: ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
         value.measure_content(console,options)
     }
@@ -42,7 +48,7 @@ impl ConsoleRenderable for rich.text.Text {
 
 impl ConsoleRenderable for rich.emoji.Emoji {
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
-        rich.text.Text { plain: value.char.clone(), style: value.style.clone() }
+        rich.text.Text { plain: value.char.clone(), style: value.style.clone(), end: "" }
     }
 }
 

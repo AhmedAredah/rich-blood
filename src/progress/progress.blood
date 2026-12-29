@@ -129,21 +129,29 @@ pub fn Progress.start(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.I
     p.is_started = true
 }
 pub fn Progress.stop(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
-    if p.disable || !p.is_started { return }
-    let frame = progress_frame(p)?
-    p.live.renderable = move frame
-    p.live.console = p.console.clone()
-    p.live.stop()?
-    p.console = p.live.console.clone()
-    if p.transient && !p.console.is_terminal() && !p.console.is_jupyter() { p.console.line()? }
+    if !p.is_started { return }
+    let result = try progress_frame(p)
+    if result is .Ok(frame) { p.live.renderable = frame.clone() }
     p.is_started = false
+    p.live.console = p.console.clone()
+    defer { p.console = p.live.console.clone() }
+    p.live.stop()?
+    if p.transient && !p.live.console.is_terminal() && !p.live.console.is_jupyter() { p.live.console.line()? }
+    if result is .Err(error) { fail error.clone() }
 }
 pub fn Progress.refresh(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
     if !p.is_started || p.disable { return }
     let frame = progress_frame(p)?
-    p.live.console = p.console.clone()
-    p.live.update(frame,true)?
-    p.console = p.live.console.clone()
+    p.live.renderable = move frame
+    p.live.last_refresh = p.console.get_time()
+    if p.console.is_terminal() {
+        let render = rich.live_render.LiveRender<rich.text.Text> {
+            renderable: p.live.get_renderable(),
+            last_render_height: p.live.last_render_height,
+            vertical_overflow: p.live.vertical_overflow.clone()
+        }
+        p.live.last_render_height = rich.live_render.write_frame(mut p.console,render)?
+    }
 }
 pub fn Progress.finished(p: Progress) -> bool {
     for task in p.tasks { if !task.finished() { return false } }
@@ -327,4 +335,20 @@ test "sample retention prunes expired entries and reserves capacity only on inse
     assert task.samples.len() == 1000
     apply(mut task,Update {},0.5)
     assert task.samples.is_empty()
+}
+
+test "progress restores the console on failure of the final frame" {
+    provide { std.sys.Host } {
+        let columns: Vec<ColumnSpec> = [.Text(TextColumn.new("{task.description}"))]
+        let p = Progress.new(columns,console: rich.console.Console.new(force_terminal: true))
+        p.console.begin_capture()
+        let _ = p.add_task("valid")
+        p.start()?
+        p.refresh()?
+        p.tasks[0].description = "[/bad]"
+        let stopped: Option<()> = try p.stop()
+        assert stopped.is_none()
+        assert !p.is_started && !p.live.is_started
+        assert p.console.end_capture().ends_with("\x1b[?25h")
+    }
 }

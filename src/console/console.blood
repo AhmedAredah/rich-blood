@@ -175,8 +175,7 @@ pub fn Console.render_str(c: Console, text: str, config: RenderStrOptions = Rend
 pub fn Console.render<T: ConsoleRenderable>(c: Console, renderable: T, options: Option<ConsoleOptions> = .None) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError } {
     let opts = options ?? c.options()
     if opts.max_width == 0 { return [] }
-    let text = renderable.__rich_console__(c,opts)?
-    text.render(c,text.end)
+    renderable.render_segments(c,opts)?
 }
 
 pub fn Console.render_spans(c: Console, text: rich.text.Text) -> Vec<rich.segment.Segment> {
@@ -357,7 +356,7 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
         options.highlight = c.highlight
         objects.__rich_console__(c,options)?
     } else { objects.__rich_console__(c,options)? }
-    if config.end != "\n" { rendered.end = config.end.clone() }
+    if objects.uses_print_end() { rendered.end = config.end.clone() }
     if !config.style.is_empty() { rendered.stylize_before(config.style,0,.None) }
     if !c.settings.style.is_empty() { rendered.stylize_before(c.settings.style,0,.None) }
     if config.new_line_start {

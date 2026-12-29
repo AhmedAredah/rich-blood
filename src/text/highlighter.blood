@@ -1,13 +1,20 @@
 namespace rich.text
 
-priv fn highlight_span(mut text: Text, span: regex.Span, style: str) {
+// Matches are normally ordered. Keep the previous byte and scalar offsets so
+// long runs of tokens never recount the entire prefix for every match.
+priv struct Offset { byte: u64 = 0, scalar: i64 = 0 }
+priv fn highlight_span(mut text: Text, span: regex.Span, style: str, mut offset: Offset) {
     if !text.plain.is_char_boundary(span.lo) || !text.plain.is_char_boundary(span.hi) { return }
-    let start = std.text.char_count(text.plain[0..span.lo]).to_i64()
+    if span.lo < offset.byte { offset = Offset {} }
+    let start = offset.scalar + std.text.char_count(text.plain[offset.byte..span.lo]).to_i64()
+    offset.byte = span.lo
+    offset.scalar = start
     let end = start + std.text.char_count(text.plain[span.lo..span.hi]).to_i64()
     text.spans.push(Span { start, end, style: style.clone() })
 }
 
 pub fn Text.highlight_regex(mut text: Text, re_highlight: str, style: str = "", style_prefix: str = "") -> u64 fails { regex.Refused } {
+    let offset = Offset {}
     let matcher = regex.compile_pcre(re_highlight)?
     let names = matcher.capture_names()
     let input = std.bytes.of_str(text.plain)
@@ -16,10 +23,10 @@ pub fn Text.highlight_regex(mut text: Text, re_highlight: str, style: str = "", 
     while start <= input.len() {
         let .Some(groups) = matcher.captures_at(input,start) else { break }
         let .Some(whole) = groups[0] else { break }
-        if !style.is_empty() && whole.hi > whole.lo { highlight_span(mut text,whole,style) }
+        if !style.is_empty() && whole.hi > whole.lo { highlight_span(mut text,whole,style,mut offset) }
         for i in 1..std.num.min(groups.len(),names.len()+1) {
             if !names[i-1].is_empty() {
-                if groups[i] is .Some(span) { if span.hi > span.lo { highlight_span(mut text,span,"$style_prefix${names[i-1]}") } }
+                if groups[i] is .Some(span) { if span.hi > span.lo { highlight_span(mut text,span,"$style_prefix${names[i-1]}",mut offset) } }
             }
         }
         count += 1
@@ -30,17 +37,18 @@ pub fn Text.highlight_regex(mut text: Text, re_highlight: str, style: str = "", 
 }
 
 pub fn Text.highlight_words(mut text: Text, words: Vec<str>, style: str, case_sensitive: bool = true) -> u64 {
+    let offset = Offset {}
+    let needles: Vec<str> = []
+    for word in words { if !word.is_empty() { needles.push(if case_sensitive { word.clone() } else { std.text.ascii_lower_str(word) }) } }
     let plain = if case_sensitive { text.plain.clone() } else { std.text.ascii_lower_str(text.plain) }
     let count: u64 = 0
     let i: u64 = 0
     while i < plain.len() {
         let next = i+1
-        for word in words {
-            if word.is_empty() { continue }
-            let needle = if case_sensitive { word.clone() } else { std.text.ascii_lower_str(word) }
+        for needle in needles {
             if i+needle.len() <= plain.len() && plain.is_char_boundary(i) && plain.is_char_boundary(i+needle.len()) && plain[i..i+needle.len()] == needle {
                 next = i + needle.len()
-                highlight_span(mut text,regex.Span { lo: i, hi: next },style)
+                highlight_span(mut text,regex.Span { lo: i, hi: next },style,mut offset)
                 count += 1
                 break
             }
@@ -85,9 +93,10 @@ impl Highlighter for JSONHighlighter {
         for item in std.text.char_indices(text.plain) { offsets.push(item.0) }
         offsets.push(text.plain.len())
         let end = text.spans.len()
+        let string_style = "${h.base_style}str"
         for i in start..end {
             let span = text.spans[i].clone()
-            if span.style == "json.str" {
+            if span.style == string_style {
                 let pos = offsets[span.end.to_u64()]
                 while pos < text.plain.len() {
                     let byte = text.plain.byte(pos)
@@ -142,4 +151,18 @@ test "all built-in highlighting expressions compile" {
     for pattern in repr.highlights { let _ = regex.compile_pcre(pattern)? }
     for pattern in iso.highlights { let _ = regex.compile_pcre(pattern)? }
     for pattern in json.highlights { let _ = regex.compile_pcre(pattern)? }
+}
+
+
+test "custom JSON prefixes preserve the key role" {
+    let h = JSONHighlighter { base_style: "custom." }
+    let text = rich.text.Text.new("{\"a\": 10}")
+    h.highlight(mut text)?
+    assert text.spans[4].style == "json.key"
+}
+
+test "dense Unicode captures track code points independently of UTF-8 bytes" {
+    let text = rich.text.Text.new(std.text.repeat("界12 ",256))
+    assert text.highlight_regex("(?P<number>[0-9]+)","","repr.")? == 256
+    assert text.spans[255].start == 1021 && text.spans[255].end == 1023
 }

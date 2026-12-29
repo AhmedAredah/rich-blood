@@ -90,6 +90,9 @@ pub fn Control.segment(control: Control) -> rich.segment.Segment {
     rich.segment.Segment { text: control.text.clone(), control: control.codes.clone() }
 }
 impl rich.console.ConsoleRenderable for Control {
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError } {
+        [value.segment()]
+    }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         rich.text.Text { plain: if options.is_terminal { value.text.clone() } else { "" }, end: "" }
     }

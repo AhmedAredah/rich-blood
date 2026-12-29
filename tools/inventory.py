@@ -71,7 +71,32 @@ for path in sorted((source / "rich").rglob("*.py")):
     module = ".".join(path.relative_to(source).with_suffix("").parts).removesuffix(
         ".__init__"
     )
-    items = list(entries(ast.parse(path.read_text(encoding="utf-8")).body))
+    body = ast.parse(path.read_text(encoding="utf-8")).body
+    items = list(entries(body))
+    names = {entry["name"] for entry in items}
+    for node in body:
+        if not isinstance(node, ast.Assign) or not any(
+            isinstance(target, ast.Name) and target.id == "__all__"
+            for target in node.targets
+        ):
+            continue
+        exported = set(ast.literal_eval(node.value))
+        for item in body:
+            if isinstance(item, ast.ImportFrom):
+                for alias in item.names:
+                    public_name = alias.asname or alias.name
+                    if public_name in exported - names:
+                        items.append(
+                            {
+                                "name": public_name,
+                                "kind": "export",
+                                "declaration": ast.unparse(item),
+                            }
+                        )
+                        names.add(public_name)
+        missing = exported - names
+        if missing:
+            raise SystemExit(f"Missing explicit exports in {module}: {sorted(missing)}")
     inventory[module] = items
     tasks.append(f"- [ ] `{module}` ({len(items)} declarations)")
 for file, data in [

@@ -368,6 +368,9 @@ test "input preserves stream line endings and respects disabled markup" {
 
 namespace rich.prompt
 impl rich.console.ConsoleRenderable for InvalidResponse {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+        value.message.__rich_measure__(console,options)?
+    }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         value.message.__rich_console__(console,options)?
     }

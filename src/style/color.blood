@@ -122,6 +122,9 @@ impl rich.console.RichCast<rich.text.Text> for Color {
     }
 }
 impl rich.console.ConsoleRenderable for Color {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+        value.__rich__().measure_content(console,options)
+    }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         value.__rich__().clone()
     }

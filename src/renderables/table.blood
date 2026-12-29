@@ -86,6 +86,16 @@ pub struct Column {
     pub renderables: Map<u64,Cell> = Map.new()
 }
 
+/// Rich copies column settings without copying the rows they describe.
+pub fn Column.duplicate(column: Column) -> Column {
+    Column {
+        header: column.header.clone(), footer: column.footer.clone(),
+        header_style: column.header_style.clone(), footer_style: column.footer_style.clone(),
+        style: column.style.clone(), justify: column.justify.clone(), vertical: column.vertical.clone(),
+        overflow: column.overflow.clone(), width: column.width, min_width: column.min_width,
+        max_width: column.max_width, ratio: column.ratio, no_wrap: column.no_wrap, highlight: column.highlight
+    }
+}
 pub fn Column.flexible(column: Column) -> bool { column.ratio.is_some() }
 pub struct Row { pub style: str = "", pub end_section: bool = false }
 
@@ -526,4 +536,14 @@ test "table markup switches, malformed cells and no-wrap typed text" {
         c.print(narrow)?
         assert c.end_capture() == "abcd…\n"
     }
+}
+
+test "duplicating a column copies configuration without row contents" {
+    let table = Table.new(["title"])
+    table.add_row(["a"])
+    table.add_row([rich.text.Text.new("b")])
+    let column = table.columns[0].duplicate()
+    assert column.header == "title"
+    assert column.cells.is_empty() && column.renderables.is_empty()
+    assert table.columns[0].cells.len() == 2
 }

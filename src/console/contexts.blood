@@ -90,6 +90,14 @@ impl ConsoleRenderable for NewLine {
 }
 pub struct ScreenUpdate { pub lines: Vec<Vec<rich.segment.Segment>>, pub x: u64, pub y: u64 }
 impl ConsoleRenderable for ScreenUpdate {
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError } {
+        let result: Vec<rich.segment.Segment> = []
+        for i in 0..value.lines.len() {
+            result.push(rich.control.Control.move_to(value.x.to_i64(),(value.y+i).to_i64()).segment())
+            for item in value.lines[i] { result.push(item.clone()) }
+        }
+        result
+    }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let output = rich.text.Text { end: "" }
         for i in 0..value.lines.len() {

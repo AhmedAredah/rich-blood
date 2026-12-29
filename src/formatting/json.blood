@@ -113,6 +113,9 @@ impl rich.console.RichCast<rich.text.Text> for JSON {
     fn __rich__(json: Self) -> rich.text.Text { json.text.clone() }
 }
 impl rich.console.ConsoleRenderable for JSON {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+        value.text.measure_content(console,options)
+    }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         value.text.clone()
     }
