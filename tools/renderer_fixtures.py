@@ -4,8 +4,8 @@ from pathlib import Path
 import subprocess
 import sys
 root = Path(__file__).resolve().parents[1]
-ref = root.parent/"rich-python"
-assert subprocess.check_output(["git","rev-parse","HEAD"],cwd=ref,text=True).strip() == (root/"UPSTREAM").read_text().strip()
+from project import pinned_reference
+ref = pinned_reference()
 sys.path.insert(0,str(ref))
 from rich.console import Console
 from rich.markdown import Markdown
@@ -93,5 +93,5 @@ for width in (13, 24, 41):
         lines.extend(["        c.begin_capture()", "        c.print(table)?",
                       f"        assert c.end_capture() == {quote(capture.get())}", "    }", "}"])
 
-(root/"renderer_tests.blood").write_text("\n".join(lines)+"\n")
+(root/"tests/reference/renderer_tests.blood").write_text("\n".join(lines)+"\n")
 print(sum("assert " in line for line in lines),"renderer assertions")

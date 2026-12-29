@@ -6,8 +6,8 @@ import subprocess
 import sys
 
 root = Path(__file__).resolve().parents[1]
-ref = root.parent / "rich-python"
-assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ref, text=True).strip() == (root/"UPSTREAM").read_text().strip()
+from project import pinned_reference
+ref = pinned_reference()
 sys.path.insert(0,str(ref))
 from rich.console import Console
 
@@ -49,4 +49,4 @@ for name, markup in (
         lines.append(f'    assert (data.lookup("{key}") ?? "") == {quote(value)}')
     lines.append("}")
 
-(root/"export_tests.blood").write_text("\n".join(lines)+"\n")
+(root/"tests/reference/export_tests.blood").write_text("\n".join(lines)+"\n")

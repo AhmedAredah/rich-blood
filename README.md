@@ -2,15 +2,21 @@
 
 A native Blood port of [Textualize Rich](https://github.com/Textualize/rich), in development. The reference is Rich 15.1.0. The Blood library uses no Python runtime dependency.
 
-Run `blood test`, `blood check` and `blood lint` from this directory with Blood 0.0.26. See [the tasks](TASKS.md), [module coverage](MODULES.md) and [interface mapping](COMPATIBILITY.md) for status.
+Run `blood test`, `blood check` and `blood lint` from this directory with Blood 0.0.26. See [the tasks](docs/TASKS.md), [module coverage](docs/MODULES.md) and [interface mapping](docs/COMPATIBILITY.md) for status.
 
-To regenerate reference data, clone Textualize/rich next to this repository as `rich-python`, check out the revision recorded in `UPSTREAM`, and install its Python dependencies. Run `python tools/inventory.py --check` to verify the source inventory and `python tools/data.py` to regenerate the data tables.
+To regenerate reference data, clone Textualize/rich next to this repository as `rich-python`, check out the revision recorded in `UPSTREAM`, and install the tested dependencies with `python -m pip install pygments==2.21.0 markdown-it-py==4.2.0 mdurl==0.1.2`. Set `RICH_REFERENCE` to use another clean checkout. Run `python tools/inventory.py --check` to verify the source inventory and `python tools/data.py` to regenerate the data tables.
 
 Rich's MIT notice is included in LICENSE. The Unicode tables are derived from Rich's wcwidth data.
 
 ## Using the package
 
-Add this package to a Blood workspace as a member named `rich`. Declare `Dep { name: "rich" }` in the application package. The consumer test in [tools/consumer.py](tools/consumer.py) builds an isolated workspace with both members.
+Add this package to a Blood workspace as a member named `rich`. Declare `Dep { name: "rich" }` in the application package. For a fresh workspace, place this checkout under `rich/`, copy `rich/package.lock` to the workspace root and create these files.
+
+- `workspace.blood` contains `Workspace { members: ["app", "rich"] }`.
+- `app/package.blood` contains `Package { name: "app", entry: "app.main", deps: [Dep { name: "rich" }] }`.
+- `app/main.blood` contains the example below.
+
+The consumer test in [tools/consumer.py](tools/consumer.py) builds an isolated workspace with both members.
 
 ```blood
 namespace app
@@ -26,7 +32,7 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.Marku
 
 ## Review workflow
 
-Run `python tools/review.py` and `python tools/signatures.py` to update the [name](REVIEW.md) and [parameter](SIGNATURES.md) comparisons, including the [default-value review](DEFAULTS.md). Regenerate Python reference cases with `python tools/fixtures.py`, `python tools/renderer_fixtures.py` and `python tools/export_fixtures.py`. Run `blood test` to check native behavior against the committed fixtures. Run `python tools/consumer.py` to build and compare the sample application.
+Run `python tools/review.py` and `python tools/signatures.py` to update the [name](docs/reference/REVIEW.md) and [parameter](docs/reference/SIGNATURES.md) comparisons, including the [default-value review](docs/reference/DEFAULTS.md). Regenerate Python reference cases with `python tools/fixtures.py`, `python tools/renderer_fixtures.py` and `python tools/export_fixtures.py`. Run `blood test` to check native behavior against the committed fixtures. Run `python tools/consumer.py` to build and compare the sample application.
 
 ## Terminal demo
 

@@ -1,6 +1,6 @@
 # Conversion and review
 
-Pinned source revision in UPSTREAM. The full module list is in MODULES.md and source signatures are in api.json.
+Pinned source revision in UPSTREAM. The full module list is in MODULES.md and source signatures are in reference/api.json.
 
 - [x] Pin Rich, preserve its license, inventory source declarations and protocol hooks.
 - [ ] Port cell measurement, color models, palettes, styles, themes, emoji, ANSI and markup.

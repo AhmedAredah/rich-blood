@@ -2,9 +2,9 @@
 import json, re
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
-api=json.loads((root/'api.json').read_text())
+api=json.loads((root/"docs/reference"/'api.json').read_text())
 declared=set()
-for source in root.glob('*.blood'):
+for source in (root / "src").rglob("*.blood"):
     namespace = ''
     owner = None
     for line in source.read_text().splitlines():
@@ -56,5 +56,5 @@ for internal,filename,title in [(False,"REVIEW.md","Public name review"),(True,"
         missing += len(row["needs_review"])
         unmatched = ", ".join("`"+s+"`" for s in row["needs_review"])
         report.append(f"| {name} | {len(row['names_found'])} | {unmatched} |")
-    (root/filename).write_text("\n".join(report)+"\n")
+    (root/"docs/reference"/filename).write_text("\n".join(report)+"\n")
     print(title,found,"matched,",missing,"unmatched")

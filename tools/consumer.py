@@ -7,8 +7,8 @@ import tempfile
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
-reference = root.parent / "rich-python"
-assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=reference, text=True).strip() == (root / "UPSTREAM").read_text().strip()
+from project import pinned_reference
+reference = pinned_reference()
 sys.path.insert(0, str(reference))
 from rich.console import Console
 from rich.panel import Panel
@@ -26,9 +26,8 @@ expected = output.getvalue()
 with tempfile.TemporaryDirectory(prefix="rich-consumer-") as directory:
     workspace = Path(directory)
     library = workspace / "rich"
-    library.mkdir()
-    for source in root.glob("*.blood"):
-        shutil.copyfile(source, library / source.name)
+    from project import copy_library
+    copy_library(library)
     shutil.copyfile(root / "package.lock", workspace / "package.lock")
     (workspace / "workspace.blood").write_text('Workspace { members: ["app", "rich"] }\n')
     app = workspace / "app"

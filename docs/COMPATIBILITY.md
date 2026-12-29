@@ -12,7 +12,7 @@ Blood reserves the method name `copy`. Use the built-in `.clone()` for Python `T
 
 Use a vector for multiple positional print objects of the same type. Blood generic constraints require a common element type. The scoped `rich.ConfiguredConsole` provider preserves settings and captured output across calls to the module-level functions. Function callbacks stay local to a console because Blood shared state requires portable data. A tree owns its children. `Tree.add` returns the child index for use with `tree.children[index]`.
 
-[Name coverage](REVIEW.md) and [parameter coverage](SIGNATURES.md) flag remaining differences. These reports cannot establish runtime equivalence.
+[Name coverage](reference/REVIEW.md) and [parameter coverage](reference/SIGNATURES.md) flag remaining differences. These reports cannot establish runtime equivalence.
 
 ## Runtime integrations under review
 
@@ -28,7 +28,7 @@ Python aliases such as `StyleType`, `RenderableType`, `TextType` and `PaddingDim
 
 For mixed table rows, pass a `Vec<rich.table.Cell>` with variants such as `.Raw("key")`, `.Text(value)`, `.Panel(panel)` and `.Grid(inner_table)`. Uniform rows accept a slice of the underlying type. The console evaluates these cells at the available width. The typed `RichCast<R>` protocol expresses a conversion to a statically known type. Automatic recursive lookup on arbitrary runtime objects is still limited.
 
-[Internal module coverage](INTERNAL.md) lists implementation modules separately. The generated Unicode tables are packed into lookup functions, one per version and data kind. The `windll` objects used by ctypes are replaced by an optional Blood service.
+[Internal module coverage](reference/INTERNAL.md) lists implementation modules separately. The generated Unicode tables are packed into lookup functions, one per version and data kind. The `windll` objects used by ctypes are replaced by an optional Blood service.
 
 ## Input, tracking and exception data
 

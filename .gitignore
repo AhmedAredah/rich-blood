@@ -10,3 +10,4 @@
 .python
 __pycache__/
 .pytest_cache/
+/rich-demo

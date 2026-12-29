@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 root = Path(__file__).resolve().parents[1]
-contract = json.loads((root / "api.json").read_text())
+contract = json.loads((root / "docs/reference/api.json").read_text())
 native = {}
 services = set()
 structs = {}
@@ -44,7 +44,7 @@ def compare_defaults(name, params, native_values):
             row = (name, key, expected, raw or "—", status)
             default_rows.append("| " + " | ".join("`" + item.replace("|","&#124;") + "`" for item in row) + " |")
 
-for source in sorted(root.glob("*.blood")):
+for source in sorted((root / "src").rglob("*.blood")):
     struct = None
     for line in source.read_text().splitlines():
         if line.startswith("namespace "):
@@ -62,7 +62,7 @@ for source in sorted(root.glob("*.blood")):
             if line.startswith("}") or (line.startswith("pub struct ") and line.endswith("}")):
                 struct = None
 
-for path in sorted(root.glob("*.blood")):
+for path in sorted((root / "src").rglob("*.blood")):
     namespace = owner = None
     for line in path.read_text().splitlines():
         if line.startswith("namespace "):
@@ -173,12 +173,12 @@ header = ["# Parameter review","",
     "", *[f"- {name} — {count}" for name,count in sorted(counts.items())], "",
     "| Callable | Python parameters | Blood parameters | Review |",
     "|---|---|---|---|"]
-(root/"SIGNATURES.md").write_text("\n".join(header+rows)+"\n")
+(root/"docs/reference"/"SIGNATURES.md").write_text("\n".join(header+rows)+"\n")
 print(dict(counts))
 
 summary = ["# Parameter defaults", "",
     "Each Python default is compared with the Blood parameter or its labeled option. Overloads are counted separately. Matching literals have identical types and values after unwrapping an optional value. Expressions and alternative representations such as an empty style string for None need manual review. A required Blood argument can also indicate an overload or a typed context parameter.", "",
     *[f"- {name} — {count}" for name, count in sorted(default_counts.items())], "",
     "| Callable | Parameter | Python | Blood | Review |", "|---|---|---|---|---|"]
-(root/"DEFAULTS.md").write_text("\n".join(summary+default_rows)+"\n")
+(root/"docs/reference"/"DEFAULTS.md").write_text("\n".join(summary+default_rows)+"\n")
 print(dict(default_counts))

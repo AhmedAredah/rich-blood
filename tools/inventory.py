@@ -6,8 +6,8 @@ import subprocess
 import sys
 
 root = Path(__file__).resolve().parents[1]
-source = root.parent / "rich-python"
-assert subprocess.check_output(["git","rev-parse","HEAD"],cwd=source,text=True).strip() == (root/"UPSTREAM").read_text().strip()
+from project import pinned_reference
+source = pinned_reference()
 
 def entries(nodes, prefix=""):
     for node in nodes:
@@ -45,9 +45,10 @@ for path in sorted((source/"rich").rglob("*.py")):
     inventory[module] = items
     tasks.append(f"- [ ] `{module}` ({len(items)} declarations)")
 for file, data in [("api.json", json.dumps(inventory,indent=2,ensure_ascii=False)), ("MODULES.md","\n".join(tasks))]:
-    output = root/file
+    output = root / ("docs" if file == "MODULES.md" else "docs/reference") / file
     if "--check" in sys.argv:
-        assert (output.read_text().replace("[x]", "[ ]") if file=="MODULES.md" else output.read_text()) == data+"\n", file
+        if not ((output.read_text().replace("[x]", "[ ]") if file=="MODULES.md" else output.read_text()) == data+"\n"):
+            raise SystemExit(str(file))
     else:
         if file == "MODULES.md" and output.exists():
             done = {line.split("`")[1] for line in output.read_text().splitlines() if line.startswith("- [x]")}

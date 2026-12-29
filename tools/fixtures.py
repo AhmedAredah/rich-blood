@@ -2,8 +2,8 @@
 from pathlib import Path
 import json, sys, subprocess
 root = Path(__file__).resolve().parents[1]
-ref = root.parent/'rich-python'
-assert subprocess.check_output(['git','rev-parse','HEAD'],cwd=ref,text=True).strip()==(root/'UPSTREAM').read_text().strip()
+from project import pinned_reference
+ref = pinned_reference()
 sys.path.insert(0,str(ref))
 from rich import cells, filesize, box
 from rich.emoji import Emoji
@@ -152,5 +152,5 @@ for terminal in (False, True):
                       '    }'])
         end()
 
-(root/'reference_tests.blood').write_text('\n'.join(lines)+'\n')
+(root/'tests/reference/reference_tests.blood').write_text('\n'.join(lines)+'\n')
 print(sum('assert ' in l for l in lines),'assertions')

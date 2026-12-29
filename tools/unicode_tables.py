@@ -8,10 +8,8 @@ import sys
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-reference = root.parent / "rich-python"
-revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=reference, text=True).strip()
-if revision != (root / "UPSTREAM").read_text().strip():
-    raise SystemExit("Check out the pinned revision of rich-python")
+from project import pinned_reference
+reference = pinned_reference()
 sys.path.insert(0, str(reference))
 from rich._unicode_data import VERSIONS, load
 from rich._emoji_codes import EMOJI
@@ -69,10 +67,10 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
 with tempfile.TemporaryDirectory(prefix="rich-unicode-") as work:
     package = Path(work)
     (package / "package.blood").write_text('Package { name: "rich", version: "0.1.0" }\n')
-    shutil.copyfile(root / "cells.blood", package / "cells.blood")
-    shutil.copyfile(root / "emoji.blood", package / "emoji.blood")
+    shutil.copyfile(root / "src/text/cells.blood", package / "cells.blood")
+    shutil.copyfile(root / "src/text/emoji.blood", package / "emoji.blood")
     namespaces = {"rich.cells","rich.emoji","rich._emoji_codes","rich.spinner","rich._spinners","rich.default_styles"}
-    sections = re.split(r"(?m)(?=^namespace )", (root / "data.blood").read_text())
+    sections = re.split(r"(?m)(?=^namespace )", (root / "src/generated/data.blood").read_text())
     source = "".join(section for section in sections if section.splitlines()[0].removeprefix("namespace ") in namespaces)
     (package / "tables.blood").write_text(source)
     (package / "main.blood").write_text(driver)
@@ -82,30 +80,40 @@ with tempfile.TemporaryDirectory(prefix="rich-unicode-") as work:
 ranges = selectors = 0
 for version in VERSIONS:
     table = load(version)
-    assert next(lines) == version, version
+    if not (next(lines) == version):
+        raise SystemExit(str(version))
     for index, expected in enumerate(table.widths):
         actual = tuple(map(int, next(lines).split()))
-        assert actual == tuple(expected), (version, index, actual, expected)
+        if not (actual == tuple(expected)):
+            raise SystemExit(str((version, index, actual, expected)))
         ranges += 1
     tag, *points = next(lines).split()
-    assert tag == "selectors" and list(map(int, points)) == sorted(map(ord, table.narrow_to_wide)), version
+    if not (tag == "selectors" and list(map(int, points)) == sorted(map(ord, table.narrow_to_wide))):
+        raise SystemExit(str(version))
     selectors += len(points)
 codes = {}
 for _ in EMOJI:
     key, stored, rendered = (json.loads(next(lines)) for _ in range(3))
-    assert stored == rendered, key
+    if not (stored == rendered):
+        raise SystemExit(str(key))
     codes[key] = stored
-assert codes == EMOJI
+if not (codes == EMOJI):
+    raise SystemExit(str('assert codes == EMOJI'))
 animations = {}
 for _ in SPINNERS:
     name = json.loads(next(lines))
     animations[name] = {"interval": int(next(lines)), "frames": json.loads(next(lines))}
-assert animations.keys() == SPINNERS.keys()
+if not (animations.keys() == SPINNERS.keys()):
+    raise SystemExit(str('assert animations.keys() == SPINNERS.keys()'))
 for name, spec in SPINNERS.items():
-    assert animations[name]["interval"] == spec["interval"], name
-    assert animations[name]["frames"] == list(spec["frames"]), name
+    if not (animations[name]["interval"] == spec["interval"]):
+        raise SystemExit(str(name))
+    if not (animations[name]["frames"] == list(spec["frames"])):
+        raise SystemExit(str(name))
 styles = {json.loads(next(lines)): json.loads(next(lines)) for _ in DEFAULT_STYLES}
-assert styles == {key: str(style) for key,style in DEFAULT_STYLES.items()}
-assert next(lines, None) is None
+if not (styles == {key: str(style) for key,style in DEFAULT_STYLES.items()}):
+    raise SystemExit(str('assert styles == {key: str(style) for key,style in DEFAULT_STYLES.items()}'))
+if not (next(lines, None) is None):
+    raise SystemExit(str('assert next(lines, None) is None'))
 print(f"Matched {len(codes)} emoji, {len(animations)} animation sequences and {len(styles)} styles")
 print(f"Matched {len(VERSIONS)} versions, {ranges} intervals and {selectors} selector entries")
