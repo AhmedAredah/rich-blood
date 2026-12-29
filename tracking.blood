@@ -1,0 +1,151 @@
+namespace rich.progress
+
+pub fn Progress.get_default_columns() -> (TextColumn,BarColumn,TaskProgressColumn,TimeRemainingColumn) {
+    (TextColumn { text_format: "[progress.description]{task.description}" },BarColumn {},TaskProgressColumn {},TimeRemainingColumn {})
+}
+pub fn Progress.__enter__(mut p: Progress) { p.start() }
+pub fn Progress.__exit__(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
+    if p.is_started && !p.transient { p.refresh()? }
+    p.stop()
+}
+pub fn Progress.__rich__(p: Progress) -> rich.table.Table fails { rich.errors.MarkupError } { p.get_renderable()? }
+pub fn Progress.refresh(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
+    if !p.is_started || p.disable { return }
+    let table = p.get_renderable()?
+    p.console.print(table)?
+}
+impl rich.console.ConsoleRenderable for Progress {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        value.get_renderable()?.__rich_console__(console,options)?
+    }
+}
+
+pub struct Track<T> {
+    pub progress: Progress
+    pub task_id: TaskID
+    priv sequence: Vec<T>
+    priv position: u64 = 0
+    priv pending: bool = false
+}
+
+pub fn Progress.track<T: std.Clone>(mut p: Progress, sequence: Vec<T>, total: Option<f64>, completed: f64, task_id: Option<TaskID>, description: str) -> Track<T> fails { NotFound } {
+    let size = total
+    if size.is_none() && !sequence.is_empty() { size = .Some(sequence.len().to_f64()) }
+    let id = if task_id is .Some(existing) {
+        p.update(existing,Update { total: size, completed: .Some(completed) })?
+        existing
+    } else { p.add_task(description,true,size,completed,true) }
+    Track<T> { progress: p.clone(), task_id: id, sequence: sequence.clone() }
+}
+
+pub fn track<T: std.Clone>(sequence: Vec<T>, description: str) -> Track<T> {
+    let p = Progress.new()
+    p.start()
+    let size: Option<f64> = if sequence.is_empty() { .None } else { .Some(sequence.len().to_f64()) }
+    let id = p.add_task(description,true,size,0.0,true)
+    Track<T> { progress: p, task_id: id, sequence: sequence.clone() }
+}
+
+impl<T: std.Clone + std.Storable> std.Iter<T> for Track<T> {
+    fn next(mut cursor: Self) -> Option<T> {
+        if cursor.pending {
+            let id = cursor.task_id
+            let _ = try cursor.progress.advance(id,1.0)
+            cursor.pending = false
+        }
+        let item = cursor.sequence.get_cloned(cursor.position)
+        if item.is_some() {
+            cursor.position += 1
+            cursor.pending = true
+        }
+        move item
+    }
+}
+
+pub struct Reader {
+    pub progress: Progress
+    pub task_id: TaskID
+    pub closed: bool = false
+    priv path: Option<str> = .None
+    priv data: Vec<u8> = []
+    priv length: u64
+    priv position: u64 = 0
+}
+pub fn Progress.wrap_file(mut p: Progress, file: Vec<u8>, total: u64, description: str) -> Reader {
+    let id = p.add_task(description,true,.Some(total.to_f64()),0.0,true)
+    Reader { progress: p.clone(), task_id: id, length: file.len(), data: file.clone() }
+}
+pub fn wrap_file(file: Vec<u8>, total: u64, description: str) -> Reader {
+    let p = Progress.new()
+    p.start()
+    p.wrap_file(file,total,description)
+}
+pub fn Progress.open(mut p: Progress, file: str, mode: str, description: str) -> Reader needs { std.sys.Fs } fails { std.sys.IoError } {
+    if mode != "rb" && mode != "r" && mode != "rt" { fail std.sys.io(.Invalid,file) }
+    let fd = std.sys.Fs.open(file,.Read)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let length = std.sys.Fs.stat_fd(fd)?.len
+    let id = p.add_task(description,true,.Some(length.to_f64()),0.0,true)
+    Reader { progress: p.clone(), task_id: id, length, path: .Some(file.clone()) }
+}
+pub fn open(file: str, mode: str, description: str) -> Reader needs { std.sys.Fs } fails { std.sys.IoError } {
+    let p = Progress.new()
+    p.start()
+    p.open(file,mode,description)?
+}
+pub fn Reader.tell(r: Reader) -> u64 { r.position }
+pub fn Reader.close(mut r: Reader) { r.closed = true; r.progress.stop() }
+pub fn Reader.readable(r: Reader) -> bool { !r.closed }
+pub fn Reader.seekable(r: Reader) -> bool { !r.closed }
+pub fn Reader.seek(mut r: Reader, offset: i64, whence: i64) -> u64 fails { std.sys.IoError,NotFound } {
+    if r.closed || whence < 0 || whence > 2 { fail std.sys.io(.Invalid,"seek") }
+    let start: i64 = match whence { 1 => r.position.to_i64(), 2 => r.length.to_i64(), _ => 0 }
+    if offset < -start { fail std.sys.io(.Invalid,"seek") }
+    r.position = (start+offset).to_u64()
+    let id = r.task_id
+    let target = r.position.to_f64()
+    r.progress.update(id,Update { completed: .Some(target) })?
+    r.position
+}
+pub fn Reader.read(mut r: Reader, size: i64) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError,NotFound } {
+    if r.closed { fail std.sys.io(.Invalid,"read") }
+    if r.position >= r.length || size == 0 { return [] }
+    let available = r.length - r.position
+    let n = if size < 0 { available } else { std.num.min(available,size.to_u64()) }
+    let bytes: Vec<u8> = []
+    if r.path is .Some(path) {
+        let fd = std.sys.Fs.open(path,.Read)?
+        defer std.sys.Fs.close_quiet(move fd)
+        bytes = std.sys.Fs.read_exact_at(fd,r.position,n)?
+    } else {
+        for i in r.position..(r.position+n) { bytes.push(r.data[i]) }
+    }
+    let id = r.task_id
+    r.position += bytes.len()
+    r.progress.advance(id,bytes.len().to_f64())?
+    bytes
+}
+
+test "tracked iteration advances only after each item is consumed" {
+    let values: Vec<str> = ["one","two"]
+    let cursor = track(values,"items")
+    assert (cursor.next() ?? "") == "one"
+    assert cursor.progress.tasks[0].completed == 0.0
+    assert (cursor.next() ?? "") == "two"
+    assert cursor.next().is_none()
+    assert cursor.progress.finished()
+}
+
+test "tracked reads, seeking and end of file" {
+    provide { std.sys.Host } {
+        let reader = wrap_file([65,66,67],3,"bytes")
+        assert reader.read(2)?.len() == 2
+        assert reader.progress.tasks[0].completed == 2.0
+        assert reader.seek(-1,1)? == 1
+        assert reader.read(-1)?[0] == 66
+        assert reader.progress.finished()
+        assert reader.read(1)?.is_empty()
+        reader.close()
+        assert !reader.readable()
+    }
+}

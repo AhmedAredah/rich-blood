@@ -58,6 +58,11 @@ pub fn Console.update_screen<T: ConsoleRenderable>(mut c: Console, renderable: T
 
 pub struct Group<T> { pub renderables: Vec<T>, pub fit: bool = true }
 impl<T: ConsoleRenderable> ConsoleRenderable for Group<T> {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+        if value.fit { return rich.measure.measure_renderables(console,options,value.renderables)? }
+        let width = options.max_width.to_i64()
+        rich.measure.Measurement { minimum: width, maximum: width }
+    }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let out = rich.text.Text { end: "" }
         for item in value.renderables {
@@ -128,4 +133,37 @@ test "live cursor positioning and vertical overflow" {
     assert live.position_cursor().text == ""
     assert live.render(c)?.plain == "a\n  ...  "
     assert live.position_cursor().text == "\r\x1b[2K\x1b[1A\x1b[2K"
+}
+
+namespace rich.console
+pub fn Group.new<T: std.Clone>(renderables: Vec<T>, fit: bool) -> Group<T> { Group<T> { renderables: renderables.clone(), fit } }
+pub fn group<T: std.Clone>(renderables: Vec<T>, fit: bool) -> Group<T> { Group.new(renderables,fit) }
+pub fn NewLine.new(count: u64) -> NewLine { NewLine { count } }
+pub fn ScreenUpdate.new(lines: Vec<Vec<rich.segment.Segment>>, x: u64, y: u64) -> ScreenUpdate {
+    ScreenUpdate { lines: lines.clone(), x, y }
+}
+pub fn Capture.new(console: Console) -> Capture { console.capture() }
+pub fn ThemeContext.new(console: Console, theme: rich.theme.Theme, inherit: bool) -> ThemeContext { console.use_theme(theme,inherit) }
+pub fn ScreenContext.new(console: Console, hide_cursor: bool) -> ScreenContext { console.screen(hide_cursor) }
+pub fn PagerContext.new(console: Console, pager: rich.pager.SystemPager, styles: bool, links: bool) -> PagerContext {
+    console.pager(pager,styles,links)
+}
+
+namespace rich.screen
+pub fn Screen.new<T: std.Clone>(renderable: T, style: str, application_mode: bool) -> Screen<T> {
+    Screen<T> { renderable: renderable.clone(), style: style.clone(), application_mode }
+}
+
+namespace rich.live_render
+pub fn LiveRender.new<T: std.Clone>(renderable: T, style: str, vertical_overflow: str) -> LiveRender<T> {
+    LiveRender<T> { renderable: renderable.clone(), style: style.clone(), vertical_overflow: vertical_overflow.clone() }
+}
+impl<T: rich.console.ConsoleRenderable + std.Clone> rich.console.ConsoleRenderable for LiveRender<T> {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let render = value.clone()
+        let target = console.clone()
+        target.width = options.max_width
+        target.height = options.max_height
+        render.render(target)?
+    }
 }

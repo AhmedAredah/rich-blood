@@ -32,6 +32,19 @@ priv fn edge(parts: Vec<str>, width: u64, title: rich.text.Text, align: str) -> 
 }
 
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Panel<T> {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+        let pad = rich.padding.Padding.unpack(value.padding) ?? (0,0,0,0)
+        let margin = pad.1 + pad.3 + 2
+        let inner = options.update_width(options.max_width - std.num.min(margin,options.max_width))
+        let measured = rich.measure.Measurement.get(console,inner,value.renderable)?
+        let content = measured.maximum.to_u64()
+        if !value.title.is_empty() {
+            let title = console.render_str(value.title)?
+            content = std.num.max(content,std.num.min(inner.max_width,title.cell_len()+2))
+        }
+        let width = (value.width ?? (content+margin)).to_i64()
+        rich.measure.Measurement { minimum: width, maximum: width }
+    }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let width = std.num.min(options.max_width, value.width ?? options.max_width)
         if width < 2 { return rich.text.Text.new("") }
@@ -50,7 +63,7 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Panel
         }
         let inside = width - 2
         let content = width - std.num.min(margin, width)
-        let border = if options.ascii_only() { rich.box.ASCII() } else { value.box.clone() }
+        let border = value.box.substitute(options,value.safe_box)
         let middle = border.parts(3)
         let result = rich.text.Text { style: value.style.clone() }
         result.append(edge(border.parts(0), width, title, value.title_align), value.border_style)

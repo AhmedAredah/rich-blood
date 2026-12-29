@@ -232,3 +232,8 @@ test "division by cell positions and vertical alignment" {
     let lines = Segment.align_middle([[Segment { text: "x" }]],3,3,"",false)
     assert lines[0][0].text == "   " && lines[1][0].text == "x"
 }
+
+namespace rich.segment
+pub fn Segment.__bool__(s: Segment) -> bool { !s.text.is_empty() }
+pub fn Segments.new(segments: Vec<Segment>, new_lines: bool) -> Segments { Segments { segments: segments.clone(), new_lines } }
+pub fn SegmentLines.new(lines: Vec<Vec<Segment>>, new_lines: bool) -> SegmentLines { SegmentLines { lines: lines.clone(), new_lines } }

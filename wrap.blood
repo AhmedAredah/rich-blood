@@ -188,3 +188,49 @@ test "wrap styles across line breaks and preserve blank lines" {
     assert lines.lines[1].spans[0].start == 0
     assert lines.lines[1].spans[0].end == 5
 }
+
+namespace rich.containers
+pub fn Lines.new(lines: Vec<rich.text.Text>) -> Lines { Lines { lines: lines.clone() } }
+pub fn Lines.__len__(l: Lines) -> u64 { l.len() }
+pub fn Lines.__iter__(l: Lines) -> Vec<rich.text.Text> { l.lines.clone() }
+pub fn Lines.__repr__(l: Lines) -> str {
+    let reprs: Vec<str> = []
+    for line in l.lines { reprs.push(line.__repr__()) }
+    let values = std.text.join(reprs,", ")
+    "Lines([$values])"
+}
+priv fn line_index(l: Lines, index: i64) -> u64 fails { NotFound } {
+    let i = if index < 0 { l.len().to_i64()+index } else { index }
+    if i < 0 || i >= l.len().to_i64() { fail NotFound {} }
+    i.to_u64()
+}
+pub fn Lines.__getitem__(l: Lines, index: i64) -> rich.text.Text fails { NotFound } {
+    l.lines[line_index(l,index)?].clone()
+}
+pub fn Lines.__setitem__(mut l: Lines, index: i64, value: rich.text.Text) fails { NotFound } {
+    let i = line_index(l,index)?
+    l.lines[i] = value.clone()
+}
+
+pub fn Renderables.new<T: std.Clone>(renderables: Vec<T>) -> Renderables<T> { Renderables<T> { renderables: renderables.clone() } }
+pub fn Renderables.__iter__<T: std.Clone>(r: Renderables<T>) -> Vec<T> { r.renderables.clone() }
+impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Renderables<T> {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+        rich.measure.measure_renderables(console,options,value.renderables)?
+    }
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let result = rich.text.Text { end: "" }
+        for item in value.renderables {
+            let line = item.__rich_console__(console,options)?
+            result.append_text(line)
+            result.append(line.end,"")
+        }
+        result
+    }
+}
+impl rich.console.ConsoleRenderable for Lines {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let items = Renderables.new(value.lines)
+        items.__rich_console__(console,options)?
+    }
+}

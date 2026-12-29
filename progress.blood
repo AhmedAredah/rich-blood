@@ -56,6 +56,7 @@ pub fn Task.time_remaining(t: Task) -> Option<f64> {
 }
 
 pub struct Progress {
+    pub console: rich.console.Console = rich.console.Console.new()
     pub tasks: Vec<Task> = []
     pub speed_estimate_period: f64 = 30.0
     pub disable: bool = false

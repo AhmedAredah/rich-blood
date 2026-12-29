@@ -213,3 +213,116 @@ test "reference ANSI color codes" {
     assert std.text.join(rich.color.Color.parse("orange3")?.get_ansi_codes(true), ";") == "38;5;172"
     assert std.text.join(rich.color.Color.parse("orange3")?.get_ansi_codes(false), ";") == "48;5;172"
 }
+
+test "reference canonical styles" {
+    assert rich.style.Style.normalize("b") == "bold"
+    assert rich.style.Style.normalize("b red i") == "bold italic red"
+    assert rich.style.Style.normalize("not b italic green on black") == "not bold italic green on black"
+    assert rich.style.Style.normalize("not d uu o") == "not dim underline2 overline"
+    assert rich.style.Style.normalize("r c s") == "reverse conceal strike"
+    assert rich.style.Style.normalize("none") == "none"
+    assert rich.style.Style.normalize(" link https://Example.com/Path") == "link https://Example.com/Path"
+    assert rich.style.Style.normalize("  unknown.style  ") == "unknown.style"
+    assert rich.style.Style.normalize("red on blue bold") == "bold red on blue"
+    assert rich.style.Style.normalize("B B not b") == "not bold"
+    assert rich.style.Style.normalize("bold not italic on white red") == "bold not italic red on white"
+}
+
+test "reference console wrapping and capture" {
+    provide { std.sys.Host } {
+    let c = rich.console.Console.new()
+    c.width = 4
+    c.begin_capture()
+    c.print("AＢC")?
+    assert c.end_capture() == "AＢC\n"
+    c.begin_capture()
+    c.print("red blue green")?
+    assert c.end_capture() == "red \nblue\ngree\nn\n"
+    c.begin_capture()
+    c.print("a\nb\n")?
+    assert c.end_capture() == "a\nb\n\n"
+    c.begin_capture()
+    c.print("first  second")?
+    assert c.end_capture() == "firs\nt  \nseco\nnd\n"
+    c.begin_capture()
+    c.print("abcde12345")?
+    assert c.end_capture() == "abcd\ne123\n45\n"
+    c.begin_capture()
+    c.print("[red]Hello[/] world")?
+    assert c.end_capture() == "Hell\no \nworl\nd\n"
+    c.begin_capture()
+    c.print("a\tb")?
+    assert c.end_capture() == "a   \nb\n"
+    c.begin_capture()
+    c.print("中中中中")?
+    assert c.end_capture() == "中中\n中中\n"
+    c.begin_capture()
+    c.print("a   b  ")?
+    assert c.end_capture() == "a   \nb  \n"
+    c.begin_capture()
+    c.print("")?
+    assert c.end_capture() == "\n"
+    c.width = 8
+    c.begin_capture()
+    c.print("AＢC")?
+    assert c.end_capture() == "AＢC\n"
+    c.begin_capture()
+    c.print("red blue green")?
+    assert c.end_capture() == "red blue\ngreen\n"
+    c.begin_capture()
+    c.print("a\nb\n")?
+    assert c.end_capture() == "a\nb\n\n"
+    c.begin_capture()
+    c.print("first  second")?
+    assert c.end_capture() == "first  \nsecond\n"
+    c.begin_capture()
+    c.print("abcde12345")?
+    assert c.end_capture() == "abcde123\n45\n"
+    c.begin_capture()
+    c.print("[red]Hello[/] world")?
+    assert c.end_capture() == "Hello \nworld\n"
+    c.begin_capture()
+    c.print("a\tb")?
+    assert c.end_capture() == "a       \nb\n"
+    c.begin_capture()
+    c.print("中中中中")?
+    assert c.end_capture() == "中中中中\n"
+    c.begin_capture()
+    c.print("a   b  ")?
+    assert c.end_capture() == "a   b  \n"
+    c.begin_capture()
+    c.print("")?
+    assert c.end_capture() == "\n"
+    c.width = 18
+    c.begin_capture()
+    c.print("AＢC")?
+    assert c.end_capture() == "AＢC\n"
+    c.begin_capture()
+    c.print("red blue green")?
+    assert c.end_capture() == "red blue green\n"
+    c.begin_capture()
+    c.print("a\nb\n")?
+    assert c.end_capture() == "a\nb\n\n"
+    c.begin_capture()
+    c.print("first  second")?
+    assert c.end_capture() == "first  second\n"
+    c.begin_capture()
+    c.print("abcde12345")?
+    assert c.end_capture() == "abcde12345\n"
+    c.begin_capture()
+    c.print("[red]Hello[/] world")?
+    assert c.end_capture() == "Hello world\n"
+    c.begin_capture()
+    c.print("a\tb")?
+    assert c.end_capture() == "a       b\n"
+    c.begin_capture()
+    c.print("中中中中")?
+    assert c.end_capture() == "中中中中\n"
+    c.begin_capture()
+    c.print("a   b  ")?
+    assert c.end_capture() == "a   b  \n"
+    c.begin_capture()
+    c.print("")?
+    assert c.end_capture() == "\n"
+    }
+}

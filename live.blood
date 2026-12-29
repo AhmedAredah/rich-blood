@@ -100,3 +100,19 @@ test "non-terminal live displays only the final frame" {
         assert live.console.end_capture() == "done\n"
     }
 }
+
+namespace rich.live
+pub fn Live.__enter__<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } { live.start(true)? }
+pub fn Live.__exit__<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } { live.stop()? }
+
+namespace rich.status
+pub fn Status.console(s: Status) -> rich.console.Console { s.live.console.clone() }
+pub fn Status.__rich__(s: Status) -> rich.spinner.Spinner { s.renderable.clone() }
+pub fn Status.__enter__(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } { s.start()? }
+pub fn Status.__exit__(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } { s.stop()? }
+
+impl rich.console.ConsoleRenderable for Status {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        value.renderable.__rich_console__(console,options)?
+    }
+}

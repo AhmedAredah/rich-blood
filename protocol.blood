@@ -2,18 +2,38 @@ namespace rich.console
 
 /// The native equivalent of Rich's renderable protocol.
 pub trait ConsoleRenderable {
+    fn __rich_measure__(value: Self, console: Console, options: ConsoleOptions) -> rich.measure.Measurement from {} fails { rich.errors.MarkupError } {
+        let text = value.__rich_console__(console,options)?
+        text.measure_content(console,options)
+    }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text from {} fails { rich.errors.MarkupError }
 }
 
+priv fn layout_text(text: rich.text.Text, console: Console, options: ConsoleOptions) -> rich.text.Text {
+    if text.justify.is_empty() && options.justify.is_empty() && !text.plain.contains("\t") && !text.plain.contains("\n") && text.cell_len() <= options.max_width {
+        return text.clone()
+    }
+    let lines = text.wrap(console,options.max_width,options.justify,options.overflow,text.tab_size,options.no_wrap)
+    let result = rich.text.Text.new("\n").join(lines.lines)
+    result.end = text.end.clone()
+    result
+}
+
 impl ConsoleRenderable for str {
+    fn __rich_measure__(value: Self, console: Console, options: ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+        console.render_str(value)?.measure_content(console,options)
+    }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
-        console.render_str(value)?
+        layout_text(console.render_str(value)?,console,options)
     }
 }
 
 impl ConsoleRenderable for rich.text.Text {
+    fn __rich_measure__(value: Self, console: Console, options: ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+        value.measure_content(console,options)
+    }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
-        value.clone()
+        layout_text(value,console,options)
     }
 }
 

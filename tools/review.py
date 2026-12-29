@@ -5,20 +5,34 @@ root=Path(__file__).resolve().parents[1]
 api=json.loads((root/'api.json').read_text())
 declared=set()
 for source in root.glob('*.blood'):
-    namespace=''
-    owner=None
+    namespace = ''
+    owner = None
     for line in source.read_text().splitlines():
-        if match:=re.match(r'namespace (\S+)',line):
-            namespace=match[1]
-            owner=None
-        if match:=re.match(r'pub (fn|struct|enum|trait|const|type) ([\w.#]+)',line):
-            name=namespace+'.'+match[2].replace('r#','')
+        if match := re.match(r'namespace (\S+)', line):
+            namespace = match[1]
+            owner = None
+        if match := re.match(r'pub (fn|struct|enum|trait|service|const|type) ([\w.#]+)', line):
+            name = namespace + '.' + match[2].replace('r#', '')
             declared.add(name)
-            if match[1]=='struct':owner=name
+            if match[1] in ('struct','enum','trait','service'):
+                owner, kind = name, match[1]
+                line = line.partition('{')[2]
+        elif match := re.match(r'impl(?:<.*?>)? [\w.]+ for ([\w.]+)', line):
+            owner = match[1]
+            if '.' not in owner:
+                owner = namespace + '.' + owner
+            kind = 'impl'
+            line = line.partition('{')[2]
         if owner:
-            for field in re.findall(r'\bpub (?:r#)?(\w+):',line):
-                declared.add(owner+'.'+field)
-        if '}' in line and not line.startswith(' '):owner=None
+            if kind == 'struct':
+                fields = re.findall(r'\bpub (?:r#)?(\w+):',line)
+            elif kind == 'enum':
+                fields = re.findall(r'(?:^|,)\s*(?:r#)?(\w+)',line)
+            else:
+                fields = re.findall(r'\bfn (?:r#)?(\w+)',line)
+            declared.update(owner+'.'+field for field in fields)
+            if line.startswith('}') or line.rstrip().endswith('}') and not line.startswith('    '):
+                owner = None
 result={}
 for module,items in api.items():
     if module.startswith('rich._'):continue

@@ -266,3 +266,51 @@ test "markup reconstruction and indentation guides" {
     assert code.detect_indentation() == 2
     assert code.with_indent_guides(.None,"│","dim").plain == "foo\n│ bar\n│ │ baz"
 }
+
+pub fn Span.__bool__(s: Span) -> bool { s.end > s.start }
+pub fn Span.__repr__(s: Span) -> str {
+    let style = rich.pretty.traverse(s.style).value_repr.clone()
+    "Span(${s.start}, ${s.end}, $style)"
+}
+pub fn Text.__repr__(t: Text) -> str {
+    let spans: Vec<str> = []
+    for span in t.spans { spans.push(span.__repr__()) }
+    let value = rich.pretty.traverse(t.plain).value_repr.clone()
+    let style = rich.pretty.traverse(t.style).value_repr.clone()
+    let listing = std.text.join(spans,", ")
+    "<text $value [$listing] $style>"
+}
+pub fn Text.__len__(t: Text) -> i64 { t.len() }
+pub fn Text.__str__(t: Text) -> str { t.plain.clone() }
+pub fn Text.__bool__(t: Text) -> bool { !t.plain.is_empty() }
+pub fn Text.__eq__(t: Text, other: Text) -> bool {
+    if t.plain != other.plain || t.spans.len() != other.spans.len() { return false }
+    for i in 0..t.spans.len() { if t.spans[i] != other.spans[i] { return false } }
+    true
+}
+pub fn Text.__contains__(t: Text, other: str) -> bool { t.plain.contains(other) }
+pub fn Text.__add__(t: Text, other: Text) -> Text { let result = t.clone(); result.append_text(other); result }
+pub fn Text.__getitem__(t: Text, index: i64) -> Text fails { NotFound } {
+    let offset = if index < 0 { t.len()+index } else { index }
+    if offset < 0 || offset >= t.len() { fail NotFound {} }
+    let start = offset.to_u64()
+    t.divide([start,start+1]).lines[1].clone()
+}
+pub fn Text.measure_content(t: Text, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement {
+    let low: u64 = 0
+    let high: u64 = 0
+    for line in t.plain.split("\n") {
+        high = std.num.max(high,rich.cells.cell_len(line,"auto"))
+        for word in rich._wrap.words(line) { low = std.num.max(low,rich.cells.cell_len(word.2.trim(),"auto")) }
+    }
+    rich.measure.Measurement { minimum: if low == 0 { high.to_i64() } else { low.to_i64() }, maximum: high.to_i64() }
+}
+
+test "text indexing, representation and measurement use character offsets" {
+    let t = Text.from_markup("a [red]世[/]")?
+    assert t.__getitem__(-1)?.__repr__() == "<text '世' [Span(0, 1, 'red')] ''>"
+    assert (try t.__getitem__(3)).is_err()
+    let c = rich.console.Console.new()
+    let m = t.__rich_measure__(c,c.options())?
+    assert m.minimum == 2 && m.maximum == 4
+}

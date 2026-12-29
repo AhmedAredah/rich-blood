@@ -1,15 +1,9 @@
 namespace rich.measure
 
 pub fn Measurement.get<T: rich.console.ConsoleRenderable>(console: rich.console.Console, options: rich.console.ConsoleOptions, renderable: T) -> Measurement fails { rich.errors.MarkupError } {
-    let text = renderable.__rich_console__(console, options)?
-    let low: u64 = 0
-    let high: u64 = 0
-    for line in text.plain.split("\n") {
-        high = std.num.max(high, rich.cells.cell_len(line, "auto"))
-        for word in line.split(" ") { low = std.num.max(low, rich.cells.cell_len(word, "auto")) }
-    }
-    let result = Measurement { minimum: low.to_i64(), maximum: high.to_i64() }
-    result.with_maximum(options.max_width.to_i64())
+    if options.max_width == 0 { return Measurement { minimum: 0, maximum: 0 } }
+    let m = renderable.__rich_measure__(console,options)?
+    m.normalize().with_maximum(options.max_width.to_i64()).normalize()
 }
 
 pub fn measure_renderables<T: rich.console.ConsoleRenderable>(console: rich.console.Console, options: rich.console.ConsoleOptions, renderables: Vec<T>) -> Measurement fails { rich.errors.MarkupError } {
@@ -58,6 +52,14 @@ pub fn Padding.new<T: std.Clone>(renderable: T, pad: Vec<u64>) -> Padding<T> fai
 }
 
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Padding<T> {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+        let extra = (value.left+value.right).to_i64()
+        let width = options.max_width.to_i64()
+        if extra >= width { return rich.measure.Measurement { minimum: width, maximum: width } }
+        let inner = rich.measure.Measurement.get(console,options,value.renderable)?
+        let m = rich.measure.Measurement { minimum: inner.minimum+extra, maximum: inner.maximum+extra }
+        m.with_maximum(width)
+    }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let width = options.max_width
         let margin = value.left + value.right
@@ -99,6 +101,9 @@ pub fn Align.center<T: std.Clone>(renderable: T) -> Align<T> { Align<T> { render
 pub fn Align.right<T: std.Clone>(renderable: T) -> Align<T> { Align<T> { renderable: renderable.clone(), align: "right" } }
 
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Align<T> {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+        rich.measure.Measurement.get(console,options,value.renderable)?
+    }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let width = options.max_width
         let limit = std.num.min(width, value.width ?? width)
@@ -129,6 +134,10 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Align
 namespace rich.constrain
 pub struct Constrain<T> { pub renderable: T, pub width: Option<u64> = .None }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Constrain<T> {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+        let width = value.width ?? options.max_width
+        rich.measure.Measurement.get(console,options.update_width(width),value.renderable)?
+    }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
         let width = std.num.min(options.max_width, value.width ?? options.max_width)
         let text = value.renderable.__rich_console__(console, options.update_width(width))?
@@ -150,3 +159,42 @@ test "padding, alignment and width measurements" {
         assert c.measure("hi there")?.minimum == 5
     }
 }
+
+namespace rich.align
+pub struct InvalidAlignment { pub value: str }
+pub fn Align.new<T: std.Clone>(renderable: T, align: str, style: str, vertical: str, pad: bool, width: Option<u64>, height: Option<u64>) -> Align<T> fails { InvalidAlignment } {
+    if align != "left" && align != "center" && align != "right" { fail InvalidAlignment { value: align.clone() } }
+    if !vertical.is_empty() && vertical != "top" && vertical != "middle" && vertical != "bottom" { fail InvalidAlignment { value: vertical.clone() } }
+    Align<T> { renderable: renderable.clone(), align: align.clone(), style: style.clone(), vertical: vertical.clone(), pad, width, height }
+}
+
+pub struct VerticalCenter<T> { pub renderable: T, pub style: str = "" }
+pub fn VerticalCenter.new<T: std.Clone>(renderable: T, style: str) -> VerticalCenter<T> {
+    VerticalCenter<T> { renderable: renderable.clone(), style: style.clone() }
+}
+impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for VerticalCenter<T> {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+        rich.measure.Measurement.get(console,options,value.renderable)?
+    }
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let rows = console.render_lines(value.renderable,options.reset_height(),"",false,false)?
+        let shape = rich.segment.Segment.get_shape(rows)
+        let height = options.height ?? options.size.height
+        let gap = height - std.num.min(height,rows.len())
+        let blank = std.text.repeat(" ",shape.0)
+        let out = rich.text.Text { end: "" }
+        for i in 0..(gap/2) { out.append(blank,value.style); out.append("\n","") }
+        for row in rows {
+            for segment in row { out.append(segment.text,segment.style) }
+            out.append("\n","")
+        }
+        for i in (gap/2)..gap { out.append(blank,value.style); out.append("\n","") }
+        out
+    }
+}
+
+namespace rich.constrain
+pub fn Constrain.new<T: std.Clone>(renderable: T, width: Option<u64>) -> Constrain<T> { Constrain<T> { renderable: renderable.clone(), width } }
+
+namespace rich.styled
+pub fn Styled.new<T: std.Clone>(renderable: T, style: str) -> Styled<T> { Styled<T> { renderable: renderable.clone(), style: style.clone() } }

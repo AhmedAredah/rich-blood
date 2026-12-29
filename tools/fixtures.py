@@ -53,5 +53,22 @@ for name in ['red','bright_blue','default','color(120)','#0a81ed','rgb(1, 2, 3)'
     for fg in [True,False]:
         eq(f'std.text.join(rich.color.Color.parse({q(name)})?.get_ansi_codes({str(fg).lower()}), ";")',';'.join(Color.parse(name).get_ansi_codes(fg)))
 end()
+from rich.style import Style
+group('canonical styles')
+for value in ['b','b red i','not b italic green on black','not d uu o','r c s','none',' link https://Example.com/Path','  unknown.style  ','red on blue bold','B B not b','bold not italic on white red']:
+    eq(f'rich.style.Style.normalize({q(value)})',Style.normalize(value))
+end()
+group('console wrapping and capture')
+lines.extend(['    provide { std.sys.Host } {','    let c = rich.console.Console.new()'])
+for width in (4,8,18):
+    console=Console(width=width,force_terminal=False,color_system=None,highlight=False)
+    lines.append(f'    c.width = {width}')
+    for value in ['AＢC', 'red blue green', 'a\nb\n', 'first  second', 'abcde12345', '[red]Hello[/] world', 'a\tb', '中中中中', 'a   b  ', '']:
+        with console.capture() as cap:
+            console.print(value)
+        lines.extend(['    c.begin_capture()',f'    c.print({q(value)})?'])
+        eq('c.end_capture()',cap.get())
+lines.append('    }')
+end()
 (root/'reference_tests.blood').write_text('\n'.join(lines)+'\n')
 print(sum('assert ' in l for l in lines),'assertions')

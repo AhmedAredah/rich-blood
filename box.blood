@@ -36,3 +36,43 @@ test "box junctions" {
     assert ROUNDED().get_top([2, 3]) == "╭──┬───╮"
     assert SQUARE().get_bottom([1]) == "└─┘"
 }
+
+pub fn Box.new(box: str, ascii: bool) -> Box { Box { box: box.clone(), ascii } }
+pub fn Box.__repr__(b: Box) -> str { "Box(...)" }
+pub fn Box.__str__(b: Box) -> str { b.box.clone() }
+
+pub fn LEGACY_WINDOWS_SUBSTITUTIONS() -> Vec<(Box,Box)> {
+    [(ROUNDED(),SQUARE()),(MINIMAL_HEAVY_HEAD(),MINIMAL()),(SIMPLE_HEAVY(),SIMPLE()),
+     (HEAVY(),SQUARE()),(HEAVY_EDGE(),SQUARE()),(HEAVY_HEAD(),SQUARE())]
+}
+
+pub fn PLAIN_HEADED_SUBSTITUTIONS() -> Vec<(Box,Box)> {
+    [(HEAVY_HEAD(),SQUARE()),(SQUARE_DOUBLE_HEAD(),SQUARE()),(MINIMAL_DOUBLE_HEAD(),MINIMAL()),
+     (MINIMAL_HEAVY_HEAD(),MINIMAL()),(ASCII_DOUBLE_HEAD(),ASCII2())]
+}
+
+pub fn Box.substitute(b: Box, options: rich.console.ConsoleOptions, safe: bool) -> Box {
+    if options.ascii_only() && !b.ascii { return ASCII() }
+    if options.legacy_windows && safe {
+        for pair in LEGACY_WINDOWS_SUBSTITUTIONS() {
+            if pair.0.box == b.box { return pair.1.clone() }
+        }
+    }
+    b.clone()
+}
+
+pub fn Box.get_plain_headed_box(b: Box) -> Box {
+    for pair in PLAIN_HEADED_SUBSTITUTIONS() {
+        if pair.0.box == b.box { return pair.1.clone() }
+    }
+    b.clone()
+}
+
+test "legacy console fallback and plain headers" {
+    let opts = rich.console.ConsoleOptions { legacy_windows: true }
+    assert ROUNDED().substitute(opts,true).box == SQUARE().box
+    assert ROUNDED().substitute(opts,false).box == ROUNDED().box
+    opts.encoding = "ascii"
+    assert DOUBLE().substitute(opts,false).box == ASCII().box
+    assert ASCII_DOUBLE_HEAD().get_plain_headed_box().box == ASCII2().box
+}

@@ -49,3 +49,15 @@ test "spinner frames and deferred speed changes" {
     assert spinner.render(0.16).plain == "⠹ Bar"
     assert spinner.speed == 2.0
 }
+
+namespace rich.spinner
+impl rich.console.ConsoleRenderable for Spinner {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError } {
+        let spinner = value.clone()
+        rich.measure.Measurement.get(console,options,spinner.render(0.0))?
+    }
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError } {
+        let s = value.clone()
+        s.render(std.perf.now_ns().to_f64()/1000000000.0)
+    }
+}
