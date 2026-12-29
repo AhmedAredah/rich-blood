@@ -65,34 +65,52 @@ pub fn Style.null() -> Style { Style {} }
 
 pub fn Style.parse(style_definition: str) -> Style fails { rich.errors.StyleSyntaxError } {
     let result = Style {}
-    let normalized = style_definition.trim().replace("\t"," ").replace("\n"," ").replace("\r"," ")
+    if style_definition.is_empty() || style_definition == "none" { return result }
+    let words: Vec<str> = []
+    let start = style_definition.len()
+    for item in std.text.char_indices(style_definition) {
+        let cp = item.1.to_u64()
+        if std.text.is_whitespace(item.1) || (cp >= 28 && cp <= 31) {
+            if start < item.0 { words.push(style_definition[start..item.0].clone()) }
+            start = style_definition.len()
+        } else if start == style_definition.len() { start = item.0 }
+    }
+    if start < style_definition.len() { words.push(style_definition[start..style_definition.len()].clone()) }
+    if words.is_empty() || (words.len() == 1 && words[0] == "none") { return result }
     let names = Style.STYLE_ATTRIBUTES()
-    if normalized == "none" || normalized.is_empty() { return result }
     let pending = ""
-    for word in normalized.split(" ") {
-        if word.is_empty() { continue }
-        let lower = std.text.ascii_lower_str(word)
-        let key = names.lookup(lower) ?? lower.clone()
+    for word in words {
+        let lower = std.text.lower(word)
+        let attr = if pending == "not" { word.clone() } else { lower.clone() }
+        let matched = names.lookup(attr)
+        let key = matched ?? attr.clone()
         if pending == "link" { result.link = word.clone() }
-        else if pending == "not" || (pending.is_empty() && keys().contains(key)) {
-            if !keys().contains(key) { fail rich.errors.StyleSyntaxError { message: "expected style attribute after 'not', found '$word'" } }
+        else if pending == "not" || (pending.is_empty() && matched.is_some()) {
+            if matched.is_none() { fail rich.errors.StyleSyntaxError { message: "expected style attribute after 'not', found ${rich.pretty.traverse(word).value_repr}" } }
             result.attributes.insert(key.clone(), pending != "not")
         } else if pending.is_empty() && (key == "not" || key == "link" || key == "on") {
             pending = key.clone()
             continue
         } else {
-            let parsed = try rich.color.Color.parse(key)
+            let color_name = if pending == "on" { word.clone() } else { lower.clone() }
+            let parsed = try rich.color.Color.parse(color_name)
             match parsed {
                 .Ok(color) => {
                     if pending == "on" { result.bgcolor = .Some(color.clone()) }
                     else { result.color = .Some(color.clone()) }
                 }
-                .Err(_) => { fail rich.errors.StyleSyntaxError { message: "unable to parse '$word' as color" } }
+                .Err(error) => {
+                    let kind = if pending == "on" { "background color" } else { "color" }
+                    let quoted = rich.pretty.traverse(color_name).value_repr
+                    fail rich.errors.StyleSyntaxError { message: "unable to parse $quoted as $kind; ${error.message}" }
+                }
             }
         }
         pending = ""
     }
-    if !pending.is_empty() { fail rich.errors.StyleSyntaxError { message: "expected value after '$pending'" } }
+    if pending == "on" { fail rich.errors.StyleSyntaxError { message: "color expected after 'on'" } }
+    if pending == "link" { fail rich.errors.StyleSyntaxError { message: "URL expected after 'link'" } }
+    if pending == "not" { fail rich.errors.StyleSyntaxError { message: "expected style attribute after 'not', found ''" } }
     result
 }
 
@@ -107,17 +125,19 @@ pub fn Style.update_link(s: Style, link: str = "") -> Style {
     result
 }
 
+pub fn _overlay(mut result: Style, s: Style) {
+    if s.color.is_some() { result.color = s.color.clone() }
+    if s.bgcolor.is_some() { result.bgcolor = s.bgcolor.clone() }
+    if !s.link.is_empty() { result.link = s.link.clone(); result.link_identity = s.link_identity.clone() }
+    for key in s.meta.keys() { result.meta.insert(key.clone(),s.meta.lookup(key) ?? "") }
+    for key in s.attributes.keys() {
+        result.attributes.insert(key.clone(), s.attributes.lookup(key) ?? false)
+    }
+}
+
 pub fn Style.combine(styles: Vec<Style>) -> Style {
     let result = Style {}
-    for s in styles {
-        if s.color.is_some() { result.color = s.color.clone() }
-        if s.bgcolor.is_some() { result.bgcolor = s.bgcolor.clone() }
-        if !s.link.is_empty() { result.link = s.link.clone(); result.link_identity = s.link_identity.clone() }
-        for key in s.meta.keys() { result.meta.insert(key.clone(),s.meta.lookup(key) ?? "") }
-        for key in s.attributes.keys() {
-            result.attributes.insert(key.clone(), s.attributes.lookup(key) ?? false)
-        }
-    }
+    for s in styles { _overlay(mut result,s) }
     result
 }
 

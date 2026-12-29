@@ -343,7 +343,7 @@ priv fn frame_locals(t: Traceback, frame: Frame) -> rich.panel.Panel<rich.table.
         max_depth: t.locals_max_depth,overflow: t.locals_overlow.clone())
 }
 
-priv fn stack_text(t: Traceback, stack: Stack, width: u64, console: rich.console.Console) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+priv fn stack_text(t: Traceback, stack: Stack, width: u64, console: rich.console.Console) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let result = rich.text.Text {}
     let count = stack.frames.len()
     let limit = if t.max_frames == 0 { count } else { std.num.max(4,t.max_frames) }
@@ -404,12 +404,12 @@ priv fn append_detail(mut result: rich.text.Text, prefix: str, style: str, messa
 }
 
 impl rich.console.ConsoleRenderable for Traceback {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         render_trace(value,value.trace,true,console,options)?
     }
 }
 
-priv fn render_trace(value: Traceback, trace: Trace, reverse: bool, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+priv fn render_trace(value: Traceback, trace: Trace, reverse: bool, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let result = rich.text.Text {}
     let width = std.num.min(value.width ?? options.max_width,options.max_width)
     for index in 0..trace.stacks.len() {
@@ -477,7 +477,7 @@ pub struct PrintExceptionOptions {
     pub suppress: Vec<str> = []
     pub max_frames: u64 = 100
 }
-pub fn Console.print_exception(mut c: Console, traceback: rich.traceback.Traceback, options: PrintExceptionOptions = PrintExceptionOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Console.print_exception(mut c: Console, traceback: rich.traceback.Traceback, options: PrintExceptionOptions = PrintExceptionOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let report = traceback.clone()
     report.width = options.width
     report.extra_lines = options.extra_lines

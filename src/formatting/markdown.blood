@@ -72,19 +72,19 @@ priv fn formatted(text: rich.text.Text, console: rich.console.Console, width: u6
     rich.text.Text.new("\n").join(lines.lines)
 }
 impl rich.console.ConsoleRenderable for Paragraph {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         formatted(value.text,console,options.max_width,value.justify)
     }
 }
 impl rich.console.ConsoleRenderable for Heading {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let title = value.text.clone()
         title.stylize_before("markdown.${value.tag}")
         formatted(title,console,options.max_width,if value.tag == "h1" { "center" } else { "left" })
     }
 }
 impl rich.console.ConsoleRenderable for CodeBlock {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let source = value.text.clone()
         source.rstrip()
         let code = rich.syntax.Syntax { code: source.plain.clone(), lexer: value.lexer_name.clone(), theme: value.theme.clone(), word_wrap: true, padding: [1] }
@@ -92,7 +92,7 @@ impl rich.console.ConsoleRenderable for CodeBlock {
     }
 }
 
-priv fn list_lines(item: ListItem, console: rich.console.Console, options: rich.console.ConsoleOptions, prefix: str, style: str) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+priv fn list_lines(item: ListItem, console: rich.console.Console, options: rich.console.ConsoleOptions, prefix: str, style: str) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let indent = std.text.char_count(prefix)
     let width = options.max_width-std.num.min(options.max_width,indent)
     let rows: Vec<rich.text.Text> = []
@@ -109,17 +109,17 @@ priv fn list_lines(item: ListItem, console: rich.console.Console, options: rich.
     }
     rich.text.Text.new("\n").join(rows)
 }
-pub fn ListItem.render_bullet(item: ListItem, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn ListItem.render_bullet(item: ListItem, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     list_lines(item,console,options," • ","markdown.item.bullet")?
 }
-pub fn ListItem.render_number(item: ListItem, console: rich.console.Console, options: rich.console.ConsoleOptions, number: u64, last_number: u64) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn ListItem.render_number(item: ListItem, console: rich.console.Console, options: rich.console.ConsoleOptions, number: u64, last_number: u64) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let prefix = " "
     std.text.push_u64_pad_start(mut prefix,number,"$last_number".len(),std.text.Char(' '))
     list_lines(item,console,options,"$prefix ","markdown.item.number")?
 }
 
 impl rich.console.ConsoleRenderable for Markdown {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let result = rich.text.Text { end: "", style: value.style.clone() }
         for element in blocks_for(value,console) {
             let text = element.__rich_console__(console,options)?

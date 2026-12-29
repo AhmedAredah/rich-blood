@@ -12,11 +12,11 @@ pub struct Bar {
 }
 
 impl rich.console.ConsoleRenderable for Bar {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         if value.width is .Some(w) { return rich.measure.Measurement { minimum: w.to_i64(), maximum: w.to_i64() } }
         rich.measure.Measurement { minimum: 4, maximum: options.max_width.to_i64() }
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let width = std.num.min(value.width ?? options.max_width,options.max_width)
         let start = if value.begin < 0.0 { 0.0 } else { value.begin }
         let end = if value.end > value.size { value.size } else { value.end }
@@ -61,11 +61,11 @@ pub fn ProgressBar.update(mut b: ProgressBar, completed: f64, total: Option<f64>
 }
 
 impl rich.console.ConsoleRenderable for ProgressBar {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         if value.width is .Some(w) { return rich.measure.Measurement { minimum: w.to_i64(), maximum: w.to_i64() } }
         rich.measure.Measurement { minimum: 4, maximum: options.max_width.to_i64() }
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let width = if value.width == .Some(0) { options.max_width } else { std.num.min(value.width ?? options.max_width,options.max_width) }
         let ascii = options.legacy_windows || options.ascii_only()
         let bar = if ascii { "-" } else { "━" }
@@ -75,8 +75,8 @@ impl rich.console.ConsoleRenderable for ProgressBar {
             let phase = ((time*15.0).to_i64()%20+20)%20
             let fade: Vec<f64> = [1.0,0.9755282581475768,0.9045084971874737,0.7938926261462366,0.6545084971874737,0.5,0.34549150281252633,0.2061073738537635,0.09549150281252633,0.024471741852423234,0.0]
             let theme = rich.terminal_theme.DEFAULT_TERMINAL_THEME()
-            let front = console.get_style(value.pulse_style) ?? rich.style.Style.null()
-            let back = console.get_style(value.style) ?? rich.style.Style.null()
+            let front = console.get_style(value.pulse_style) ?? (rich.style.Style.parse("white") ?? rich.style.Style.null())
+            let back = console.get_style(value.style) ?? (rich.style.Style.parse("black") ?? rich.style.Style.null())
             let fg = (front.color.clone() ?? rich.color.Color.from_rgb(255,0,255)).get_truecolor(theme,true)
             let bg = (back.color.clone() ?? rich.color.Color.from_rgb(0,0,0)).get_truecolor(theme,true)
             for i in 0..width {
@@ -94,6 +94,8 @@ impl rich.console.ConsoleRenderable for ProgressBar {
         let done = value.completed >= total
         let halves = if done || total <= 0.0 { width*2 } else if value.completed < 0.0 { 0 } else { ((width*2).to_f64()*value.completed/total).to_u64() }
         let style = if done { value.finished_style.clone() } else { value.complete_style.clone() }
+        let _ = console.get_style(value.style)?
+        let _ = console.get_style(style)?
         result.append(std.text.repeat(bar,halves/2),style)
         if halves%2 != 0 { result.append(if ascii { " " } else { "╸" },style) }
         let remaining = width - (halves+1)/2

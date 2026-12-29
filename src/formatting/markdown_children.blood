@@ -43,7 +43,7 @@ impl Child for UnknownElement { fn as_element(value: Self) -> Element { .Unknown
 impl Child for rich.text.Text { fn as_element(value: Self) -> Element { .Text(value.clone()) } }
 
 impl rich.console.ConsoleRenderable for Element {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         match value {
             .Paragraph(item) => item.__rich_console__(console,options)?
             .Heading(item) => item.__rich_console__(console,options)?

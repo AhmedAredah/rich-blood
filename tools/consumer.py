@@ -228,7 +228,7 @@ impl rich.repr.RichReprResult for Aviary {
         [rich.repr.Argument.new(value.bird),rich.repr.Argument.new("green","label",.Some("green"))]
     }
 }
-pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, rich.errors.UnknownEncoding, rich.errors.StyleSyntaxError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, rich.errors.UnknownEncoding, rich.errors.StyleSyntaxError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let console = rich.console.Console.new(width: 28, highlight: false)
     console.print("[bold]Welcome[/] :rocket:")?
     console.print(rich.panel.Panel.fit("Hello, 世界"))?

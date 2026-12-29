@@ -125,11 +125,13 @@ test "printing and logging collect converted values before strict rendering" {
         c.log(A {})?
         assert c.end_capture() == "<B>|<B>!42\n<B>         \n"
         let failed = try { let _ = c.render(Number {})?; false } catch {
+            rich.errors.MissingStyle { .. } => false,
             rich.errors.NotRenderableError { .. } => true,
             rich.errors.MarkupError { .. } => false,
         }
         assert failed
         let bad_measure = try { let _ = c.measure(Number {})?; false } catch {
+            rich.errors.MissingStyle { .. } => false,
             rich.errors.NotRenderableError { .. } => true,
             rich.errors.MarkupError { .. } => false,
         }
@@ -175,10 +177,18 @@ test "converted alignment and vectors of standalone renderables" {
         assert c.end_capture() == "          42\n"
         let invalid = try { c.print(BadMarkup {},width: 0)?; false } catch {
             rich.errors.MarkupError { .. } => true,
+            rich.errors.MissingStyle { .. } => false,
             rich.errors.NotRenderableError { .. } => false,
             std.sys.IoError { .. } => false,
         }
         assert invalid
+        let before_style = try { c.print(BadMarkup {},style: "absent.style")?; false } catch {
+            rich.errors.MarkupError { .. } => true,
+            rich.errors.MissingStyle { .. } => false,
+            rich.errors.NotRenderableError { .. } => false,
+            std.sys.IoError { .. } => false,
+        }
+        assert before_style
         let panels: Vec<rich.panel.Panel<str>> = [
             rich.panel.Panel.fit("a",padding: [0]),
             rich.panel.Panel.fit("b",padding: [0])
@@ -188,6 +198,7 @@ test "converted alignment and vectors of standalone renderables" {
         assert c.end_capture() == "╭─╮\n│a│\n╰─╯\n╭─╮\n│b│\n╰─╯\n"
         let nested: Vec<rich.panel.Panel<A>> = [rich.panel.Panel.fit(A {},padding: [0])]
         let bad = try { c.print(nested)?; false } catch {
+            rich.errors.MissingStyle { .. } => false,
             rich.errors.NotRenderableError { .. } => true,
             rich.errors.MarkupError { .. } => false,
             std.sys.IoError { .. } => false,

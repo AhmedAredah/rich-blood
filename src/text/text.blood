@@ -30,7 +30,7 @@ pub fn from_segments(segments: Vec<rich.segment.Segment>) -> Text {
         if !s.control.is_empty() || s.text.is_empty() { continue }
         let next = offset + std.text.char_count(s.text).to_i64()
         text.plain.push(s.text)
-        if !s.style.is_empty() || !s.meta.is_empty() { text.spans.push(Span { start: offset, end: next, style: s.style.clone(), meta: s.meta.clone(), explicit: s.explicit }) }
+        if s.explicit || s.styled || !s.style.is_empty() || !s.meta.is_empty() { text.spans.push(Span { start: offset, end: next, style: s.style.clone(), meta: s.meta.clone(), explicit: s.explicit }) }
         offset = next
     }
     text
@@ -282,14 +282,14 @@ pub fn Text.append_tokens(mut t: Text, tokens: Vec<(str,str)>) -> view Text from
 
 pub fn Span.resolve_style(span: Span, console: rich.console.Console) -> rich.style.Style {
     let layer = if span.explicit { rich.style.Style.parse(span.style) ?? rich.style.Style.null() }
-        else { console.get_style(span.style) ?? rich.style.Style.null() }
+        else { rich.console._resolve_layers(console,span.style) }
     for field in span.meta { layer.meta.insert(field.key.clone(),field.value.clone()) }
     layer
 }
 
 pub fn Text.get_style_at_offset(t: Text, console: rich.console.Console, offset: i64) -> rich.style.Style {
     let pos = if offset < 0 { t.len() + offset } else { offset }
-    let styles: Vec<rich.style.Style> = [console.get_style(t.style) ?? rich.style.Style.null()]
+    let styles: Vec<rich.style.Style> = [rich.console._resolve_layers(console,t.style)]
     for span in t.spans {
         if span.start <= pos && pos < span.end {
             let layer = span.resolve_style(console)

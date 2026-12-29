@@ -279,10 +279,10 @@ pub fn display(segments: Vec<rich.segment.Segment>, text: str) -> JupyterRendera
 
 pub fn JupyterRenderable.new(html: str, text: str) -> JupyterRenderable { JupyterRenderable { html: html.clone(), text: text.clone() } }
 pub struct JupyterMixin<T> { pub renderable: T }
-pub fn JupyterMixin._repr_mimebundle_<T: rich.console.ConsoleRenderable>(value: JupyterMixin<T>, include: Vec<str> = [], exclude: Vec<str> = [], kwargs: Map<str,std.json.Value> = Map.new()) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn JupyterMixin._repr_mimebundle_<T: rich.console.ConsoleRenderable>(value: JupyterMixin<T>, include: Vec<str> = [], exclude: Vec<str> = [], kwargs: Map<str,std.json.Value> = Map.new()) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     mime_bundle(value.renderable,include,exclude)?
 }
-pub fn mime_bundle<T: rich.console.ConsoleRenderable>(renderable: T, include: Vec<str>, exclude: Vec<str>) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn mime_bundle<T: rich.console.ConsoleRenderable>(renderable: T, include: Vec<str>, exclude: Vec<str>) -> Map<str,str> needs { rich.ConsoleState } fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let c = rich.get_console()
     let segments = c.render(renderable)?
     let text = rich.text.from_segments(segments)
@@ -294,7 +294,7 @@ pub service Display default NoDisplay {
 pub layer NoDisplay: Display {
     fn publish(bundle: Map<str,str>) {}
 }
-pub fn print<T: rich.console.ConsoleRenderable>(args: T, kwargs: rich.console.PrintOptions = rich.console.PrintOptions {}) needs { std.sys.Stdio, rich.ConsoleState, Display } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn print<T: rich.console.ConsoleRenderable>(args: T, kwargs: rich.console.PrintOptions = rich.console.PrintOptions {}) needs { std.sys.Stdio, rich.ConsoleState, Display } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let console = rich.get_console()
     console.print_jupyter(args,kwargs)?
     rich.ConsoleState.save(console)

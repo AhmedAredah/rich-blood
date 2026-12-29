@@ -9,13 +9,13 @@ pub struct InputOptions {
     pub stream: Option<str> = .None
 }
 
-pub fn Console.input(mut c: Console, prompt: str = "", options: InputOptions = InputOptions {}) -> str needs { InputState, std.sys.Stdio, std.sys.Tty } fails { std.sys.IoError, std.Malformed, EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Console.input(mut c: Console, prompt: str = "", options: InputOptions = InputOptions {}) -> str needs { InputState, std.sys.Stdio, std.sys.Tty } fails { std.sys.IoError, std.Malformed, EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if !prompt.is_empty() { c.print(prompt,markup: .Some(options.markup),emoji: .Some(options.emoji),end: "")? }
     let cursor: u64 = 0
     read_response(mut c,options.password,options.stream,mut cursor)?
 }
 
-pub fn Console.input_text(mut c: Console, prompt: rich.text.Text) -> str needs { InputState, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Console.input_text(mut c: Console, prompt: rich.text.Text) -> str needs { InputState, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if !prompt.plain.is_empty() { c.print(prompt,end: "")? }
     read_line()?
 }

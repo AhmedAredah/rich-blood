@@ -103,13 +103,13 @@ test "spinner frames and deferred speed changes" {
 
 namespace rich.spinner
 impl rich.console.ConsoleRenderable for Spinner {
-    fn background_frames(value: Self, console: rich.console.Console) -> rich.live.Frames fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn background_frames(value: Self, console: rich.console.Console) -> rich.live.Frames fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         rich.live.animation(value,console)?
     }
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         rich.measure.Measurement.get(console,options,value.frame_at(0.0,value.start_time ?? 0.0))?
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let start = value.start_time ?? (if console.has_custom_clock() { 0.0 } else { value.created })
         let frame = value.frame_at(console.get_time(),start)
         if value.label is .Some(label) {

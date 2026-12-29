@@ -46,9 +46,9 @@ pub fn Tree.add<T: rich.table.CellContent>(mut t: Tree, label: T, options: Child
     index
 }
 
-priv fn visit(t: Tree, prefix: rich.text.Text, parent_style: rich.style.Style, parent_guide: rich.style.Style, root: bool, last: bool, options: rich.console.ConsoleOptions, console: rich.console.Console, mut lines: Vec<rich.text.Text>) fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
-    let style = parent_style.__add__(console.get_style(t.style) ?? rich.style.Style.null())
-    let guide_style = parent_guide.__add__(console.get_style(t.guide_style) ?? rich.style.Style.null())
+priv fn visit(t: Tree, prefix: rich.text.Text, parent_style: rich.style.Style, parent_guide: rich.style.Style, root: bool, last: bool, options: rich.console.ConsoleOptions, console: rich.console.Console, mut lines: Vec<rich.text.Text>) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    let style = parent_style.__add__(console.get_style(t.style)?)
+    let guide_style = parent_guide.__add__(console.get_style(t.guide_style)?)
     let first = prefix.clone()
     let next = prefix.clone()
     if !root {
@@ -80,10 +80,10 @@ priv fn visit(t: Tree, prefix: rich.text.Text, parent_style: rich.style.Style, p
 }
 
 impl rich.console.ConsoleRenderable for Tree {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         tree_size(value,console,options,0)?
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let lines: Vec<rich.text.Text> = []
         visit(value,rich.text.Text {},rich.style.Style.null(),rich.style.Style.null(),true,true,options,console,mut lines)?
         if lines.is_empty() { return rich.text.Text { end: "" } }
@@ -108,7 +108,7 @@ pub fn Tree.ASCII_GUIDES() -> Vec<str> { ["    ","|   ","+-- ","`-- "] }
 pub fn Tree.TREE_GUIDES() -> Vec<Vec<str>> {
     [["    ","│   ","├── ","└── "],["    ","┃   ","┣━━ ","┗━━ "],["    ","║   ","╠══ ","╚══ "]]
 }
-priv fn tree_size(node: Tree, console: rich.console.Console, options: rich.console.ConsoleOptions, indent: i64) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+priv fn tree_size(node: Tree, console: rich.console.Console, options: rich.console.ConsoleOptions, indent: i64) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let label = if node.content.is_empty() { rich.measure.Measurement.get(console,options,node.label)? } else { node.content[0].__rich_measure__(console,options)? }
     let size = rich.measure.Measurement { minimum: label.minimum+indent, maximum: label.maximum+indent }
     if node.expanded {

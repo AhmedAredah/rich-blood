@@ -65,7 +65,7 @@ pub fn FileProxy.__getattr__(proxy: FileProxy, name: str) -> str fails { NotFoun
 }
 pub fn FileProxy.fileno(proxy: FileProxy) -> i64 { proxy.file }
 pub fn FileProxy.isatty(proxy: FileProxy) -> bool needs { std.sys.Stdio } { std.sys.Stdio.is_tty(proxy.file.to_i32()) }
-pub fn FileProxy.write(mut proxy: FileProxy, text: str) -> u64 needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn FileProxy.write(mut proxy: FileProxy, text: str) -> u64 needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     proxy.buffer.push(text)
     let lines = proxy.buffer.split("\n")
     if lines.len() == 1 { return 0 }
@@ -76,10 +76,10 @@ pub fn FileProxy.write(mut proxy: FileProxy, text: str) -> u64 needs { std.sys.S
     // Rich returns the length of the unconsumed argument after partitioning.
     0
 }
-pub fn FileProxy.writelines(mut proxy: FileProxy, lines: [str]) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn FileProxy.writelines(mut proxy: FileProxy, lines: [str]) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     for line in lines { let _ = proxy.write(line)? }
 }
-pub fn FileProxy.flush(mut proxy: FileProxy) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn FileProxy.flush(mut proxy: FileProxy) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if !proxy.buffer.is_empty() { proxy.console.print(proxy.buffer)?; proxy.buffer = "" }
 }
 
@@ -117,13 +117,15 @@ pub fn Stack.pop<T>(mut s: Stack<T>) -> T fails { NotFound } { s.items.pop()? }
 namespace rich.styled
 pub struct Styled<T> { pub renderable: T, pub style: str }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Styled<T> {
-    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        if !value.style.is_empty() { let _ = console.get_style(value.style)? }
         rich.segment.apply_style_in(console,value.renderable.render_segments(console,options)?,value.style)
     }
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         rich.measure.Measurement.get(console,options,value.renderable)?
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        if !value.style.is_empty() { let _ = console.get_style(value.style)? }
         let text = value.renderable.__rich_console__(console,options)?
         text.style = "${value.style} ${text.style}".trim()
         text

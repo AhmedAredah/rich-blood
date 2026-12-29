@@ -44,7 +44,7 @@ impl CellContent for rich.emoji.Emoji { fn as_cell(value: Self) -> Cell { .Emoji
 impl CellContent for rich.json.JSON { fn as_cell(value: Self) -> Cell { .Json(value.clone()) } }
 impl CellContent for rich.__main__.ColorBox { fn as_cell(value: Self) -> Cell { .Colors(value) } }
 impl rich.console.ConsoleRenderable for Cell {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         match value {
             .Raw(item) => item.__rich_measure__(console,options)?
             .Text(item) => item.__rich_measure__(console,options)?
@@ -63,7 +63,7 @@ impl rich.console.ConsoleRenderable for Cell {
             .Colors(item) => item.__rich_measure__(console,options)?
         }
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         match value {
             .Raw(item) => item.__rich_console__(console,options)?
             .Text(item) => item.__rich_console__(console,options)?
@@ -289,10 +289,12 @@ pub fn Table.add_section(mut t: Table) {
     if n > 0 { t.rows[n - 1].end_section = true }
 }
 pub fn Table.row_count(t: Table) -> u64 { t.rows.len() }
-pub fn Table.get_row_style(t: Table, console: rich.console.Console, index: u64) -> str {
+pub fn Table.get_row_style(t: Table, console: rich.console.Console, index: u64) -> str fails { rich.errors.MissingStyle } {
     let row = t.rows[index].style.clone()
+    if !row.is_empty() { let _ = console.get_style(row)? }
     if t.row_styles.is_empty() { return row }
     let base = t.row_styles[index % t.row_styles.len()].clone()
+    if !base.is_empty() { let _ = console.get_style(base)? }
     "$base $row".trim()
 }
 
@@ -318,7 +320,14 @@ priv fn widest(text: rich.text.Text) -> u64 {
     width
 }
 
-priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> Vec<u64> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> Vec<u64> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    if t.show_header && !t.header_style.is_empty() { let _ = console.get_style(t.header_style)? }
+    if t.show_footer && !t.footer_style.is_empty() { let _ = console.get_style(t.footer_style)? }
+    for col in t.columns {
+        if t.show_header && !col.header_style.is_empty() { let _ = console.get_style(col.header_style)? }
+        if !col.style.is_empty() { let _ = console.get_style(col.style)? }
+        if t.show_footer && !col.footer_style.is_empty() { let _ = console.get_style(col.footer_style)? }
+    }
     let widths: Vec<u64> = []
     let edges: u64 = if t.show_edge { 2 } else { 0 }
     let extra: u64 = if t.box.is_some() { edges + t.columns.len() - 1 } else { 0 }
@@ -408,7 +417,8 @@ priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> V
     widths
 }
 
-priv fn row_lines(t: Table, console: rich.console.Console, widths: Vec<u64>, row: u64, level: str) -> Vec<rich.text.Text> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+priv fn row_lines(t: Table, console: rich.console.Console, widths: Vec<u64>, row: u64, level: str) -> Vec<rich.text.Text> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    let row_style = if level == "row" { t.get_row_style(console,row)? } else { "" }
     let mut_parts: Vec<str> = ["","","",""]
     if t.box is .Some(b) { mut_parts = b.parts(match level { "head" => 1, "foot" => 6, _ => 3 }) }
     let columns: Vec<Vec<rich.text.Text>> = []
@@ -468,7 +478,7 @@ priv fn row_lines(t: Table, console: rich.console.Console, widths: Vec<u64>, row
             let base = match level {
                 "head" => "${t.header_style} ${col.header_style}",
                 "foot" => "${t.footer_style} ${col.footer_style}",
-                _ => "${col.style} ${t.get_row_style(console,row)}"
+                _ => "${col.style} $row_style"
             }
             cell.stylize_before(base.trim(),0,.None)
             if pad.1 > 0 && ((level == "head" && col.styled_header.is_some()) || (level == "foot" && col.styled_footer.is_some())) {
@@ -497,7 +507,7 @@ priv fn label(console: rich.console.Console, text: str, styled: Option<rich.text
 }
 
 impl rich.console.ConsoleRenderable for Table {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         if value.columns.is_empty() { return rich.measure.Measurement { minimum: 0, maximum: 0 } }
         let widths = widths_for(value,console,value.width ?? options.max_width)?
         let edges: u64 = if value.show_edge { 2 } else { 0 }
@@ -530,7 +540,7 @@ impl rich.console.ConsoleRenderable for Table {
         let minimum = value.min_width ?? 0
         rich.measure.Measurement { minimum: std.num.max(minimum,low).to_i64(), maximum: std.num.max(minimum,value.width ?? high).to_i64() }
     }
-    fn __rich_console__(original: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(original: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let value = original.clone()
         if original.box is .Some(border) {
             let selected = border.substitute(options,original.safe_box ?? console.safe_box)
@@ -538,6 +548,8 @@ impl rich.console.ConsoleRenderable for Table {
         }
         if value.columns.is_empty() { return rich.text.Text {} }
         let widths = widths_for(value,console,options.max_width)?
+        if !value.style.is_empty() { let _ = console.get_style(value.style)? }
+        if !value.border_style.is_empty() { let _ = console.get_style(value.border_style)? }
         let lines: Vec<rich.text.Text> = []
         if value.box is .Some(b) { if value.show_edge { lines.push(rich.text.Text { plain: b.get_top(widths), style: value.border_style.clone() }) } }
         if value.show_header {

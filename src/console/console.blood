@@ -243,7 +243,7 @@ pub fn Console.render_str(c: Console, text: str, config: RenderStrOptions = Rend
     parsed
 }
 
-pub fn Console.render<T: ConsoleRenderable + ?Discard>(c: Console, renderable: T, options: Option<ConsoleOptions> = .None) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Console.render<T: ConsoleRenderable + ?Discard>(c: Console, renderable: T, options: Option<ConsoleOptions> = .None) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let opts = options ?? c.options()
     if opts.max_width == 0 { return [] }
     if renderable.render_kind() is .Fallback {
@@ -255,22 +255,29 @@ pub fn Console.render<T: ConsoleRenderable + ?Discard>(c: Console, renderable: T
 pub fn Console.render_spans(c: Console, text: rich.text.Text) -> Vec<rich.segment.Segment> {
     let result: Vec<rich.segment.Segment> = []
     if text.plain.is_empty() { return result }
+    let base = rich.console._resolve_layers(c,text.style)
+    let base_style = if base.__bool__() { base.__str__() } else { "" }
     if text.spans.is_empty() {
-        result.push(rich.segment.Segment { text: text.plain.clone(), style: text.style.trim() })
+        result.push(rich.segment.Segment { text: text.plain.clone(), style: base_style, explicit: !text.style.is_empty() })
         return result
     }
     // Offsets count Unicode scalars. Slice at byte positions only after walking the text.
+    let resolved: Vec<rich.style.Style> = []
     let events: Vec<(i64,u64)> = []
     for i in 0..text.spans.len() {
         let span = text.spans[i]
-        if span.end <= 0 || span.start >= span.end { continue }
+        if span.end <= 0 || span.start >= span.end || span.start >= text.plain.len().to_i64() {
+            resolved.push(rich.style.Style.null())
+            continue
+        }
+        resolved.push(span.resolve_style(c))
         events.push((std.num.max(0,span.start),i))
         events.push((span.end,i))
     }
     events.sort_by(|a: (i64,u64), b: (i64,u64)| -> std.Ordering { a.0.cmp(b.0) })
     let active: Vec<u64> = []
     let cursor: u64 = 0
-    let previous = rich.segment.Segment { text: "", style: text.style.trim() }
+    let previous = rich.segment.Segment { text: "", style: base_style.clone(), explicit: !text.style.is_empty() }
     let start: u64 = 0
     let index: i64 = 0
     for item in std.text.char_indices(text.plain) {
@@ -290,21 +297,13 @@ pub fn Console.render_spans(c: Console, text: rich.text.Text) -> Vec<rich.segmen
                 previous.text = text.plain[start..item.0].clone()
                 result.push(move previous)
             }
-            let explicit = false
-            let has_meta = false
-            for id in active {
-                if text.spans[id].explicit { explicit = true }
-                if !text.spans[id].meta.is_empty() { has_meta = true }
-            }
-            if explicit || has_meta {
-                let layers: Vec<rich.style.Style> = [c.get_style(text.style) ?? rich.style.Style.null()]
-                for id in active { layers.push(text.spans[id].resolve_style(c)) }
-                let style = rich.style.Style.combine(layers)
-                previous = rich.segment.Segment { text: "", style: style.__str__(), explicit: true, meta: rich.text.meta_entries(style.meta) }
+            if active.is_empty() {
+                previous = rich.segment.Segment { text: "", style: base_style.clone(), explicit: !text.style.is_empty() }
             } else {
-                let combined = text.style.clone()
-                for id in active { combined.push(" "); combined.push(text.spans[id].style) }
-                previous = rich.segment.Segment { text: "", style: combined.trim() }
+                let style = base.clone()
+                for id in active { rich.style._overlay(mut style,resolved[id]) }
+                let definition = if style.__bool__() { style.__str__() } else { "" }
+                previous = rich.segment.Segment { text: "", style: definition, explicit: true, meta: rich.text.meta_entries(style.meta) }
             }
             start = item.0
         }
@@ -323,7 +322,7 @@ test "span boundaries keep insertion order across multibyte characters" {
     let segments = c.render_spans(t)
     assert segments.len() == 5
     assert segments[2].text == "é"
-    assert segments[2].style == "bold red blue"
+    assert segments[2].style == "bold blue"
     assert segments[3].style == "bold red"
     assert segments[4].style == "bold"
 }
@@ -422,7 +421,7 @@ priv fn crop_output(c: Console, mut text: rich.text.Text, width: u64) {
     }
 }
 
-priv fn print_content<T: ConsoleRenderable>(objects: T, c: Console, options: ConsoleOptions, align: bool) -> Option<rich.text.Text> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+priv fn print_content<T: ConsoleRenderable>(objects: T, c: Console, options: ConsoleOptions, align: bool) -> Option<rich.text.Text> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if options.max_width == 0 {
         if objects.render_kind() is .String { let _ = objects.__rich_measure__(c,options)? }
         if objects.is_sequence() || !objects.conversion_type().is_empty() { let _ = objects.__rich_console__(c,options.update_width(1))? }
@@ -455,7 +454,7 @@ priv fn print_control_segments(mut c: Console, segments: Vec<rich.segment.Segmen
     }
 }
 
-pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: PrintOptions = PrintOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: PrintOptions = PrintOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let options = c.options()
     if config.width != std.u64.MAX { options = options.update_width(std.num.min(c.width,config.width)) }
     if config.height is .Some(h) { options = options.update_height(h) }
@@ -469,9 +468,23 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
         options.no_wrap = .Some(config.no_wrap ?? true)
         if options.overflow.is_empty() { options.overflow = "ignore" }
     }
+    let outer = rich.style.Style.null()
+    if !c.settings.style.is_empty() || !config.style.is_empty() {
+        for name in [c.settings.style.clone(),config.style.clone()] {
+            if name.is_empty() { continue }
+            let checked = try c.get_style(name)
+            if checked is .Err(error) {
+                // Top-level markup errors take precedence over a missing print style.
+                options.markup = config.markup
+                objects.validate_print(c,options)?
+                fail rich.errors.MissingStyle { message: error.message.clone() }
+            }
+            if checked is .Ok(style) { outer = style.__add__(outer) }
+        }
+    }
     if objects.has_controls() {
         let segments = objects.render_segments(c,options)?
-        if !config.style.is_empty() { segments = rich.segment.apply_style_in(c,segments,config.style) }
+        if outer.__bool__() { rich.segment._apply_resolved(c,mut segments,outer,rich.style.Style.null()) }
         print_control_segments(mut c,segments,options,config.crop && !soft_wrap)?
         return
     }
@@ -499,8 +512,11 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
         rendered = rich.text.from_segments(aligned)
         rendered.end = ""
     }
-    if !config.style.is_empty() { rendered.style = "${config.style} ${rendered.style}".trim() }
-    if !c.settings.style.is_empty() { rendered.style = "${c.settings.style} ${rendered.style}".trim() }
+    if outer.__bool__() {
+        rich.style._overlay(mut outer,rich.console._resolve_layers(c,rendered.style))
+        rendered.style = ""
+        rendered.stylize_before(outer)
+    }
     if config.new_line_start {
         let output = "${rendered.plain}${rendered.end}"
         let body = output.strip_suffix("\n") ?? output.clone()
@@ -745,7 +761,7 @@ pub struct PrintOptions {
     pub file: Option<i32> = .None
     pub flush: bool = false
 }
-pub fn print<T: rich.console.ConsoleRenderable>(objects: T, config: PrintOptions = PrintOptions {}) needs { std.sys.Stdio, ConsoleState } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn print<T: rich.console.ConsoleRenderable>(objects: T, config: PrintOptions = PrintOptions {}) needs { std.sys.Stdio, ConsoleState } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if config.file is .Some(fd) {
         let output = rich.console.Console.new(file: .Some(fd))
         output.print(objects,sep: config.sep.clone(),end: config.end.clone())?
@@ -812,7 +828,7 @@ test "notebook dimensions use the notebook environment and explicit overrides" {
     assert fallback.width == 115 && fallback.height == 100
 }
 
-pub fn Console.print_jupyter<T: ConsoleRenderable>(mut c: Console, objects: T, config: PrintOptions = PrintOptions {}) needs { rich.jupyter.Display, std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Console.print_jupyter<T: ConsoleRenderable>(mut c: Console, objects: T, config: PrintOptions = PrintOptions {}) needs { rich.jupyter.Display, std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if !c.is_jupyter() || !c.captures.is_empty() || c.quiet {
         c.print(objects,config)?
         return

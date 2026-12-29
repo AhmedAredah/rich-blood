@@ -20,7 +20,7 @@ The consumer test in [tools/consumer.py](tools/consumer.py) builds an isolated w
 
 ```blood
 namespace app
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let console = rich.console.Console.new(width: 28, highlight: false)
     console.print("[bold]Welcome[/] :rocket:")?
     console.print(rich.panel.Panel.fit("Hello, 世界"))?

@@ -16,7 +16,7 @@ sys.path.insert(0, str(ref))
 from rich import box, cells, filesize
 from rich._ratio import ratio_reduce, ratio_resolve
 from rich.ansi import AnsiDecoder
-from rich.color import Color, ColorSystem
+from rich.color import Color, ColorParseError, ColorSystem
 from rich.console import Console
 from rich.control import Control, escape_control_codes, strip_control_codes
 from rich.emoji import Emoji
@@ -886,6 +886,203 @@ class Parent:
         self.child = child
 
 
+from rich.errors import MissingStyle
+from rich.screen import Screen
+
+group("screen style errors precede child rendering")
+lines.append("    let c = rich.console.Console.new(width: 18,height: 2)")
+console = Console(width=18, height=2)
+for i, name in enumerate(
+    [
+        "definitely.missing",
+        "not",
+        "not BOLD",
+        "on",
+        "link",
+        "on WRONG",
+        "WRONG",
+        "rgb(256,0,0)",
+        "rgb(4,5)",
+        "color(500)",
+        "color(1000)",
+        "not purple",
+        "foo'bar",
+    ]
+):
+    try:
+        list(console.render(Screen(42, style=name)))
+    except MissingStyle as error:
+        lines.extend(
+            [
+                f'    let failure{i} = try {{ let _ = c.render(rich.screen.Screen.new(42i64,{q(name)}))?; "" }} catch {{',
+                "        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },",
+                "        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },",
+                "        rich.errors.MissingStyle { message } => message.clone()",
+                "    }",
+            ]
+        )
+        eq(f"failure{i}", str(error))
+    else:
+        raise AssertionError(name)
+end()
+
+from rich.align import Align, VerticalCenter
+from rich.padding import Padding
+from rich.panel import Panel
+from rich.progress_bar import ProgressBar
+from rich.styled import Styled
+from rich.table import Table
+from rich.text import Text
+from rich.theme import Theme
+from rich.tree import Tree
+
+group("span precedence and theme names that are also colors")
+lines.extend(
+    [
+        "    let styles: Map<str,str> = Map.new()",
+        '    styles.insert("red","green")',
+        '    let c = rich.console.Console.new(theme: .Some(rich.theme.Theme.new(styles)?),force_terminal: .Some(true),color_system: "standard")',
+    ]
+)
+console = Console(
+    theme=Theme({"red": "green"}),
+    force_terminal=True,
+    color_system="standard",
+    no_color=False,
+)
+for i, span_style in enumerate(
+    ["red", "not bold", "bogus", "on red", "blue", "red bold"]
+):
+    sample = Text("x界éab", "bold")
+    sample.stylize(span_style, 2, 4)
+    sample.stylize("blue", 1, 3)
+    lines.extend(
+        [
+            f'    let sample{i} = rich.text.Text.new("x界éab","bold")',
+            f"    sample{i}.stylize({q(span_style)},2,.Some(4))",
+            f'    sample{i}.stylize("blue",1,.Some(3))',
+            f"    let segments{i} = sample{i}.render(c)",
+        ]
+    )
+    expected = list(sample.render(console))
+    eq(f"segments{i}.len()", len(expected))
+    for j, part in enumerate(expected):
+        eq(f"segments{i}[{j}].resolve_style(c).__str__()", str(part.style))
+    eq(f"c.format(sample{i})", console._render_buffer(expected))
+lines.extend(
+    [
+        "    provide { std.sys.Host } {",
+        "        c.begin_capture()",
+        '        c.print(rich.text.Text.new("x","bold"),style: "red")?',
+    ]
+)
+with console.capture() as captured:
+    console.print(Text("x", "bold"), style="red")
+eq("    c.end_capture()", captured.get())
+lines.append("    }")
+lines.extend(
+    [
+        "    provide { std.sys.Host } {",
+        '        let themed = rich.console.Console.new(force_terminal: .Some(true),color_system: "standard",style: "blue")',
+        "        themed.begin_capture()",
+        '        themed.print(rich.text.Text.new("x","bold"),style: "green")?',
+        '        themed.print(rich.text.Text.new("x","red"),style: "green")?',
+    ]
+)
+themed = Console(
+    style="blue", force_terminal=True, color_system="standard", no_color=False
+)
+with themed.capture() as captured:
+    themed.print(Text("x", "bold"), style="green")
+    themed.print(Text("x", "red"), style="green")
+eq("    themed.end_capture()", captured.get())
+lines.append("    }")
+end()
+
+group("renderers resolve required styles")
+lines.append("    let c = rich.console.Console.new(width: 18,height: 2)")
+for i, (obj, expr) in enumerate(
+    [
+        (Align("x", style="bad"), 'rich.align.Align.new("x","left","bad")?'),
+        (VerticalCenter("x", style="bad"), 'rich.align.VerticalCenter.new("x","bad")'),
+        (Padding("x", 1, style="bad"), 'rich.padding.Padding.new("x",[1],"bad")?'),
+        (
+            Panel("x", border_style="bad"),
+            'rich.panel.Panel.new("x",border_style: "bad")',
+        ),
+        (ProgressBar(style="bad"), 'rich.progress_bar.ProgressBar { style: "bad" }'),
+        (Styled("x", "bad"), 'rich.styled.Styled.new("x","bad")'),
+        (Tree("x", style="bad"), 'rich.tree.Tree.new("x",style: "bad")'),
+        (Table("x", style="bad"), 'rich.table.Table.new(["x"],style: "bad")'),
+        (
+            Table("x", header_style="bad"),
+            'rich.table.Table.new(["x"],header_style: "bad")',
+        ),
+        (
+            Table("x", border_style="bad"),
+            'rich.table.Table.new(["x"],border_style: "bad")',
+        ),
+    ]
+):
+    try:
+        list(console.render(obj))
+    except MissingStyle as error:
+        lines.extend(
+            [
+                f"    let obj{i} = {expr}",
+                f'    let failure{i} = try {{ let _ = c.render(obj{i})?; "" }} catch {{',
+                "        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },",
+                "        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },",
+                "        rich.errors.MissingStyle { message } => message.clone()",
+                "    }",
+            ]
+        )
+        eq(f"failure{i}", str(error))
+    else:
+        raise AssertionError(expr)
+end()
+
+group("outer print style and markup exception precedence")
+lines.extend(
+    [
+        "    provide { std.sys.Host } {",
+        "        let c = rich.console.Console.new(width: 18,quiet: true)",
+        '        let invalid_items: Vec<str> = ["x","[/]"]',
+    ]
+)
+for i, (obj, expr) in enumerate(
+    [
+        ("x", '"x"'),
+        ("[/]", '"[/]"'),
+        (("x", "[/]"), '("x","[/]")'),
+        (("x", "[/]"), "invalid_items"),
+        ((Panel("[/inner]"), "[/]"), '(rich.panel.Panel.new("[/inner]"),"[/]")'),
+        (Panel("[/]"), 'rich.panel.Panel.new("[/]")'),
+        (Control.bell(), "rich.control.Control.bell()"),
+        (Screen("x", style="inner"), 'rich.screen.Screen.new("x","inner")'),
+    ]
+):
+    try:
+        Console(quiet=True, width=18).print(
+            *(obj if isinstance(obj, tuple) else (obj,)), style="missing.style"
+        )
+    except (MissingStyle, MarkupError) as error:
+        lines.extend(
+            [
+                f'        let failure{i} = try {{ c.print({expr},style: "missing.style")?; "" }} catch {{',
+                '            rich.errors.MarkupError { message } => "MarkupError $message",',
+                '            rich.errors.MissingStyle { message } => "MissingStyle $message",',
+                "            rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },",
+                "            std.sys.IoError { kind,path } => fail std.sys.io(kind,path)",
+                "        }",
+            ]
+        )
+        eq(f"    failure{i}", f"{type(error).__name__} {error}")
+    else:
+        raise AssertionError(expr)
+lines.append("    }")
+end()
+
 group("nested angular repr and direct render failures")
 parent = Parent(Child())
 lines.append("    let parent = Parent { child: Child {} }")
@@ -901,6 +1098,7 @@ for method in ("render", "render_lines", "measure"):
             [
                 f'    let {method}_error = try {{ let _ = output.{method}(parent)?; "" }} catch {{',
                 "        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },",
+                "        rich.errors.MissingStyle { message } => fail rich.errors.MissingStyle { message },",
                 "        rich.errors.NotRenderableError { message } => message.clone()",
                 "    }",
             ]
@@ -1412,6 +1610,9 @@ for name in [
     "color(120)",
     "#0a81ed",
     "rgb(1, 2, 3)",
+    "RGB(١٢, ０, 𝟛)",
+    "rgb(1,\u2003２, 3\u00a0)",
+    "\u2003Red\u00a0",
     "orange3",
 ]:
     for fg in [True, False]:
@@ -1422,8 +1623,44 @@ for name in [
 end()
 
 
+group("color error spelling and component limits")
+for i, value in enumerate(
+    [
+        "color(２)",
+        "color(٢٥٥)",
+        " COLOR(256) ",
+        "#12345G",
+        "rgb(١,٣)",
+        "RGB(3,２５６,1)",
+        "rgb(-1,2,3)",
+        "rgb(1,,2)",
+        "rgb(1 2,3,4)",
+        "rgb(1,2,\x1e3)",
+        "rgb(256,,3)",
+        "rgb()",
+        "未知",
+    ]
+):
+    try:
+        Color.parse(value)
+    except (ColorParseError, ValueError) as error:
+        lines.extend(
+            [
+                f'    let failure{i} = try {{ let _ = rich.color.Color.parse({q(value)})?; "" }} catch {{',
+                "        rich.color.ColorParseError { message, .. } => message.clone()",
+                "    }",
+            ]
+        )
+        eq(f"failure{i}", str(error))
+    else:
+        raise AssertionError(value)
+end()
+
 group("canonical styles")
 for value in [
+    "BOLD\u2003red\u00a0on\tblue",
+    "not\x1ebold green",
+    "italic\vunderline",
     "b",
     "b red i",
     "not b italic green on black",
@@ -1591,7 +1828,6 @@ for i, offsets in enumerate(([], [2], [0, 2, 2, 6])):
         )
 end()
 
-from rich.panel import Panel
 
 group("whole block justification and explicit zero width")
 lines.extend(

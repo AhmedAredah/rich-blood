@@ -234,7 +234,7 @@ pub fn RichHandler.handleError(mut handler: RichHandler, record: LogRecord) {
     if handler.error_handler is .Some(report) { report(record.clone()) }
 }
 // As in logging.Handler, level selection is the logger's responsibility.
-pub fn RichHandler.handle(mut handler: RichHandler, record: LogRecord) -> bool needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn RichHandler.handle(mut handler: RichHandler, record: LogRecord) -> bool needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if !handler.filter(record) { return false }
     handler.emit(record)?
     true

@@ -266,11 +266,11 @@ pub fn Lines.__setitem__(mut l: Lines, index: i64, value: rich.text.Text) fails 
 pub fn Renderables.new<T: std.Clone>(renderables: Vec<T> = []) -> Renderables<T> { Renderables<T> { renderables: renderables.clone() } }
 pub fn Renderables.__iter__<T: std.Clone>(r: Renderables<T>) -> Vec<T> { r.renderables.clone() }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Renderables<T> {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         if value.renderables.is_empty() { return rich.measure.Measurement { minimum: 1, maximum: 1 } }
         rich.measure.measure_renderables(console,options,value.renderables)?
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let result = rich.text.Text { end: "" }
         for item in value.renderables {
             let line = item.__rich_console__(console,options)?
@@ -281,7 +281,7 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Rende
     }
 }
 impl rich.console.ConsoleRenderable for Lines {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let items = Renderables.new(value.lines)
         items.__rich_console__(console,options)?
     }

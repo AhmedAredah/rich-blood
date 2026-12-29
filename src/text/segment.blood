@@ -31,7 +31,7 @@ pub fn Segment.cell_length(s: Segment) -> u64 { if !s.control.is_empty() { 0 } e
 pub fn Segment.line() -> Segment { Segment { text: "\n" } }
 pub fn Segment.resolve_style(s: Segment, console: rich.console.Console) -> rich.style.Style {
     let layer = if s.explicit { rich.style.Style.parse(s.style) ?? rich.style.Style.null() }
-        else { console.get_style(s.style) ?? rich.style.Style.null() }
+        else { rich.console._resolve_layers(console,s.style) }
     for field in s.meta { layer.meta.insert(field.key.clone(),field.value.clone()) }
     layer
 }
@@ -152,20 +152,22 @@ pub fn Segment.apply_style(segments: Vec<Segment>, style: str = "", post_style: 
 pub fn apply_style_in(console: rich.console.Console, segments: Vec<Segment>, style: str, post_style: str = "") -> Vec<Segment> {
     let result = segments.clone()
     if style.is_empty() && post_style.is_empty() { return result }
+    let base = rich.console._resolve_layers(console,style)
+    let top = rich.console._resolve_layers(console,post_style)
+    _apply_resolved(console,mut result,base,top)
+    result
+}
+
+pub fn _apply_resolved(console: rich.console.Console, mut result: Vec<Segment>, base: rich.style.Style, top: rich.style.Style) {
     for i in 0..result.len() {
         if !result[i].control.is_empty() { continue }
-        if result[i].explicit {
-            let base = console.get_style(style) ?? rich.style.Style.null()
-            let top = console.get_style(post_style) ?? rich.style.Style.null()
-            let resolved = rich.style.Style.combine([base,segments[i].resolve_style(console),top])
-            result[i].style = resolved.__str__()
-            result[i].meta = rich.text.meta_entries(resolved.meta)
-            continue
-        }
-        let combined = "$style ${result[i].style} $post_style"
-        result[i].style = combined.trim()
+        let resolved = base.clone()
+        rich.style._overlay(mut resolved,result[i].resolve_style(console))
+        rich.style._overlay(mut resolved,top)
+        result[i].style = if resolved.__bool__() { resolved.__str__() } else { "" }
+        result[i].meta = rich.text.meta_entries(resolved.meta)
+        result[i].explicit = true
     }
-    result
 }
 
 priv fn filtered_style(definition: str, strip_link: bool) -> str {
@@ -252,7 +254,7 @@ impl rich.console.ConsoleRenderable for Segments {
         for item in value.segments { if !item.control.is_empty() { return true } }
         false
     }
-    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let result: Vec<Segment> = []
         for item in value.segments {
             result.push(item.clone())
@@ -260,7 +262,7 @@ impl rich.console.ConsoleRenderable for Segments {
         }
         result
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         rich.text.from_segments(value.render_segments(console,options)?)
     }
 }
@@ -269,7 +271,7 @@ impl rich.console.ConsoleRenderable for SegmentLines {
         for row in value.lines { for item in row { if !item.control.is_empty() { return true } } }
         false
     }
-    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let result: Vec<Segment> = []
         for line in value.lines {
             for item in line { result.push(item.clone()) }
@@ -277,7 +279,7 @@ impl rich.console.ConsoleRenderable for SegmentLines {
         }
         result
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         rich.text.from_segments(value.render_segments(console,options)?)
     }
 }

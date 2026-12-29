@@ -4,7 +4,11 @@ namespace rich.color
 pub enum ColorType { DEFAULT, STANDARD, EIGHT_BIT, TRUECOLOR, WINDOWS }
 @derive(Copy, Eq)
 pub enum ColorSystem { STANDARD, EIGHT_BIT, TRUECOLOR, WINDOWS }
-pub struct ColorParseError { pub color: str }
+pub struct ColorParseError { pub color: str, pub message: str = "" }
+priv fn invalid_color(color: str) -> ColorParseError {
+    let quoted = rich.pretty.traverse(color).value_repr
+    ColorParseError { color: color.clone(), message: "$quoted is not a valid color" }
+}
 @derive(Eq)
 pub struct Color {
     pub name: str
@@ -30,37 +34,81 @@ pub fn Color.is_default(c: Color) -> bool { c.r#type == .DEFAULT }
 
 pub fn parse_rgb_hex(hex_color: str) -> rich.color_triplet.ColorTriplet fails { ColorParseError } {
     let bytes: Vec<u8> = std.enc.hex_decode_vec(hex_color) ?? []
-    if bytes.len() != 3 { fail ColorParseError { color: hex_color.clone() } }
+    if bytes.len() != 3 { fail invalid_color(hex_color) }
     rich.color_triplet.ColorTriplet { red: bytes[0], green: bytes[1], blue: bytes[2] }
 }
 
 pub fn Color.parse(color: str) -> Color fails { ColorParseError } {
-    let name = std.text.ascii_lower_str(color.trim())
+    let name = std.text.lower(color.trim())
+    if !name.is_empty() && (name.byte(0) >= 128 || name.byte(name.len()-1) >= 128 || name.byte(0) <= 31 || name.byte(name.len()-1) <= 31) {
+        let first = name.len()
+        let last = name.len()
+        for item in std.text.char_indices(name) {
+            let cp = item.1.to_u64()
+            if std.text.is_whitespace(item.1) || (cp >= 28 && cp <= 31) {
+                if last == name.len() { last = item.0 }
+            } else {
+                if first == name.len() { first = item.0 }
+                last = name.len()
+            }
+        }
+        if first == name.len() { fail invalid_color(color) }
+        name = name[first..last].clone()
+    }
     if name == "default" { return Color.r#default() }
     if name.starts_with("#") && name.len() == 7 {
-        return Color.from_triplet(parse_rgb_hex(name[1..7].clone())?)
+        let rgb: Option<rich.color_triplet.ColorTriplet> = try parse_rgb_hex(name[1..7].clone())
+        if rgb is .Some(triplet) { return Color.from_triplet(triplet) }
+        fail invalid_color(color)
     }
     if name.starts_with("rgb(") && name.ends_with(")") {
-        let parts = name[4..name.len() - 1].clone().split(",")
-        let bytes: Vec<u8> = []
-        for part in parts {
-            let n = std.num.parse_u64(part.trim()) ?? 256
-            if n > 255 { fail ColorParseError { color: color.clone() } }
-            bytes.push(n.to_u8())
+        let raw = name[4..name.len()-1].clone()
+        if raw.is_empty() { fail invalid_color(color) }
+        let normalized = ""
+        for item in std.text.char_indices(raw) {
+            let cp = rich.cells.decimal_digit(item.1.to_u64().to_u32())
+            if (cp >= 48 && cp <= 57) || cp == 44 || (cp >= 28 && cp <= 31) { std.text.push_scalar(mut normalized,cp) }
+            else if std.text.is_whitespace(item.1) { normalized.push(" ") }
+            else { fail invalid_color(color) }
         }
-        if bytes.len() != 3 { fail ColorParseError { color: color.clone() } }
+        let parts = normalized.split(",")
+        if parts.len() != 3 {
+            fail ColorParseError { color: color.clone(), message: "expected three components in ${rich.pretty.traverse(color).value_repr}" }
+        }
+        let bytes: Vec<u8> = []
+        let outside = false
+        for i in 0..parts.len() {
+            let digits = parts[i].trim()
+            let valid = !digits.is_empty()
+            for cp in digits.chars() { if cp < 48 || cp > 57 { valid = false; break } }
+            if !valid {
+                let original = raw.split(",")
+                let quoted = rich.pretty.traverse(original[i]).value_repr
+                fail ColorParseError { color: color.clone(), message: "invalid literal for int() with base 10: $quoted" }
+            }
+            let n = std.num.parse_u64(digits) ?? 256
+            if n > 255 { outside = true } else { bytes.push(n.to_u8()) }
+        }
+        if outside {
+            fail ColorParseError { color: color.clone(), message: "color components must be <= 255 in ${rich.pretty.traverse(color).value_repr}" }
+        }
         let result = Color.from_rgb(bytes[0], bytes[1], bytes[2])
         result.name = name
         return result
     }
     let n: u64 = 256
     if name.starts_with("color(") && name.ends_with(")") {
-        if name.len() > 10 { fail ColorParseError { color: color.clone() } }
-        n = std.num.parse_u64(name[6..name.len() - 1].clone()) ?? 256
+        if name.len() > 10 || name.len() <= 7 { fail invalid_color(color) }
+        let digits = name[6..name.len()-1]
+        for ch in digits.chars() { if ch < 48 || ch > 57 { fail invalid_color(color) } }
+        n = std.num.parse_u64(digits) ?? 256
+        if n > 255 {
+            fail ColorParseError { color: color.clone(), message: "color number must be <= 255 in ${rich.pretty.traverse(name).value_repr}" }
+        }
     } else {
         n = named_index(name)
     }
-    if n > 255 { fail ColorParseError { color: color.clone() } }
+    if n > 255 { fail invalid_color(color) }
     let result = Color.from_ansi(n)
     result.name = name
     result
@@ -120,10 +168,10 @@ impl rich.console.RichCast<rich.text.Text> for Color {
     }
 }
 impl rich.console.ConsoleRenderable for Color {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         value.__rich__().measure_content(console,options)
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         value.__rich__().clone()
     }
 }

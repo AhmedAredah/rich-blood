@@ -114,7 +114,7 @@ pub fn RichHandler.render_message(h: RichHandler, record: LogRecord, message: st
     result
 }
 
-pub fn RichHandler.render(mut h: RichHandler, record: LogRecord, traceback: Option<rich.traceback.Traceback>, message_renderable: rich.text.Text) -> rich.table.Table fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn RichHandler.render(mut h: RichHandler, record: LogRecord, traceback: Option<rich.traceback.Traceback>, message_renderable: rich.text.Text) -> rich.table.Table fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let table = rich.table.Table.grid([],[0,1])
     table.expand = true
     let cells: Vec<rich.text.Text> = []
@@ -145,7 +145,7 @@ pub fn RichHandler.render(mut h: RichHandler, record: LogRecord, traceback: Opti
     table
 }
 
-pub fn RichHandler.emit(mut h: RichHandler, record: LogRecord) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn RichHandler.emit(mut h: RichHandler, record: LogRecord) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let item = record.clone()
     if item.created.is_none() && (h.show_time || h.formatter.is_some()) {
         item.created = .Some(std.sys.Clock.wall())
@@ -191,7 +191,7 @@ pub struct LogOptions {
     pub _stack_offset: u64 = 1
     pub frames: Vec<rich.traceback.Frame> = []
 }
-pub fn Console.log<T: ConsoleRenderable>(mut c: Console, objects: T, config: LogOptions = LogOptions {}) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Console.log<T: ConsoleRenderable>(mut c: Console, objects: T, config: LogOptions = LogOptions {}) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let target = c.clone()
     target.markup = config.markup ?? c.markup
     target.emoji = config.emoji ?? c.emoji
@@ -293,7 +293,7 @@ pub fn LogRender.new(show_time: bool = true, show_level: bool = false, show_path
 }
 pub fn LogRender.previous(mut log: LogRender, time: Option<str>) { log.last_time = time.clone() }
 pub fn LogRender.timestamp(log: LogRender) -> Option<str> { log.last_time.clone() }
-pub fn LogRender.__call__<T: rich.console.ConsoleRenderable>(mut log: LogRender, console: rich.console.Console, renderables: Vec<T>, log_time: Option<std.time.Timestamp> = .None, time_format: str = "", level: str = "", path: str = "", line_no: Option<u64> = .None, link_path: str = "") -> rich.table.Table needs { std.sys.Clock } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn LogRender.__call__<T: rich.console.ConsoleRenderable>(mut log: LogRender, console: rich.console.Console, renderables: Vec<T>, log_time: Option<std.time.Timestamp> = .None, time_format: str = "", level: str = "", path: str = "", line_no: Option<u64> = .None, link_path: str = "") -> rich.table.Table needs { std.sys.Clock } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let table = rich.table.Table.grid([],[0,1])
     table.expand = true
     let cells: Vec<rich.text.Text> = []

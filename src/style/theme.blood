@@ -135,10 +135,18 @@ pub fn DEFAULT() -> rich.theme.Theme { rich.theme.Theme { styles: rich.default_s
 
 namespace rich.console
 pub fn Console.get_style(c: Console, name: str, r#default: Option<rich.style.Style> = .None) -> rich.style.Style fails { rich.errors.MissingStyle } {
+    resolve_layers(c,name,r#default,false)?
+}
+
+pub fn _resolve_layers(c: Console, name: str) -> rich.style.Style {
+    resolve_layers(c,name,.None,true) ?? rich.style.Style.null()
+}
+
+priv fn resolve_layers(c: Console, name: str, fallback_style: Option<rich.style.Style>, combined_layers: bool) -> rich.style.Style fails { rich.errors.MissingStyle } {
     let definition = c.themes.get(name) ?? name.clone()
     let parsed = try rich.style.Style.parse(definition)
     if parsed is .Ok(style) { return style.clone() }
-    if name.contains(" ") {
+    if combined_layers && name.contains(" ") {
         let parts: Vec<str> = []
         let literal = false
         for word in name.split(" ") {
@@ -151,8 +159,10 @@ pub fn Console.get_style(c: Console, name: str, r#default: Option<rich.style.Sty
         let combined = try rich.style.Style.parse(std.text.join(parts," "))
         if combined is .Ok(style) { return style.clone() }
     }
-    if r#default is .Some(fallback) { return fallback.clone() }
-    fail rich.errors.MissingStyle { message: "Failed to get style '$name'" }
+    if fallback_style is .Some(fallback) { return fallback.clone() }
+    let detail = if parsed is .Err(error) { error.message.clone() } else { "" }
+    let quoted = rich.pretty.traverse(name).value_repr
+    fail rich.errors.MissingStyle { message: "Failed to get style $quoted; $detail" }
 }
 pub fn Console.push_theme(mut c: Console, theme: rich.theme.Theme, inherit: bool = true) { c.themes.push_theme(theme,inherit) }
 pub fn Console.pop_theme(mut c: Console) fails { rich.theme.ThemeStackError } { c.themes.pop_theme()? }
@@ -172,7 +182,8 @@ test "overlapping named styles combine in span order" {
     styles.insert("warning","bold red")
     styles.insert("muted","dim not bold")
     let c = Console.new(theme: .Some(rich.theme.Theme.new(styles)?))
-    let style = c.get_style("warning muted")?
+    assert (try c.get_style("warning muted")).is_err()
+    let style = _resolve_layers(c,"warning muted")
     assert style.__str__() == "not bold dim red"
     assert c.get_style("missing",.Some(rich.style.Style.null()))?.__str__() == "none"
 }

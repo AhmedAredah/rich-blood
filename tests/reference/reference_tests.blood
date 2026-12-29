@@ -1874,6 +1874,309 @@ test "reference inspect no value" {
     }
 }
 
+test "reference screen style errors precede child rendering" {
+    let c = rich.console.Console.new(width: 18,height: 2)
+    let failure0 = try { let _ = c.render(rich.screen.Screen.new(42i64,"definitely.missing"))?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+        rich.errors.MissingStyle { message } => message.clone()
+    }
+    assert failure0 == "Failed to get style 'definitely.missing'; unable to parse 'definitely.missing' as color; 'definitely.missing' is not a valid color"
+    let failure1 = try { let _ = c.render(rich.screen.Screen.new(42i64,"not"))?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+        rich.errors.MissingStyle { message } => message.clone()
+    }
+    assert failure1 == "Failed to get style 'not'; expected style attribute after 'not', found ''"
+    let failure2 = try { let _ = c.render(rich.screen.Screen.new(42i64,"not BOLD"))?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+        rich.errors.MissingStyle { message } => message.clone()
+    }
+    assert failure2 == "Failed to get style 'not BOLD'; expected style attribute after 'not', found 'BOLD'"
+    let failure3 = try { let _ = c.render(rich.screen.Screen.new(42i64,"on"))?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+        rich.errors.MissingStyle { message } => message.clone()
+    }
+    assert failure3 == "Failed to get style 'on'; color expected after 'on'"
+    let failure4 = try { let _ = c.render(rich.screen.Screen.new(42i64,"link"))?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+        rich.errors.MissingStyle { message } => message.clone()
+    }
+    assert failure4 == "Failed to get style 'link'; URL expected after 'link'"
+    let failure5 = try { let _ = c.render(rich.screen.Screen.new(42i64,"on WRONG"))?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+        rich.errors.MissingStyle { message } => message.clone()
+    }
+    assert failure5 == "Failed to get style 'on WRONG'; unable to parse 'WRONG' as background color; 'WRONG' is not a valid color"
+    let failure6 = try { let _ = c.render(rich.screen.Screen.new(42i64,"WRONG"))?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+        rich.errors.MissingStyle { message } => message.clone()
+    }
+    assert failure6 == "Failed to get style 'WRONG'; unable to parse 'wrong' as color; 'wrong' is not a valid color"
+    let failure7 = try { let _ = c.render(rich.screen.Screen.new(42i64,"rgb(256,0,0)"))?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+        rich.errors.MissingStyle { message } => message.clone()
+    }
+    assert failure7 == "Failed to get style 'rgb(256,0,0)'; unable to parse 'rgb(256,0,0)' as color; color components must be <= 255 in 'rgb(256,0,0)'"
+    let failure8 = try { let _ = c.render(rich.screen.Screen.new(42i64,"rgb(4,5)"))?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+        rich.errors.MissingStyle { message } => message.clone()
+    }
+    assert failure8 == "Failed to get style 'rgb(4,5)'; unable to parse 'rgb(4,5)' as color; expected three components in 'rgb(4,5)'"
+    let failure9 = try { let _ = c.render(rich.screen.Screen.new(42i64,"color(500)"))?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+        rich.errors.MissingStyle { message } => message.clone()
+    }
+    assert failure9 == "Failed to get style 'color(500)'; unable to parse 'color(500)' as color; color number must be <= 255 in 'color(500)'"
+    let failure10 = try { let _ = c.render(rich.screen.Screen.new(42i64,"color(1000)"))?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+        rich.errors.MissingStyle { message } => message.clone()
+    }
+    assert failure10 == "Failed to get style 'color(1000)'; unable to parse 'color(1000)' as color; 'color(1000)' is not a valid color"
+    let failure11 = try { let _ = c.render(rich.screen.Screen.new(42i64,"not purple"))?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+        rich.errors.MissingStyle { message } => message.clone()
+    }
+    assert failure11 == "Failed to get style 'not purple'; expected style attribute after 'not', found 'purple'"
+    let failure12 = try { let _ = c.render(rich.screen.Screen.new(42i64,"foo'bar"))?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+        rich.errors.MissingStyle { message } => message.clone()
+    }
+    assert failure12 == "Failed to get style \"foo'bar\"; unable to parse \"foo'bar\" as color; \"foo'bar\" is not a valid color"
+}
+
+test "reference span precedence and theme names that are also colors" {
+    let styles: Map<str,str> = Map.new()
+    styles.insert("red","green")
+    let c = rich.console.Console.new(theme: .Some(rich.theme.Theme.new(styles)?),force_terminal: .Some(true),color_system: "standard")
+    let sample0 = rich.text.Text.new("x界éab","bold")
+    sample0.stylize("red",2,.Some(4))
+    sample0.stylize("blue",1,.Some(3))
+    let segments0 = sample0.render(c)
+    assert segments0.len() == 5
+    assert segments0[0].resolve_style(c).__str__() == "bold"
+    assert segments0[1].resolve_style(c).__str__() == "bold blue"
+    assert segments0[2].resolve_style(c).__str__() == "bold blue"
+    assert segments0[3].resolve_style(c).__str__() == "bold green"
+    assert segments0[4].resolve_style(c).__str__() == "bold"
+    assert c.format(sample0) == "\x1b[1mx\x1b[0m\x1b[1;34m界\x1b[0m\x1b[1;34mé\x1b[0m\x1b[1;32ma\x1b[0m\x1b[1mb\x1b[0m"
+    let sample1 = rich.text.Text.new("x界éab","bold")
+    sample1.stylize("not bold",2,.Some(4))
+    sample1.stylize("blue",1,.Some(3))
+    let segments1 = sample1.render(c)
+    assert segments1.len() == 5
+    assert segments1[0].resolve_style(c).__str__() == "bold"
+    assert segments1[1].resolve_style(c).__str__() == "bold blue"
+    assert segments1[2].resolve_style(c).__str__() == "not bold blue"
+    assert segments1[3].resolve_style(c).__str__() == "not bold"
+    assert segments1[4].resolve_style(c).__str__() == "bold"
+    assert c.format(sample1) == "\x1b[1mx\x1b[0m\x1b[1;34m界\x1b[0m\x1b[34mé\x1b[0ma\x1b[1mb\x1b[0m"
+    let sample2 = rich.text.Text.new("x界éab","bold")
+    sample2.stylize("bogus",2,.Some(4))
+    sample2.stylize("blue",1,.Some(3))
+    let segments2 = sample2.render(c)
+    assert segments2.len() == 5
+    assert segments2[0].resolve_style(c).__str__() == "bold"
+    assert segments2[1].resolve_style(c).__str__() == "bold blue"
+    assert segments2[2].resolve_style(c).__str__() == "bold blue"
+    assert segments2[3].resolve_style(c).__str__() == "bold"
+    assert segments2[4].resolve_style(c).__str__() == "bold"
+    assert c.format(sample2) == "\x1b[1mx\x1b[0m\x1b[1;34m界\x1b[0m\x1b[1;34mé\x1b[0m\x1b[1ma\x1b[0m\x1b[1mb\x1b[0m"
+    let sample3 = rich.text.Text.new("x界éab","bold")
+    sample3.stylize("on red",2,.Some(4))
+    sample3.stylize("blue",1,.Some(3))
+    let segments3 = sample3.render(c)
+    assert segments3.len() == 5
+    assert segments3[0].resolve_style(c).__str__() == "bold"
+    assert segments3[1].resolve_style(c).__str__() == "bold blue"
+    assert segments3[2].resolve_style(c).__str__() == "bold blue on red"
+    assert segments3[3].resolve_style(c).__str__() == "bold on red"
+    assert segments3[4].resolve_style(c).__str__() == "bold"
+    assert c.format(sample3) == "\x1b[1mx\x1b[0m\x1b[1;34m界\x1b[0m\x1b[1;34;41mé\x1b[0m\x1b[1;41ma\x1b[0m\x1b[1mb\x1b[0m"
+    let sample4 = rich.text.Text.new("x界éab","bold")
+    sample4.stylize("blue",2,.Some(4))
+    sample4.stylize("blue",1,.Some(3))
+    let segments4 = sample4.render(c)
+    assert segments4.len() == 5
+    assert segments4[0].resolve_style(c).__str__() == "bold"
+    assert segments4[1].resolve_style(c).__str__() == "bold blue"
+    assert segments4[2].resolve_style(c).__str__() == "bold blue"
+    assert segments4[3].resolve_style(c).__str__() == "bold blue"
+    assert segments4[4].resolve_style(c).__str__() == "bold"
+    assert c.format(sample4) == "\x1b[1mx\x1b[0m\x1b[1;34m界\x1b[0m\x1b[1;34mé\x1b[0m\x1b[1;34ma\x1b[0m\x1b[1mb\x1b[0m"
+    let sample5 = rich.text.Text.new("x界éab","bold")
+    sample5.stylize("red bold",2,.Some(4))
+    sample5.stylize("blue",1,.Some(3))
+    let segments5 = sample5.render(c)
+    assert segments5.len() == 5
+    assert segments5[0].resolve_style(c).__str__() == "bold"
+    assert segments5[1].resolve_style(c).__str__() == "bold blue"
+    assert segments5[2].resolve_style(c).__str__() == "bold blue"
+    assert segments5[3].resolve_style(c).__str__() == "bold red"
+    assert segments5[4].resolve_style(c).__str__() == "bold"
+    assert c.format(sample5) == "\x1b[1mx\x1b[0m\x1b[1;34m界\x1b[0m\x1b[1;34mé\x1b[0m\x1b[1;31ma\x1b[0m\x1b[1mb\x1b[0m"
+    provide { std.sys.Host } {
+        c.begin_capture()
+        c.print(rich.text.Text.new("x","bold"),style: "red")?
+        assert c.end_capture() == "\x1b[1;32mx\x1b[0m\n"
+    }
+    provide { std.sys.Host } {
+        let themed = rich.console.Console.new(force_terminal: .Some(true),color_system: "standard",style: "blue")
+        themed.begin_capture()
+        themed.print(rich.text.Text.new("x","bold"),style: "green")?
+        themed.print(rich.text.Text.new("x","red"),style: "green")?
+        assert themed.end_capture() == "\x1b[1;34mx\x1b[0m\n\x1b[31mx\x1b[0m\n"
+    }
+}
+
+test "reference renderers resolve required styles" {
+    let c = rich.console.Console.new(width: 18,height: 2)
+    let obj0 = rich.align.Align.new("x","left","bad")?
+    let failure0 = try { let _ = c.render(obj0)?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+        rich.errors.MissingStyle { message } => message.clone()
+    }
+    assert failure0 == "Failed to get style 'bad'; unable to parse 'bad' as color; 'bad' is not a valid color"
+    let obj1 = rich.align.VerticalCenter.new("x","bad")
+    let failure1 = try { let _ = c.render(obj1)?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+        rich.errors.MissingStyle { message } => message.clone()
+    }
+    assert failure1 == "Failed to get style 'bad'; unable to parse 'bad' as color; 'bad' is not a valid color"
+    let obj2 = rich.padding.Padding.new("x",[1],"bad")?
+    let failure2 = try { let _ = c.render(obj2)?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+        rich.errors.MissingStyle { message } => message.clone()
+    }
+    assert failure2 == "Failed to get style 'bad'; unable to parse 'bad' as color; 'bad' is not a valid color"
+    let obj3 = rich.panel.Panel.new("x",border_style: "bad")
+    let failure3 = try { let _ = c.render(obj3)?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+        rich.errors.MissingStyle { message } => message.clone()
+    }
+    assert failure3 == "Failed to get style 'bad'; unable to parse 'bad' as color; 'bad' is not a valid color"
+    let obj4 = rich.progress_bar.ProgressBar { style: "bad" }
+    let failure4 = try { let _ = c.render(obj4)?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+        rich.errors.MissingStyle { message } => message.clone()
+    }
+    assert failure4 == "Failed to get style 'bad'; unable to parse 'bad' as color; 'bad' is not a valid color"
+    let obj5 = rich.styled.Styled.new("x","bad")
+    let failure5 = try { let _ = c.render(obj5)?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+        rich.errors.MissingStyle { message } => message.clone()
+    }
+    assert failure5 == "Failed to get style 'bad'; unable to parse 'bad' as color; 'bad' is not a valid color"
+    let obj6 = rich.tree.Tree.new("x",style: "bad")
+    let failure6 = try { let _ = c.render(obj6)?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+        rich.errors.MissingStyle { message } => message.clone()
+    }
+    assert failure6 == "Failed to get style 'bad'; unable to parse 'bad' as color; 'bad' is not a valid color"
+    let obj7 = rich.table.Table.new(["x"],style: "bad")
+    let failure7 = try { let _ = c.render(obj7)?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+        rich.errors.MissingStyle { message } => message.clone()
+    }
+    assert failure7 == "Failed to get style 'bad'; unable to parse 'bad' as color; 'bad' is not a valid color"
+    let obj8 = rich.table.Table.new(["x"],header_style: "bad")
+    let failure8 = try { let _ = c.render(obj8)?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+        rich.errors.MissingStyle { message } => message.clone()
+    }
+    assert failure8 == "Failed to get style 'bad'; unable to parse 'bad' as color; 'bad' is not a valid color"
+    let obj9 = rich.table.Table.new(["x"],border_style: "bad")
+    let failure9 = try { let _ = c.render(obj9)?; "" } catch {
+        rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+        rich.errors.MissingStyle { message } => message.clone()
+    }
+    assert failure9 == "Failed to get style 'bad'; unable to parse 'bad' as color; 'bad' is not a valid color"
+}
+
+test "reference outer print style and markup exception precedence" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 18,quiet: true)
+        let invalid_items: Vec<str> = ["x","[/]"]
+        let failure0 = try { c.print("x",style: "missing.style")?; "" } catch {
+            rich.errors.MarkupError { message } => "MarkupError $message",
+            rich.errors.MissingStyle { message } => "MissingStyle $message",
+            rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+            std.sys.IoError { kind,path } => fail std.sys.io(kind,path)
+        }
+        assert failure0 == "MissingStyle Failed to get style 'missing.style'; unable to parse 'missing.style' as color; 'missing.style' is not a valid color"
+        let failure1 = try { c.print("[/]",style: "missing.style")?; "" } catch {
+            rich.errors.MarkupError { message } => "MarkupError $message",
+            rich.errors.MissingStyle { message } => "MissingStyle $message",
+            rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+            std.sys.IoError { kind,path } => fail std.sys.io(kind,path)
+        }
+        assert failure1 == "MarkupError closing tag '[/]' at position 0 has nothing to close"
+        let failure2 = try { c.print(("x","[/]"),style: "missing.style")?; "" } catch {
+            rich.errors.MarkupError { message } => "MarkupError $message",
+            rich.errors.MissingStyle { message } => "MissingStyle $message",
+            rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+            std.sys.IoError { kind,path } => fail std.sys.io(kind,path)
+        }
+        assert failure2 == "MarkupError closing tag '[/]' at position 0 has nothing to close"
+        let failure3 = try { c.print(invalid_items,style: "missing.style")?; "" } catch {
+            rich.errors.MarkupError { message } => "MarkupError $message",
+            rich.errors.MissingStyle { message } => "MissingStyle $message",
+            rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+            std.sys.IoError { kind,path } => fail std.sys.io(kind,path)
+        }
+        assert failure3 == "MarkupError closing tag '[/]' at position 0 has nothing to close"
+        let failure4 = try { c.print((rich.panel.Panel.new("[/inner]"),"[/]"),style: "missing.style")?; "" } catch {
+            rich.errors.MarkupError { message } => "MarkupError $message",
+            rich.errors.MissingStyle { message } => "MissingStyle $message",
+            rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+            std.sys.IoError { kind,path } => fail std.sys.io(kind,path)
+        }
+        assert failure4 == "MarkupError closing tag '[/]' at position 0 has nothing to close"
+        let failure5 = try { c.print(rich.panel.Panel.new("[/]"),style: "missing.style")?; "" } catch {
+            rich.errors.MarkupError { message } => "MarkupError $message",
+            rich.errors.MissingStyle { message } => "MissingStyle $message",
+            rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+            std.sys.IoError { kind,path } => fail std.sys.io(kind,path)
+        }
+        assert failure5 == "MissingStyle Failed to get style 'missing.style'; unable to parse 'missing.style' as color; 'missing.style' is not a valid color"
+        let failure6 = try { c.print(rich.control.Control.bell(),style: "missing.style")?; "" } catch {
+            rich.errors.MarkupError { message } => "MarkupError $message",
+            rich.errors.MissingStyle { message } => "MissingStyle $message",
+            rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+            std.sys.IoError { kind,path } => fail std.sys.io(kind,path)
+        }
+        assert failure6 == "MissingStyle Failed to get style 'missing.style'; unable to parse 'missing.style' as color; 'missing.style' is not a valid color"
+        let failure7 = try { c.print(rich.screen.Screen.new("x","inner"),style: "missing.style")?; "" } catch {
+            rich.errors.MarkupError { message } => "MarkupError $message",
+            rich.errors.MissingStyle { message } => "MissingStyle $message",
+            rich.errors.NotRenderableError { message } => fail rich.errors.NotRenderableError { message },
+            std.sys.IoError { kind,path } => fail std.sys.io(kind,path)
+        }
+        assert failure7 == "MissingStyle Failed to get style 'missing.style'; unable to parse 'missing.style' as color; 'missing.style' is not a valid color"
+    }
+}
+
 test "reference nested angular repr and direct render failures" {
     let parent = Parent { child: Child {} }
     assert parent.__repr__() == "Parent(<Child >)"
@@ -1881,16 +2184,19 @@ test "reference nested angular repr and direct render failures" {
     let output = rich.console.Console.new(width: 100,color_system: "")
     let render_error = try { let _ = output.render(parent)?; "" } catch {
         rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.MissingStyle { message } => fail rich.errors.MissingStyle { message },
         rich.errors.NotRenderableError { message } => message.clone()
     }
     assert render_error == "Unable to render Parent(<Child >); A str, Segment or object with __rich_console__ method is required"
     let render_lines_error = try { let _ = output.render_lines(parent)?; "" } catch {
         rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.MissingStyle { message } => fail rich.errors.MissingStyle { message },
         rich.errors.NotRenderableError { message } => message.clone()
     }
     assert render_lines_error == "Unable to render Parent(<Child >); A str, Segment or object with __rich_console__ method is required"
     let measure_error = try { let _ = output.measure(parent)?; "" } catch {
         rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+        rich.errors.MissingStyle { message } => fail rich.errors.MissingStyle { message },
         rich.errors.NotRenderableError { message } => message.clone()
     }
     assert measure_error == "Unable to get render width for Parent(<Child >); a str, Segment, or object with __rich_console__ method is required"
@@ -2579,11 +2885,75 @@ test "reference ANSI color codes" {
     assert std.text.join(rich.color.Color.parse("#0a81ed")?.get_ansi_codes(false), ";") == "48;2;10;129;237"
     assert std.text.join(rich.color.Color.parse("rgb(1, 2, 3)")?.get_ansi_codes(true), ";") == "38;2;1;2;3"
     assert std.text.join(rich.color.Color.parse("rgb(1, 2, 3)")?.get_ansi_codes(false), ";") == "48;2;1;2;3"
+    assert std.text.join(rich.color.Color.parse("RGB(١٢, ０, 𝟛)")?.get_ansi_codes(true), ";") == "38;2;12;0;3"
+    assert std.text.join(rich.color.Color.parse("RGB(١٢, ０, 𝟛)")?.get_ansi_codes(false), ";") == "48;2;12;0;3"
+    assert std.text.join(rich.color.Color.parse("rgb(1, ２, 3 )")?.get_ansi_codes(true), ";") == "38;2;1;2;3"
+    assert std.text.join(rich.color.Color.parse("rgb(1, ２, 3 )")?.get_ansi_codes(false), ";") == "48;2;1;2;3"
+    assert std.text.join(rich.color.Color.parse(" Red ")?.get_ansi_codes(true), ";") == "31"
+    assert std.text.join(rich.color.Color.parse(" Red ")?.get_ansi_codes(false), ";") == "41"
     assert std.text.join(rich.color.Color.parse("orange3")?.get_ansi_codes(true), ";") == "38;5;172"
     assert std.text.join(rich.color.Color.parse("orange3")?.get_ansi_codes(false), ";") == "48;5;172"
 }
 
+test "reference color error spelling and component limits" {
+    let failure0 = try { let _ = rich.color.Color.parse("color(２)")?; "" } catch {
+        rich.color.ColorParseError { message, .. } => message.clone()
+    }
+    assert failure0 == "'color(２)' is not a valid color"
+    let failure1 = try { let _ = rich.color.Color.parse("color(٢٥٥)")?; "" } catch {
+        rich.color.ColorParseError { message, .. } => message.clone()
+    }
+    assert failure1 == "'color(٢٥٥)' is not a valid color"
+    let failure2 = try { let _ = rich.color.Color.parse(" COLOR(256) ")?; "" } catch {
+        rich.color.ColorParseError { message, .. } => message.clone()
+    }
+    assert failure2 == "color number must be <= 255 in 'color(256)'"
+    let failure3 = try { let _ = rich.color.Color.parse("#12345G")?; "" } catch {
+        rich.color.ColorParseError { message, .. } => message.clone()
+    }
+    assert failure3 == "'#12345G' is not a valid color"
+    let failure4 = try { let _ = rich.color.Color.parse("rgb(١,٣)")?; "" } catch {
+        rich.color.ColorParseError { message, .. } => message.clone()
+    }
+    assert failure4 == "expected three components in 'rgb(١,٣)'"
+    let failure5 = try { let _ = rich.color.Color.parse("RGB(3,２５６,1)")?; "" } catch {
+        rich.color.ColorParseError { message, .. } => message.clone()
+    }
+    assert failure5 == "color components must be <= 255 in 'RGB(3,２５６,1)'"
+    let failure6 = try { let _ = rich.color.Color.parse("rgb(-1,2,3)")?; "" } catch {
+        rich.color.ColorParseError { message, .. } => message.clone()
+    }
+    assert failure6 == "'rgb(-1,2,3)' is not a valid color"
+    let failure7 = try { let _ = rich.color.Color.parse("rgb(1,,2)")?; "" } catch {
+        rich.color.ColorParseError { message, .. } => message.clone()
+    }
+    assert failure7 == "invalid literal for int() with base 10: ''"
+    let failure8 = try { let _ = rich.color.Color.parse("rgb(1 2,3,4)")?; "" } catch {
+        rich.color.ColorParseError { message, .. } => message.clone()
+    }
+    assert failure8 == "invalid literal for int() with base 10: '1 2'"
+    let failure9 = try { let _ = rich.color.Color.parse("rgb(1,2,\x1e3)")?; "" } catch {
+        rich.color.ColorParseError { message, .. } => message.clone()
+    }
+    assert failure9 == "invalid literal for int() with base 10: '\\x1e3'"
+    let failure10 = try { let _ = rich.color.Color.parse("rgb(256,,3)")?; "" } catch {
+        rich.color.ColorParseError { message, .. } => message.clone()
+    }
+    assert failure10 == "invalid literal for int() with base 10: ''"
+    let failure11 = try { let _ = rich.color.Color.parse("rgb()")?; "" } catch {
+        rich.color.ColorParseError { message, .. } => message.clone()
+    }
+    assert failure11 == "'rgb()' is not a valid color"
+    let failure12 = try { let _ = rich.color.Color.parse("未知")?; "" } catch {
+        rich.color.ColorParseError { message, .. } => message.clone()
+    }
+    assert failure12 == "'未知' is not a valid color"
+}
+
 test "reference canonical styles" {
+    assert rich.style.Style.normalize("BOLD red on\tblue") == "bold red on blue"
+    assert rich.style.Style.normalize("not\x1ebold green") == "not bold green"
+    assert rich.style.Style.normalize("italic\x0bunderline") == "italic underline"
     assert rich.style.Style.normalize("b") == "bold"
     assert rich.style.Style.normalize("b red i") == "bold italic red"
     assert rich.style.Style.normalize("not b italic green on black") == "not bold italic green on black"

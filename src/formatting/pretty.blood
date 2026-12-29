@@ -340,13 +340,13 @@ pub fn Pretty.new<T: std.Clone>(_object: T, options: PrettyOptions = PrettyOptio
     }
 }
 impl<T: Represent> rich.console.ConsoleRenderable for Pretty<T> {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let plain = pretty_repr(value.object,options.max_width,value.indent_size,value.max_length,value.max_string,value.max_depth,value.expand_all)
         let width: i64 = 0
         for line in plain.split("\n") { width = std.num.max(width,rich.cells.cell_len(line).to_i64()) }
         rich.measure.Measurement { minimum: width, maximum: width }
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let width = options.max_width - std.num.min(options.max_width,value.margin)
         let plain = pretty_repr(value.object,width,value.indent_size,value.max_length,value.max_string,value.max_depth,value.expand_all)
         let justify = if value.justify.is_empty() { options.justify.clone() } else { value.justify.clone() }
@@ -375,7 +375,7 @@ pub struct PPrintOptions {
     pub max_depth: Option<u64> = .None
     pub expand_all: bool = false
 }
-pub fn pprint<T: Represent + std.Clone>(_object: T, options: PPrintOptions = PPrintOptions {}) needs { std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn pprint<T: Represent + std.Clone>(_object: T, options: PPrintOptions = PPrintOptions {}) needs { std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let item = Pretty.new(_object,indent_guides: options.indent_guides,max_length: options.max_length,max_string: options.max_string,max_depth: options.max_depth,expand_all: options.expand_all)
     if options.console is .Some(selected) {
         let console = selected.clone()

@@ -221,7 +221,7 @@ test "render hooks run in insertion order and pop in reverse" {
 }
 
 namespace rich.live
-pub fn Live.process_renderables<T: rich.console.ConsoleRenderable + std.Clone>(live: Live<T>, renderables: Vec<rich.text.Text>) -> Vec<rich.text.Text> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Live.process_renderables<T: rich.console.ConsoleRenderable + std.Clone>(live: Live<T>, renderables: Vec<rich.text.Text>) -> Vec<rich.text.Text> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let out: Vec<rich.text.Text> = []
     if live.console.is_interactive() {
         let display = rich.live_render.LiveRender<T> { renderable: live.get_renderable(), last_render_height: live.last_render_height, vertical_overflow: live.vertical_overflow.clone() }

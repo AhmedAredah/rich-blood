@@ -43,7 +43,7 @@ pub fn TableElement.on_child_close(mut table: TableElement, context: MarkdownCon
     false
 }
 impl rich.console.ConsoleRenderable for TableElement {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let table = rich.table.Table { box: .Some(rich.box.SIMPLE()), pad_edge: false, collapse_padding: true, border_style: "markdown.table.border" }
         if value.header is .Some(header) {
             if header.row is .Some(row) {

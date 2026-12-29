@@ -108,7 +108,7 @@ priv fn edge(parts: Vec<str>, width: u64, title: rich.text.Text, align: str, sty
 }
 
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Panel<T> {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let pad = rich.padding.Padding.unpack(value.padding) ?? (0,0,0,0)
         let margin = pad.1 + pad.3 + 2
         let inner = options.update_width(options.max_width - std.num.min(margin,options.max_width))
@@ -121,7 +121,9 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Panel
         let width = (value.width ?? (content+margin)).to_i64()
         rich.measure.Measurement { minimum: width, maximum: width }
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        if !value.style.is_empty() { let _ = console.get_style(value.style)? }
+        if !value.border_style.is_empty() { let _ = console.get_style(value.border_style)? }
         let width = std.num.min(options.max_width, value.width ?? options.max_width)
         if width < 2 { return rich.text.Text.new("") }
         let pad = rich.padding.Padding.unpack(value.padding) ?? (0,0,0,0)

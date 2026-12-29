@@ -69,7 +69,7 @@ pub fn ScreenContext.__exit__(mut ctx: ScreenContext, exc_type: Option<str> = .N
     ctx.changed = false
     if ctx.hide_cursor { let _ = ctx.console.show_cursor(true)? }
 }
-pub fn ScreenContext.update<T: ConsoleRenderable + std.Clone>(mut ctx: ScreenContext, renderables: T, style: str = "") needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn ScreenContext.update<T: ConsoleRenderable + std.Clone>(mut ctx: ScreenContext, renderables: T, style: str = "") needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if !style.is_empty() { ctx.style = style.clone() }
     let screen = rich.screen.Screen<T> { renderable: renderables.clone(), style: ctx.style.clone() }
     ctx.console.print(screen,end: "")?
@@ -93,13 +93,13 @@ pub fn PagerContext.__exit__(mut ctx: PagerContext, exc_type: Option<str> = .Non
 @derive(Copy)
 pub struct NewLine { pub count: u64 = 1 }
 impl ConsoleRenderable for NewLine {
-    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         rich.text.Text { plain: std.text.repeat("\n",value.count), end: "" }
     }
 }
 pub struct ScreenUpdate { pub lines: Vec<Vec<rich.segment.Segment>>, pub x: u64, pub y: u64 }
 impl ConsoleRenderable for ScreenUpdate {
-    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let result: Vec<rich.segment.Segment> = []
         for i in 0..value.lines.len() {
             result.push(rich.control.Control.move_to(value.x.to_i64(),(value.y+i).to_i64()).segment())
@@ -107,7 +107,7 @@ impl ConsoleRenderable for ScreenUpdate {
         }
         result
     }
-    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let output = rich.text.Text { end: "" }
         for i in 0..value.lines.len() {
             output.plain.push(rich.control.Control.move_to(value.x.to_i64(),(value.y+i).to_i64()).text)

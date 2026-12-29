@@ -60,7 +60,7 @@ priv fn position(n: u64, count: u64, row: u64, col: u64, down: bool) -> u64 {
 }
 
 impl rich.console.ConsoleRenderable for Columns {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let n = value.renderables.len()
         if n == 0 { return rich.text.Text { end: "" } }
         let p = rich.padding.Padding.unpack(value.padding) ?? (0,1,0,1)

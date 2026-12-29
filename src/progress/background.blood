@@ -30,6 +30,7 @@ priv enum Finished {
     Io(std.sys.IoError)
     Markup(str)
     Render(str)
+    Style(str)
 }
 
 priv linear struct Work {
@@ -53,7 +54,7 @@ priv fn select_frame(mut live: Live<rich.text.Text>, frames: Frames, start: f64)
     live.renderable = frames.items[index].clone()
 }
 
-priv fn worker(settings: Settings, mut frames: Frames, commands: std.sync.Channel<Command>, painted: std.sync.Sink<()>) -> rich.console.ConsoleSnapshot needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+priv fn worker(settings: Settings, mut frames: Frames, commands: std.sync.Channel<Command>, painted: std.sync.Sink<()>) -> rich.console.ConsoleSnapshot needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let live = Live.new(frames.items[0],console: settings.console.restore(),screen: settings.screen,
         transient: settings.transient,redirect_stdout: settings.redirect_stdout,redirect_stderr: settings.redirect_stderr,
         vertical_overflow: settings.vertical_overflow.clone(),auto_refresh: settings.automatic,refresh_per_second: settings.rate)
@@ -102,6 +103,7 @@ priv fn run_worker(move work: Work) -> Finished needs { std.sys.Stdio } {
         std.sys.IoError { kind,path } => .Io(std.sys.io(kind,path)),
         rich.errors.MarkupError { message } => .Markup(message),
         rich.errors.NotRenderableError { message } => .Render(message),
+        rich.errors.MissingStyle { message } => .Style(message),
     }
 }
 
@@ -138,11 +140,11 @@ priv fn launch<T>(live: Live<T>, move frames: Frames) -> Background needs { std.
     }
 }
 
-pub fn Live.background<T: rich.console.ConsoleRenderable>(live: Live<T>) -> Background needs { std.sys.Threads, std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Live.background<T: rich.console.ConsoleRenderable>(live: Live<T>) -> Background needs { std.sys.Threads, std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     launch(live,live.renderable.background_frames(live.console)?)?
 }
 
-pub fn Background.update<T: rich.console.ConsoleRenderable>(session: Background, renderable: T, refresh: bool = false) -> bool fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Background.update<T: rich.console.ConsoleRenderable>(session: Background, renderable: T, refresh: bool = false) -> bool fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let frames = renderable.background_frames(session.console)?
     if frames.items.is_empty() { fail rich.errors.NotRenderableError { message: "background frame sequence is empty" } }
     session.commands.send(.Update(move frames,refresh)).is_ok()
@@ -154,7 +156,7 @@ pub fn Background.write(session: Background, text: str, stderr: bool = false) ->
 pub fn Background.wait_for_refresh(session: Background, timeout_ns: u64) -> bool {
     session.painted.recv_timeout(timeout_ns).is_ok()
 }
-pub fn Background.stop(move session: Background) -> rich.console.Console fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Background.stop(move session: Background) -> rich.console.Console fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let Background { commands,painted,thread,.. } = move session
     std.sync.Sink.release(move commands)
     std.sync.Channel.release(move painted)
@@ -163,6 +165,7 @@ pub fn Background.stop(move session: Background) -> rich.console.Console fails {
         .Io(error) => fail error,
         .Markup(message) => fail rich.errors.MarkupError { message },
         .Render(message) => fail rich.errors.NotRenderableError { message },
+        .Style(message) => fail rich.errors.MissingStyle { message },
     }
 }
 
@@ -182,7 +185,7 @@ test "an idle background display refreshes and joins before returning its captur
     }
 }
 
-pub fn animation(spinner: rich.spinner.Spinner, console: rich.console.Console) -> Frames fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn animation(spinner: rich.spinner.Spinner, console: rich.console.Console) -> Frames fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let state = spinner.playback()
     let speed = if state.pending_speed == 0.0 { state.speed } else { state.pending_speed }
     let seconds = if speed > 0.0 { spinner.interval/(speed*1000.0) } else { 0.0 }
@@ -198,7 +201,7 @@ pub fn animation(spinner: rich.spinner.Spinner, console: rich.console.Console) -
 }
 
 namespace rich.status
-pub fn Status.background(status: Status) -> rich.live.Background needs { std.sys.Threads, std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Status.background(status: Status) -> rich.live.Background needs { std.sys.Threads, std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let live = status.live.clone()
     live.renderable = status.renderable.clone()
     live.background()?
@@ -254,6 +257,7 @@ test "denied background workers return an error without starting the display" {
         } catch {
             std.sys.IoError { kind,.. } => kind is .Denied,
             rich.errors.MarkupError { .. } => false,
+            rich.errors.MissingStyle { .. } => false,
             rich.errors.NotRenderableError { .. } => false,
         }
         assert refused
@@ -293,6 +297,7 @@ test "invalid background rates fail before spawning" {
         } catch {
             std.sys.IoError { kind,.. } => kind is .Invalid,
             rich.errors.MarkupError { .. } => false,
+            rich.errors.MissingStyle { .. } => false,
             rich.errors.NotRenderableError { .. } => false,
         }
         assert invalid

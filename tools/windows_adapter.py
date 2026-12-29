@@ -13,7 +13,7 @@ from project import copy_library
 
 TARGET = "x86_64-pc-windows-msvc"
 PROBE = """namespace probe
-pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Tty } fails { rich._win32_console.LegacyWindowsError, std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Tty } fails { rich._win32_console.LegacyWindowsError, std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     provide { rich_win32.Kernel, rich_win32.Native } {
         let h = rich._win32_console.GetStdHandle()?
         let _ = rich._win32_console.GetConsoleMode(h)?

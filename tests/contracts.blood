@@ -216,3 +216,30 @@ test "bare Markdown links stay plain and explicit email links include mailto" {
     let md = rich.markdown.Markdown.new("https://example.org <foo@example.org>",hyperlinks: false)
     assert md.__rich_console__(c,c.options())?.plain.trim() == "https://example.org foo@example.org (mailto:foo@example.org)"
 }
+
+test "resolved styles survive a theme change across all span boundaries" {
+    let styles: Map<str,str> = Map.new()
+    styles.insert("notice","green")
+    let c = rich.console.Console.new()
+    c.push_theme(rich.theme.Theme.new(styles)?)
+    let phrase = rich.text.Text.new("abc","notice")
+    let whole = phrase.render(c)
+    phrase.stylize("bold",1,.Some(2))
+    let parts = phrase.render(c)
+    c.pop_theme()?
+    assert whole[0].resolve_style(c).__str__() == "green"
+    assert parts.len() == 3
+    assert parts[0].resolve_style(c).__str__() == "green"
+    assert parts[1].resolve_style(c).__str__() == "bold green"
+    assert parts[2].resolve_style(c).__str__() == "green"
+}
+
+test "explicit null style keeps the boundary between content and padding" {
+    let text = rich.text.from_segments([
+        rich.segment.Segment { text: "x", explicit: true },
+        rich.segment.Segment { text: "  " }
+    ])
+    text.style = "magenta"
+    let parts = text.render(rich.console.Console.new())
+    assert parts.len() == 2 && parts[0].text == "x" && parts[1].text == "  "
+}

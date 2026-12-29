@@ -113,7 +113,7 @@ pub fn Progress.new(columns: Vec<ColumnSpec> = [], options: ProgressOptions = Pr
         disable: options.disable, expand: options.expand
     }
 }
-priv fn progress_frame(mut p: Progress) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+priv fn progress_frame(mut p: Progress) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let table = tasks_table(p.columns,p.tasks,p.expand,mut p.column_cache)?
     let frame = table.__rich_console__(p.console,p.console.options())?
     frame.remove_suffix("\n")
@@ -121,7 +121,7 @@ priv fn progress_frame(mut p: Progress) -> rich.text.Text fails { rich.errors.Ma
     frame
 }
 
-pub fn Progress.start(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Progress.start(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if p.disable || p.live.is_started { return }
     let frame = progress_frame(mut p)?
     p.live = rich.live.Live.new(frame,console: p.console.clone(),auto_refresh: p.auto_refresh,
@@ -132,7 +132,7 @@ pub fn Progress.start(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.I
     p.console = p.live.console.clone()
     p.is_started = true
 }
-pub fn Progress.stop(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Progress.stop(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if !p.is_started { return }
     errdefer {
         if p.is_started { let _: Option<()> = try finish_progress(mut p) }
@@ -141,14 +141,14 @@ pub fn Progress.stop(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.Io
     p.live.renderable = move frame
     finish_progress(mut p)?
 }
-priv fn finish_progress(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+priv fn finish_progress(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     p.is_started = false
     p.live.console = p.console.clone()
     defer { p.console = p.live.console.clone() }
     p.live.stop()?
     if !p.live.console.is_interactive() && !p.live.console.is_jupyter() { p.live.console.line()? }
 }
-pub fn Progress.refresh(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Progress.refresh(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if !p.is_started || p.disable { return }
     let frame = progress_frame(mut p)?
     p.live.renderable = move frame
@@ -175,7 +175,7 @@ priv fn find_task(p: Progress, id: TaskID) -> u64 fails { NotFound } {
     for i in 0..p.tasks.len() { if p.tasks[i].id == id { return i } }
     fail NotFound {}
 }
-pub fn Progress.add_task(mut p: Progress, description: str, start: bool = true, total: Option<f64> = .Some(100.0), completed: f64 = 0.0, visible: bool = true, fields: Map<str,str> = Map.new()) -> TaskID needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Progress.add_task(mut p: Progress, description: str, start: bool = true, total: Option<f64> = .Some(100.0), completed: f64 = 0.0, visible: bool = true, fields: Map<str,str> = Map.new()) -> TaskID needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let id = create_task(mut p,description,start,total,completed,visible,fields)
     if p.is_started { p.refresh()? }
     id
@@ -243,7 +243,7 @@ priv fn apply(mut task: Task, changes: Update, period: f64, advancing: bool = fa
     }
 }
 
-pub fn Progress.update(mut p: Progress, task_id: TaskID, changes: Update = Update {}) needs { std.sys.Stdio } fails { NotFound, std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Progress.update(mut p: Progress, task_id: TaskID, changes: Update = Update {}) needs { std.sys.Stdio } fails { NotFound, std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     apply_changes(mut p,task_id,changes)?
     if changes.refresh { p.refresh()? }
     else { p.tick()? }
@@ -257,7 +257,7 @@ priv fn refresh_due(p: Progress) -> bool {
         p.console.is_terminal() && !p.console.is_dumb_terminal() && p.console.is_interactive() &&
         (progress_time(p)-p.live.last_refresh)*p.refresh_per_second >= 1.0
 }
-pub fn Progress.tick(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Progress.tick(mut p: Progress) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if refresh_due(p) { p.refresh()? }
 }
 priv fn apply_changes(mut p: Progress, task_id: TaskID, changes: Update) fails { NotFound } {
@@ -265,7 +265,7 @@ priv fn apply_changes(mut p: Progress, task_id: TaskID, changes: Update) fails {
     let period = p.speed_estimate_period
     apply(mut p.tasks[i],changes,period)
 }
-pub fn Progress.advance(mut p: Progress, task_id: TaskID, advance: f64 = 1.0) needs { std.sys.Stdio } fails { NotFound, std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Progress.advance(mut p: Progress, task_id: TaskID, advance: f64 = 1.0) needs { std.sys.Stdio } fails { NotFound, std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if !refresh_due(p) { advance_task(mut p,task_id,advance)?; return }
     let index = find_task(p,task_id)?
     let previous = p.tasks[index].clone()
@@ -291,7 +291,7 @@ pub struct ResetOptions {
     pub description: Option<str> = .None
     pub fields: Map<str,str> = Map.new()
 }
-pub fn Progress.reset(mut p: Progress, task_id: TaskID, options: ResetOptions = ResetOptions {}) needs { std.sys.Stdio } fails { NotFound, std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Progress.reset(mut p: Progress, task_id: TaskID, options: ResetOptions = ResetOptions {}) needs { std.sys.Stdio } fails { NotFound, std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let i = find_task(p,task_id)?
     let task = p.tasks[i].clone()
     task.samples.clear()
@@ -393,6 +393,7 @@ test "progress restores the console on failure of the final frame" {
         p.tasks[0].description = "[/bad]"
         let markup = try { p.stop()?; false } catch {
             rich.errors.MarkupError { .. } => true,
+            rich.errors.MissingStyle { .. } => false,
             rich.errors.NotRenderableError { .. } => false,
             std.sys.IoError { .. } => false,
         }

@@ -3,13 +3,13 @@ namespace rich.progress
 pub fn Progress.get_default_columns() -> (TextColumn,BarColumn,TaskProgressColumn,TimeRemainingColumn) {
     (TextColumn { text_format: "[progress.description]{task.description}" },BarColumn {},TaskProgressColumn {},TimeRemainingColumn {})
 }
-pub fn Progress.__enter__(mut p: Progress) -> view Progress from { p } needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } { p.start()?; p }
-pub fn Progress.__exit__(mut p: Progress, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Progress.__enter__(mut p: Progress) -> view Progress from { p } needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } { p.start()?; p }
+pub fn Progress.__exit__(mut p: Progress, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     p.stop()?
 }
 pub fn Progress.__rich__(p: Progress) -> rich.console.Group<rich.table.Table> fails { rich.errors.MarkupError } { p.get_renderable()? }
 impl rich.console.ConsoleRenderable for Progress {
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         value.get_renderable()?.__rich_console__(console,options)?
     }
 }
@@ -26,7 +26,7 @@ pub struct Track<T> {
     priv last_refresh: Option<f64> = .None
 }
 
-pub fn Progress.track<T: std.Clone>(mut p: Progress, sequence: Vec<T>, total: Option<f64> = .None, completed: f64 = 0.0, task_id: Option<TaskID> = .None, description: str = "Working...", update_period: f64 = 0.1) -> Track<T> needs { std.sys.Stdio } fails { NotFound, std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Progress.track<T: std.Clone>(mut p: Progress, sequence: Vec<T>, total: Option<f64> = .None, completed: f64 = 0.0, task_id: Option<TaskID> = .None, description: str = "Working...", update_period: f64 = 0.1) -> Track<T> needs { std.sys.Stdio } fails { NotFound, std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let size = total
     if size.is_none() && !sequence.is_empty() { size = .Some(sequence.len().to_f64()) }
     let id = if task_id is .Some(existing) {
@@ -66,7 +66,7 @@ pub fn track<T: std.Clone>(sequence: Vec<T>, description: str = "Working...", op
     Track<T> { progress: p, task_id: id, sequence: sequence.clone(), update_period: options.update_period }
 }
 
-pub fn Track.next_with_refresh<T: std.Clone + std.Storable>(mut cursor: Track<T>) -> Option<T> needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Track.next_with_refresh<T: std.Clone + std.Storable>(mut cursor: Track<T>) -> Option<T> needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let starting = !cursor.progress.is_started && cursor.position < cursor.sequence.len()
     if starting { cursor.progress.start()?; cursor.owns_display = cursor.progress.is_started }
     let item = cursor.next()
@@ -120,7 +120,7 @@ pub struct Reader {
     priv cursor: u64 = 0
     priv position: u64 = 0
 }
-priv fn reader_task(mut p: Progress, total: Option<u64>, task_id: Option<TaskID>, description: str) -> TaskID needs { std.sys.Stdio } fails { NotFound, std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+priv fn reader_task(mut p: Progress, total: Option<u64>, task_id: Option<TaskID>, description: str) -> TaskID needs { std.sys.Stdio } fails { NotFound, std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if task_id is .Some(id) {
         let index = find_task(p,id)?
         if total is .Some(length) { apply_changes(mut p,id,Update { total: .Some(length.to_f64()) })? }
@@ -130,7 +130,7 @@ priv fn reader_task(mut p: Progress, total: Option<u64>, task_id: Option<TaskID>
     let .Some(length) = total else { fail NotFound {} }
     p.add_task(description,true,.Some(length.to_f64()),0.0,true)?
 }
-pub fn Progress.wrap_file(mut p: Progress, file: Vec<u8>, total: Option<u64> = .None, task_id: Option<TaskID> = .None, description: str = "Reading...") -> Reader needs { std.sys.Stdio } fails { NotFound, std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Progress.wrap_file(mut p: Progress, file: Vec<u8>, total: Option<u64> = .None, task_id: Option<TaskID> = .None, description: str = "Reading...") -> Reader needs { std.sys.Stdio } fails { NotFound, std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let id = reader_task(mut p,total,task_id,description)?
     Reader { progress: p.clone(), task_id: id, length: file.len(), data: file.clone() }
 }
@@ -168,7 +168,7 @@ pub struct ReaderOptions {
     pub task_id: Option<TaskID> = .None
     pub description: str = "Reading..."
 }
-pub fn Progress.open(mut p: Progress, file: str, mode: str = "r", options: ReaderOptions = ReaderOptions {}) -> Reader needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Progress.open(mut p: Progress, file: str, mode: str = "r", options: ReaderOptions = ReaderOptions {}) -> Reader needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if mode != "rb" && mode != "r" && mode != "rt" { fail std.sys.io(.Invalid,file) }
     if mode == "rb" && (!options.encoding.is_empty() || !options.errors.is_empty() || options.newline.is_some()) { fail std.sys.io(.Invalid,file) }
     if mode != "rb" {
@@ -199,7 +199,7 @@ pub struct OpenOptions {
     pub pulse_style: str = "bar.pulse"
     pub disable: bool = false
 }
-pub fn open(file: str, mode: str = "r", options: OpenOptions = OpenOptions {}) -> Reader needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn open(file: str, mode: str = "r", options: OpenOptions = OpenOptions {}) -> Reader needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let description = options.description.clone()
     let bar = BarColumn { style: options.style.clone(), complete_style: options.complete_style.clone(), finished_style: options.finished_style.clone(), pulse_style: options.pulse_style.clone() }
     let columns: Vec<ColumnSpec> = []
@@ -211,7 +211,7 @@ pub fn open(file: str, mode: str = "r", options: OpenOptions = OpenOptions {}) -
     p.open(file,mode,buffering: options.buffering,encoding: options.encoding.clone(),errors: options.errors.clone(),newline: options.newline.clone(),total: options.total,description: description.clone())?
 }
 pub fn Reader.tell(r: Reader) -> u64 { r.position }
-pub fn Reader.close(mut r: Reader) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Reader.close(mut r: Reader) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if r.closed { return }
     r.closed = true
     if r.owns_display { r.progress.stop()? }
@@ -230,7 +230,7 @@ pub fn Reader.seek(mut r: Reader, offset: i64, whence: i64 = 0) -> u64 fails { s
     apply_changes(mut r.progress,id,Update { completed: .Some(target) })?
     r.position
 }
-pub fn Reader.read(mut r: Reader, size: i64 = -1) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError,rich.errors.NotRenderableError,NotFound } {
+pub fn Reader.read(mut r: Reader, size: i64 = -1) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError,rich.errors.NotRenderableError, rich.errors.MissingStyle,NotFound } {
     let start = r.position
     errdefer {
         r.position = start
@@ -297,12 +297,12 @@ priv fn Reader.block_at(r: Reader, start: u64, n: u64) -> Vec<u8> needs { std.sy
 
 pub fn Reader.writable(r: Reader) -> bool { false }
 pub fn Reader.isatty(r: Reader) -> bool { false }
-pub fn Reader.__enter__(mut r: Reader) -> view Reader from { r } needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Reader.__enter__(mut r: Reader) -> view Reader from { r } needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if !r.progress.is_started { r.progress.start()?; r.owns_display = r.progress.is_started }
     r
 }
-pub fn Reader.__exit__(mut r: Reader) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } { r.close()? }
-pub fn Reader.readinto(mut r: Reader, mut b: Vec<u8>) -> u64 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError,rich.errors.NotRenderableError,NotFound } {
+pub fn Reader.__exit__(mut r: Reader) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } { r.close()? }
+pub fn Reader.readinto(mut r: Reader, mut b: Vec<u8>) -> u64 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError,rich.errors.NotRenderableError, rich.errors.MissingStyle,NotFound } {
     let bytes = r.read(b.len().to_i64())?
     for i in 0..bytes.len() { b[i] = bytes[i] }
     bytes.len()
@@ -330,7 +330,7 @@ priv fn Reader.read_line_bytes(mut r: Reader, size: i64) -> Vec<u8> needs { std.
     }
     output
 }
-pub fn Reader.readline(mut r: Reader, size: i64 = -1) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError,rich.errors.NotRenderableError,NotFound } {
+pub fn Reader.readline(mut r: Reader, size: i64 = -1) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError,rich.errors.NotRenderableError, rich.errors.MissingStyle,NotFound } {
     let start = r.position
     errdefer {
         r.position = start
@@ -342,7 +342,7 @@ pub fn Reader.readline(mut r: Reader, size: i64 = -1) -> Vec<u8> needs { std.sys
     r.progress.advance(id,output.len().to_f64())?
     output
 }
-pub fn Reader.readlines(mut r: Reader, hint: i64 = -1) -> Vec<Vec<u8>> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError,rich.errors.NotRenderableError,NotFound } {
+pub fn Reader.readlines(mut r: Reader, hint: i64 = -1) -> Vec<Vec<u8>> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError,rich.errors.NotRenderableError, rich.errors.MissingStyle,NotFound } {
     let start = r.position
     errdefer {
         r.position = start
@@ -362,7 +362,7 @@ pub fn Reader.readlines(mut r: Reader, hint: i64 = -1) -> Vec<Vec<u8>> needs { s
     r.progress.advance(id,size.to_f64())?
     lines
 }
-pub fn Reader.read_text(mut r: Reader) -> str needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError,rich.errors.NotRenderableError,NotFound,std.Malformed,rich.errors.UnknownEncoding } {
+pub fn Reader.read_text(mut r: Reader) -> str needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError,rich.errors.NotRenderableError, rich.errors.MissingStyle,NotFound,std.Malformed,rich.errors.UnknownEncoding } {
     if r.closed { fail std.sys.io(.Invalid,"read") }
     let kind = rich._encoding.codec(r.encoding)?
     if r.position > 0 && r.position < r.length {

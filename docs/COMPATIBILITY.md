@@ -141,6 +141,14 @@ For contextual rendering, split the source at each newline and preserve any fina
 
 The ISO 8601 highlighter uses a lookahead to enforce consistent separators because Blood's regex engine rejects Python's named conditional groups. The differential cases check every capture name and offset for compact and separated timestamps and reject mixed forms.
 
+## Style lookup and errors
+
+Use `console.get_style(name)?` to resolve a theme entry or a literal style. An unknown name raises `rich.errors.MissingStyle` unless you supply a fallback such as `.Some(rich.style.Style.null())`. A theme entry applies to the whole name. A custom name followed by a modifier is valid only if the complete name is registered or parses as a literal style.
+
+Required renderer styles can raise `MissingStyle` during rendering or measurement. Inline text and markup spans permit unknown names. Printing checks markup in top-level strings before reporting a missing print style. Standalone child renderers run after this lookup.
+
+`Color.parse` accepts Unicode decimal digits in RGB components. Indexed colors require one to three ASCII digits. Blood reports invalid integer components through `ColorParseError.message`. Python raises a built-in `ValueError` for this case. The difference also affects the exception type when an invalid integer occurs inside a style definition.
+
 ## Terminal settings
 
 The `force_terminal`, `no_color` and `force_interactive` options take `Option<bool>` to distinguish a missing override from an explicit false. Use `.Some(false)` to override an environment setting. `Console.new` uses the supplied `_environ` map. Use `Console.from_environment()` with `std.sys.Stdio`, `std.sys.Env` and `std.sys.Tty` to read the host environment and measure the terminal. The console takes a snapshot at construction. After a resize, call `set_size` or construct a new console. `is_interactive()` also checks `TTY_INTERACTIVE`, independently of color support.
@@ -229,9 +237,9 @@ impl rich.console.RichCast<rich.text.Text> for Greeting {
 }
 ```
 
-When implementing the render protocol manually, declare `fails { rich.errors.MarkupError, rich.errors.NotRenderableError }` on the render and measurement methods. Blood requires implementations to match the trait’s full list of errors.
+When implementing the render protocol manually, declare `fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle }` on the render and measurement methods. Blood requires implementations to match the trait’s full list of errors.
 
-Pass `Greeting { name: "Ada" }` directly to `console.print` or `rich.panel.Panel.fit`. The compiler generates the three render methods from the conversion. Python attribute discovery has no runtime counterpart in Blood, so a type that synthesizes attributes dynamically must supply an explicit representation.
+Pass `Greeting { name: "Ada" }` directly to `console.print` or `rich.panel.Panel.fit`. The compiler generates the render methods and conversion type from the conversion. Python attribute discovery has no runtime counterpart in Blood, so a type that synthesizes attributes dynamically must supply an explicit representation.
 
 The three internal method resolution order helpers use `rich._inspect.TypeInfo` for a class and its ordered ancestors. Strings, 64-bit numbers, booleans, vectors and string-keyed maps expose their built-in equivalents. For a custom value, implement `TypeHierarchy.class_info` and supply the linearized ancestors, excluding the class itself. The helper adds `builtins.object` when absent.
 

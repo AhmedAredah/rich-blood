@@ -11,10 +11,10 @@ pub fn derive_renderable(schema: std.meta.Schema) -> std.meta.DerivePlan {
     let seen = schema.uses[3]
     let cycle = schema.uses[4]
     let cast = schema.uses[5]
-    let methods: Vec<str> = ["__rich_console__","__rich_measure__","render_segments","print_item"]
+    let methods: Vec<str> = ["__rich_console__","__rich_measure__","render_segments","print_item","validate_print"]
     let outputs: Vec<std.meta.ImplFn> = []
     for i in 0..methods.len() {
-        let convert = schema.uses[if i == 3 { 6u64 } else { i }]
+        let convert = schema.uses[if i >= 3 { i+3 } else { i }]
         let body = quote {
             if $seen($options,$name) {
                 $convert($cycle($value,$name),$console,$options,$name)?
@@ -52,7 +52,7 @@ pub fn fallback<R,T: RichCast<R>>(value: T, name: str) -> rich.text.Text {
     rich.text.Text.new("<$short>")
 }
 
-pub fn cast_text<R: ConsoleRenderable>(inner: R, console: Console, options: ConsoleOptions, name: str) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn cast_text<R: ConsoleRenderable>(inner: R, console: Console, options: ConsoleOptions, name: str) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if options.cast_end.is_none() && (repeated(options,name) || inner.render_kind() is .Fallback) { fail rich.errors.NotRenderableError { message: "Unable to render the result of $name.__rich__" } }
     let text = inner.__rich_console__(console,next_cast(inner,options,name))?
     if inner.uses_print_end() {
@@ -60,10 +60,13 @@ pub fn cast_text<R: ConsoleRenderable>(inner: R, console: Console, options: Cons
     }
     text
 }
-pub fn cast_item<R: ConsoleRenderable>(inner: R, console: Console, options: ConsoleOptions, name: str) -> (rich.text.Text,bool) fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn cast_validate<R: ConsoleRenderable>(inner: R, console: Console, options: ConsoleOptions, name: str) fails { rich.errors.MarkupError } {
+    inner.validate_print(console,next_cast(inner,options,name))?
+}
+pub fn cast_item<R: ConsoleRenderable>(inner: R, console: Console, options: ConsoleOptions, name: str) -> (rich.text.Text,bool) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     inner.print_item(console,next_cast(inner,options,name))?
 }
-pub fn cast_measure<R: ConsoleRenderable>(inner: R, console: Console, options: ConsoleOptions, name: str) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn cast_measure<R: ConsoleRenderable>(inner: R, console: Console, options: ConsoleOptions, name: str) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if options.cast_end.is_some() && inner.uses_print_end() {
         let text = inner.__rich_console__(console,next_cast(inner,options,name))?
         return text.measure_content(console,options)
@@ -72,7 +75,7 @@ pub fn cast_measure<R: ConsoleRenderable>(inner: R, console: Console, options: C
     if inner.render_kind() is .Fallback { fail rich.errors.NotRenderableError { message: "Unable to measure the result of $name.__rich__" } }
     inner.__rich_measure__(console,next_cast(inner,options,name))?
 }
-pub fn cast_segments<R: ConsoleRenderable>(inner: R, console: Console, options: ConsoleOptions, name: str) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn cast_segments<R: ConsoleRenderable>(inner: R, console: Console, options: ConsoleOptions, name: str) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if repeated(options,name) || inner.render_kind() is .Fallback { fail rich.errors.NotRenderableError { message: "Unable to render the result of $name.__rich__" } }
     inner.render_segments(console,next_cast(inner,options,name))?
 }

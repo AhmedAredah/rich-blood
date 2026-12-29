@@ -19,10 +19,10 @@ priv fn gradient(hue: f64, light: f64) -> str {
     rgb.hex()
 }
 impl rich.console.ConsoleRenderable for ColorBox {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         rich.measure.Measurement { minimum: 1, maximum: options.max_width.to_i64() }
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let text = rich.text.Text {}
         for y in 0..5 {
             if y != 0 { text.append("\n") }
@@ -107,7 +107,7 @@ pub fn make_test_card() -> rich.table.Table {
     table
 }
 
-pub fn run() needs { std.sys.Stdio,std.sys.Env,std.sys.Tty } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn run() needs { std.sys.Stdio,std.sys.Env,std.sys.Tty } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let console = rich.console.Console.from_environment()
     let card = make_test_card()
     let benchmark = rich.console.Console.new(width: console.width,force_terminal: .Some(true))
@@ -138,6 +138,6 @@ test "feature card covers nine sections and a five line color ramp" {
 }
 
 namespace rich.demo
-pub fn main() needs { std.sys.Stdio,std.sys.Env,std.sys.Tty } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn main() needs { std.sys.Stdio,std.sys.Env,std.sys.Tty } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     rich.__main__.run()?
 }

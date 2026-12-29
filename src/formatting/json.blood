@@ -147,10 +147,10 @@ impl rich.console.RichCast<rich.text.Text> for JSON {
     fn __rich__(json: Self) -> rich.text.Text { json.text.clone() }
 }
 impl rich.console.ConsoleRenderable for JSON {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         value.text.measure_content(console,options)
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         value.text.clone()
     }
 }
@@ -286,7 +286,7 @@ pub struct PrintJSONOptions {
     pub r#default: Option<fn(rich.json.CustomValue) -> std.json.Value> = .None
     pub sort_keys: bool = false
 }
-pub fn Console.print_json(mut c: Console, json: Option<str> = .None, options: PrintJSONOptions = PrintJSONOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, std.json.Bad, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn Console.print_json(mut c: Console, json: Option<str> = .None, options: PrintJSONOptions = PrintJSONOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, std.json.Bad, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let config = rich.json.JSONOptions { indent: options.indent.clone(), highlight: options.highlight, skip_keys: options.skip_keys, ensure_ascii: options.ensure_ascii, check_circular: options.check_circular, allow_nan: options.allow_nan, r#default: options.r#default, sort_keys: options.sort_keys }
     let value = if json is .Some(source) { rich.json.JSON.new(source,config)? }
         else { rich.json.JSON.from_data(options.data,config)? }
@@ -294,7 +294,7 @@ pub fn Console.print_json(mut c: Console, json: Option<str> = .None, options: Pr
 }
 
 namespace rich
-pub fn print_json(json: Option<str> = .None, options: rich.console.PrintJSONOptions = rich.console.PrintJSONOptions {}) needs { std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, std.json.Bad, rich.errors.MarkupError, rich.errors.NotRenderableError } {
+pub fn print_json(json: Option<str> = .None, options: rich.console.PrintJSONOptions = rich.console.PrintJSONOptions {}) needs { std.sys.Stdio, rich.ConsoleState } fails { std.sys.IoError, std.json.Bad, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let c = get_console()
     c.print_json(json,options)?
     ConsoleState.save(c)

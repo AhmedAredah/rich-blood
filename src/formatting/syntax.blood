@@ -325,7 +325,7 @@ priv fn number_width(value: Syntax) -> u64 {
 }
 
 impl rich.console.ConsoleRenderable for Syntax {
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let pad = rich.padding.Padding.unpack(value.padding) ?? (0,0,0,0)
         let numbers = number_width(value)
         let width = numbers + pad.1 + pad.3
@@ -338,7 +338,7 @@ impl rich.console.ConsoleRenderable for Syntax {
         }
         rich.measure.Measurement { minimum: numbers.to_i64(), maximum: width.to_i64() }
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let theme = Syntax.get_theme(value.theme)
         let text = highlight_code(value,value.code,.None,theme,true)
         if value.indent_guides && !options.ascii_only() {

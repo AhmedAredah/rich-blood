@@ -91,10 +91,10 @@ pub fn Control.segment(control: Control) -> rich.segment.Segment {
 }
 impl rich.console.ConsoleRenderable for Control {
     fn has_controls(value: Self) -> bool { true }
-    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         [value.segment()]
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         rich.text.Text { plain: if options.is_terminal && !(console.legacy_windows && console.color_system.is_empty()) { value.text.clone() } else { "" }, end: "" }
     }
 }
