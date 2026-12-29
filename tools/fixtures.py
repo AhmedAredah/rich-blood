@@ -112,9 +112,9 @@ for n, data in enumerate([b"a\xff\n", b"hi'\x00", b"'\"\\\t\n\r", b"", b"\x80\x7
 end()
 
 group("nested containers and separator widths")
-nested = (["世", "x"], (1, True), ["é", "中"])
+nested = (["Ａ", "x"], (1, True), ["é", "Ｗ"])
 lines.append(
-    '    let nested: (Vec<str>,(i64,bool),Vec<str>) = (["世","x"],(1i64,true),["é","中"])'
+    '    let nested: (Vec<str>,(i64,bool),Vec<str>) = (["Ａ","x"],(1i64,true),["é","Ｗ"])'
 )
 for width in range(9, 23):
     eq(f"rich.pretty.pretty_repr(nested,{width})", pretty_repr(nested, max_width=width))
@@ -359,7 +359,7 @@ for n, (method, args) in enumerate(
         ("bell", ()),
         ("home", ()),
         ("clear", ()),
-        ("title", ("Hello 界",)),
+        ("title", ("Hello Ｂ",)),
         ("show_cursor", (True,)),
         ("show_cursor", (False,)),
         ("alt_screen", (True,)),
@@ -486,7 +486,7 @@ for s in [
     "",
     "abc",
     "😽😽",
-    "a中b",
+    "aＷb",
     "a\u0301",
     "👩‍🔧",
     "ภาษาไทย",
@@ -520,7 +520,7 @@ for version in (
 ):
     table = load(version)
     eq(f"rich.cells.resolve_version({q(version)})", table.unicode_version)
-    for sample in ["©️", "👋", "🚀", "🫠", "🧑‍🚀", "界"]:
+    for sample in ["©️", "👋", "🚀", "🫠", "🧑‍🚀", "Ｂ"]:
         eq(
             f"rich.cells.cell_len({q(sample)}, {q(version)})",
             cells.cell_len(sample, version),
@@ -544,7 +544,7 @@ for i, (sample, spans, total) in enumerate(
         eq(f"split{i}.0[{j}].start", start)
         eq(f"split{i}.0[{j}].end", stop)
         eq(f"split{i}.0[{j}].width", width)
-for char in ["\0", "\u200d", "a", "💩", chr(918000), "\U000f024d", "界", "\u00ad", "─"]:
+for char in ["\0", "\u200d", "a", "💩", chr(918000), "\U000f024d", "Ｂ", "\u00ad", "─"]:
     eq(
         f"rich.cells.get_character_cell_size({q(char)})?",
         cells.get_character_cell_size(char),
@@ -655,8 +655,8 @@ end()
 from rich.text import Text
 
 group("scalar indexing and slices")
-sample = Text.from_markup("[red]A世[/]é", style="blue")
-lines.append('    let sample = rich.text.Text.from_markup("[red]A世[/]é","blue")?')
+sample = Text.from_markup("[red]AＡ[/]é", style="blue")
+lines.append('    let sample = rich.text.Text.from_markup("[red]AＡ[/]é","blue")?')
 for i, index in enumerate(
     [1, -2, slice(0, 2), slice(None, -1), slice(-1, None), slice(2, 1), slice(-99, 99)]
 ):
@@ -759,7 +759,7 @@ for event in [
     'action("a,b", ",")',
     r"action('one\ntwo\tthree')",
     r"action('\x41\u03a9\U0001f680\101')",
-    r"action('it\'s', 'café界')",
+    r"action('it\'s', 'caféＢ')",
     r"action('x\\y')",
     "action(0xf,-4.00,+9,1_234,1e2)",
     "a(0b11, 0o17, -0, 0x_A)",
@@ -800,7 +800,19 @@ for event in [
             "ignore", category=SyntaxWarning, message=r".*invalid escape sequence.*"
         )
         expected = render(tag).spans[0].style.meta["@click"]
-    eq(f"rich.markup.render({q(tag)})?.spans[0].meta[0].value", repr(expected))
+    expression = f"rich.markup.render({q(tag)})?.spans[0].meta[0].value"
+    if "CJK UNIFIED IDEOGRAPH-" in event:
+        lines.extend(
+            [
+                "    let scalars: Vec<u64> = []",
+                f"    for ch in {expression}.chars() {{ scalars.push(ch.to_u64()) }}",
+            ]
+        )
+        eq("scalars.len()", len(repr(expected)))
+        for index, char in enumerate(repr(expected)):
+            eq(f"scalars[{index}]", ord(char))
+    else:
+        eq(expression, repr(expected))
 for event in [
     "bad(name)",
     "a(42,\n3)",
@@ -1318,12 +1330,12 @@ console = Console(
 for i, span_style in enumerate(
     ["red", "not bold", "bogus", "on red", "blue", "red bold"]
 ):
-    sample = Text("x界éab", "bold")
+    sample = Text("xＢéab", "bold")
     sample.stylize(span_style, 2, 4)
     sample.stylize("blue", 1, 3)
     lines.extend(
         [
-            f'    let sample{i} = rich.text.Text.new("x界éab","bold")',
+            f'    let sample{i} = rich.text.Text.new("xＢéab","bold")',
             f"    sample{i}.stylize({q(span_style)},2,.Some(4))",
             f'    sample{i}.stylize("blue",1,.Some(3))',
             f"    let segments{i} = sample{i}.render(c)",
@@ -1877,7 +1889,7 @@ for i, (sample, words) in enumerate(
         ("aéc", []),
         ("aéc", ["", "a"]),
         ("aéc", ["a", ""]),
-        ("界 café ab", ["é", "b", "界"]),
+        ("Ｂ café ab", ["é", "b", "Ｂ"]),
     ]
 ):
     text = Text(sample)
@@ -2016,7 +2028,7 @@ for i, value in enumerate(
         "rgb(1,2,\x1e3)",
         "rgb(256,,3)",
         "rgb()",
-        "未知",
+        "unknown-color",
     ]
 ):
     try:
@@ -2070,7 +2082,7 @@ for width in (4, 8, 18):
         "abcde12345",
         "[red]Hello[/] world",
         "a\tb",
-        "中中中中",
+        "ＷＷＷＷ",
         "a   b  ",
         "",
     ]:
@@ -2095,7 +2107,7 @@ group("tab stops preserve styling across wide characters and lines")
 for i, markup in enumerate(
     (
         "[bold]a\tb[/]",
-        "[red]界\t[/]x",
+        "[red]Ｂ\t[/]x",
         "foo[green]\t[/]",
         "[blue]a\tb\n\tc[/]",
         "a\t[italic]b\t[/]c",
@@ -2115,7 +2127,7 @@ end()
 for index, markup in enumerate(
     (
         "[bold]abc def[/] gh",
-        "a[green]中🙂[/] x",
+        "a[green]Ｗ🙂[/] x",
         "[red]longword[/] and [blue]more[/]",
         "ab\n\n[magenta]cd[/]\n",
     )
@@ -2260,7 +2272,7 @@ for message, keywords, native in [
         'no_wrap: .Some(true),overflow: "ellipsis"',
     ),
     ("abcdefgh", {"new_line_start": True}, "new_line_start: true"),
-    ("abcd界", {"overflow": "ignore"}, 'overflow: "ignore"'),
+    ("abcdＢ", {"overflow": "ignore"}, 'overflow: "ignore"'),
     ("[bold]abcde[/]", {"end": "!"}, 'end: "!"'),
     ("abcd", {"end": "!"}, 'end: "!"'),
     (

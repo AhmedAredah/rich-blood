@@ -90,23 +90,23 @@ test "reference nonprinting Unicode strings and bytes" {
 }
 
 test "reference nested containers and separator widths" {
-    let nested: (Vec<str>,(i64,bool),Vec<str>) = (["世","x"],(1i64,true),["é","中"])
-    assert rich.pretty.pretty_repr(nested,9) == "(\n    [\n        '世',\n        'x'\n    ],\n    (\n        1,\n        True\n    ),\n    [\n        'é',\n        '中'\n    ]\n)"
-    assert rich.pretty.pretty_repr(nested,10) == "(\n    [\n        '世',\n        'x'\n    ],\n    (\n        1,\n        True\n    ),\n    [\n        'é',\n        '中'\n    ]\n)"
-    assert rich.pretty.pretty_repr(nested,11) == "(\n    [\n        '世',\n        'x'\n    ],\n    (\n        1,\n        True\n    ),\n    [\n        'é',\n        '中'\n    ]\n)"
-    assert rich.pretty.pretty_repr(nested,12) == "(\n    [\n        '世',\n        'x'\n    ],\n    (\n        1,\n        True\n    ),\n    [\n        'é',\n        '中'\n    ]\n)"
-    assert rich.pretty.pretty_repr(nested,13) == "(\n    [\n        '世',\n        'x'\n    ],\n    (\n        1,\n        True\n    ),\n    [\n        'é',\n        '中'\n    ]\n)"
-    assert rich.pretty.pretty_repr(nested,14) == "(\n    [\n        '世',\n        'x'\n    ],\n    (\n        1,\n        True\n    ),\n    [\n        'é',\n        '中'\n    ]\n)"
-    assert rich.pretty.pretty_repr(nested,15) == "(\n    [\n        '世',\n        'x'\n    ],\n    (1, True),\n    [\n        'é',\n        '中'\n    ]\n)"
-    assert rich.pretty.pretty_repr(nested,16) == "(\n    [\n        '世',\n        'x'\n    ],\n    (1, True),\n    [\n        'é',\n        '中'\n    ]\n)"
-    assert rich.pretty.pretty_repr(nested,17) == "(\n    ['世', 'x'],\n    (1, True),\n    ['é', '中']\n)"
-    assert rich.pretty.pretty_repr(nested,18) == "(\n    ['世', 'x'],\n    (1, True),\n    ['é', '中']\n)"
-    assert rich.pretty.pretty_repr(nested,19) == "(\n    ['世', 'x'],\n    (1, True),\n    ['é', '中']\n)"
-    assert rich.pretty.pretty_repr(nested,20) == "(\n    ['世', 'x'],\n    (1, True),\n    ['é', '中']\n)"
-    assert rich.pretty.pretty_repr(nested,21) == "(\n    ['世', 'x'],\n    (1, True),\n    ['é', '中']\n)"
-    assert rich.pretty.pretty_repr(nested,22) == "(\n    ['世', 'x'],\n    (1, True),\n    ['é', '中']\n)"
-    assert rich.pretty.pretty_repr(nested) == "(['世', 'x'], (1, True), ['é', '中'])"
-    assert rich.pretty.pretty_repr(nested,80,4,.Some(2)) == "(['世', 'x'], (1, True), ... +1)"
+    let nested: (Vec<str>,(i64,bool),Vec<str>) = (["Ａ","x"],(1i64,true),["é","Ｗ"])
+    assert rich.pretty.pretty_repr(nested,9) == "(\n    [\n        'Ａ',\n        'x'\n    ],\n    (\n        1,\n        True\n    ),\n    [\n        'é',\n        'Ｗ'\n    ]\n)"
+    assert rich.pretty.pretty_repr(nested,10) == "(\n    [\n        'Ａ',\n        'x'\n    ],\n    (\n        1,\n        True\n    ),\n    [\n        'é',\n        'Ｗ'\n    ]\n)"
+    assert rich.pretty.pretty_repr(nested,11) == "(\n    [\n        'Ａ',\n        'x'\n    ],\n    (\n        1,\n        True\n    ),\n    [\n        'é',\n        'Ｗ'\n    ]\n)"
+    assert rich.pretty.pretty_repr(nested,12) == "(\n    [\n        'Ａ',\n        'x'\n    ],\n    (\n        1,\n        True\n    ),\n    [\n        'é',\n        'Ｗ'\n    ]\n)"
+    assert rich.pretty.pretty_repr(nested,13) == "(\n    [\n        'Ａ',\n        'x'\n    ],\n    (\n        1,\n        True\n    ),\n    [\n        'é',\n        'Ｗ'\n    ]\n)"
+    assert rich.pretty.pretty_repr(nested,14) == "(\n    [\n        'Ａ',\n        'x'\n    ],\n    (\n        1,\n        True\n    ),\n    [\n        'é',\n        'Ｗ'\n    ]\n)"
+    assert rich.pretty.pretty_repr(nested,15) == "(\n    [\n        'Ａ',\n        'x'\n    ],\n    (1, True),\n    [\n        'é',\n        'Ｗ'\n    ]\n)"
+    assert rich.pretty.pretty_repr(nested,16) == "(\n    [\n        'Ａ',\n        'x'\n    ],\n    (1, True),\n    [\n        'é',\n        'Ｗ'\n    ]\n)"
+    assert rich.pretty.pretty_repr(nested,17) == "(\n    ['Ａ', 'x'],\n    (1, True),\n    ['é', 'Ｗ']\n)"
+    assert rich.pretty.pretty_repr(nested,18) == "(\n    ['Ａ', 'x'],\n    (1, True),\n    ['é', 'Ｗ']\n)"
+    assert rich.pretty.pretty_repr(nested,19) == "(\n    ['Ａ', 'x'],\n    (1, True),\n    ['é', 'Ｗ']\n)"
+    assert rich.pretty.pretty_repr(nested,20) == "(\n    ['Ａ', 'x'],\n    (1, True),\n    ['é', 'Ｗ']\n)"
+    assert rich.pretty.pretty_repr(nested,21) == "(\n    ['Ａ', 'x'],\n    (1, True),\n    ['é', 'Ｗ']\n)"
+    assert rich.pretty.pretty_repr(nested,22) == "(\n    ['Ａ', 'x'],\n    (1, True),\n    ['é', 'Ｗ']\n)"
+    assert rich.pretty.pretty_repr(nested) == "(['Ａ', 'x'], (1, True), ['é', 'Ｗ'])"
+    assert rich.pretty.pretty_repr(nested,80,4,.Some(2)) == "(['Ａ', 'x'], (1, True), ... +1)"
     assert rich.pretty.pretty_repr(nested,80,4,.None,.None,.Some(1)) == "([...], (...), [...])"
     assert rich.pretty.Node {}.iter_tokens().len() == 0
     let root = rich.pretty.traverse(nested)
@@ -408,15 +408,15 @@ test "reference control text and segment metadata" {
     assert rich.segment.Segment.filter_control([control2.clone()],true).len() == 1
     assert control2.control[0].code is .CLEAR
     assert control2.control[0].parameters.len() == 0
-    let control3 = rich.control.Control.title("Hello 界").segment()
-    assert control3.text == "\x1b]0;Hello 界\x07"
-    assert rich.repr.auto("Segment",control3,false) == "Segment('\\x1b]0;Hello 界\\x07', None, [(<ControlType.SET_WINDOW_TITLE: 16>, 'Hello 界')])"
+    let control3 = rich.control.Control.title("Hello Ｂ").segment()
+    assert control3.text == "\x1b]0;Hello Ｂ\x07"
+    assert rich.repr.auto("Segment",control3,false) == "Segment('\\x1b]0;Hello Ｂ\\x07', None, [(<ControlType.SET_WINDOW_TITLE: 16>, 'Hello Ｂ')])"
     assert control3.control.len() == 1
     assert control3.is_control() == true
     assert rich.segment.Segment.filter_control([control3.clone()],true).len() == 1
     assert control3.control[0].code is .SET_WINDOW_TITLE
     assert control3.control[0].parameters.len() == 1
-    assert control3.control[0].parameters[0] == "Hello 界"
+    assert control3.control[0].parameters[0] == "Hello Ｂ"
     let control4 = rich.control.Control.show_cursor(true).segment()
     assert control4.text == "\x1b[?25h"
     assert rich.repr.auto("Segment",control4,false) == "Segment('\\x1b[?25h', None, [(<ControlType.SHOW_CURSOR: 5>,)])"
@@ -672,12 +672,12 @@ test "reference cell width and clipping" {
     assert rich.cells.set_cell_size("😽😽", 2, "auto") == "😽"
     assert rich.cells.set_cell_size("😽😽", 3, "auto") == "😽 "
     assert rich.cells.set_cell_size("😽😽", 6, "auto") == "😽😽  "
-    assert rich.cells.cell_len("a中b", "auto") == 4
-    assert rich.cells.set_cell_size("a中b", 0, "auto") == ""
-    assert rich.cells.set_cell_size("a中b", 1, "auto") == "a"
-    assert rich.cells.set_cell_size("a中b", 2, "auto") == "a "
-    assert rich.cells.set_cell_size("a中b", 3, "auto") == "a中"
-    assert rich.cells.set_cell_size("a中b", 6, "auto") == "a中b  "
+    assert rich.cells.cell_len("aＷb", "auto") == 4
+    assert rich.cells.set_cell_size("aＷb", 0, "auto") == ""
+    assert rich.cells.set_cell_size("aＷb", 1, "auto") == "a"
+    assert rich.cells.set_cell_size("aＷb", 2, "auto") == "a "
+    assert rich.cells.set_cell_size("aＷb", 3, "auto") == "aＷ"
+    assert rich.cells.set_cell_size("aＷb", 6, "auto") == "aＷb  "
     assert rich.cells.cell_len("á", "auto") == 1
     assert rich.cells.set_cell_size("á", 0, "auto") == ""
     assert rich.cells.set_cell_size("á", 1, "auto") == "á"
@@ -735,210 +735,210 @@ test "reference Unicode versions and width table selection" {
     assert rich.cells.cell_len("🚀", "4.1.0") == 1
     assert rich.cells.cell_len("🫠", "4.1.0") == 1
     assert rich.cells.cell_len("🧑‍🚀", "4.1.0") == 1
-    assert rich.cells.cell_len("界", "4.1.0") == 2
+    assert rich.cells.cell_len("Ｂ", "4.1.0") == 2
     assert rich.cells.resolve_version("5.0.0") == "5.0.0"
     assert rich.cells.cell_len("©️", "5.0.0") == 2
     assert rich.cells.cell_len("👋", "5.0.0") == 1
     assert rich.cells.cell_len("🚀", "5.0.0") == 1
     assert rich.cells.cell_len("🫠", "5.0.0") == 1
     assert rich.cells.cell_len("🧑‍🚀", "5.0.0") == 1
-    assert rich.cells.cell_len("界", "5.0.0") == 2
+    assert rich.cells.cell_len("Ｂ", "5.0.0") == 2
     assert rich.cells.resolve_version("5.1.0") == "5.1.0"
     assert rich.cells.cell_len("©️", "5.1.0") == 2
     assert rich.cells.cell_len("👋", "5.1.0") == 1
     assert rich.cells.cell_len("🚀", "5.1.0") == 1
     assert rich.cells.cell_len("🫠", "5.1.0") == 1
     assert rich.cells.cell_len("🧑‍🚀", "5.1.0") == 1
-    assert rich.cells.cell_len("界", "5.1.0") == 2
+    assert rich.cells.cell_len("Ｂ", "5.1.0") == 2
     assert rich.cells.resolve_version("5.2.0") == "5.2.0"
     assert rich.cells.cell_len("©️", "5.2.0") == 2
     assert rich.cells.cell_len("👋", "5.2.0") == 1
     assert rich.cells.cell_len("🚀", "5.2.0") == 1
     assert rich.cells.cell_len("🫠", "5.2.0") == 1
     assert rich.cells.cell_len("🧑‍🚀", "5.2.0") == 1
-    assert rich.cells.cell_len("界", "5.2.0") == 2
+    assert rich.cells.cell_len("Ｂ", "5.2.0") == 2
     assert rich.cells.resolve_version("6.0.0") == "6.0.0"
     assert rich.cells.cell_len("©️", "6.0.0") == 2
     assert rich.cells.cell_len("👋", "6.0.0") == 1
     assert rich.cells.cell_len("🚀", "6.0.0") == 1
     assert rich.cells.cell_len("🫠", "6.0.0") == 1
     assert rich.cells.cell_len("🧑‍🚀", "6.0.0") == 1
-    assert rich.cells.cell_len("界", "6.0.0") == 2
+    assert rich.cells.cell_len("Ｂ", "6.0.0") == 2
     assert rich.cells.resolve_version("6.1.0") == "6.1.0"
     assert rich.cells.cell_len("©️", "6.1.0") == 2
     assert rich.cells.cell_len("👋", "6.1.0") == 1
     assert rich.cells.cell_len("🚀", "6.1.0") == 1
     assert rich.cells.cell_len("🫠", "6.1.0") == 1
     assert rich.cells.cell_len("🧑‍🚀", "6.1.0") == 1
-    assert rich.cells.cell_len("界", "6.1.0") == 2
+    assert rich.cells.cell_len("Ｂ", "6.1.0") == 2
     assert rich.cells.resolve_version("6.2.0") == "6.2.0"
     assert rich.cells.cell_len("©️", "6.2.0") == 2
     assert rich.cells.cell_len("👋", "6.2.0") == 1
     assert rich.cells.cell_len("🚀", "6.2.0") == 1
     assert rich.cells.cell_len("🫠", "6.2.0") == 1
     assert rich.cells.cell_len("🧑‍🚀", "6.2.0") == 1
-    assert rich.cells.cell_len("界", "6.2.0") == 2
+    assert rich.cells.cell_len("Ｂ", "6.2.0") == 2
     assert rich.cells.resolve_version("6.3.0") == "6.3.0"
     assert rich.cells.cell_len("©️", "6.3.0") == 2
     assert rich.cells.cell_len("👋", "6.3.0") == 1
     assert rich.cells.cell_len("🚀", "6.3.0") == 1
     assert rich.cells.cell_len("🫠", "6.3.0") == 1
     assert rich.cells.cell_len("🧑‍🚀", "6.3.0") == 1
-    assert rich.cells.cell_len("界", "6.3.0") == 2
+    assert rich.cells.cell_len("Ｂ", "6.3.0") == 2
     assert rich.cells.resolve_version("7.0.0") == "7.0.0"
     assert rich.cells.cell_len("©️", "7.0.0") == 2
     assert rich.cells.cell_len("👋", "7.0.0") == 1
     assert rich.cells.cell_len("🚀", "7.0.0") == 1
     assert rich.cells.cell_len("🫠", "7.0.0") == 1
     assert rich.cells.cell_len("🧑‍🚀", "7.0.0") == 1
-    assert rich.cells.cell_len("界", "7.0.0") == 2
+    assert rich.cells.cell_len("Ｂ", "7.0.0") == 2
     assert rich.cells.resolve_version("8.0.0") == "8.0.0"
     assert rich.cells.cell_len("©️", "8.0.0") == 2
     assert rich.cells.cell_len("👋", "8.0.0") == 1
     assert rich.cells.cell_len("🚀", "8.0.0") == 1
     assert rich.cells.cell_len("🫠", "8.0.0") == 1
     assert rich.cells.cell_len("🧑‍🚀", "8.0.0") == 1
-    assert rich.cells.cell_len("界", "8.0.0") == 2
+    assert rich.cells.cell_len("Ｂ", "8.0.0") == 2
     assert rich.cells.resolve_version("9.0.0") == "9.0.0"
     assert rich.cells.cell_len("©️", "9.0.0") == 2
     assert rich.cells.cell_len("👋", "9.0.0") == 2
     assert rich.cells.cell_len("🚀", "9.0.0") == 2
     assert rich.cells.cell_len("🫠", "9.0.0") == 1
     assert rich.cells.cell_len("🧑‍🚀", "9.0.0") == 1
-    assert rich.cells.cell_len("界", "9.0.0") == 2
+    assert rich.cells.cell_len("Ｂ", "9.0.0") == 2
     assert rich.cells.resolve_version("10.0.0") == "10.0.0"
     assert rich.cells.cell_len("©️", "10.0.0") == 2
     assert rich.cells.cell_len("👋", "10.0.0") == 2
     assert rich.cells.cell_len("🚀", "10.0.0") == 2
     assert rich.cells.cell_len("🫠", "10.0.0") == 1
     assert rich.cells.cell_len("🧑‍🚀", "10.0.0") == 2
-    assert rich.cells.cell_len("界", "10.0.0") == 2
+    assert rich.cells.cell_len("Ｂ", "10.0.0") == 2
     assert rich.cells.resolve_version("11.0.0") == "11.0.0"
     assert rich.cells.cell_len("©️", "11.0.0") == 2
     assert rich.cells.cell_len("👋", "11.0.0") == 2
     assert rich.cells.cell_len("🚀", "11.0.0") == 2
     assert rich.cells.cell_len("🫠", "11.0.0") == 1
     assert rich.cells.cell_len("🧑‍🚀", "11.0.0") == 2
-    assert rich.cells.cell_len("界", "11.0.0") == 2
+    assert rich.cells.cell_len("Ｂ", "11.0.0") == 2
     assert rich.cells.resolve_version("12.0.0") == "12.0.0"
     assert rich.cells.cell_len("©️", "12.0.0") == 2
     assert rich.cells.cell_len("👋", "12.0.0") == 2
     assert rich.cells.cell_len("🚀", "12.0.0") == 2
     assert rich.cells.cell_len("🫠", "12.0.0") == 1
     assert rich.cells.cell_len("🧑‍🚀", "12.0.0") == 2
-    assert rich.cells.cell_len("界", "12.0.0") == 2
+    assert rich.cells.cell_len("Ｂ", "12.0.0") == 2
     assert rich.cells.resolve_version("12.1.0") == "12.1.0"
     assert rich.cells.cell_len("©️", "12.1.0") == 2
     assert rich.cells.cell_len("👋", "12.1.0") == 2
     assert rich.cells.cell_len("🚀", "12.1.0") == 2
     assert rich.cells.cell_len("🫠", "12.1.0") == 1
     assert rich.cells.cell_len("🧑‍🚀", "12.1.0") == 2
-    assert rich.cells.cell_len("界", "12.1.0") == 2
+    assert rich.cells.cell_len("Ｂ", "12.1.0") == 2
     assert rich.cells.resolve_version("13.0.0") == "13.0.0"
     assert rich.cells.cell_len("©️", "13.0.0") == 2
     assert rich.cells.cell_len("👋", "13.0.0") == 2
     assert rich.cells.cell_len("🚀", "13.0.0") == 2
     assert rich.cells.cell_len("🫠", "13.0.0") == 1
     assert rich.cells.cell_len("🧑‍🚀", "13.0.0") == 2
-    assert rich.cells.cell_len("界", "13.0.0") == 2
+    assert rich.cells.cell_len("Ｂ", "13.0.0") == 2
     assert rich.cells.resolve_version("14.0.0") == "14.0.0"
     assert rich.cells.cell_len("©️", "14.0.0") == 2
     assert rich.cells.cell_len("👋", "14.0.0") == 2
     assert rich.cells.cell_len("🚀", "14.0.0") == 2
     assert rich.cells.cell_len("🫠", "14.0.0") == 2
     assert rich.cells.cell_len("🧑‍🚀", "14.0.0") == 2
-    assert rich.cells.cell_len("界", "14.0.0") == 2
+    assert rich.cells.cell_len("Ｂ", "14.0.0") == 2
     assert rich.cells.resolve_version("15.0.0") == "15.0.0"
     assert rich.cells.cell_len("©️", "15.0.0") == 2
     assert rich.cells.cell_len("👋", "15.0.0") == 2
     assert rich.cells.cell_len("🚀", "15.0.0") == 2
     assert rich.cells.cell_len("🫠", "15.0.0") == 2
     assert rich.cells.cell_len("🧑‍🚀", "15.0.0") == 2
-    assert rich.cells.cell_len("界", "15.0.0") == 2
+    assert rich.cells.cell_len("Ｂ", "15.0.0") == 2
     assert rich.cells.resolve_version("15.1.0") == "15.1.0"
     assert rich.cells.cell_len("©️", "15.1.0") == 2
     assert rich.cells.cell_len("👋", "15.1.0") == 2
     assert rich.cells.cell_len("🚀", "15.1.0") == 2
     assert rich.cells.cell_len("🫠", "15.1.0") == 2
     assert rich.cells.cell_len("🧑‍🚀", "15.1.0") == 2
-    assert rich.cells.cell_len("界", "15.1.0") == 2
+    assert rich.cells.cell_len("Ｂ", "15.1.0") == 2
     assert rich.cells.resolve_version("16.0.0") == "16.0.0"
     assert rich.cells.cell_len("©️", "16.0.0") == 2
     assert rich.cells.cell_len("👋", "16.0.0") == 2
     assert rich.cells.cell_len("🚀", "16.0.0") == 2
     assert rich.cells.cell_len("🫠", "16.0.0") == 2
     assert rich.cells.cell_len("🧑‍🚀", "16.0.0") == 2
-    assert rich.cells.cell_len("界", "16.0.0") == 2
+    assert rich.cells.cell_len("Ｂ", "16.0.0") == 2
     assert rich.cells.resolve_version("17.0.0") == "17.0.0"
     assert rich.cells.cell_len("©️", "17.0.0") == 2
     assert rich.cells.cell_len("👋", "17.0.0") == 2
     assert rich.cells.cell_len("🚀", "17.0.0") == 2
     assert rich.cells.cell_len("🫠", "17.0.0") == 2
     assert rich.cells.cell_len("🧑‍🚀", "17.0.0") == 2
-    assert rich.cells.cell_len("界", "17.0.0") == 2
+    assert rich.cells.cell_len("Ｂ", "17.0.0") == 2
     assert rich.cells.resolve_version("3.0") == "4.1.0"
     assert rich.cells.cell_len("©️", "3.0") == 2
     assert rich.cells.cell_len("👋", "3.0") == 1
     assert rich.cells.cell_len("🚀", "3.0") == 1
     assert rich.cells.cell_len("🫠", "3.0") == 1
     assert rich.cells.cell_len("🧑‍🚀", "3.0") == 1
-    assert rich.cells.cell_len("界", "3.0") == 2
+    assert rich.cells.cell_len("Ｂ", "3.0") == 2
     assert rich.cells.resolve_version("4") == "4.1.0"
     assert rich.cells.cell_len("©️", "4") == 2
     assert rich.cells.cell_len("👋", "4") == 1
     assert rich.cells.cell_len("🚀", "4") == 1
     assert rich.cells.cell_len("🫠", "4") == 1
     assert rich.cells.cell_len("🧑‍🚀", "4") == 1
-    assert rich.cells.cell_len("界", "4") == 2
+    assert rich.cells.cell_len("Ｂ", "4") == 2
     assert rich.cells.resolve_version("8.0.1") == "8.0.0"
     assert rich.cells.cell_len("©️", "8.0.1") == 2
     assert rich.cells.cell_len("👋", "8.0.1") == 1
     assert rich.cells.cell_len("🚀", "8.0.1") == 1
     assert rich.cells.cell_len("🫠", "8.0.1") == 1
     assert rich.cells.cell_len("🧑‍🚀", "8.0.1") == 1
-    assert rich.cells.cell_len("界", "8.0.1") == 2
+    assert rich.cells.cell_len("Ｂ", "8.0.1") == 2
     assert rich.cells.resolve_version("12.7") == "12.1.0"
     assert rich.cells.cell_len("©️", "12.7") == 2
     assert rich.cells.cell_len("👋", "12.7") == 2
     assert rich.cells.cell_len("🚀", "12.7") == 2
     assert rich.cells.cell_len("🫠", "12.7") == 1
     assert rich.cells.cell_len("🧑‍🚀", "12.7") == 2
-    assert rich.cells.cell_len("界", "12.7") == 2
+    assert rich.cells.cell_len("Ｂ", "12.7") == 2
     assert rich.cells.resolve_version("13") == "13.0.0"
     assert rich.cells.cell_len("©️", "13") == 2
     assert rich.cells.cell_len("👋", "13") == 2
     assert rich.cells.cell_len("🚀", "13") == 2
     assert rich.cells.cell_len("🫠", "13") == 1
     assert rich.cells.cell_len("🧑‍🚀", "13") == 2
-    assert rich.cells.cell_len("界", "13") == 2
+    assert rich.cells.cell_len("Ｂ", "13") == 2
     assert rich.cells.resolve_version("14.0") == "14.0.0"
     assert rich.cells.cell_len("©️", "14.0") == 2
     assert rich.cells.cell_len("👋", "14.0") == 2
     assert rich.cells.cell_len("🚀", "14.0") == 2
     assert rich.cells.cell_len("🫠", "14.0") == 2
     assert rich.cells.cell_len("🧑‍🚀", "14.0") == 2
-    assert rich.cells.cell_len("界", "14.0") == 2
+    assert rich.cells.cell_len("Ｂ", "14.0") == 2
     assert rich.cells.resolve_version("15.1") == "15.1.0"
     assert rich.cells.cell_len("©️", "15.1") == 2
     assert rich.cells.cell_len("👋", "15.1") == 2
     assert rich.cells.cell_len("🚀", "15.1") == 2
     assert rich.cells.cell_len("🫠", "15.1") == 2
     assert rich.cells.cell_len("🧑‍🚀", "15.1") == 2
-    assert rich.cells.cell_len("界", "15.1") == 2
+    assert rich.cells.cell_len("Ｂ", "15.1") == 2
     assert rich.cells.resolve_version("21") == "17.0.0"
     assert rich.cells.cell_len("©️", "21") == 2
     assert rich.cells.cell_len("👋", "21") == 2
     assert rich.cells.cell_len("🚀", "21") == 2
     assert rich.cells.cell_len("🫠", "21") == 2
     assert rich.cells.cell_len("🧑‍🚀", "21") == 2
-    assert rich.cells.cell_len("界", "21") == 2
+    assert rich.cells.cell_len("Ｂ", "21") == 2
     assert rich.cells.resolve_version("invalid") == "17.0.0"
     assert rich.cells.cell_len("©️", "invalid") == 2
     assert rich.cells.cell_len("👋", "invalid") == 2
     assert rich.cells.cell_len("🚀", "invalid") == 2
     assert rich.cells.cell_len("🫠", "invalid") == 2
     assert rich.cells.cell_len("🧑‍🚀", "invalid") == 2
-    assert rich.cells.cell_len("界", "invalid") == 2
+    assert rich.cells.cell_len("Ｂ", "invalid") == 2
 }
 
 test "reference single cells, selector spans and slicing" {
@@ -1113,7 +1113,7 @@ test "reference single cells, selector spans and slicing" {
     assert rich.cells.get_character_cell_size("💩")? == 2
     assert rich.cells.get_character_cell_size("󠇰")? == 0
     assert rich.cells.get_character_cell_size("󰉍")? == 1
-    assert rich.cells.get_character_cell_size("界")? == 2
+    assert rich.cells.get_character_cell_size("Ｂ")? == 2
     assert rich.cells.get_character_cell_size("­")? == 1
     assert rich.cells.get_character_cell_size("─")? == 1
     assert rich.cells.split_text("abcd",-5).0 == ""
@@ -1678,18 +1678,18 @@ test "reference markup" {
 }
 
 test "reference scalar indexing and slices" {
-    let sample = rich.text.Text.from_markup("[red]A世[/]é","blue")?
+    let sample = rich.text.Text.from_markup("[red]AＡ[/]é","blue")?
     let part0 = sample.__getitem__(1i64)?
-    assert part0.__repr__() == "<text '世' [Span(0, 1, 'red')] ''>"
+    assert part0.__repr__() == "<text 'Ａ' [Span(0, 1, 'red')] ''>"
     assert part0.end == ""
     let part1 = sample.__getitem__(-2i64)?
-    assert part1.__repr__() == "<text '世' [] ''>"
+    assert part1.__repr__() == "<text 'Ａ' [] ''>"
     assert part1.end == ""
     let part2 = sample.__getitem__(rich.text.Slice { start: .Some(0), stop: .Some(2) })?
-    assert part2.__repr__() == "<text 'A世' [Span(0, 2, 'red')] 'blue'>"
+    assert part2.__repr__() == "<text 'AＡ' [Span(0, 2, 'red')] 'blue'>"
     assert part2.end == "\n"
     let part3 = sample.__getitem__(rich.text.Slice { stop: .Some(-1) })?
-    assert part3.__repr__() == "<text 'A世' [Span(0, 2, 'red')] 'blue'>"
+    assert part3.__repr__() == "<text 'AＡ' [Span(0, 2, 'red')] 'blue'>"
     assert part3.end == "\n"
     let part4 = sample.__getitem__(rich.text.Slice { start: .Some(-1) })?
     assert part4.__repr__() == "<text 'é' [] 'blue'>"
@@ -1698,7 +1698,7 @@ test "reference scalar indexing and slices" {
     assert part5.__repr__() == "<text '' [] 'blue'>"
     assert part5.end == "\n"
     let part6 = sample.__getitem__(rich.text.Slice { start: .Some(-99), stop: .Some(99) })?
-    assert part6.__repr__() == "<text 'A世é' [Span(0, 2, 'red')] 'blue'>"
+    assert part6.__repr__() == "<text 'AＡé' [Span(0, 2, 'red')] 'blue'>"
     assert part6.end == "\n"
     assert rich.text.Text.from_markup(":heart:","",true,"text")?.plain == "❤︎"
     assert rich.text.Text.from_markup("[red]:heart:[/]","",true,"text")?.plain == "❤"
@@ -1749,7 +1749,7 @@ test "reference event metadata literals" {
     assert rich.markup.render("[@click=action(\"a,b\", \",\")]x[/]")?.spans[0].meta[0].value == "('action', ('a,b', ','))"
     assert rich.markup.render("[@click=action('one\\ntwo\\tthree')]x[/]")?.spans[0].meta[0].value == "('action', ('one\\ntwo\\tthree',))"
     assert rich.markup.render("[@click=action('\\x41\\u03a9\\U0001f680\\101')]x[/]")?.spans[0].meta[0].value == "('action', ('AΩ🚀A',))"
-    assert rich.markup.render("[@click=action('it\\'s', 'café界')]x[/]")?.spans[0].meta[0].value == "('action', (\"it's\", 'café界'))"
+    assert rich.markup.render("[@click=action('it\\'s', 'caféＢ')]x[/]")?.spans[0].meta[0].value == "('action', (\"it's\", 'caféＢ'))"
     assert rich.markup.render("[@click=action('x\\\\y')]x[/]")?.spans[0].meta[0].value == "('action', ('x\\\\y',))"
     assert rich.markup.render("[@click=action(0xf,-4.00,+9,1_234,1e2)]x[/]")?.spans[0].meta[0].value == "('action', (15, -4.0, 9, 1234, 100.0))"
     assert rich.markup.render("[@click=a(0b11, 0o17, -0, 0x_A)]x[/]")?.spans[0].meta[0].value == "('a', (3, 15, 0, 10))"
@@ -1776,7 +1776,26 @@ test "reference event metadata literals" {
     assert rich.markup.render("[@click=a(2e-2 + 3e+4j, 0xFe-2j, +2j)]x[/]")?.spans[0].meta[0].value == "('a', ((0.02+30000j), (254-2j), 2j))"
     assert rich.markup.render("[@click=a(0-3j, -0j, -1-0j, 2+0j, 001j)]x[/]")?.spans[0].meta[0].value == "('a', (-3j, (-0-0j), (-1-0j), (2+0j), 1j))"
     assert rich.markup.render("[@click=a('\\N{SNOWMAN}', '\\N{rocket}')]x[/]")?.spans[0].meta[0].value == "('a', ('☃', '🚀'))"
-    assert rich.markup.render("[@click=a('\\N{HANGUL SYLLABLE GA}', '\\N{CJK UNIFIED IDEOGRAPH-4E00}')]x[/]")?.spans[0].meta[0].value == "('a', ('가', '一'))"
+    let scalars: Vec<u64> = []
+    for ch in rich.markup.render("[@click=a('\\N{HANGUL SYLLABLE GA}', '\\N{CJK UNIFIED IDEOGRAPH-4E00}')]x[/]")?.spans[0].meta[0].value.chars() { scalars.push(ch.to_u64()) }
+    assert scalars.len() == 17
+    assert scalars[0] == 40
+    assert scalars[1] == 39
+    assert scalars[2] == 97
+    assert scalars[3] == 39
+    assert scalars[4] == 44
+    assert scalars[5] == 32
+    assert scalars[6] == 40
+    assert scalars[7] == 39
+    assert scalars[8] == 44032
+    assert scalars[9] == 39
+    assert scalars[10] == 44
+    assert scalars[11] == 32
+    assert scalars[12] == 39
+    assert scalars[13] == 19968
+    assert scalars[14] == 39
+    assert scalars[15] == 41
+    assert scalars[16] == 41
     assert rich.markup.render("[@click=a(r'\\N{SNOWMAN}', b'\\N{SNOWMAN}')]x[/]")?.spans[0].meta[0].value == "('a', ('\\\\N{SNOWMAN}', b'\\\\N{SNOWMAN}'))"
     assert rich.markup.render("[@click=a(b'abc' b'def', r'\\n' '\\t')]x[/]")?.spans[0].meta[0].value == "('a', (b'abcdef', '\\\\n\\t'))"
     assert rich.markup.render("[@click=a('''a'b''')]x[/]")?.spans[0].meta[0].value == "('a', (\"a'b\",))"
@@ -2170,7 +2189,7 @@ test "reference span precedence and theme names that are also colors" {
     let styles: Map<str,str> = Map.new()
     styles.insert("red","green")
     let c = rich.console.Console.new(theme: .Some(rich.theme.Theme.new(styles)?),force_terminal: .Some(true),color_system: "standard")
-    let sample0 = rich.text.Text.new("x界éab","bold")
+    let sample0 = rich.text.Text.new("xＢéab","bold")
     sample0.stylize("red",2,.Some(4))
     sample0.stylize("blue",1,.Some(3))
     let segments0 = sample0.render(c)
@@ -2180,8 +2199,8 @@ test "reference span precedence and theme names that are also colors" {
     assert segments0[2].resolve_style(c).__str__() == "bold blue"
     assert segments0[3].resolve_style(c).__str__() == "bold green"
     assert segments0[4].resolve_style(c).__str__() == "bold"
-    assert c.format(sample0) == "\x1b[1mx\x1b[0m\x1b[1;34m界\x1b[0m\x1b[1;34mé\x1b[0m\x1b[1;32ma\x1b[0m\x1b[1mb\x1b[0m"
-    let sample1 = rich.text.Text.new("x界éab","bold")
+    assert c.format(sample0) == "\x1b[1mx\x1b[0m\x1b[1;34mＢ\x1b[0m\x1b[1;34mé\x1b[0m\x1b[1;32ma\x1b[0m\x1b[1mb\x1b[0m"
+    let sample1 = rich.text.Text.new("xＢéab","bold")
     sample1.stylize("not bold",2,.Some(4))
     sample1.stylize("blue",1,.Some(3))
     let segments1 = sample1.render(c)
@@ -2191,8 +2210,8 @@ test "reference span precedence and theme names that are also colors" {
     assert segments1[2].resolve_style(c).__str__() == "not bold blue"
     assert segments1[3].resolve_style(c).__str__() == "not bold"
     assert segments1[4].resolve_style(c).__str__() == "bold"
-    assert c.format(sample1) == "\x1b[1mx\x1b[0m\x1b[1;34m界\x1b[0m\x1b[34mé\x1b[0ma\x1b[1mb\x1b[0m"
-    let sample2 = rich.text.Text.new("x界éab","bold")
+    assert c.format(sample1) == "\x1b[1mx\x1b[0m\x1b[1;34mＢ\x1b[0m\x1b[34mé\x1b[0ma\x1b[1mb\x1b[0m"
+    let sample2 = rich.text.Text.new("xＢéab","bold")
     sample2.stylize("bogus",2,.Some(4))
     sample2.stylize("blue",1,.Some(3))
     let segments2 = sample2.render(c)
@@ -2202,8 +2221,8 @@ test "reference span precedence and theme names that are also colors" {
     assert segments2[2].resolve_style(c).__str__() == "bold blue"
     assert segments2[3].resolve_style(c).__str__() == "bold"
     assert segments2[4].resolve_style(c).__str__() == "bold"
-    assert c.format(sample2) == "\x1b[1mx\x1b[0m\x1b[1;34m界\x1b[0m\x1b[1;34mé\x1b[0m\x1b[1ma\x1b[0m\x1b[1mb\x1b[0m"
-    let sample3 = rich.text.Text.new("x界éab","bold")
+    assert c.format(sample2) == "\x1b[1mx\x1b[0m\x1b[1;34mＢ\x1b[0m\x1b[1;34mé\x1b[0m\x1b[1ma\x1b[0m\x1b[1mb\x1b[0m"
+    let sample3 = rich.text.Text.new("xＢéab","bold")
     sample3.stylize("on red",2,.Some(4))
     sample3.stylize("blue",1,.Some(3))
     let segments3 = sample3.render(c)
@@ -2213,8 +2232,8 @@ test "reference span precedence and theme names that are also colors" {
     assert segments3[2].resolve_style(c).__str__() == "bold blue on red"
     assert segments3[3].resolve_style(c).__str__() == "bold on red"
     assert segments3[4].resolve_style(c).__str__() == "bold"
-    assert c.format(sample3) == "\x1b[1mx\x1b[0m\x1b[1;34m界\x1b[0m\x1b[1;34;41mé\x1b[0m\x1b[1;41ma\x1b[0m\x1b[1mb\x1b[0m"
-    let sample4 = rich.text.Text.new("x界éab","bold")
+    assert c.format(sample3) == "\x1b[1mx\x1b[0m\x1b[1;34mＢ\x1b[0m\x1b[1;34;41mé\x1b[0m\x1b[1;41ma\x1b[0m\x1b[1mb\x1b[0m"
+    let sample4 = rich.text.Text.new("xＢéab","bold")
     sample4.stylize("blue",2,.Some(4))
     sample4.stylize("blue",1,.Some(3))
     let segments4 = sample4.render(c)
@@ -2224,8 +2243,8 @@ test "reference span precedence and theme names that are also colors" {
     assert segments4[2].resolve_style(c).__str__() == "bold blue"
     assert segments4[3].resolve_style(c).__str__() == "bold blue"
     assert segments4[4].resolve_style(c).__str__() == "bold"
-    assert c.format(sample4) == "\x1b[1mx\x1b[0m\x1b[1;34m界\x1b[0m\x1b[1;34mé\x1b[0m\x1b[1;34ma\x1b[0m\x1b[1mb\x1b[0m"
-    let sample5 = rich.text.Text.new("x界éab","bold")
+    assert c.format(sample4) == "\x1b[1mx\x1b[0m\x1b[1;34mＢ\x1b[0m\x1b[1;34mé\x1b[0m\x1b[1;34ma\x1b[0m\x1b[1mb\x1b[0m"
+    let sample5 = rich.text.Text.new("xＢéab","bold")
     sample5.stylize("red bold",2,.Some(4))
     sample5.stylize("blue",1,.Some(3))
     let segments5 = sample5.render(c)
@@ -2235,7 +2254,7 @@ test "reference span precedence and theme names that are also colors" {
     assert segments5[2].resolve_style(c).__str__() == "bold blue"
     assert segments5[3].resolve_style(c).__str__() == "bold red"
     assert segments5[4].resolve_style(c).__str__() == "bold"
-    assert c.format(sample5) == "\x1b[1mx\x1b[0m\x1b[1;34m界\x1b[0m\x1b[1;34mé\x1b[0m\x1b[1;31ma\x1b[0m\x1b[1mb\x1b[0m"
+    assert c.format(sample5) == "\x1b[1mx\x1b[0m\x1b[1;34mＢ\x1b[0m\x1b[1;34mé\x1b[0m\x1b[1;31ma\x1b[0m\x1b[1mb\x1b[0m"
     provide { std.sys.Host } {
         c.begin_capture()
         c.print(rich.text.Text.new("x","bold"),style: "red")?
@@ -2864,8 +2883,8 @@ test "reference Unicode word highlighting and zero-length matches" {
     assert t8.spans[2].end == 2
     assert t8.spans[3].start == 3
     assert t8.spans[3].end == 3
-    let t9 = rich.text.Text.new("界 café ab")
-    assert t9.highlight_words(["é","b","界"],"bold",false) == 3
+    let t9 = rich.text.Text.new("Ｂ café ab")
+    assert t9.highlight_words(["é","b","Ｂ"],"bold",false) == 3
     assert t9.spans.len() == 3
     assert t9.spans[0].start == 0
     assert t9.spans[0].end == 1
@@ -3167,10 +3186,10 @@ test "reference color error spelling and component limits" {
         rich.color.ColorParseError { message, .. } => message.clone()
     }
     assert failure11 == "'rgb()' is not a valid color"
-    let failure12 = try { let _ = rich.color.Color.parse("未知")?; "" } catch {
+    let failure12 = try { let _ = rich.color.Color.parse("unknown-color")?; "" } catch {
         rich.color.ColorParseError { message, .. } => message.clone()
     }
-    assert failure12 == "'未知' is not a valid color"
+    assert failure12 == "'unknown-color' is not a valid color"
 }
 
 test "reference canonical styles" {
@@ -3216,8 +3235,8 @@ test "reference console wrapping and capture" {
     c.print("a\tb")?
     assert c.end_capture() == "a   \nb\n"
     c.begin_capture()
-    c.print("中中中中")?
-    assert c.end_capture() == "中中\n中中\n"
+    c.print("ＷＷＷＷ")?
+    assert c.end_capture() == "ＷＷ\nＷＷ\n"
     c.begin_capture()
     c.print("a   b  ")?
     assert c.end_capture() == "a   \nb  \n"
@@ -3247,8 +3266,8 @@ test "reference console wrapping and capture" {
     c.print("a\tb")?
     assert c.end_capture() == "a       \nb\n"
     c.begin_capture()
-    c.print("中中中中")?
-    assert c.end_capture() == "中中中中\n"
+    c.print("ＷＷＷＷ")?
+    assert c.end_capture() == "ＷＷＷＷ\n"
     c.begin_capture()
     c.print("a   b  ")?
     assert c.end_capture() == "a   b  \n"
@@ -3278,8 +3297,8 @@ test "reference console wrapping and capture" {
     c.print("a\tb")?
     assert c.end_capture() == "a       b\n"
     c.begin_capture()
-    c.print("中中中中")?
-    assert c.end_capture() == "中中中中\n"
+    c.print("ＷＷＷＷ")?
+    assert c.end_capture() == "ＷＷＷＷ\n"
     c.begin_capture()
     c.print("a   b  ")?
     assert c.end_capture() == "a   b  \n"
@@ -3300,9 +3319,9 @@ test "reference tab stops preserve styling across wide characters and lines" {
     assert t0.spans[1].start == 4
     assert t0.spans[1].end == 5
     assert t0.spans[1].style == "bold"
-    let t1 = rich.text.Text.from_markup("[red]界\t[/]x")?
+    let t1 = rich.text.Text.from_markup("[red]Ｂ\t[/]x")?
     t1.expand_tabs(4)
-    assert t1.plain == "界  x"
+    assert t1.plain == "Ｂ  x"
     assert t1.spans.len() == 1
     assert t1.spans[0].start == 0
     assert t1.spans[0].end == 3
@@ -3390,10 +3409,10 @@ test "reference styled line breaking 0" {
 
 test "reference styled line breaking 1" {
     let c = rich.console.Console.new()
-    let text = rich.text.Text.from_markup("a[green]中🙂[/] x")?
+    let text = rich.text.Text.from_markup("a[green]Ｗ🙂[/] x")?
     let rows0 = text.wrap(c,4,"","fold")
     assert rows0.len() == 2
-    assert rows0.lines[0].plain == "a中"
+    assert rows0.lines[0].plain == "aＷ"
     assert rows0.lines[0].spans.len() == 1
     assert rows0.lines[0].spans[0].start == 1
     assert rows0.lines[0].spans[0].end == 2
@@ -3405,7 +3424,7 @@ test "reference styled line breaking 1" {
     assert rows0.lines[1].spans[0].style == "green"
     let rows1 = text.wrap(c,5,"","ellipsis")
     assert rows1.len() == 2
-    assert rows1.lines[0].plain == "a中 …"
+    assert rows1.lines[0].plain == "aＷ …"
     assert rows1.lines[0].spans.len() == 1
     assert rows1.lines[0].spans[0].start == 1
     assert rows1.lines[0].spans[0].end == 3
@@ -3414,7 +3433,7 @@ test "reference styled line breaking 1" {
     assert rows1.lines[1].spans.len() == 0
     let rows2 = text.wrap(c,6,"","crop")
     assert rows2.len() == 2
-    assert rows2.lines[0].plain == "a中🙂 "
+    assert rows2.lines[0].plain == "aＷ🙂 "
     assert rows2.lines[0].spans.len() == 1
     assert rows2.lines[0].spans[0].start == 1
     assert rows2.lines[0].spans[0].end == 3
@@ -3925,7 +3944,7 @@ test "reference terminal clipping, custom endings and soft wrapping" {
         c.print("abcdefgh",new_line_start: true)?
         assert c.end_capture() == "\nabcde\nfgh\n"
         c.begin_capture()
-        c.print("abcd界",overflow: "ignore")?
+        c.print("abcdＢ",overflow: "ignore")?
         assert c.end_capture() == "abcd \n"
         c.begin_capture()
         c.print("[bold]abcde[/]",end: "!")?

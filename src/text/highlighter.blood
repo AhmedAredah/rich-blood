@@ -246,7 +246,7 @@ impl Highlighter for JSONHighlighter {
 }
 
 test "named captures use codepoint offsets" {
-    let text = rich.text.Text.new("中 123 cat 45")
+    let text = rich.text.Text.new("Ｗ 123 cat 45")
     assert text.highlight_regex("(?P<number>[0-9]+)","","repr.")? == 2
     assert text.spans[0].style == "repr.number"
     assert text.spans[0].start == 2
@@ -308,7 +308,7 @@ test "custom JSON prefixes preserve the key role" {
 }
 
 test "dense Unicode captures track code points independently of UTF-8 bytes" {
-    let text = rich.text.Text.new(std.text.repeat("界12 ",256))
+    let text = rich.text.Text.new(std.text.repeat("Ｂ12 ",256))
     assert text.highlight_regex("(?P<number>[0-9]+)","","repr.")? == 256
     assert text.spans[255].start == 1021 && text.spans[255].end == 1023
 }
@@ -338,7 +338,7 @@ priv fn choose_highlight(value: str) -> Option<rich.style.Style> {
 }
 test "compiled highlight patterns and style callbacks preserve spans and metadata" {
     let matcher = regex.compile_pcre("(?P<name>red|skip)")?
-    let text = Text.new("界 red skip")
+    let text = Text.new("Ｂ red skip")
     assert text.highlight_regex_with(matcher,choose_highlight,"label.")? == 2
     assert text.spans.len() == 3
     assert text.spans[0].start == 2 && text.spans[0].end == 5 && text.spans[0].style == "bold yellow"

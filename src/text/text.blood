@@ -113,7 +113,7 @@ pub fn Text.stylize_before<S: SpanStyle>(mut t: Text, style: S, start: i64 = 0, 
 }
 
 test "style objects preserve metadata, explicit negation and precedence" {
-    let t = Text.new("a世c")
+    let t = Text.new("aＡc")
     t.stylize("bold red")
     let layer = rich.style.Style.parse("not bold blue")?
     layer.meta.insert("id","7")
@@ -260,14 +260,14 @@ pub fn Text.align(mut t: Text, align: str, width: u64, character: str = " ") {
 }
 
 test "Text offsets count codepoints while alignment counts terminal cells" {
-    let text = Text.new("中")
+    let text = Text.new("Ｗ")
     text.append("ab", "red")
     assert text.spans[0].start == 1
     text.align("center", 8, " ")
-    assert text.plain == "  中ab  "
+    assert text.plain == "  Ｗab  "
     assert text.spans[0].start == 3
     text.truncate(5, "ellipsis", false)
-    assert text.plain == "  中…"
+    assert text.plain == "  Ｗ…"
     assert text.spans[0].end == 4
 }
 
@@ -493,8 +493,8 @@ pub fn Text.measure_content(t: Text, console: rich.console.Console, options: ric
 }
 
 test "text indexing, representation and measurement use character offsets" {
-    let t = Text.from_markup("a [red]世[/]")?
-    assert t.__getitem__(2i64)?.__repr__() == "<text '世' [Span(0, 1, 'red')] ''>"
+    let t = Text.from_markup("a [red]Ａ[/]")?
+    assert t.__getitem__(2i64)?.__repr__() == "<text 'Ａ' [Span(0, 1, 'red')] ''>"
     let invalid = try { let _ = t.__getitem__(Slice { step: -1 })?; false } catch {
         InvalidSlice { .. } => true,
         NotFound { .. } => false,
@@ -525,7 +525,7 @@ pub fn Text.on(mut text: Text, meta: Map<str,str> = Map.new(), handlers: Map<str
     text.clone()
 }
 test "metadata survives Unicode slicing and joining" {
-    let text = Text.new("a世界")
+    let text = Text.new("aＡＢ")
     let meta: Map<str,str> = Map.new()
     meta.insert("id","row-3")
     text.apply_meta(meta,-2,.None)
@@ -548,8 +548,8 @@ test "append returns the receiver and copy_styles keeps prior spans" {
     assert text.spans.len() == 2
     assert text.spans[0].style == "bold" && text.spans[1].style == "red"
     assert text.append_text(Text.new("!")).len() == 6
-    let tokens: Vec<(str,str)> = [(" 世界","blue")]
-    assert text.append_tokens(tokens).plain == "Hello! 世界"
+    let tokens: Vec<(str,str)> = [(" ＡＢ","blue")]
+    assert text.append_tokens(tokens).plain == "Hello! ＡＢ"
     text.set_plain("Hi\x07")
     assert text.plain == "Hi"
     assert text.spans.len() == 2
@@ -564,9 +564,9 @@ test "text composition preserves nested spans and accepts pairs" {
     assert joined.plain == "ABC" && text.plain == "AB"
     assert joined.spans.len() == 1 && joined.spans[0].style == "red"
     assert joined.spans[0].start == 1 && joined.spans[0].end == 2
-    let pairs: Vec<(str,str)> = [("A","blue"),("中","red")]
+    let pairs: Vec<(str,str)> = [("A","blue"),("Ｗ","red")]
     let assembled = Text.assemble(pairs)
-    assert assembled.plain == "A中" && assembled.spans.len() == 2
+    assert assembled.plain == "AＷ" && assembled.spans.len() == 2
     assert assembled.spans[1].start == 1 && assembled.spans[1].end == 2
     let strings: Vec<str> = ["A","B"]
     assert Text.assemble(strings).plain == "AB"
@@ -580,7 +580,7 @@ test "explicit styles bypass theme aliases and survive segment operations" {
     console.push_theme(rich.theme.Theme.new(aliases)?)
     let explicit = rich.style.Style.parse("red")?
     explicit.meta.insert("id","first")
-    let text = Text.new("a世\nzz")
+    let text = Text.new("aＡ\nzz")
     text.stylize("red",0,.Some(1))
     text.stylize(explicit,1)
     assert text.get_style_at_offset(console,0).__str__() == "blue"

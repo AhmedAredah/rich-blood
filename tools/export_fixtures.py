@@ -135,7 +135,7 @@ lines.append("}")
 
 for name, contents in (
     ("plain", "Hi"),
-    ("color", "[bold red on blue]Hi[/] & <你>"),
+    ("color", "[bold red on blue]Hi[/] & <Ｚ>"),
     ("multiline", "line 1\nsecond"),
 ):
     console = Console(
@@ -193,7 +193,7 @@ for name, theme, title, aspect, width in [
     console = Console(
         file=io.StringIO(), width=width, record=True, highlight=False, color_system=None
     )
-    contents = "[bold green on blue]界[/] {chrome}"
+    contents = "[bold green on blue]Ｂ[/] {chrome}"
     console.print(contents)
     html_format = "{{code}} {background} {foreground:>12} {foreground::>11} {background:010} {stylesheet} {code} {code!r} {code:.12} {code!a} {code[0]:🐍^5}"
     svg_format = (
@@ -227,7 +227,7 @@ for name, theme, title, aspect, width in [
 from rich.jupyter import _render_segments
 
 for name, markup in (
-    ("plain", "hello, 界"),
+    ("plain", "hello, Ｂ"),
     ("style", "[bold red]abc[/] & <data>"),
     ("lines", "a\nb"),
     ("link", "[link=https://example.org]site[/link]"),

@@ -161,9 +161,9 @@ test "pretty JSON and invalid input" {
     assert (try JSON.new("{")).is_err()
 }
 test "JSON sorting, duplicate keys, compact layout and ASCII escaping" {
-    let raw = "{\"z\":0,\"a\":[{\"c\":1,\"b\":2}],\"z\":\"你\"}"
+    let raw = "{\"z\":0,\"a\":[{\"c\":1,\"b\":2}],\"z\":\"Ｚ\"}"
     let value = JSON.new(raw,indent: .None,sort_keys: true,ensure_ascii: true)?
-    assert value.text.plain == "{\"a\": [{\"b\": 2, \"c\": 1}], \"z\": \"\\u4f60\"}"
+    assert value.text.plain == "{\"a\": [{\"b\": 2, \"c\": 1}], \"z\": \"\\uff3a\"}"
 }
 
 test "extended JSON numbers do not alter strings, keys or valid numbers" {

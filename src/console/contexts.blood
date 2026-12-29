@@ -191,11 +191,11 @@ priv fn pager_text(captured: str, styles: bool, links: bool) -> str {
 test "pager strips links with styles and optionally preserves links" {
     let start = "\x1b]8;id=1;https://example.org\x1b\\"
     let end = "\x1b]8;;\x07"
-    let colored = "\x1b[31m界\x1b[0m"
+    let colored = "\x1b[31mＢ\x1b[0m"
     let line = "$start$colored$end"
     assert pager_text(line,true,false) == colored
-    assert pager_text(line,false,false) == "界"
-    assert pager_text(line,false,true) == "界"
+    assert pager_text(line,false,false) == "Ｂ"
+    assert pager_text(line,false,true) == "Ｂ"
     assert pager_text(line,true,true) == line
 }
 

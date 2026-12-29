@@ -150,8 +150,8 @@ for name, width, sources in [
             "[empty]()",
             "[site](<a b>)",
             "[X](<café/a b>)",
-            "[read](https://example.org/中)",
-            "<https://example.org/中>",
+            "[read](https://example.org/Ｗ)",
+            "<https://example.org/Ｗ>",
             "[a](foo%bad%)",
             "`![fake](f)` ![real](r)",
             "![missing] then ![real](r)",
@@ -282,7 +282,7 @@ check(
         ),
         syntax_case("x = 1", padding=[0, 1, 0, 0]),
         syntax_case("  x\n\t y\n   \n  z", dedent=True),
-        syntax_case("界\tb\nx\t\t", tab_size=4),
+        syntax_case("Ｂ\tb\nx\t\t", tab_size=4),
         syntax_case("x = 1", padding=[1, 3], background_color="red"),
     ],
     ansi=True,
@@ -399,7 +399,7 @@ for width in (8, 19):
             width,
             [
                 (f"rich.align.Align.{align}({quote(s)})?", getattr(Align, align)(s))
-                for s in ("ok", "界", "first\nx", "longer than eight")
+                for s in ("ok", "Ｂ", "first\nx", "longer than eight")
             ],
         )
         check(
@@ -413,7 +413,7 @@ for width in (8, 19):
                 for s, chars in (
                     ("", "─"),
                     ("title", "-"),
-                    ("界", "─"),
+                    ("Ｂ", "─"),
                     ("two words", "="),
                 )
             ],
@@ -431,7 +431,7 @@ for width in (8, 19):
                 ("fit", "ok", ""),
                 ("new", "a\nb", "box"),
                 ("new", "abc def gh", ""),
-                ("fit", "界", "wide"),
+                ("fit", "Ｂ", "wide"),
             )
         ],
     )
@@ -558,7 +558,7 @@ check(
     20,
     [
         (f"rich.tree.Tree.new({quote(label)})", Tree(label))
-        for label in ("[bold]root[/]", "[red]a[/]界[blue]b[/]", "[italic]two\nlines[/]")
+        for label in ("[bold]root[/]", "[red]a[/]Ｂ[blue]b[/]", "[italic]two\nlines[/]")
     ],
     ansi=True,
 )
@@ -1145,11 +1145,24 @@ check(
     ],
 )
 
+
+def english_test_card():
+    """Render the English sample row with the pinned Rich implementation."""
+    card = make_test_card()
+    row = list(card.columns[0].cells).index("Asian\nlanguage\nsupport")
+    card.columns[0]._cells[row] = "Unicode"
+    card.columns[1]._cells[row] = (
+        "Accents: café, naïve, résumé\nWide letters: Ｒｉｃｈ\n"
+        "Emoji: :rocket: :sparkles: :globe_showing_americas:"
+    )
+    return card
+
+
 for width in (80, 120):
     check(
         f"complete demonstration at {width} columns",
         width,
-        [("rich.__main__.make_test_card()", make_test_card())],
+        [("rich.__main__.make_test_card()", english_test_card())],
     )
 
 (root / "tests/reference/renderer_tests.blood").write_text(

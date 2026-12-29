@@ -164,7 +164,7 @@ pub fn Segment.split_and_crop_lines(segments: Vec<Segment>, length: u64, style: 
 }
 
 test "segment line breaks, half cells and padding" {
-    let segments: Vec<Segment> = [Segment { text: "ab中\n\nx", style: "red" }]
+    let segments: Vec<Segment> = [Segment { text: "abＷ\n\nx", style: "red" }]
     let lines = Segment.split_lines(segments)
     assert lines.len() == 3
     assert Segment.get_shape(lines).0 == 4

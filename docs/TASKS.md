@@ -21,6 +21,7 @@
 
 ## Integration evidence
 
+- The feature card uses an English Unicode example with accents, fullwidth letters and emoji. The comparison renders the same sample through the pinned Python card at 80 and 120 columns.
 - The isolated consumer compares the full console sample with Rich, including a custom two-step conversion inside a panel, prompt hooks and successive requests on a single input stream. The renderer fixtures include the complete demonstration at 80 and 120 columns.
 - The data audit checks the Unicode versions, emoji, spinner sequences, default styles and syntax palettes. It compares the native decoder output with the pinned Python dependencies.
 - Conversion tests cover nested cycles, sibling renderables, logging, measurement, custom endings and the errors raised by strict rendering. Console fixtures check alignment, explicit zero dimensions, inherited settings and markup validation.
@@ -37,7 +38,7 @@
 - Eighteen live-display comparisons cover empty and inactive sessions, alternate screens, nested and deferred refreshes, wrapped content and ten-step displays under each overflow mode. The assertions compare the full terminal output, including cursor controls.
 - Command tests exercise file and standard input, redirected color under several terminal environments, syntax wrapping with line numbers, JSON failures and help text. The emoji comparison checks the entire catalog and HTML document.
 - Highlighter comparisons cover overlapping alternatives, empty words, Unicode case pairs, named groups, callback metadata and the order of console and markup styles. ANSI cases include incomplete RGB sequences.
-- Wrapping comparisons cover CJK text, joined emoji, leading spaces, long words, hidden and explicit overflow settings, disabled wrapping, justification and the layout fields retained after dividing a line. The isolated application prints a dictionary with both default and narrow widths.
+- Wrapping comparisons cover fullwidth Latin letters, joined emoji, leading spaces, long words, hidden and explicit overflow settings, disabled wrapping, justification and the layout fields retained after dividing a line. The isolated application prints a dictionary with both default and narrow widths.
 - The command tests attach a 36-by-24 pseudo-terminal on POSIX. Fifteen comparisons cover terminal sizing, explicit columns, color depth, disabled colors and dumb terminals for JSON, Markdown and syntax.
 - Log formatting checks compare the percent and brace styles with Python logging and capture a Rich handler with the time column disabled. Cases include timestamp precision, signed and alternate numeric forms, Unicode strings and user-supplied fields.
 - Typed cell tests cover panels containing styled text and tables, pretty-printed dictionaries with custom options, and literal status text across spinner changes.

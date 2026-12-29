@@ -30,7 +30,7 @@ pub fn is_printable(cp: u64) -> bool {
 }
 
 // Remember the two most recently resolved intervals within one measurement.
-// Alternating ASCII, CJK and emoji text then avoids repeat table searches.
+// Alternating ASCII, wide letters and emoji text then avoids repeat table searches.
 @derive(Copy)
 priv struct WidthCache {
     recent: (u64,u64,u64) = empty_interval()
@@ -277,8 +277,8 @@ test "grapheme widths, selectors, joiners and half cells" {
     assert cell_len("❤️", "auto") == 2
     assert cell_len("é", "auto") == 1
     assert set_cell_size("😽😽", 3, "auto") == "😽 "
-    assert split_text("a中b", 2, "auto").1 == " b"
-    assert chop_cells("a中b", 2, "auto")?.len() == 3
+    assert split_text("aＷb", 2, "auto").1 == " b"
+    assert chop_cells("aＷb", 2, "auto")?.len() == 3
 }
 
 priv fn version_numbers(version: str) -> Option<(i64,i64,i64)> {

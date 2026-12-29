@@ -25,7 +25,7 @@ from rich.theme import Theme
 output = io.StringIO()
 console = Console(file=output, width=28, color_system=None, highlight=False)
 console.print("[bold]Welcome[/] :rocket:")
-console.print(Panel.fit("Hello, 世界"))
+console.print(Panel.fit("Hello, World! 🌍"))
 table = Table("Name", "Value")
 table.add_row("answer", "42")
 console.print(table)
@@ -231,7 +231,7 @@ impl rich.repr.RichReprResult for Aviary {
 pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, rich.errors.UnknownEncoding, rich.errors.StyleSyntaxError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let console = rich.console.Console.new(width: 28, highlight: false)
     console.print("[bold]Welcome[/] :rocket:")?
-    console.print(rich.panel.Panel.fit("Hello, 世界"))?
+    console.print(rich.panel.Panel.fit("Hello, World! 🌍"))?
     let heading = rich.text.Text.new("Name","bold")
     let column = rich.table.Column.new("",styled_header: .Some(heading),highlight: .Some(true))
     assert column.highlight && (column.styled_header ?? rich.text.Text {}).plain == "Name"

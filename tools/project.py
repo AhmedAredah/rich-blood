@@ -28,6 +28,7 @@ def pinned_reference():
         "tests/test_markdown.py",
         "tests/test_syntax.py",
         "tests/test_cells.py",
+        "tests/test_columns.py",
     ):
         raise SystemExit(
             f"Modified or untracked reference sources under {path / 'rich'}"

@@ -336,7 +336,7 @@ pub fn Console.render_spans(c: Console, text: rich.text.Text) -> Vec<rich.segmen
 
 test "span boundaries keep insertion order across multibyte characters" {
     let c = Console {}
-    let t = rich.text.Text.new("x界éab","bold")
+    let t = rich.text.Text.new("xＢéab","bold")
     t.stylize("red",2,.Some(4))
     t.stylize("blue",1,.Some(3))
     let segments = c.render_spans(t)

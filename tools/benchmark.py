@@ -11,7 +11,7 @@ PROGRAM = r"""namespace bench
 
 pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
     let c = rich.console.Console.new()
-    for base in ["abcdefgh","─┼─┼─┼─┼","αβγδηθ","a界b😀","©️❤️"] {
+    for base in ["abcdefgh","─┼─┼─┼─┼","αβγδηθ","aＢb😀","©️❤️"] {
         let text = std.text.repeat(base,1024)
         let size = rich.cells.cell_len(text)
         let half = std.text.repeat(base,512)
@@ -31,7 +31,7 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
     let sizes: Vec<u64> = [128,512,2048]
     for count in sizes {
         for overlap in [false,true] {
-            let text = rich.text.Text.new(std.text.repeat("x界",count))
+            let text = rich.text.Text.new(std.text.repeat("xＢ",count))
             for i in 0..count {
                 let start = (2*(if overlap { count-1-i } else { i })).to_i64()
                 text.spans.push(rich.text.Span { start, end: start+1, style: "bold" })
@@ -48,14 +48,14 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
                 let second = if overlap { "red" } else { "" }
                 for i in 0..count {
                     assert runs[2*i].text == "x" && runs[2*i].style == first
-                    assert runs[2*i+1].text == "界" && runs[2*i+1].style == second
+                    assert runs[2*i+1].text == "Ｂ" && runs[2*i+1].style == second
                 }
             }
             timings.sort()
             let mode = if overlap { "reverse with overlap" } else { "disjoint" }
             std.sys.Stdio.write_out("$count pairs ($mode), median ${timings[4]} ns\n")?
         }
-        let code = std.text.repeat("x = '界'; ",count)
+        let code = std.text.repeat("x = 'Ｂ'; ",count)
         let syntax = rich.syntax.Syntax.new(code,"python")
         let syntax_ns: Vec<u64> = []
         let expected_code = "$code\n"
@@ -72,14 +72,14 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
         }
         syntax_ns.sort()
         std.sys.Stdio.write_out("$count statements, median highlight ${syntax_ns[4]} ns\n")?
-        let dense = rich.text.Text.new(std.text.repeat("x界\n",count))
+        let dense = rich.text.Text.new(std.text.repeat("xＢ\n",count))
         let cuts: Vec<u64> = []
         for i in 0..count {
             let at = (3*i).to_i64()
             dense.spans.push(rich.text.Span { start: at, end: at+2, style: "bold" })
             cuts.push((i+1)*3)
         }
-        let expected = std.text.repeat("[bold]x界[/bold]\n",count)
+        let expected = std.text.repeat("[bold]xＢ[/bold]\n",count)
         let markup_ns: Vec<u64> = []
         let divide_ns: Vec<u64> = []
         for trial in 0..10 {
@@ -94,7 +94,7 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
             }
             assert markup == expected && rows.len() == count+1
             for i in 0..count {
-                assert rows.lines[i].plain == "x界\n" && rows.lines[i].spans.len() == 1
+                assert rows.lines[i].plain == "xＢ\n" && rows.lines[i].spans.len() == 1
                 assert rows.lines[i].spans[0].start == 0 && rows.lines[i].spans[0].end == 2
             }
         }

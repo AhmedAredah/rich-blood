@@ -29,7 +29,7 @@ namespace app
 pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let console = rich.console.Console.new(width: 28, highlight: false)
     console.print("[bold]Welcome[/] :rocket:")?
-    console.print(rich.panel.Panel.fit("Hello, 世界"))?
+    console.print(rich.panel.Panel.fit("Hello, World! 🌍"))?
     let table = rich.table.Table.new(["Name", "Value"])
     table.add_row(["answer", "42"])
     console.print(table)?

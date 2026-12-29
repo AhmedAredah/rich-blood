@@ -165,8 +165,8 @@ test "full justification preserves matching styles and empty containers measure 
     assert m.minimum == 1 && m.maximum == 1
 }
 test "zero width joiner, line separators and Unicode whitespace" {
-    assert rich.cells.cell_len("‍界") == 0
-    assert rich.cells.split_graphemes("‍界").1 == 2
+    assert rich.cells.cell_len("‍Ｂ") == 0
+    assert rich.cells.split_graphemes("‍Ｂ").1 == 2
     assert rich._unicode_data.VERSIONS().len() == 21
     let c = rich.console.Console.new()
     let m = c.measure(rich.text.Text.new("x y"))?
@@ -186,7 +186,7 @@ test "case insensitive prompt returns the spelling in the choices" {
     assert p.process_response("été")? == "Été"
 }
 test "span order survives arbitrary cuts on multibyte text" {
-    let t = rich.text.Text.from_markup("[red]界[bold]abc[/]def[/]")?
+    let t = rich.text.Text.from_markup("[red]Ｂ[bold]abc[/]def[/]")?
     let lines = t.divide([0,2,2,4,6,7])
     assert lines.len() == 7
     assert lines.lines[2].plain.is_empty()

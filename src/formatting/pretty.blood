@@ -422,8 +422,8 @@ test "pretty lists, tuples and mapping keys" {
 }
 
 test "pretty limits count Unicode characters and nested containers" {
-    let words: Vec<str> = ["中😀abc","other","last"]
-    assert pretty_repr(words,80,4,.Some(1),.Some(2)) == "['中😀'+3, ... +2]"
+    let words: Vec<str> = ["Ｗ😀abc","other","last"]
+    assert pretty_repr(words,80,4,.Some(1),.Some(2)) == "['Ｗ😀'+3, ... +2]"
     assert pretty_repr(words,80,4,.Some(0)) == "[... +3]"
     let nested: Vec<Vec<str>> = [words.clone(),words.clone()]
     assert pretty_repr(nested,80,4,.None,.None,.Some(1)) == "[[...], [...]]"

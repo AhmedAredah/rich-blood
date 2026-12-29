@@ -74,7 +74,7 @@ pub fn make_test_card() -> rich.table.Table {
     wrapping.add_row([""])
     wrapping.add_row([sample])
     pair(mut table,"Text",.Grid(wrapping))
-    table.add_row(["Asian\nlanguage\nsupport",":flag_for_china:  该库支持中文，日文和韩文文本！\n:flag_for_japan:  ライブラリは中国語、日本語、韓国語のテキストをサポートしています\n:flag_for_south_korea:  이 라이브러리는 중국어, 일본어 및 한국어 텍스트를 지원합니다"])
+    table.add_row(["Unicode","Accents: café, naïve, résumé\nWide letters: Ｒｉｃｈ\nEmoji: :rocket: :sparkles: :globe_showing_americas:"])
     table.add_row(["Markup","[bold magenta]Rich[/] supports a simple [i]bbcode[/i]-like [b]markup[/b] for [yellow]color[/], [underline]style[/], and emoji! :+1: :apple: :ant: :bear: :baguette_bread: :bus: "])
     let example = rich.table.Table.new([],show_edge: false,box: .Some(rich.box.SIMPLE()),row_styles: ["none","dim"])
     example.add_column("[green]Date",style: "green",no_wrap: true)

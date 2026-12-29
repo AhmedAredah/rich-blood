@@ -419,11 +419,11 @@ test "syntax highlight normalizes newlines and the leading byte order mark" {
 
 test "syntax tabs count characters before display cell measurement" {
     let s = Syntax.new("","python")
-    assert s.highlight("界\tb").plain == "界   b\n"
+    assert s.highlight("Ｂ\tb").plain == "Ｂ   b\n"
     assert s.highlight("a\t\t").plain == "a       \n"
     assert s.highlight("a\nb\nc\nd",.Some((.Some(3),.Some(1)))).plain == "a\nb\nc\n"
     s.tab_size = 0
-    assert s.highlight("界\tb").plain == "界\tb\n"
+    assert s.highlight("Ｂ\tb").plain == "Ｂ\tb\n"
 }
 
 test "ANSI theme lookup uses the nearest parent token" {

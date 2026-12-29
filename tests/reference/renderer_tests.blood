@@ -128,11 +128,11 @@ test "reference Markdown inline elements" {
         c.print(rich.markdown.Markdown.new("[X](<café/a b>)"))?
         assert stable_links(c.end_capture()) == "\x1b]8;id=0;caf%C3%A9/a%20b\x1b\\\x1b[4;34mX\x1b[0m\x1b]8;;\x1b\\                            \n"
         c.begin_capture()
-        c.print(rich.markdown.Markdown.new("[read](https://example.org/中)"))?
-        assert stable_links(c.end_capture()) == "\x1b]8;id=0;https://example.org/%E4%B8%AD\x1b\\\x1b[4;34mread\x1b[0m\x1b]8;;\x1b\\                         \n"
+        c.print(rich.markdown.Markdown.new("[read](https://example.org/Ｗ)"))?
+        assert stable_links(c.end_capture()) == "\x1b]8;id=0;https://example.org/%EF%BC%B7\x1b\\\x1b[4;34mread\x1b[0m\x1b]8;;\x1b\\                         \n"
         c.begin_capture()
-        c.print(rich.markdown.Markdown.new("<https://example.org/中>"))?
-        assert stable_links(c.end_capture()) == "\x1b]8;id=0;https://example.org/%E4%B8%AD\x1b\\\x1b[4;34mhttps://example.org/中\x1b[0m\x1b]8;;\x1b\\       \n"
+        c.print(rich.markdown.Markdown.new("<https://example.org/Ｗ>"))?
+        assert stable_links(c.end_capture()) == "\x1b]8;id=0;https://example.org/%EF%BC%B7\x1b\\\x1b[4;34mhttps://example.org/Ｗ\x1b[0m\x1b]8;;\x1b\\       \n"
         c.begin_capture()
         c.print(rich.markdown.Markdown.new("[a](foo%bad%)"))?
         assert stable_links(c.end_capture()) == "\x1b]8;id=0;foo%bad%25\x1b\\\x1b[4;34ma\x1b[0m\x1b]8;;\x1b\\                            \n"
@@ -300,8 +300,8 @@ test "reference Python syntax styles" {
         c.print(rich.syntax.Syntax.new("  x\n\t y\n   \n  z","python", dedent: true))?
         assert c.end_capture() == "\x1b[38;2;248;248;242;48;2;39;40;34m  \x1b[0m\x1b[38;2;248;248;242;48;2;39;40;34mx\x1b[0m\x1b[48;2;39;40;34m                                                                                                 \x1b[0m\n\x1b[38;2;248;248;242;48;2;39;40;34m     \x1b[0m\x1b[38;2;248;248;242;48;2;39;40;34my\x1b[0m\x1b[48;2;39;40;34m                                                                                              \x1b[0m\n\x1b[48;2;39;40;34m                                                                                                    \x1b[0m\n\x1b[38;2;248;248;242;48;2;39;40;34m  \x1b[0m\x1b[38;2;248;248;242;48;2;39;40;34mz\x1b[0m\x1b[48;2;39;40;34m                                                                                                 \x1b[0m\n"
         c.begin_capture()
-        c.print(rich.syntax.Syntax.new("界\tb\nx\t\t","python", tab_size: 4))?
-        assert c.end_capture() == "\x1b[38;2;248;248;242;48;2;39;40;34m界\x1b[0m\x1b[38;2;248;248;242;48;2;39;40;34m   \x1b[0m\x1b[38;2;248;248;242;48;2;39;40;34mb\x1b[0m\x1b[48;2;39;40;34m                                                                                              \x1b[0m\n\x1b[38;2;248;248;242;48;2;39;40;34mx\x1b[0m\x1b[38;2;248;248;242;48;2;39;40;34m       \x1b[0m\x1b[48;2;39;40;34m                                                                                            \x1b[0m\n"
+        c.print(rich.syntax.Syntax.new("Ｂ\tb\nx\t\t","python", tab_size: 4))?
+        assert c.end_capture() == "\x1b[38;2;248;248;242;48;2;39;40;34mＢ\x1b[0m\x1b[38;2;248;248;242;48;2;39;40;34m   \x1b[0m\x1b[38;2;248;248;242;48;2;39;40;34mb\x1b[0m\x1b[48;2;39;40;34m                                                                                              \x1b[0m\n\x1b[38;2;248;248;242;48;2;39;40;34mx\x1b[0m\x1b[38;2;248;248;242;48;2;39;40;34m       \x1b[0m\x1b[48;2;39;40;34m                                                                                            \x1b[0m\n"
         c.begin_capture()
         c.print(rich.syntax.Syntax.new("x = 1","python", padding: [1, 3], background_color: "red"))?
         assert c.end_capture() == "\x1b[41m                                                                                                    \x1b[0m\n\x1b[41m   \x1b[0m\x1b[38;2;248;248;242;41mx\x1b[0m\x1b[38;2;248;248;242;41m \x1b[0m\x1b[38;2;255;70;137;41m=\x1b[0m\x1b[38;2;248;248;242;41m \x1b[0m\x1b[38;2;174;129;255;41m1\x1b[0m\x1b[41m                                                                                         \x1b[0m\x1b[41m   \x1b[0m\n\x1b[41m                                                                                                    \x1b[0m\n"
@@ -523,8 +523,8 @@ test "reference align left at 8" {
         c.print(rich.align.Align.left("ok")?)?
         assert c.end_capture() == "ok      \n"
         c.begin_capture()
-        c.print(rich.align.Align.left("界")?)?
-        assert c.end_capture() == "界      \n"
+        c.print(rich.align.Align.left("Ｂ")?)?
+        assert c.end_capture() == "Ｂ      \n"
         c.begin_capture()
         c.print(rich.align.Align.left("first\nx")?)?
         assert c.end_capture() == "first   \nx       \n"
@@ -545,8 +545,8 @@ test "reference rule left at 8" {
         c.print(rich.rule.Rule.new("title", "-", "rule.line", "\n", "left")?)?
         assert c.end_capture() == "title --\n"
         c.begin_capture()
-        c.print(rich.rule.Rule.new("界", "─", "rule.line", "\n", "left")?)?
-        assert c.end_capture() == "界 ─────\n"
+        c.print(rich.rule.Rule.new("Ｂ", "─", "rule.line", "\n", "left")?)?
+        assert c.end_capture() == "Ｂ ─────\n"
         c.begin_capture()
         c.print(rich.rule.Rule.new("two words", "=", "rule.line", "\n", "left")?)?
         assert c.end_capture() == "two w… =\n"
@@ -561,8 +561,8 @@ test "reference align center at 8" {
         c.print(rich.align.Align.center("ok")?)?
         assert c.end_capture() == "   ok   \n"
         c.begin_capture()
-        c.print(rich.align.Align.center("界")?)?
-        assert c.end_capture() == "   界   \n"
+        c.print(rich.align.Align.center("Ｂ")?)?
+        assert c.end_capture() == "   Ｂ   \n"
         c.begin_capture()
         c.print(rich.align.Align.center("first\nx")?)?
         assert c.end_capture() == " first  \n x      \n"
@@ -583,8 +583,8 @@ test "reference rule center at 8" {
         c.print(rich.rule.Rule.new("title", "-", "rule.line", "\n", "center")?)?
         assert c.end_capture() == "- tit… -\n"
         c.begin_capture()
-        c.print(rich.rule.Rule.new("界", "─", "rule.line", "\n", "center")?)?
-        assert c.end_capture() == "── 界 ──\n"
+        c.print(rich.rule.Rule.new("Ｂ", "─", "rule.line", "\n", "center")?)?
+        assert c.end_capture() == "── Ｂ ──\n"
         c.begin_capture()
         c.print(rich.rule.Rule.new("two words", "=", "rule.line", "\n", "center")?)?
         assert c.end_capture() == "= two… =\n"
@@ -599,8 +599,8 @@ test "reference align right at 8" {
         c.print(rich.align.Align.right("ok")?)?
         assert c.end_capture() == "      ok\n"
         c.begin_capture()
-        c.print(rich.align.Align.right("界")?)?
-        assert c.end_capture() == "      界\n"
+        c.print(rich.align.Align.right("Ｂ")?)?
+        assert c.end_capture() == "      Ｂ\n"
         c.begin_capture()
         c.print(rich.align.Align.right("first\nx")?)?
         assert c.end_capture() == "   first\n   x    \n"
@@ -621,8 +621,8 @@ test "reference rule right at 8" {
         c.print(rich.rule.Rule.new("title", "-", "rule.line", "\n", "right")?)?
         assert c.end_capture() == "-- title\n"
         c.begin_capture()
-        c.print(rich.rule.Rule.new("界", "─", "rule.line", "\n", "right")?)?
-        assert c.end_capture() == "───── 界\n"
+        c.print(rich.rule.Rule.new("Ｂ", "─", "rule.line", "\n", "right")?)?
+        assert c.end_capture() == "───── Ｂ\n"
         c.begin_capture()
         c.print(rich.rule.Rule.new("two words", "=", "rule.line", "\n", "right")?)?
         assert c.end_capture() == "= two w…\n"
@@ -646,8 +646,8 @@ test "reference panel at 8" {
         c.print(rich.panel.Panel.new("abc def gh", title: ""))?
         assert c.end_capture() == "╭──────╮\n│ abc  │\n│ def  │\n│ gh   │\n╰──────╯\n"
         c.begin_capture()
-        c.print(rich.panel.Panel.fit("界", title: "wide"))?
-        assert c.end_capture() == "╭─ wid─╮\n│ 界   │\n╰──────╯\n"
+        c.print(rich.panel.Panel.fit("Ｂ", title: "wide"))?
+        assert c.end_capture() == "╭─ wid─╮\n│ Ｂ   │\n╰──────╯\n"
     }
 }
 
@@ -744,8 +744,8 @@ test "reference align left at 19" {
         c.print(rich.align.Align.left("ok")?)?
         assert c.end_capture() == "ok                 \n"
         c.begin_capture()
-        c.print(rich.align.Align.left("界")?)?
-        assert c.end_capture() == "界                 \n"
+        c.print(rich.align.Align.left("Ｂ")?)?
+        assert c.end_capture() == "Ｂ                 \n"
         c.begin_capture()
         c.print(rich.align.Align.left("first\nx")?)?
         assert c.end_capture() == "first              \nx                  \n"
@@ -766,8 +766,8 @@ test "reference rule left at 19" {
         c.print(rich.rule.Rule.new("title", "-", "rule.line", "\n", "left")?)?
         assert c.end_capture() == "title -------------\n"
         c.begin_capture()
-        c.print(rich.rule.Rule.new("界", "─", "rule.line", "\n", "left")?)?
-        assert c.end_capture() == "界 ────────────────\n"
+        c.print(rich.rule.Rule.new("Ｂ", "─", "rule.line", "\n", "left")?)?
+        assert c.end_capture() == "Ｂ ────────────────\n"
         c.begin_capture()
         c.print(rich.rule.Rule.new("two words", "=", "rule.line", "\n", "left")?)?
         assert c.end_capture() == "two words =========\n"
@@ -782,8 +782,8 @@ test "reference align center at 19" {
         c.print(rich.align.Align.center("ok")?)?
         assert c.end_capture() == "        ok         \n"
         c.begin_capture()
-        c.print(rich.align.Align.center("界")?)?
-        assert c.end_capture() == "        界         \n"
+        c.print(rich.align.Align.center("Ｂ")?)?
+        assert c.end_capture() == "        Ｂ         \n"
         c.begin_capture()
         c.print(rich.align.Align.center("first\nx")?)?
         assert c.end_capture() == "       first       \n       x           \n"
@@ -804,8 +804,8 @@ test "reference rule center at 19" {
         c.print(rich.rule.Rule.new("title", "-", "rule.line", "\n", "center")?)?
         assert c.end_capture() == "------ title ------\n"
         c.begin_capture()
-        c.print(rich.rule.Rule.new("界", "─", "rule.line", "\n", "center")?)?
-        assert c.end_capture() == "─────── 界 ────────\n"
+        c.print(rich.rule.Rule.new("Ｂ", "─", "rule.line", "\n", "center")?)?
+        assert c.end_capture() == "─────── Ｂ ────────\n"
         c.begin_capture()
         c.print(rich.rule.Rule.new("two words", "=", "rule.line", "\n", "center")?)?
         assert c.end_capture() == "==== two words ====\n"
@@ -820,8 +820,8 @@ test "reference align right at 19" {
         c.print(rich.align.Align.right("ok")?)?
         assert c.end_capture() == "                 ok\n"
         c.begin_capture()
-        c.print(rich.align.Align.right("界")?)?
-        assert c.end_capture() == "                 界\n"
+        c.print(rich.align.Align.right("Ｂ")?)?
+        assert c.end_capture() == "                 Ｂ\n"
         c.begin_capture()
         c.print(rich.align.Align.right("first\nx")?)?
         assert c.end_capture() == "              first\n              x    \n"
@@ -842,8 +842,8 @@ test "reference rule right at 19" {
         c.print(rich.rule.Rule.new("title", "-", "rule.line", "\n", "right")?)?
         assert c.end_capture() == "------------- title\n"
         c.begin_capture()
-        c.print(rich.rule.Rule.new("界", "─", "rule.line", "\n", "right")?)?
-        assert c.end_capture() == "──────────────── 界\n"
+        c.print(rich.rule.Rule.new("Ｂ", "─", "rule.line", "\n", "right")?)?
+        assert c.end_capture() == "──────────────── Ｂ\n"
         c.begin_capture()
         c.print(rich.rule.Rule.new("two words", "=", "rule.line", "\n", "right")?)?
         assert c.end_capture() == "========= two words\n"
@@ -867,8 +867,8 @@ test "reference panel at 19" {
         c.print(rich.panel.Panel.new("abc def gh", title: ""))?
         assert c.end_capture() == "╭─────────────────╮\n│ abc def gh      │\n╰─────────────────╯\n"
         c.begin_capture()
-        c.print(rich.panel.Panel.fit("界", title: "wide"))?
-        assert c.end_capture() == "╭─ wide ─╮\n│ 界     │\n╰────────╯\n"
+        c.print(rich.panel.Panel.fit("Ｂ", title: "wide"))?
+        assert c.end_capture() == "╭─ wide ─╮\n│ Ｂ     │\n╰────────╯\n"
     }
 }
 
@@ -1077,8 +1077,8 @@ test "reference styled tree labels" {
         c.print(rich.tree.Tree.new("[bold]root[/]"))?
         assert c.end_capture() == "\x1b[1mroot\x1b[0m\n"
         c.begin_capture()
-        c.print(rich.tree.Tree.new("[red]a[/]界[blue]b[/]"))?
-        assert c.end_capture() == "\x1b[31ma\x1b[0m界\x1b[34mb\x1b[0m\n"
+        c.print(rich.tree.Tree.new("[red]a[/]Ｂ[blue]b[/]"))?
+        assert c.end_capture() == "\x1b[31ma\x1b[0mＢ\x1b[34mb\x1b[0m\n"
         c.begin_capture()
         c.print(rich.tree.Tree.new("[italic]two\nlines[/]"))?
         assert c.end_capture() == "\x1b[3mtwo\x1b[0m\n\x1b[3mlines\x1b[0m\n"
@@ -1722,7 +1722,7 @@ test "reference complete demonstration at 80 columns" {
         c.width = 80
         c.begin_capture()
         c.print(rich.__main__.make_test_card())?
-        assert c.end_capture() == "                                 Rich features                                  \n                                                                                \n    Colors    ✓ 4-bit color                 ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ \n              ✓ 8-bit color                 ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ \n              ✓ Truecolor (16.7 million)    ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ \n              ✓ Dumb terminals              ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ \n              ✓ Automatic color conversion  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ \n                                                                                \n    Styles    All ansi styles: bold, dim, italic, underline, strikethrough,     \n              reverse, and even blink.                                          \n                                                                                \n     Text     Word wrap text. Justify left, center, right or full.              \n                                                                                \n              Lorem ipsum       Lorem ipsum        Lorem ipsum Lorem      ipsum \n              dolor sit amet, dolor sit amet,  dolor sit amet, dolor sit  amet, \n              consectetur       consectetur        consectetur consectetur      \n              adipiscing        adipiscing    adipiscing elit. adipiscing elit. \n              elit. Quisque    elit. Quisque  Quisque in metus Quisque in metus \n              in metus sed     in metus sed         sed sapien sed       sapien \n              sapien              sapien             ultricies ultricies        \n              ultricies          ultricies        pretium a at pretium   a   at \n              pretium a at     pretium a at    justo. Maecenas justo.  Maecenas \n              justo. Maecenas justo. Maecenas  luctus velit et luctus velit  et \n              luctus velit et luctus velit et  auctor maximus. auctor maximus.  \n              auctor maximus. auctor maximus.                                   \n                                                                                \n    Asian     🇨🇳  该库支持中文，日文和韩文文本！                                \n   language   🇯🇵                                                                \n   support    ライブラリは中国語、日本語、韓国語のテキストをサポートしています  \n              🇰🇷  이 라이브러리는 중국어, 일본어 및 한국어 텍스트를 지원합니다  \n                                                                                \n    Markup    Rich supports a simple bbcode-like markup for color, style, and   \n              emoji! 👍 🍎 🐜 🐻 🥖 🚌                                          \n                                                                                \n    Tables     Date           Title         Production Budget       Box Office  \n              ───────────────────────────────────────────────────────────────── \n               Dec 20, 2019   Star Wars:         $$275,000,000     $$375,126,118  \n                              The Rise of                                       \n                              Skywalker                                         \n               May 25, 2018   Solo: A            $$275,000,000     $$393,151,347  \n                              Star Wars                                         \n                              Story                                             \n               Dec 15, 2017   Star Wars          $$262,000,000   $$1,332,539,889  \n                              Ep. VIII:                                         \n                              The Last                                          \n                              Jedi                                              \n               May 19, 1999   Star Wars          $$115,000,000   $$1,027,044,677  \n                              Ep. I: The                                        \n                              phantom                                           \n                              Menace                                            \n                                                                                \n    Syntax       1 def iter_last(values: Itera  {                               \n highlighting    2 │   \"\"\"Iterate and generate  │   'foo': [                    \n      &          3 │   iter_values = iter(valu  │   │   3.1427,                 \n    pretty       4 │   try:                     │   │   (                       \n   printing      5 │   │   previous_value = ne  │   │   │   'Paul Atreides',    \n                 6 │   except StopIteration:    │   │   │   'Vladimir           \n                 7 │   │   return               Harkonnen',                     \n                 8 │   for value in iter_value  │   │   │   'Thufir Hawat'      \n                 9 │   │   yield False, previo  │   │   )                       \n                10 │   │   previous_value = va  │   ],                          \n                11 │   yield True, previous_va  │   'atomic': (                 \n                                                │   │   False,                  \n                                                │   │   True,                   \n                                                │   │   None                    \n                                                │   )                           \n                                                }                               \n                                                                                \n   Markdown   # Markdown                                   Markdown             \n                                                                                \n              Supports much of the *markdown*   Supports much of the markdown   \n              __syntax__!                       syntax!                         \n                                                                                \n              - Headers                          • Headers                      \n              - Basic formatting: **bold**,      • Basic formatting: bold,      \n              *italic*, `code`                     italic, code                 \n              - Block quotes                     • Block quotes                 \n              - Lists, and more...               • Lists, and more...           \n                                                                                \n                                                                                \n    +more!    Progress bars, columns, styled logging handler, tracebacks,       \n              etc...                                                            \n                                                                                \n"
+        assert c.end_capture() == "                                 Rich features                                  \n                                                                                \n    Colors    ✓ 4-bit color                 ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ \n              ✓ 8-bit color                 ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ \n              ✓ Truecolor (16.7 million)    ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ \n              ✓ Dumb terminals              ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ \n              ✓ Automatic color conversion  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ \n                                                                                \n    Styles    All ansi styles: bold, dim, italic, underline, strikethrough,     \n              reverse, and even blink.                                          \n                                                                                \n     Text     Word wrap text. Justify left, center, right or full.              \n                                                                                \n              Lorem ipsum       Lorem ipsum        Lorem ipsum Lorem      ipsum \n              dolor sit amet, dolor sit amet,  dolor sit amet, dolor sit  amet, \n              consectetur       consectetur        consectetur consectetur      \n              adipiscing        adipiscing    adipiscing elit. adipiscing elit. \n              elit. Quisque    elit. Quisque  Quisque in metus Quisque in metus \n              in metus sed     in metus sed         sed sapien sed       sapien \n              sapien              sapien             ultricies ultricies        \n              ultricies          ultricies        pretium a at pretium   a   at \n              pretium a at     pretium a at    justo. Maecenas justo.  Maecenas \n              justo. Maecenas justo. Maecenas  luctus velit et luctus velit  et \n              luctus velit et luctus velit et  auctor maximus. auctor maximus.  \n              auctor maximus. auctor maximus.                                   \n                                                                                \n   Unicode    Accents: café, naïve, résumé                                      \n              Wide letters: Ｒｉｃｈ                                            \n              Emoji: 🚀 ✨ 🌎                                                   \n                                                                                \n    Markup    Rich supports a simple bbcode-like markup for color, style, and   \n              emoji! 👍 🍎 🐜 🐻 🥖 🚌                                          \n                                                                                \n    Tables     Date           Title         Production Budget       Box Office  \n              ───────────────────────────────────────────────────────────────── \n               Dec 20, 2019   Star Wars:         $$275,000,000     $$375,126,118  \n                              The Rise of                                       \n                              Skywalker                                         \n               May 25, 2018   Solo: A            $$275,000,000     $$393,151,347  \n                              Star Wars                                         \n                              Story                                             \n               Dec 15, 2017   Star Wars          $$262,000,000   $$1,332,539,889  \n                              Ep. VIII:                                         \n                              The Last                                          \n                              Jedi                                              \n               May 19, 1999   Star Wars          $$115,000,000   $$1,027,044,677  \n                              Ep. I: The                                        \n                              phantom                                           \n                              Menace                                            \n                                                                                \n    Syntax       1 def iter_last(values: Itera  {                               \n highlighting    2 │   \"\"\"Iterate and generate  │   'foo': [                    \n      &          3 │   iter_values = iter(valu  │   │   3.1427,                 \n    pretty       4 │   try:                     │   │   (                       \n   printing      5 │   │   previous_value = ne  │   │   │   'Paul Atreides',    \n                 6 │   except StopIteration:    │   │   │   'Vladimir           \n                 7 │   │   return               Harkonnen',                     \n                 8 │   for value in iter_value  │   │   │   'Thufir Hawat'      \n                 9 │   │   yield False, previo  │   │   )                       \n                10 │   │   previous_value = va  │   ],                          \n                11 │   yield True, previous_va  │   'atomic': (                 \n                                                │   │   False,                  \n                                                │   │   True,                   \n                                                │   │   None                    \n                                                │   )                           \n                                                }                               \n                                                                                \n   Markdown   # Markdown                                   Markdown             \n                                                                                \n              Supports much of the *markdown*   Supports much of the markdown   \n              __syntax__!                       syntax!                         \n                                                                                \n              - Headers                          • Headers                      \n              - Basic formatting: **bold**,      • Basic formatting: bold,      \n              *italic*, `code`                     italic, code                 \n              - Block quotes                     • Block quotes                 \n              - Lists, and more...               • Lists, and more...           \n                                                                                \n                                                                                \n    +more!    Progress bars, columns, styled logging handler, tracebacks,       \n              etc...                                                            \n                                                                                \n"
     }
 }
 
@@ -1732,6 +1732,6 @@ test "reference complete demonstration at 120 columns" {
         c.width = 120
         c.begin_capture()
         c.print(rich.__main__.make_test_card())?
-        assert c.end_capture() == "                                                     Rich features                                                      \n                                                                                                                        \n    Colors    ✓ 4-bit color                 ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ \n              ✓ 8-bit color                 ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ \n              ✓ Truecolor (16.7 million)    ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ \n              ✓ Dumb terminals              ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ \n              ✓ Automatic color conversion  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ \n                                                                                                                        \n    Styles    All ansi styles: bold, dim, italic, underline, strikethrough, reverse, and even blink.                    \n                                                                                                                        \n     Text     Word wrap text. Justify left, center, right or full.                                                      \n                                                                                                                        \n              Lorem ipsum dolor sit       Lorem ipsum dolor sit        Lorem ipsum dolor sit Lorem  ipsum   dolor   sit \n              amet, consectetur             amet, consectetur              amet, consectetur amet,          consectetur \n              adipiscing elit. Quisque  adipiscing elit. Quisque    adipiscing elit. Quisque adipiscing  elit.  Quisque \n              in metus sed sapien          in metus sed sapien           in metus sed sapien in   metus   sed    sapien \n              ultricies pretium a at     ultricies pretium a at       ultricies pretium a at ultricies  pretium  a   at \n              justo. Maecenas luctus     justo. Maecenas luctus       justo. Maecenas luctus justo.   Maecenas   luctus \n              velit et auctor maximus.  velit et auctor maximus.    velit et auctor maximus. velit et auctor maximus.   \n                                                                                                                        \n    Asian     🇨🇳  该库支持中文，日文和韩文文本！                                                                        \n   language   🇯🇵  ライブラリは中国語、日本語、韓国語のテキストをサポートしています                                      \n   support    🇰🇷  이 라이브러리는 중국어, 일본어 및 한국어 텍스트를 지원합니다                                          \n                                                                                                                        \n    Markup    Rich supports a simple bbcode-like markup for color, style, and emoji! 👍 🍎 🐜 🐻 🥖 🚌                  \n                                                                                                                        \n    Tables     Date           Title                                 Production Budget       Box Office                  \n              ─────────────────────────────────────────────────────────────────────────────────────────                 \n               Dec 20, 2019   Star Wars: The Rise of Skywalker           $$275,000,000     $$375,126,118                  \n               May 25, 2018   Solo: A Star Wars Story                    $$275,000,000     $$393,151,347                  \n               Dec 15, 2017   Star Wars Ep. VIII: The Last Jedi          $$262,000,000   $$1,332,539,889                  \n               May 19, 1999   Star Wars Ep. I: The phantom Menace        $$115,000,000   $$1,027,044,677                  \n                                                                                                                        \n    Syntax       1 def iter_last(values: Iterable[T]) -> Iterable[  {                                                   \n highlighting    2 │   \"\"\"Iterate and generate a tuple with a flag  │   'foo': [                                        \n      &          3 │   iter_values = iter(values)                   │   │   3.1427,                                     \n    pretty       4 │   try:                                         │   │   (                                           \n   printing      5 │   │   previous_value = next(iter_values)       │   │   │   'Paul Atreides',                        \n                 6 │   except StopIteration:                        │   │   │   'Vladimir Harkonnen',                   \n                 7 │   │   return                                   │   │   │   'Thufir Hawat'                          \n                 8 │   for value in iter_values:                    │   │   )                                           \n                 9 │   │   yield False, previous_value              │   ],                                              \n                10 │   │   previous_value = value                   │   'atomic': (False, True, None)                   \n                11 │   yield True, previous_value                   }                                                   \n                                                                                                                        \n   Markdown   # Markdown                                                                 Markdown                       \n                                                                                                                        \n              Supports much of the *markdown* __syntax__!           Supports much of the markdown syntax!               \n                                                                                                                        \n              - Headers                                              • Headers                                          \n              - Basic formatting: **bold**, *italic*, `code`         • Basic formatting: bold, italic, code             \n              - Block quotes                                         • Block quotes                                     \n              - Lists, and more...                                   • Lists, and more...                               \n                                                                                                                        \n                                                                                                                        \n    +more!    Progress bars, columns, styled logging handler, tracebacks, etc...                                        \n                                                                                                                        \n"
+        assert c.end_capture() == "                                                     Rich features                                                      \n                                                                                                                        \n    Colors    ✓ 4-bit color                 ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ \n              ✓ 8-bit color                 ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ \n              ✓ Truecolor (16.7 million)    ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ \n              ✓ Dumb terminals              ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ \n              ✓ Automatic color conversion  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ \n                                                                                                                        \n    Styles    All ansi styles: bold, dim, italic, underline, strikethrough, reverse, and even blink.                    \n                                                                                                                        \n     Text     Word wrap text. Justify left, center, right or full.                                                      \n                                                                                                                        \n              Lorem ipsum dolor sit       Lorem ipsum dolor sit        Lorem ipsum dolor sit Lorem  ipsum   dolor   sit \n              amet, consectetur             amet, consectetur              amet, consectetur amet,          consectetur \n              adipiscing elit. Quisque  adipiscing elit. Quisque    adipiscing elit. Quisque adipiscing  elit.  Quisque \n              in metus sed sapien          in metus sed sapien           in metus sed sapien in   metus   sed    sapien \n              ultricies pretium a at     ultricies pretium a at       ultricies pretium a at ultricies  pretium  a   at \n              justo. Maecenas luctus     justo. Maecenas luctus       justo. Maecenas luctus justo.   Maecenas   luctus \n              velit et auctor maximus.  velit et auctor maximus.    velit et auctor maximus. velit et auctor maximus.   \n                                                                                                                        \n   Unicode    Accents: café, naïve, résumé                                                                              \n              Wide letters: Ｒｉｃｈ                                                                                    \n              Emoji: 🚀 ✨ 🌎                                                                                           \n                                                                                                                        \n    Markup    Rich supports a simple bbcode-like markup for color, style, and emoji! 👍 🍎 🐜 🐻 🥖 🚌                  \n                                                                                                                        \n    Tables     Date           Title                                 Production Budget       Box Office                  \n              ─────────────────────────────────────────────────────────────────────────────────────────                 \n               Dec 20, 2019   Star Wars: The Rise of Skywalker           $$275,000,000     $$375,126,118                  \n               May 25, 2018   Solo: A Star Wars Story                    $$275,000,000     $$393,151,347                  \n               Dec 15, 2017   Star Wars Ep. VIII: The Last Jedi          $$262,000,000   $$1,332,539,889                  \n               May 19, 1999   Star Wars Ep. I: The phantom Menace        $$115,000,000   $$1,027,044,677                  \n                                                                                                                        \n    Syntax       1 def iter_last(values: Iterable[T]) -> Iterable[  {                                                   \n highlighting    2 │   \"\"\"Iterate and generate a tuple with a flag  │   'foo': [                                        \n      &          3 │   iter_values = iter(values)                   │   │   3.1427,                                     \n    pretty       4 │   try:                                         │   │   (                                           \n   printing      5 │   │   previous_value = next(iter_values)       │   │   │   'Paul Atreides',                        \n                 6 │   except StopIteration:                        │   │   │   'Vladimir Harkonnen',                   \n                 7 │   │   return                                   │   │   │   'Thufir Hawat'                          \n                 8 │   for value in iter_values:                    │   │   )                                           \n                 9 │   │   yield False, previous_value              │   ],                                              \n                10 │   │   previous_value = value                   │   'atomic': (False, True, None)                   \n                11 │   yield True, previous_value                   }                                                   \n                                                                                                                        \n   Markdown   # Markdown                                                                 Markdown                       \n                                                                                                                        \n              Supports much of the *markdown* __syntax__!           Supports much of the markdown syntax!               \n                                                                                                                        \n              - Headers                                              • Headers                                          \n              - Basic formatting: **bold**, *italic*, `code`         • Basic formatting: bold, italic, code             \n              - Block quotes                                         • Block quotes                                     \n              - Lists, and more...                                   • Lists, and more...                               \n                                                                                                                        \n                                                                                                                        \n    +more!    Progress bars, columns, styled logging handler, tracebacks, etc...                                        \n                                                                                                                        \n"
     }
 }

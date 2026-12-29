@@ -257,7 +257,7 @@ test "labeled console options and print overrides are local to one call" {
         assert c.width == 8 && c.markup
         let t = rich.text.Text.new("example")
         t.stylize("bold")
-        assert rich.cells.cell_len("世界") == 4
+        assert rich.cells.cell_len("ＡＢ") == 4
         assert rich.filesize.decimal(30000) == "30.0 kB"
     }
 }
