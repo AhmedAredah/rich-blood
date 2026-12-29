@@ -54,10 +54,10 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Panel
         let child = value.renderable.__rich_console__(console, options.update_width(available))?
         let title = console.render_str(value.title.replace("\n", " "))?
         let subtitle = console.render_str(value.subtitle.replace("\n", " "))?
-        let lines = child.plain.split("\n")
+        let lines = child.split("\n",false,true)
         if !value.expand {
             let natural = margin
-            for line in lines { natural = std.num.max(natural, margin + rich.cells.cell_len(line, "auto")) }
+            for line in lines.lines { natural = std.num.max(natural, margin + line.cell_len()) }
             if !title.plain.is_empty() { natural = std.num.max(natural, title.cell_len() + 6) }
             width = std.num.min(width, natural)
         }
@@ -67,22 +67,23 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Panel
         let middle = border.parts(3)
         let result = rich.text.Text { style: value.style.clone() }
         result.append(edge(border.parts(0), width, title, value.title_align), value.border_style)
-        let rows: Vec<str> = []
-        for i in 0..pad.0 { rows.push("") }
-        for line in lines {
-            if line.is_empty() || content == 0 { rows.push("") }
-            else {
-                for piece in rich.cells.chop_cells(line, content, "auto") { rows.push(piece.clone()) }
-            }
+        let rows: Vec<rich.text.Text> = []
+        for i in 0..pad.0 { rows.push(rich.text.Text {}) }
+        for line in lines.lines {
+            if content == 0 { rows.push(rich.text.Text {}); continue }
+            if line.cell_len() <= content { rows.push(line.clone()); continue }
+            let wrapped = line.wrap(console,content,"","fold",line.tab_size,false)
+            for piece in wrapped.lines { rows.push(piece.clone()) }
         }
-        for i in 0..pad.2 { rows.push("") }
+        for i in 0..pad.2 { rows.push(rich.text.Text {}) }
         let height = value.height ?? (options.height ?? (rows.len() + 2))
         for i in 0..(height - std.num.min(height, 2)) {
             result.append("\n", "")
             result.append(middle[0], value.border_style)
-            let row = std.text.repeat(" ", pad.3)
-            if i < rows.len() { row.push(rows[i]) }
-            result.append(rich.cells.set_cell_size(row, inside, "auto"), "")
+            let row = rich.text.Text.new(std.text.repeat(" ",pad.3))
+            if i < rows.len() { row.append_text(rows[i]) }
+            row.truncate(inside,"crop",true)
+            result.append_text(row)
             result.append(middle[3], value.border_style)
         }
         result.append("\n", "")
