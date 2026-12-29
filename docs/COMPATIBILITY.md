@@ -138,6 +138,8 @@ Markup handlers store the parsed handler and argument tuple as a string in the s
 
 Built-in highlighters accept strings or text. For a custom implementation, call `rich.highlighter.Highlighter.__call__(highlighter,input)?`. Blood 0.0.26 rejects a generic method body on this trait.
 
+`Text.highlight_regex` accepts a pattern string or a compiled `regex.PcreMatcher`. For a callable style use `Text.highlight_regex_with(pattern, selector, style_prefix)`. Blood needs a separate method to distinguish a function from the optional string argument. The selector has type `fn(str) -> Option<rich.style.Style>`. Returning `.None` skips styling the whole match. Named captures still receive their prefixed styles.
+
 Use `Spinner.update_renderable` to supply a non-string label. Call `spinner.render(time)` for stateful frame selection. The borrowed render protocol uses elapsed time since construction, or the configured clock measured from zero, until an explicit render establishes the start. Use `LiveRender.render` on the mutable value to retain the measured height across calls.
 
 ## Defaults and positional arguments

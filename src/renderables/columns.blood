@@ -76,7 +76,14 @@ impl rich.console.ConsoleRenderable for Columns {
                 items.push(item.clone())
             } else {
                 let text = console.render_str(value.renderables[i],highlight: if patterns.is_empty() { .None } else { .Some(false) })?
-                for pattern in patterns { let _ = text.highlight_matcher(pattern,"","repr.") }
+                if !patterns.is_empty() {
+                    let highlighted = rich.text.Text.new(text.plain)
+                    if rich.highlighter.repr_candidate(text.plain) {
+                        for pattern in patterns { let _ = highlighted.highlight_matcher(pattern,"","repr.") }
+                    }
+                    highlighted.copy_styles(text)
+                    text = move highlighted
+                }
                 w = text.measure_content(console,options).maximum.to_u64()
                 items.push(.Text(move text))
             }

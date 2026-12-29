@@ -14,12 +14,30 @@ priv fn highlight_span(mut text: Text, span: regex.Span, style: str, mut offset:
     text.spans.push(Span { start, end, style: style.clone() })
 }
 
-pub fn Text.highlight_regex(mut text: Text, re_highlight: str, style: str = "", style_prefix: str = "") -> u64 fails { regex.Refused } {
-    let matcher = regex.compile_pcre(re_highlight)?
-    text.highlight_matcher(matcher,style,style_prefix)
+pub trait HighlightPattern {
+    fn apply_pattern(pattern: Self, mut text: Text, style: str, prefix: str, callback: Option<fn(str) -> Option<rich.style.Style>>) -> u64 fails { regex.Refused }
+}
+impl HighlightPattern for str {
+    fn apply_pattern(pattern: Self, mut text: Text, style: str, prefix: str, callback: Option<fn(str) -> Option<rich.style.Style>>) -> u64 fails { regex.Refused } {
+        let matcher = regex.compile_pcre(pattern)?
+        text.highlight_matcher(matcher,style,prefix,callback)
+    }
+}
+impl HighlightPattern for regex.PcreMatcher {
+    fn apply_pattern(pattern: Self, mut text: Text, style: str, prefix: str, callback: Option<fn(str) -> Option<rich.style.Style>>) -> u64 fails { regex.Refused } {
+        text.highlight_matcher(pattern,style,prefix,callback)
+    }
 }
 
-pub fn Text.highlight_matcher(mut text: Text, matcher: regex.PcreMatcher, style: str, style_prefix: str) -> u64 {
+pub fn Text.highlight_regex<P: HighlightPattern>(mut text: Text, re_highlight: P, style: str = "", style_prefix: str = "") -> u64 fails { regex.Refused } {
+    re_highlight.apply_pattern(mut text,style,style_prefix,.None)?
+}
+
+pub fn Text.highlight_regex_with<P: HighlightPattern>(mut text: Text, re_highlight: P, style: fn(str) -> Option<rich.style.Style>, style_prefix: str = "") -> u64 fails { regex.Refused } {
+    re_highlight.apply_pattern(mut text,"",style_prefix,.Some(style))?
+}
+
+pub fn Text.highlight_matcher(mut text: Text, matcher: regex.PcreMatcher, style: str, style_prefix: str, callback: Option<fn(str) -> Option<rich.style.Style>> = .None) -> u64 {
     let offset = Offset {}
     let names = matcher.capture_names()
     let input = std.bytes.of_str(text.plain)
@@ -28,7 +46,22 @@ pub fn Text.highlight_matcher(mut text: Text, matcher: regex.PcreMatcher, style:
     while start <= input.len() {
         let .Some(groups) = matcher.captures_at(input,start) else { break }
         let .Some(whole) = groups[0] else { break }
-        if !style.is_empty() && whole.hi > whole.lo { highlight_span(mut text,whole,style,mut offset) }
+        if callback is .Some(select) {
+            if text.plain.is_char_boundary(whole.lo) && text.plain.is_char_boundary(whole.hi) {
+                let selected = select(text.plain[whole.lo..whole.hi].clone())
+                if selected is .Some(layer) {
+                    if whole.hi > whole.lo {
+                        highlight_span(mut text,whole,layer.__str__(),mut offset)
+                        let keys = layer.meta.keys()
+                        keys.sort()
+                        let index = text.spans.len()-1
+                        for key in keys {
+                            text.spans[index].meta.push(MetaEntry { key: key.clone(), value: layer.meta.lookup(key) ?? "" })
+                        }
+                    }
+                }
+            }
+        } else if !style.is_empty() && whole.hi > whole.lo { highlight_span(mut text,whole,style,mut offset) }
         for i in 1..std.num.min(groups.len(),names.len()+1) {
             if !names[i-1].is_empty() {
                 if groups[i] is .Some(span) { if span.hi > span.lo { highlight_span(mut text,span,"$style_prefix${names[i-1]}",mut offset) } }
@@ -41,24 +74,59 @@ pub fn Text.highlight_matcher(mut text: Text, matcher: regex.PcreMatcher, style:
     count
 }
 
+// Python's case-insensitive regex matching uses single-scalar equivalents.
+// Folding through upper case joins pairs such as final sigma and ordinary sigma.
+priv fn fold_word(value: str) -> str {
+    let folded = std.text.lower(std.text.upper(std.text.lower(value)))
+    folded.replace("ﬅ","ﬆ").replace("ΐ","ΐ").replace("ΰ","ΰ")
+}
+
 pub fn Text.highlight_words(mut text: Text, words: Vec<str>, style: str, case_sensitive: bool = true) -> u64 {
-    let offset = Offset {}
+    let plain = if case_sensitive { text.plain.clone() } else { fold_word(text.plain) }
     let needles: Vec<str> = []
-    for word in words { if !word.is_empty() { needles.push(if case_sensitive { word.clone() } else { std.text.ascii_lower_str(word) }) } }
-    let plain = if case_sensitive { text.plain.clone() } else { std.text.ascii_lower_str(text.plain) }
+    for word in words { needles.push(if case_sensitive { word.clone() } else { fold_word(word) }) }
+    if needles.is_empty() { needles.push("") }
+    // Reverse insertion keeps each first-character chain in alternation order.
+    let limit = needles.len()
+    let empty = limit
+    let first: Map<u64,u64> = Map.new()
+    let following: Vec<u64> = Vec.filled(limit,limit)
+    for k in 0..limit {
+        let index = limit-k-1
+        if needles[index].is_empty() { empty = index; continue }
+        for c in needles[index].chars() {
+            following[index] = first.lookup(c.to_u64()) ?? limit
+            first.insert(c.to_u64(),index)
+            break
+        }
+    }
     let count: u64 = 0
-    let i: u64 = 0
-    while i < plain.len() {
-        let next = i+1
-        for needle in needles {
-            if i+needle.len() <= plain.len() && plain.is_char_boundary(i) && plain.is_char_boundary(i+needle.len()) && plain[i..i+needle.len()] == needle {
-                next = i + needle.len()
-                highlight_span(mut text,regex.Span { lo: i, hi: next },style,mut offset)
+    let position: i64 = 0
+    let through: u64 = 0
+    for item in std.text.char_indices(plain) {
+        let i = item.0
+        if i >= through {
+            let index = first.lookup(item.1.to_u64()) ?? limit
+            while index < limit {
+                if plain[i..plain.len()].starts_with(needles[index]) { break }
+                index = following[index]
+            }
+            if empty < index {
+                text.spans.push(Span { start: position, end: position, style: style.clone() })
                 count += 1
-                break
+            }
+            if index < limit {
+                let end = position+std.text.char_count(needles[index]).to_i64()
+                text.spans.push(Span { start: position, end, style: style.clone() })
+                count += 1
+                through = i+needles[index].len()
             }
         }
-        i = next
+        position += 1
+    }
+    if empty < limit {
+        text.spans.push(Span { start: position, end: position, style: style.clone() })
+        count += 1
     }
     count
 }
@@ -155,7 +223,17 @@ test "JSON keys and numeric captures" {
     assert text.spans[4].style == "json.key"
 }
 
+pub fn repr_candidate(value: str) -> bool {
+    // Plain prose has no token that can open a built-in repr match.
+    for cp in value.chars() {
+        if cp == 84 || cp == 70 || cp == 78 || (cp >= 48 && cp <= 57) ||
+            cp == 34 || cp == 39 || cp == 40 || cp == 41 || cp == 45 || cp == 46 || cp == 47 ||
+            cp == 58 || cp == 60 || cp == 61 || cp == 91 || cp == 93 || cp == 123 || cp == 125 { break true }
+    } else { false }
+}
+
 pub fn highlight_repr(mut text: rich.text.Text) {
+    if !repr_candidate(text.plain) { return }
     let h = ReprHighlighter {}
     let original = text.spans.len()
     if (try h.highlight(mut text)).is_err() { text.spans.truncate(original) }
@@ -211,4 +289,23 @@ test "repr numbers stop before presentation selectors" {
     assert text.spans.len() == 1
     assert text.spans[0].style == "repr.number"
     assert text.spans[0].start == 0 && text.spans[0].end == 1
+}
+
+namespace rich.text
+priv fn choose_highlight(value: str) -> Option<rich.style.Style> {
+    if value == "skip" { return .None }
+    let style = rich.style.Style.parse("bold yellow") ?? rich.style.Style.null()
+    style.meta.insert("word",value.clone())
+    .Some(move style)
+}
+test "compiled highlight patterns and style callbacks preserve spans and metadata" {
+    let matcher = regex.compile_pcre("(?P<name>red|skip)")?
+    let text = Text.new("界 red skip")
+    assert text.highlight_regex_with(matcher,choose_highlight,"label.")? == 2
+    assert text.spans.len() == 3
+    assert text.spans[0].start == 2 && text.spans[0].end == 5 && text.spans[0].style == "bold yellow"
+    assert text.spans[0].meta[0].value == "red"
+    assert text.spans[1].style == "label.name" && text.spans[2].start == 6
+    assert text.highlight_regex(matcher,"italic")? == 2
+    assert text.highlight_regex_with("skip",choose_highlight)? == 1
 }

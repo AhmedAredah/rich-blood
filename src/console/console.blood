@@ -202,9 +202,12 @@ pub fn Console.render_str(c: Console, text: str, config: RenderStrOptions = Rend
     parsed.overflow = config.overflow.clone()
     parsed.tab_size = c.tab_size
     if config.highlight ?? c.highlight {
-        if config.highlighter is .Some(custom) { custom(mut parsed) }
-        else if c.settings.highlighter is .Some(default_highlighter) { default_highlighter(mut parsed) }
-        else if !c.color_system.is_empty() || c.record { rich.highlighter.highlight_repr(mut parsed) }
+        let highlighted = rich.text.Text.new(parsed.plain)
+        if config.highlighter is .Some(custom) { custom(mut highlighted) }
+        else if c.settings.highlighter is .Some(default_highlighter) { default_highlighter(mut highlighted) }
+        else { rich.highlighter.highlight_repr(mut highlighted) }
+        highlighted.copy_styles(parsed)
+        return move highlighted
     }
     parsed
 }

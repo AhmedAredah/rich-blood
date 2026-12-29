@@ -609,6 +609,62 @@ for event in [
     else:
         raise ValueError(f"Unexpectedly accepted handler {event}")
 end()
+from rich.text import Text
+
+group("Unicode word highlighting and zero-length matches")
+for i, (sample, words) in enumerate(
+    [
+        ("CAFÉ café", ["café"]),
+        ("ﬅ ﬆ ΐ ΐ ΰ ΰ", ["ﬅ", "ΐ", "ΰ"]),
+        ("cat catalog catch car", ["cafe", "catalog", "cat", "ca", "car"]),
+        ("Σ σ ς", ["σ"]),
+        ("İ ı i I K k ſ s", ["i", "k", "s"]),
+        ("ß ss ẞ", ["ß"]),
+        ("aéc", []),
+        ("aéc", ["", "a"]),
+        ("aéc", ["a", ""]),
+        ("界 café ab", ["é", "b", "界"]),
+    ]
+):
+    text = Text(sample)
+    count = text.highlight_words(words, "bold", case_sensitive=False)
+    lines.append(f"    let t{i} = rich.text.Text.new({q(sample)})")
+    vec = "[" + ",".join(map(q, words)) + "]"
+    eq(f't{i}.highlight_words({vec},"bold",false)', count)
+    eq(f"t{i}.spans.len()", len(text.spans))
+    for j, span in enumerate(text.spans):
+        eq(f"t{i}.spans[{j}].start", span.start)
+        eq(f"t{i}.spans[{j}].end", span.end)
+end()
+
+group("console highlighter precedence without terminal color")
+lines.append(
+    '    let console = rich.console.Console.new(force_terminal: .Some(false),color_system: "")'
+)
+for i, sample in enumerate(
+    [
+        "[red]42[/]",
+        "[b]True[/] = 12",
+        "[underline]foo(1)[/]",
+        "plain",
+        "[bold][blue]0x42[/][/]",
+    ]
+):
+    console = Console(force_terminal=False, color_system=None)
+    text = console.render_str(sample, style="blue", justify="center", overflow="ignore")
+    lines.append(
+        f'    let label{i} = console.render_str({q(sample)},style: "blue",justify: "center",overflow: "ignore")?'
+    )
+    eq(f"label{i}.style", str(text.style))
+    eq(f"label{i}.justify", text.justify or "")
+    eq(f"label{i}.overflow", text.overflow or "")
+    eq(f"label{i}.spans.len()", len(text.spans))
+    for j, span in enumerate(text.spans):
+        eq(f"label{i}.spans[{j}].style", str(span.style))
+        eq(f"label{i}.spans[{j}].start", span.start)
+        eq(f"label{i}.spans[{j}].end", span.end)
+end()
+
 group("ANSI escapes, truecolor, private codes and blank lines")
 for idx, sample in enumerate(
     [
@@ -632,6 +688,11 @@ for idx, sample in enumerate(
         "\x1b[38;5;256mX",
         "\x1b[38;2;256;0;0mX",
         "\x1b[31;32mX",
+        "\x1b[38;2;1;4mX",
+        "\x1b[1;38;2;0mX",
+        "\x1b[31;48;2;0;1mX",
+        "\x1b[38;2mX",
+        "\x1b[38;5mX",
     ]
 ):
     decoded = list(AnsiDecoder().decode(sample))

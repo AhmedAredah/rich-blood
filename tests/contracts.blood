@@ -77,7 +77,12 @@ test "measurement, segment controls and line styles" {
     assert size.minimum == 1 && size.maximum == 1
     let options = c.options().update(markup: .Some(false))
     assert c.measure("[red]x[/]",.Some(options.clone()))?.maximum == 9
-    assert c.render("[red]x[/]",.Some(options.clone()))?[0].text == "[red]x[/]"
+    let highlighted = c.render("[red]x[/]",.Some(options.clone()))?
+    let expected: Vec<str> = ["[","red","]","x","[","/","]","\n"]
+    assert highlighted.len() == expected.len()
+    for i in 0..expected.len() { assert highlighted[i].text == expected[i] }
+    let plain = options.update(highlight: .Some(false))
+    assert c.render("[red]x[/]",.Some(plain))?[0].text == "[red]x[/]"
     let bell = c.render(rich.control.Control.bell())?
     assert bell.len() == 1 && bell[0].is_control() && bell[0].cell_length() == 0
     let blue = rich.text.Text.new("x","blue")
