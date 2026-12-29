@@ -3,8 +3,11 @@ pub struct JSON { pub text: rich.text.Text }
 pub struct JSONOptions {
     pub indent: Option<u64> = .Some(2)
     pub highlight: bool = true
+    pub skip_keys: bool = false
     pub ensure_ascii: bool = false
+    pub check_circular: bool = true
     pub allow_nan: bool = true
+    pub r#default: Option<fn(rich.json.CustomValue) -> std.json.Value> = .None
     pub sort_keys: bool = false
 }
 
@@ -136,17 +139,113 @@ test "extended JSON numbers do not alter strings, keys or valid numbers" {
     assert (try JSON.new("[Infinity3]")).is_err()
 }
 
+// A node index can occur in more than one container. Only an edge to an
+// ancestor is circular. A custom leaf carries a type name and a native payload.
+pub struct CustomValue {
+    pub name: str
+    pub payload: std.json.Value
+}
+pub enum DataNode {
+    Value(std.json.Value),
+    Custom(CustomValue),
+    Array(Vec<u64>),
+    Object(Vec<(u64,u64)>),
+}
+pub struct DataGraph {
+    pub nodes: Vec<DataNode>
+    pub root: u64 = 0
+}
+
+priv fn invalid_data(index: u64, reason: str) -> std.json.Bad {
+    std.json.Bad { at: index, expected: reason.clone(), found: .Other }
+}
+priv fn graph_key(data: DataGraph, index: u64, skip: bool) -> Option<str> fails { std.json.Bad } {
+    if index >= data.nodes.len() { fail invalid_data(index,"valid key index") }
+    if data.nodes[index] is .Value(key) {
+        match key {
+            .Str { value } => { return .Some(value.clone()) }
+            .Null => { return .Some("null") }
+            .Number { value } => { return .Some(value.text.clone()) }
+            .Bool { value } => { return .Some(if value { "true" } else { "false" }) }
+            _ => {}
+        }
+    }
+    if skip { return .None }
+    fail invalid_data(index,"string, number, boolean or null key")
+}
+
+priv fn graph_json(data: DataGraph, index: u64, options: JSONOptions, mut path: Vec<u64>) -> str fails { std.json.Bad } {
+    if index >= data.nodes.len() { fail invalid_data(index,"valid node index") }
+    if options.check_circular && path.contains(index) { fail invalid_data(index,"acyclic JSON data") }
+    if path.len() >= std.json.MAX_VALUE_DEPTH { fail invalid_data(index,"JSON nesting limit") }
+    let node = data.nodes[index]
+    if node is .Value(value) { return value.encode() }
+    if node is .Custom(value) {
+        if options.r#default is .Some(convert) { return convert(value).encode() }
+        fail invalid_data(index,"JSON-serializable value or default callback")
+    }
+    path.push(index)
+    let parts: Vec<str> = []
+    let object = false
+    if node is .Array(values) {
+        for child in values { parts.push(graph_json(data,child,options,mut path)?) }
+    }
+    if node is .Object(entries) {
+        object = true
+        for pair in entries {
+            if graph_key(data,pair.0,options.skip_keys)? is .Some(name) {
+                let key = std.json.encode(name)
+                let value = graph_json(data,pair.1,options,mut path)?
+                parts.push("$key:$value")
+            }
+        }
+    }
+    let _ = path.pop() ?? 0
+    let content = std.text.join(parts,",")
+    if object { "{$content}" } else { "[$content]" }
+}
+
+pub fn JSON.from_graph(data: DataGraph, options: JSONOptions = JSONOptions {}) -> JSON fails { std.json.Bad } {
+    let path: Vec<u64> = []
+    JSON.new(graph_json(data,data.root,options,mut path)?,options)?
+}
+
+priv fn isoformat(value: CustomValue) -> std.json.Value {
+    if value.name == "date" { return value.payload.clone() }
+    .Null
+}
+
+test "custom JSON data, invalid keys and the upstream date example" {
+    let date = CustomValue { name: "date", payload: .Str { value: "2021-01-01" } }
+    let graph = DataGraph { nodes: [.Object([(1,2),(3,2)]),.Value(.Str { value: "date" }),.Custom(date),.Array([])] }
+    assert (try JSON.from_graph(graph)).is_err()
+    assert (try JSON.from_graph(graph,r#default: .Some(isoformat))).is_err()
+    let result = JSON.from_graph(graph,skip_keys: true,r#default: .Some(isoformat))?
+    assert result.text.plain == "{\n  \"date\": \"2021-01-01\"\n}"
+}
+
+test "JSON graph permits shared subtrees and detects back edges" {
+    let graph = DataGraph { nodes: [.Array([1,1]),.Array([2]),.Value(.Bool { value: true })] }
+    assert JSON.from_graph(graph,indent: .None)?.text.plain == "[[true], [true]]"
+    graph.nodes[1] = .Array([0])
+    assert (try JSON.from_graph(graph)).is_err()
+    assert (try JSON.from_graph(graph,check_circular: false)).is_err()
+}
+
 namespace rich.console
 pub struct PrintJSONOptions {
     pub data: std.json.Value = .Null
     pub indent: Option<u64> = .Some(2)
     pub highlight: bool = true
+    pub skip_keys: bool = false
     pub ensure_ascii: bool = false
+    pub check_circular: bool = true
     pub allow_nan: bool = true
+    pub r#default: Option<fn(rich.json.CustomValue) -> std.json.Value> = .None
     pub sort_keys: bool = false
 }
 pub fn Console.print_json(mut c: Console, json: str = "", options: PrintJSONOptions = PrintJSONOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, std.json.Bad } {
-    let config = rich.json.JSONOptions { indent: options.indent, highlight: options.highlight, ensure_ascii: options.ensure_ascii, allow_nan: options.allow_nan, sort_keys: options.sort_keys }
+    let config = rich.json.JSONOptions { indent: options.indent, highlight: options.highlight, skip_keys: options.skip_keys, ensure_ascii: options.ensure_ascii, check_circular: options.check_circular, allow_nan: options.allow_nan, r#default: options.r#default, sort_keys: options.sort_keys }
     let raw = if json.is_empty() { options.data.encode() } else { json.clone() }
     let value = rich.json.JSON.new(raw,config)?
     c.print_text(value.text)?

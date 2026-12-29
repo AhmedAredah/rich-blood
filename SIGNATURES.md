@@ -2,17 +2,17 @@
 
 This comparison maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.
 
-- Different count — 18
+- Different count — 14
 - Field access — 32
 - No function — 5
 - Same names — 552
-- Same names with labeled options — 49
+- Same names with labeled options — 53
 
 | Callable | Python parameters | Blood parameters | Review |
 |---|---|---|---|
 | `rich.reconfigure` | `args`, `kwargs` | `color_system`, `force_terminal`, `force_jupyter`, `force_interactive`, `soft_wrap`, `theme`, `stderr`, `file`, `quiet`, `width`, `height`, `style`, `no_color`, `tab_size`, `record`, `markup`, `emoji`, `emoji_variant`, `highlight`, `log_time`, `log_path`, `log_time_format`, `highlighter`, `legacy_windows`, `safe_box`, `get_datetime`, `get_time`, `_environ` | Different count |
 | `rich.print` | `objects`, `sep`, `end`, `file`, `flush` | `objects`, `sep`, `end`, `file`, `flush` | Same names with labeled options |
-| `rich.print_json` | `json`, `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | `json`, `data`, `indent`, `highlight`, `ensure_ascii`, `allow_nan`, `sort_keys` | Different count |
+| `rich.print_json` | `json`, `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | `json`, `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | Same names with labeled options |
 | `rich.inspect` | `obj`, `console`, `title`, `help`, `methods`, `docs`, `private`, `dunder`, `sort`, `all`, `value` | `obj`, `console`, `title`, `help`, `methods`, `docs`, `private`, `dunder`, `sort`, `all`, `value` | Same names with labeled options |
 | `rich.abc.RichRenderable.__subclasshook__` | `other` | — | No function |
 | `rich.align.Align.left` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | Same names with labeled options |
@@ -37,12 +37,12 @@ This comparison maps setters to set_ methods, retains all service parameters, re
 | `rich.console.Console.rule` | `title`, `characters`, `style`, `align` | `title`, `characters`, `style`, `align` | Same names with labeled options |
 | `rich.console.Console.out` | `objects`, `sep`, `end`, `style`, `highlight` | `objects`, `sep`, `end`, `style`, `highlight` | Same names with labeled options |
 | `rich.console.Console.print` | `objects`, `sep`, `end`, `style`, `justify`, `overflow`, `no_wrap`, `emoji`, `markup`, `highlight`, `width`, `height`, `crop`, `soft_wrap`, `new_line_start` | `objects`, `sep`, `end`, `style`, `justify`, `overflow`, `no_wrap`, `emoji`, `markup`, `highlight`, `width`, `height`, `crop`, `soft_wrap`, `new_line_start` | Same names with labeled options |
-| `rich.console.Console.print_json` | `json`, `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | `json`, `data`, `indent`, `highlight`, `ensure_ascii`, `allow_nan`, `sort_keys` | Different count |
+| `rich.console.Console.print_json` | `json`, `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | `json`, `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | Same names with labeled options |
 | `rich.console.Console.print_exception` | `width`, `extra_lines`, `theme`, `word_wrap`, `show_locals`, `suppress`, `max_frames` | `traceback`, `width`, `extra_lines`, `theme`, `word_wrap`, `show_locals`, `suppress`, `max_frames` | Different count |
 | `rich.console.Console.log` | `objects`, `sep`, `end`, `style`, `justify`, `emoji`, `markup`, `highlight`, `log_locals`, `_stack_offset` | `objects`, `sep`, `end`, `style`, `justify`, `emoji`, `markup`, `highlight`, `log_locals`, `_stack_offset`, `frames` | Different count |
 | `rich.console.Console.input` | `prompt`, `markup`, `emoji`, `password`, `stream` | `prompt`, `markup`, `emoji`, `password`, `stream` | Same names with labeled options |
-| `rich.json.JSON.__init__` | `json`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | `json`, `indent`, `highlight`, `ensure_ascii`, `allow_nan`, `sort_keys` | Different count |
-| `rich.json.JSON.from_data` | `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | `data`, `indent`, `highlight`, `ensure_ascii`, `allow_nan`, `sort_keys` | Different count |
+| `rich.json.JSON.__init__` | `json`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | `json`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | Same names with labeled options |
+| `rich.json.JSON.from_data` | `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | Same names with labeled options |
 | `rich.layout.Layout.__init__` | `renderable`, `name`, `size`, `minimum_size`, `ratio`, `visible` | `renderable`, `name`, `size`, `minimum_size`, `ratio`, `visible` | Same names with labeled options |
 | `rich.layout.Layout.renderable` | — | — | Field access |
 | `rich.layout.Layout.children` | — | — | Field access |

@@ -4,17 +4,14 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 
 - Different literal — 171
 - Expression — 62
-- Matching literal — 629
-- No named parameter — 15
+- Matching literal — 641
+- No named parameter — 3
 - Required in Blood — 3
 
 | Callable | Parameter | Python | Blood | Review |
 |---|---|---|---|---|
 | `rich.print_json` | `json` | `None` | `""` | `Different literal` |
 | `rich.print_json` | `data` | `None` | `.Null` | `Expression` |
-| `rich.print_json` | `skip_keys` | `False` | `—` | `No named parameter` |
-| `rich.print_json` | `check_circular` | `True` | `—` | `No named parameter` |
-| `rich.print_json` | `default` | `None` | `—` | `No named parameter` |
 | `rich.inspect` | `title` | `None` | `""` | `Different literal` |
 | `rich.align.Align.__init__` | `style` | `None` | `""` | `Different literal` |
 | `rich.align.Align.__init__` | `vertical` | `None` | `""` | `Different literal` |
@@ -63,9 +60,6 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.console.Console.print` | `width` | `None` | `0` | `Different literal` |
 | `rich.console.Console.print_json` | `json` | `None` | `""` | `Different literal` |
 | `rich.console.Console.print_json` | `data` | `None` | `.Null` | `Expression` |
-| `rich.console.Console.print_json` | `skip_keys` | `False` | `—` | `No named parameter` |
-| `rich.console.Console.print_json` | `check_circular` | `True` | `—` | `No named parameter` |
-| `rich.console.Console.print_json` | `default` | `None` | `—` | `No named parameter` |
 | `rich.console.Console.print_exception` | `theme` | `None` | `"ansi_dark"` | `Different literal` |
 | `rich.console.Console.print_exception` | `suppress` | `()` | `[]` | `Different literal` |
 | `rich.console.Console.log` | `style` | `None` | `""` | `Different literal` |
@@ -85,12 +79,6 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.control.strip_control_codes` | `_translate_table` | `_CONTROL_STRIP_TRANSLATE` | `STRIP_CONTROL_CODES()` | `Expression` |
 | `rich.control.escape_control_codes` | `_translate_table` | `CONTROL_ESCAPE` | `CONTROL_ESCAPE()` | `Expression` |
 | `rich.emoji.Emoji.__init__` | `variant` | `None` | `""` | `Different literal` |
-| `rich.json.JSON.__init__` | `default` | `None` | `—` | `No named parameter` |
-| `rich.json.JSON.__init__` | `check_circular` | `True` | `—` | `No named parameter` |
-| `rich.json.JSON.__init__` | `skip_keys` | `False` | `—` | `No named parameter` |
-| `rich.json.JSON.from_data` | `default` | `None` | `—` | `No named parameter` |
-| `rich.json.JSON.from_data` | `check_circular` | `True` | `—` | `No named parameter` |
-| `rich.json.JSON.from_data` | `skip_keys` | `False` | `—` | `No named parameter` |
 | `rich.layout.Layout.__init__` | `renderable` | `None` | `""` | `Different literal` |
 | `rich.layout.Layout.__init__` | `name` | `None` | `""` | `Different literal` |
 | `rich.live.Live.__init__` | `renderable` | `None` | `—` | `Required in Blood` |

@@ -19,7 +19,7 @@ Use a vector for multiple positional print objects of the same type. Blood gener
 - Blood runs without the Python interpreter. For interactive hosts, provide `rich._extension.Interactive`, call `rich.pretty.install()` and `rich.traceback.install()`, and obtain a shell through `rich._extension.InstalledHooks.current()`. The host passes results to `displayhook` and structured traces to `excepthook`. These handlers do not change CPython's global hooks.
 - A traceback takes explicit frame data. Python frame inspection and exception-chain discovery have no direct equivalent in this runtime.
 - Prompt streams currently take input text. The default input source is the provided standard input service. Hidden prompts require a TTY.
-- The JSON encoder accepts Blood values implementing `std.Json`. Use `.None` for compact output and `.Some(n)` for an indentation width. Text input accepts the extended numbers NaN, Infinity and -Infinity unless `allow_nan` is false. Values passed to `from_data` are encoded by `std.Json`, which serializes non-finite floats as null. Arbitrary object callbacks, invalid dictionary keys and circular object graphs require separate support.
+- The JSON encoder accepts Blood values implementing `std.Json`. Use `.None` for compact output and `.Some(n)` for an indentation width. Text input accepts the extended numbers NaN, Infinity and -Infinity unless `allow_nan` is false. Values passed to `from_data` are encoded by `std.Json`, which serializes non-finite floats as null. For objects with custom conversion, non-string dictionary keys or references to other containers, use `JSON.from_graph`. The `std.Json` encoder has already resolved these details before `from_data` sees the encoded value.
 - Windows terminal detection uses environment hints and a TTY check. The optional Win32 package exposes the legacy console API. Windows runtime testing and automatic selection of the adapter remain open. SVG and HTML tests cover plain text, styled Unicode text and multiple lines. Other titles, fonts, themes and dimensions need further comparison.
 
 ## Protocol and type mappings
@@ -45,3 +45,10 @@ Context exit methods accept optional exception type and value strings and an opt
 ## Notebook rendering
 
 `rich.jupyter.print` takes the same print options as the console and uses the configured console. For a notebook, provide a `rich.jupyter.Display` implementation with a `publish` method and configure `force_jupyter: true`. The default display discards bundles when no notebook host is present. `Console.print_jupyter` exposes the host-aware path explicitly. Regular `Console.print` writes to the selected Blood stream. A real notebook kernel has yet to be exercised.
+
+
+## JSON object graphs
+
+A `rich.json.DataGraph` holds an indexed collection of nodes. Use `.Value` for standard JSON, `.Array` for child indices, `.Object` for pairs of key and value indices, and `.Custom` for a named object with a JSON payload. The graph defaults to node zero. The `r#default` callback converts custom objects to `std.json.Value`. An unsupported key fails unless `skip_keys` is set. A cycle fails at the back edge with `check_circular` enabled. Disabling that check retains the runtime nesting limit. Shared subtrees are allowed.
+
+The standard `JSON.new`, `JSON.from_data` and print paths accept the same options. As with a decoded Python dictionary of ordinary string keys and JSON values, these inputs never require a custom fallback or cycle detection. Blood cannot specialize a generic implementation for an arbitrary type implementing `std.Json` alongside a separate graph implementation, so the graph method is explicit.
