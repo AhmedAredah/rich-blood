@@ -8,9 +8,42 @@ import re
 root = Path(__file__).resolve().parents[1]
 contract = json.loads((root / "api.json").read_text())
 native = {}
+services = set()
 structs = {}
 options = {}
 fields = set()
+defaults = {}
+struct_defaults = {}
+option_defaults = {}
+default_rows = []
+default_counts = Counter()
+
+def compare_defaults(name, params, native_values):
+    positional = params.posonlyargs + params.args
+    sources = [(a.arg, d) for a, d in zip(positional[::-1], params.defaults[::-1])]
+    sources.extend((a.arg, d) for a, d in zip(params.kwonlyargs, params.kw_defaults) if d is not None)
+    for key, node in sources:
+        expected = ast.unparse(node)
+        raw = native_values.get(key, "")
+        if key not in native_values:
+            status = "No named parameter"
+        elif not raw:
+            status = "Required in Blood"
+        else:
+            candidate = raw.strip()
+            if candidate.startswith(".Some(") and candidate.endswith(")"):
+                candidate = candidate[6:-1]
+            candidate = {"true":"True", "false":"False", ".None":"None"}.get(candidate, candidate)
+            try:
+                left, right = ast.literal_eval(node), ast.literal_eval(candidate)
+                status = "Matching literal" if type(left) == type(right) and left == right else "Different literal"
+            except (SyntaxError, ValueError):
+                status = "Expression"
+        default_counts[status] += 1
+        if status != "Matching literal":
+            row = (name, key, expected, raw or "—", status)
+            default_rows.append("| " + " | ".join("`" + item.replace("|","&#124;") + "`" for item in row) + " |")
+
 for source in sorted(root.glob("*.blood")):
     struct = None
     for line in source.read_text().splitlines():
@@ -19,10 +52,13 @@ for source in sorted(root.glob("*.blood")):
         if declaration := re.match(r"pub struct (\w+)",line):
             struct = namespace + "." + declaration[1]
             structs[struct] = []
+            struct_defaults[struct] = {}
         if struct:
             for field in re.findall(r"\bpub (?:r#)?(\w+):",line):
                 structs[struct].append(field)
                 fields.add(struct+"."+field)
+                field_text = re.split(r",\s*pub | }$", line.split(field+":", 1)[-1], maxsplit=1)[0]
+                struct_defaults[struct][field] = field_text.partition("=")[2].strip()
             if line.startswith("}") or (line.startswith("pub struct ") and line.endswith("}")):
                 struct = None
 
@@ -38,6 +74,8 @@ for path in sorted(root.glob("*.blood")):
             owner = match[1] if "." in match[1] else f"{namespace}.{match[1]}"
         elif match := re.match(r"pub (?:trait|service) (\w+)",line):
             owner = f"{namespace}.{match[1]}"
+            if line.startswith("pub service "):
+                services.add(owner)
         match = re.match(r"(pub |    )fn ([\w.#]+)(?:<.*?>)?\(",line)
         if not match:
             continue
@@ -45,6 +83,7 @@ for path in sorted(root.glob("*.blood")):
         if not prefix:
             continue
         args = []
+        values = {}
         types = []
         quoted = False
         start = match.end()
@@ -60,6 +99,7 @@ for path in sorted(root.glob("*.blood")):
                 if field:
                     types.append(line[start:index].partition(":")[2].partition("=")[0].strip())
                     args.append(field.split()[-1].replace("r#",""))
+                    values[args[-1]] = line[start:index].partition("=")[2].strip()
                 start = index + 1
                 if char == ")":
                     break
@@ -69,12 +109,14 @@ for path in sorted(root.glob("*.blood")):
                 depth -= 1
         key = prefix+"."+match[2].replace("r#","")
         native[key] = args
+        defaults[key] = values
         if types and args[-1] in {"config", "options", "settings", "changes"}:
-            typename = types[-1]
+            typename = types[-1].partition("<")[0]
             if "." not in typename:
                 typename = namespace+"."+typename
             if typename in structs and not typename.endswith(".ConsoleOptions"):
                 options[key] = structs[typename]
+                option_defaults[key] = struct_defaults[typename]
 
 counts = Counter()
 rows = []
@@ -86,6 +128,10 @@ for mod,entries in contract.items():
             continue
         name = mod + "." + entry["name"]
         key = name.removesuffix("__init__")+"new" if name.endswith(".__init__") else name
+        if any(d.endswith(".setter") for d in entry["decorators"]):
+            owner, prop = key.rsplit(".", 1)
+            if f"{owner}.set_{prop}" in native:
+                key = f"{owner}.set_{prop}"
         params = ast.parse(f'def f({entry["args"]}): pass').body[0].args
         names = [p.arg for p in params.posonlyargs + params.args]
         if params.vararg: names.append(params.vararg.arg)
@@ -100,7 +146,7 @@ for mod,entries in contract.items():
             status = "No function"
             args = []
         else:
-            args = native[key][int(bool(receiver)):]
+            args = native[key][int(bool(receiver) and key.rpartition(".")[0] not in services):]
             if key in options and args and args != names:
                 args = args[:-1] + options[key]
                 if args == names:
@@ -115,6 +161,7 @@ for mod,entries in contract.items():
                 status = "Different names or order"
             else:
                 status = "Different count"
+        compare_defaults(name, params, {**defaults.get(key, {}), **option_defaults.get(key, {})})
         counts[status] += 1
         if status != "Same names":
             def show(items):
@@ -122,9 +169,16 @@ for mod,entries in contract.items():
             rows.append(f"| `{name}` | {show(names)} | {show(args)} | {status} |")
 
 header = ["# Parameter review","",
-    "This comparison removes receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.",
+    "This comparison maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.",
     "", *[f"- {name} — {count}" for name,count in sorted(counts.items())], "",
     "| Callable | Python parameters | Blood parameters | Review |",
     "|---|---|---|---|"]
 (root/"SIGNATURES.md").write_text("\n".join(header+rows)+"\n")
 print(dict(counts))
+
+summary = ["# Parameter defaults", "",
+    "Each Python default is compared with the Blood parameter or its labeled option. Overloads are counted separately. Matching literals have identical types and values after unwrapping an optional value. Expressions and alternative representations such as an empty style string for None need manual review. A required Blood argument can also indicate an overload or a typed context parameter.", "",
+    *[f"- {name} — {count}" for name, count in sorted(default_counts.items())], "",
+    "| Callable | Parameter | Python | Blood | Review |", "|---|---|---|---|---|"]
+(root/"DEFAULTS.md").write_text("\n".join(summary+default_rows)+"\n")
+print(dict(default_counts))

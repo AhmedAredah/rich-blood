@@ -1,12 +1,12 @@
 # Parameter review
 
-This comparison removes receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.
+This comparison maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.
 
-- Different count — 63
+- Different count — 62
 - Different names or order — 3
 - Field access — 32
 - No function — 5
-- Same names — 528
+- Same names — 529
 - Same names with labeled options — 25
 
 | Callable | Python parameters | Blood parameters | Review |
@@ -66,7 +66,6 @@ This comparison removes receivers and maps Python initializers to Blood companio
 | `rich.markdown.MarkdownContext.on_text` | `text`, `node_type` | `text` | Different count |
 | `rich.markdown.Markdown.__init__` | `markup`, `code_theme`, `justify`, `style`, `hyperlinks`, `inline_code_lexer`, `inline_code_theme` | `markup`, `code_theme`, `justify`, `style`, `hyperlinks`, `inline_code_lexer`, `inline_code_theme` | Same names with labeled options |
 | `rich.markup.escape` | `markup`, `_escape` | `markup` | Different count |
-| `rich.pager.Pager.show` | `content` | — | Different count |
 | `rich.panel.Panel.__init__` | `renderable`, `box`, `title`, `title_align`, `subtitle`, `subtitle_align`, `safe_box`, `expand`, `style`, `border_style`, `width`, `height`, `padding`, `highlight` | `renderable`, `box`, `title`, `title_align`, `subtitle`, `subtitle_align`, `safe_box`, `expand`, `style`, `border_style`, `width`, `height`, `padding`, `highlight` | Same names with labeled options |
 | `rich.panel.Panel.fit` | `renderable`, `box`, `title`, `title_align`, `subtitle`, `subtitle_align`, `safe_box`, `style`, `border_style`, `width`, `height`, `padding`, `highlight` | `renderable`, `box`, `title`, `title_align`, `subtitle`, `subtitle_align`, `safe_box`, `expand`, `style`, `border_style`, `width`, `height`, `padding`, `highlight` | Different count |
 | `rich.pretty.install` | `console`, `overflow`, `crop`, `indent_guides`, `max_length`, `max_string`, `max_depth`, `expand_all` | `console`, `overflow`, `crop`, `indent_guides`, `max_length`, `max_string`, `max_depth`, `expand_all` | Same names with labeled options |

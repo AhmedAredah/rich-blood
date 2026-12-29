@@ -26,7 +26,7 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.Marku
 
 ## Review workflow
 
-Run `python tools/review.py` and `python tools/signatures.py` to update the [name](REVIEW.md) and [parameter](SIGNATURES.md) comparisons. Regenerate Python reference cases with `python tools/fixtures.py`, `python tools/renderer_fixtures.py` and `python tools/export_fixtures.py`. Run `blood test` to check native behavior against the committed fixtures. Run `python tools/consumer.py` to build and compare the sample application.
+Run `python tools/review.py` and `python tools/signatures.py` to update the [name](REVIEW.md) and [parameter](SIGNATURES.md) comparisons, including the [default-value review](DEFAULTS.md). Regenerate Python reference cases with `python tools/fixtures.py`, `python tools/renderer_fixtures.py` and `python tools/export_fixtures.py`. Run `blood test` to check native behavior against the committed fixtures. Run `python tools/consumer.py` to build and compare the sample application.
 
 ## Terminal demo
 
@@ -37,3 +37,5 @@ Build the feature card with `blood build rich.demo.main -o ./rich-demo` and run 
 The optional package in [adapters/win32](adapters/win32) binds the legacy Windows console operations to Kernel32. Add it to the workspace as `rich_win32`, alongside `rich`. An application using this adapter declares `Dep { name: "rich_win32", allow_ffi: true }`. Provide `rich_win32.Kernel` and `rich_win32.Native` at the application entry point for calls to `rich._win32_console.LegacyWindowsTerm` and `rich._windows_renderer.legacy_windows_render`. The ordinary Rich dependency needs no FFI permission.
 
 Run `python tools/windows_adapter.py` to type-check the two packages in a separate workspace and exercise the adapter tests. On Linux these tests check coordinate packing and the unsupported-platform error. A Windows run is still required for the Kernel32 calls.
+
+For a full local review, run `python tools/verify.py`. It regenerates data, reference output and API reports in a temporary directory, checks for drift, then runs the compiler, linter, native tests and isolated application builds. Use `--references-only` to check the generated files without compiling.

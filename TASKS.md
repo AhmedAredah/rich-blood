@@ -23,3 +23,5 @@ Pinned source revision in UPSTREAM. The full module list is in MODULES.md and so
 - [ ] Close remaining parameter, protocol and default-value gaps.
 - [ ] Verify notebook and Windows integrations with their native hosts.
 - [ ] Rebuild and repeat behavior and installation reviews after the remaining ports.
+- [x] Compare Python default arguments to native declarations and report required arguments, expressions and differing literal values.
+- [ ] Review the remaining default values, including optional object arguments and the difference between unset and empty values.
