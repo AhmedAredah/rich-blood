@@ -217,6 +217,8 @@ The [default comparison](reference/DEFAULTS.md) counts overloads separately. Rev
 
 ## Native representations
 
+`ProgressBar.percentage_completed()?` raises a checked `rich.progress_bar.ZeroDivisionError` for a zero total. Rendering the same bar succeeds. Use `animation_time` to select a fixed pulse frame. Without it, the pulse uses monotonic time independently of the console clock.
+
 `Segment.split_cells(cut)?` uses scalar boundaries, including inside combining sequences. `Segment.divide(segments,cuts)?` takes signed positions and retains empty styled segments at repeated cuts. Blood reports `rich.segment.InvalidCut` for a negative split or a backwards cut that Rich rejects with an assertion. As in Rich, a cut of `-1` ends division.
 
 `Segment.control` is a vector. An empty vector ordinarily means no controls. Set `control_present: true` to preserve Python’s explicit empty list when constructing a segment directly. Control factories do this automatically. As in Rich, `is_control()` tests presence while rendering and filtering test whether the vector contains any codes.

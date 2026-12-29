@@ -47,11 +47,13 @@ pub struct ProgressBar {
     pub animation_time: Option<f64> = .None
 }
 
-pub fn ProgressBar.percentage_completed(b: ProgressBar) -> Option<f64> {
+@derive(Copy)
+pub struct ZeroDivisionError {}
+pub fn ProgressBar.percentage_completed(b: ProgressBar) -> Option<f64> fails { ZeroDivisionError } {
     if b.total is .Some(total) {
-        if total == 0.0 || b.completed >= total { return .Some(100.0) }
-        if b.completed <= 0.0 { return .Some(0.0) }
-        return .Some(b.completed / total * 100.0)
+        if total == 0.0 { fail ZeroDivisionError {} }
+        let percent = b.completed / total * 100.0
+        return .Some(if percent > 0.0 { std.num.min(100.0,percent) } else { 0.0 })
     }
     .None
 }
@@ -71,22 +73,31 @@ impl rich.console.ConsoleRenderable for ProgressBar {
         let bar = if ascii { "-" } else { "━" }
         let result = rich.text.Text { end: "" }
         if value.pulse || value.total.is_none() {
-            let time = value.animation_time ?? console.get_time()
+            let time = value.animation_time ?? (std.perf.now_ns().to_f64()/1000000000.0)
             let phase = ((time*15.0).to_i64()%20+20)%20
-            let fade: Vec<f64> = [1.0,0.9755282581475768,0.9045084971874737,0.7938926261462366,0.6545084971874737,0.5,0.34549150281252633,0.2061073738537635,0.09549150281252633,0.024471741852423234,0.0]
-            let theme = rich.terminal_theme.DEFAULT_TERMINAL_THEME()
             let front = console.get_style(value.pulse_style) ?? (rich.style.Style.parse("white") ?? rich.style.Style.null())
             let back = console.get_style(value.style) ?? (rich.style.Style.parse("black") ?? rich.style.Style.null())
+            if console.no_color || (console.color_system != "standard" && console.color_system != "truecolor" && console.color_system != "eight_bit") {
+                for i in 0..width {
+                    let bright = (i+20-phase.to_u64())%20 < 10
+                    result.plain.push(if !bright && console.no_color { " " } else { bar })
+                    result.spans.push(rich.text.Span.new(i.to_i64(),i.to_i64()+1,if bright { front } else { back }))
+                }
+                return result
+            }
+            // Rounding differs between the two halves of the cosine cycle.
+            let fade: Vec<f64> = [
+                1.0,0.9755282581475768,0.9045084971874737,0.7938926261462366,0.6545084971874737,
+                0.5,0.34549150281252633,0.2061073738537635,0.09549150281252633,0.024471741852423234,
+                0.0,0.024471741852423234,0.09549150281252622,0.20610737385376338,0.3454915028125262,
+                0.4999999999999999,0.6545084971874736,0.7938926261462365,0.9045084971874737,0.9755282581475768,
+            ]
+            let theme = rich.terminal_theme.DEFAULT_TERMINAL_THEME()
             let fg = (front.color.clone() ?? rich.color.Color.from_rgb(255u8,0u8,255u8)).get_truecolor(theme,true) ?? theme.foreground_color
             let bg = (back.color.clone() ?? rich.color.Color.from_rgb(0u8,0u8,0u8)).get_truecolor(theme,true) ?? theme.background_color
             for i in 0..width {
                 let pos = (i+20-phase.to_u64())%20
-                if console.no_color || console.color_system.is_empty() {
-                    if pos < 10 { result.append(bar,value.pulse_style) }
-                    else { result.append(if console.no_color { " " } else { bar },value.style) }
-                } else {
-                    result.append(bar,rich.color.blend_rgb(fg,bg,fade[std.num.min(pos,20-pos)]).hex())
-                }
+                result.append(bar,rich.color.blend_rgb(fg,bg,fade[pos]).hex())
             }
             return result
         }
@@ -115,7 +126,7 @@ test "fractional bars and progress updates" {
         assert c.end_capture() == "      ██████████████████████▌                     \n"
         let b = ProgressBar { width: .Some(10) }
         b.update(5.0,.Some(20.0))
-        assert (b.percentage_completed() ?? 0.0) == 25.0
+        assert (b.percentage_completed()? ?? 0.0) == 25.0
         c.begin_capture()
         c.print(b)?
         assert c.end_capture() == "━━╸"
@@ -145,13 +156,21 @@ test "constructor clamps bar endpoints" {
 }
 
 namespace rich.progress_bar
-priv fn pulse_clock() -> f64 { 0.5 }
-test "zero width uses the available columns and pulse follows the console clock" {
-    let c = rich.console.Console.new(width: 16,no_color: .Some(true),get_time: .Some(pulse_clock))
+test "progress percentages divide before clamping and reject only zero denominators" {
+    assert ProgressBar.new(.None).percentage_completed()?.is_none()
+    assert ProgressBar.new(.Some(-10.0),-3.0).percentage_completed()? == .Some(30.0)
+    assert ProgressBar.new(.Some(-10.0),2.0).percentage_completed()? == .Some(0.0)
+    assert ProgressBar.new(.Some(-10.0),-20.0).percentage_completed()? == .Some(100.0)
+    assert (try ProgressBar.new(.Some(0.0)).percentage_completed()).is_err()
+}
+
+test "zero width uses the available columns and pulse follows animation time" {
+    let c = rich.console.Console.new(width: 16,no_color: .Some(true))
     let bar = ProgressBar.new(.Some(100.0),50.0,.Some(0))
     assert bar.__rich_console__(c,c.options())?.plain == "━━━━━━━━"
     bar.pulse = true
-    let timed = bar.__rich_console__(c,c.options())?.plain
+    bar.animation_time = .Some(0.5)
+    assert bar.__rich_console__(c,c.options())?.plain == "       ━━━━━━━━━"
     bar.animation_time = .Some(0.0)
-    assert timed != bar.__rich_console__(c,c.options())?.plain
+    assert bar.__rich_console__(c,c.options())?.plain == "━━━━━━━━━━      "
 }

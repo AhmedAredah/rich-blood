@@ -337,6 +337,86 @@ test "reference syntax wrapping with padding" {
     }
 }
 
+test "reference progress halves and zero total" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(force_terminal: .Some(true), color_system: "truecolor", highlight: false)
+        c.width = 50
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0),11.0))?
+        assert c.end_capture() == "\x1b[38;2;249;38;114m━━━━━\x1b[0m\x1b[38;2;249;38;114m╸\x1b[0m\x1b[38;5;237m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\x1b[0m"
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0),12.0))?
+        assert c.end_capture() == "\x1b[38;2;249;38;114m━━━━━━\x1b[0m\x1b[38;5;237m╺\x1b[0m\x1b[38;5;237m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\x1b[0m"
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(0.0),0.0))?
+        assert c.end_capture() == "\x1b[38;2;114;156;31m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\x1b[0m"
+    }
+}
+
+test "reference progress pulse in truecolor" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(force_terminal: .Some(true), color_system: "truecolor", highlight: false)
+        c.width = 20
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.None,true,"italic blue","bar.complete","bar.finished","bold red",.Some(0.0)))?
+        assert c.end_capture() == "\x1b[38;2;0;0;128m━\x1b[0m\x1b[38;2;3;0;124m━\x1b[0m\x1b[38;2;12;0;115m━\x1b[0m\x1b[38;2;26;0;101m━\x1b[0m\x1b[38;2;44;0;83m━\x1b[0m\x1b[38;2;64;0;64m━\x1b[0m\x1b[38;2;83;0;44m━\x1b[0m\x1b[38;2;101;0;26m━\x1b[0m\x1b[38;2;115;0;12m━\x1b[0m\x1b[38;2;124;0;3m━\x1b[0m\x1b[38;2;128;0;0m━\x1b[0m\x1b[38;2;124;0;3m━\x1b[0m\x1b[38;2;115;0;12m━\x1b[0m\x1b[38;2;101;0;26m━\x1b[0m\x1b[38;2;83;0;44m━\x1b[0m\x1b[38;2;64;0;63m━\x1b[0m\x1b[38;2;44;0;83m━\x1b[0m\x1b[38;2;26;0;101m━\x1b[0m\x1b[38;2;12;0;115m━\x1b[0m\x1b[38;2;3;0;124m━\x1b[0m"
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.None,true,"bar.back","bar.complete","bar.finished","bar.pulse",.Some(10.0)))?
+        assert c.end_capture() == "\x1b[38;2;249;38;114m━\x1b[0m\x1b[38;2;244;38;112m━\x1b[0m\x1b[38;2;230;39;108m━\x1b[0m\x1b[38;2;209;42;102m━\x1b[0m\x1b[38;2;183;44;94m━\x1b[0m\x1b[38;2;153;48;86m━\x1b[0m\x1b[38;2;123;51;77m━\x1b[0m\x1b[38;2;97;53;69m━\x1b[0m\x1b[38;2;76;56;63m━\x1b[0m\x1b[38;2;62;57;59m━\x1b[0m\x1b[38;2;58;58;58m━\x1b[0m\x1b[38;2;62;57;59m━\x1b[0m\x1b[38;2;76;56;63m━\x1b[0m\x1b[38;2;97;53;69m━\x1b[0m\x1b[38;2;123;51;77m━\x1b[0m\x1b[38;2;153;48;86m━\x1b[0m\x1b[38;2;183;44;94m━\x1b[0m\x1b[38;2;209;42;102m━\x1b[0m\x1b[38;2;230;39;108m━\x1b[0m\x1b[38;2;244;38;112m━\x1b[0m"
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.None,true,"missing.back","bar.complete","bar.finished","missing.front",.Some(0.5)))?
+        assert c.end_capture() == "\x1b[38;2;152;152;152m━\x1b[0m\x1b[38;2;125;125;125m━\x1b[0m\x1b[38;2;96;96;96m━\x1b[0m\x1b[38;2;66;66;66m━\x1b[0m\x1b[38;2;39;39;39m━\x1b[0m\x1b[38;2;18;18;18m━\x1b[0m\x1b[38;2;4;4;4m━\x1b[0m\x1b[38;2;0;0;0m━\x1b[0m\x1b[38;2;4;4;4m━\x1b[0m\x1b[38;2;18;18;18m━\x1b[0m\x1b[38;2;39;39;39m━\x1b[0m\x1b[38;2;66;66;66m━\x1b[0m\x1b[38;2;96;96;96m━\x1b[0m\x1b[38;2;125;125;125m━\x1b[0m\x1b[38;2;152;152;152m━\x1b[0m\x1b[38;2;173;173;173m━\x1b[0m\x1b[38;2;187;187;187m━\x1b[0m\x1b[38;2;192;192;192m━\x1b[0m\x1b[38;2;187;187;187m━\x1b[0m\x1b[38;2;173;173;173m━\x1b[0m"
+    }
+}
+
+test "reference progress pulse in standard" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(force_terminal: .Some(true), color_system: "standard", highlight: false)
+        c.width = 20
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.None,true,"italic blue","bar.complete","bar.finished","bold red",.Some(0.0)))?
+        assert c.end_capture() == "\x1b[34m━\x1b[0m\x1b[34m━\x1b[0m\x1b[34m━\x1b[0m\x1b[34m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[31m━\x1b[0m\x1b[31m━\x1b[0m\x1b[31m━\x1b[0m\x1b[31m━\x1b[0m\x1b[31m━\x1b[0m\x1b[31m━\x1b[0m\x1b[31m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[34m━\x1b[0m\x1b[34m━\x1b[0m\x1b[34m━\x1b[0m"
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.None,true,"bar.back","bar.complete","bar.finished","bar.pulse",.Some(10.0)))?
+        assert c.end_capture() == "\x1b[91m━\x1b[0m\x1b[91m━\x1b[0m\x1b[91m━\x1b[0m\x1b[91m━\x1b[0m\x1b[35m━\x1b[0m\x1b[90m━\x1b[0m\x1b[90m━\x1b[0m\x1b[90m━\x1b[0m\x1b[90m━\x1b[0m\x1b[90m━\x1b[0m\x1b[90m━\x1b[0m\x1b[90m━\x1b[0m\x1b[90m━\x1b[0m\x1b[90m━\x1b[0m\x1b[90m━\x1b[0m\x1b[90m━\x1b[0m\x1b[35m━\x1b[0m\x1b[91m━\x1b[0m\x1b[91m━\x1b[0m\x1b[91m━\x1b[0m"
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.None,true,"missing.back","bar.complete","bar.finished","missing.front",.Some(0.5)))?
+        assert c.end_capture() == "\x1b[37m━\x1b[0m\x1b[90m━\x1b[0m\x1b[90m━\x1b[0m\x1b[90m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[90m━\x1b[0m\x1b[90m━\x1b[0m\x1b[90m━\x1b[0m\x1b[37m━\x1b[0m\x1b[37m━\x1b[0m\x1b[37m━\x1b[0m\x1b[37m━\x1b[0m\x1b[37m━\x1b[0m\x1b[37m━\x1b[0m"
+    }
+}
+
+test "reference progress pulse in 256" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(force_terminal: .Some(true), color_system: "256", highlight: false)
+        c.width = 20
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.None,true,"italic blue","bar.complete","bar.finished","bold red",.Some(0.0)))?
+        assert c.end_capture() == "\x1b[1;31m━\x1b[0m\x1b[1;31m━\x1b[0m\x1b[1;31m━\x1b[0m\x1b[1;31m━\x1b[0m\x1b[1;31m━\x1b[0m\x1b[1;31m━\x1b[0m\x1b[1;31m━\x1b[0m\x1b[1;31m━\x1b[0m\x1b[1;31m━\x1b[0m\x1b[1;31m━\x1b[0m\x1b[3;34m━\x1b[0m\x1b[3;34m━\x1b[0m\x1b[3;34m━\x1b[0m\x1b[3;34m━\x1b[0m\x1b[3;34m━\x1b[0m\x1b[3;34m━\x1b[0m\x1b[3;34m━\x1b[0m\x1b[3;34m━\x1b[0m\x1b[3;34m━\x1b[0m\x1b[3;34m━\x1b[0m"
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.None,true,"bar.back","bar.complete","bar.finished","bar.pulse",.Some(10.0)))?
+        assert c.end_capture() == "\x1b[38;5;237m━\x1b[0m\x1b[38;5;237m━\x1b[0m\x1b[38;5;237m━\x1b[0m\x1b[38;5;237m━\x1b[0m\x1b[38;5;237m━\x1b[0m\x1b[38;5;237m━\x1b[0m\x1b[38;5;237m━\x1b[0m\x1b[38;5;237m━\x1b[0m\x1b[38;5;237m━\x1b[0m\x1b[38;5;237m━\x1b[0m\x1b[38;5;197m━\x1b[0m\x1b[38;5;197m━\x1b[0m\x1b[38;5;197m━\x1b[0m\x1b[38;5;197m━\x1b[0m\x1b[38;5;197m━\x1b[0m\x1b[38;5;197m━\x1b[0m\x1b[38;5;197m━\x1b[0m\x1b[38;5;197m━\x1b[0m\x1b[38;5;197m━\x1b[0m\x1b[38;5;197m━\x1b[0m"
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.None,true,"missing.back","bar.complete","bar.finished","missing.front",.Some(0.5)))?
+        assert c.end_capture() == "\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[37m━\x1b[0m\x1b[37m━\x1b[0m\x1b[37m━\x1b[0m\x1b[37m━\x1b[0m\x1b[37m━\x1b[0m\x1b[37m━\x1b[0m\x1b[37m━\x1b[0m\x1b[37m━\x1b[0m\x1b[37m━\x1b[0m\x1b[37m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m"
+    }
+}
+
+test "reference progress pulse in windows" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(force_terminal: .Some(true), color_system: "windows", highlight: false)
+        c.width = 20
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.None,true,"italic blue","bar.complete","bar.finished","bold red",.Some(0.0)))?
+        assert c.end_capture() == "\x1b[1;31m━\x1b[0m\x1b[1;31m━\x1b[0m\x1b[1;31m━\x1b[0m\x1b[1;31m━\x1b[0m\x1b[1;31m━\x1b[0m\x1b[1;31m━\x1b[0m\x1b[1;31m━\x1b[0m\x1b[1;31m━\x1b[0m\x1b[1;31m━\x1b[0m\x1b[1;31m━\x1b[0m\x1b[3;34m━\x1b[0m\x1b[3;34m━\x1b[0m\x1b[3;34m━\x1b[0m\x1b[3;34m━\x1b[0m\x1b[3;34m━\x1b[0m\x1b[3;34m━\x1b[0m\x1b[3;34m━\x1b[0m\x1b[3;34m━\x1b[0m\x1b[3;34m━\x1b[0m\x1b[3;34m━\x1b[0m"
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.None,true,"bar.back","bar.complete","bar.finished","bar.pulse",.Some(10.0)))?
+        assert c.end_capture() == "\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[91m━\x1b[0m\x1b[91m━\x1b[0m\x1b[91m━\x1b[0m\x1b[91m━\x1b[0m\x1b[91m━\x1b[0m\x1b[91m━\x1b[0m\x1b[91m━\x1b[0m\x1b[91m━\x1b[0m\x1b[91m━\x1b[0m\x1b[91m━\x1b[0m"
+        c.begin_capture()
+        c.print(rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.None,true,"missing.back","bar.complete","bar.finished","missing.front",.Some(0.5)))?
+        assert c.end_capture() == "\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[37m━\x1b[0m\x1b[37m━\x1b[0m\x1b[37m━\x1b[0m\x1b[37m━\x1b[0m\x1b[37m━\x1b[0m\x1b[37m━\x1b[0m\x1b[37m━\x1b[0m\x1b[37m━\x1b[0m\x1b[37m━\x1b[0m\x1b[37m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m\x1b[30m━\x1b[0m"
+    }
+}
+
 test "reference animal columns optimal" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(width: 100)
