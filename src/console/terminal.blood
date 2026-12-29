@@ -72,6 +72,7 @@ pub fn Console.update_screen<T: ConsoleRenderable>(mut c: Console, renderable: T
 
 pub struct Group<T> { pub renderables: Vec<T>, pub fit: bool = true }
 impl<T: ConsoleRenderable> ConsoleRenderable for Group<T> {
+    fn prepare_frame(value: Self, mut console: rich.console.Console) { value.renderables.prepare_frame(mut console) }
     fn has_controls(value: Self) -> bool { value.renderables.group_has_controls() }
     fn render_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let result: Vec<rich.segment.Segment> = []
@@ -101,6 +102,7 @@ impl<T: ConsoleRenderable> ConsoleRenderable for Group<T> {
 namespace rich.screen
 pub struct Screen<T> { pub renderable: T, pub style: str = "", pub application_mode: bool = false }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Screen<T> {
+    fn prepare_frame(value: Self, mut console: rich.console.Console) { value.renderable.prepare_frame(mut console) }
     fn has_controls(value: Self) -> bool { value.renderable.group_has_controls() }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let opts = options.update_dimensions(options.size.width,options.size.height)
@@ -201,6 +203,7 @@ pub fn LiveRender.new<T: std.Clone>(renderable: T, style: str = "", vertical_ove
     LiveRender<T> { renderable: renderable.clone(), style: style.clone(), vertical_overflow: vertical_overflow.clone() }
 }
 impl<T: rich.console.ConsoleRenderable + std.Clone> rich.console.ConsoleRenderable for LiveRender<T> {
+    fn prepare_frame(value: Self, mut console: rich.console.Console) { value.renderable.prepare_frame(mut console) }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let render = value.clone()
         let target = console.clone()

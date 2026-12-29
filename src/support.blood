@@ -117,6 +117,7 @@ pub fn Stack.pop<T>(mut s: Stack<T>) -> T fails { NotFound } { s.items.pop()? }
 namespace rich.styled
 pub struct Styled<T> { pub renderable: T, pub style: str }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Styled<T> {
+    fn prepare_frame(value: Self, mut console: rich.console.Console) { value.renderable.prepare_frame(mut console) }
     fn has_controls(value: Self) -> bool { value.renderable.has_controls() }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         if !value.style.is_empty() { let _ = console.get_style(value.style)? }

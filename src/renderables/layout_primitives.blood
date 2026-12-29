@@ -96,6 +96,7 @@ pub fn Padding.new<T: std.Clone>(renderable: T, pad: Vec<u64> = [0, 0, 0, 0], op
 }
 
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Padding<T> {
+    fn prepare_frame(value: Self, mut console: rich.console.Console) { value.renderable.prepare_frame(mut console) }
     fn has_controls(value: Self) -> bool { value.renderable.has_controls() }
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let extra = (value.left+value.right).to_i64()
@@ -192,6 +193,7 @@ pub fn align_segments(console: rich.console.Console, segments: Vec<rich.segment.
 }
 
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Align<T> {
+    fn prepare_frame(value: Self, mut console: rich.console.Console) { value.renderable.prepare_frame(mut console) }
     fn has_controls(value: Self) -> bool { value.renderable.has_controls() }
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         rich.measure.Measurement.get(console,options,value.renderable)?
@@ -216,6 +218,7 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Align
 namespace rich.constrain
 pub struct Constrain<T> { pub renderable: T, pub width: Option<u64> = .None }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Constrain<T> {
+    fn prepare_frame(value: Self, mut console: rich.console.Console) { value.renderable.prepare_frame(mut console) }
     fn has_controls(value: Self) -> bool { value.renderable.has_controls() }
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let child = if value.width is .Some(width) { options.update_width(width) } else { options.clone() }
@@ -267,6 +270,7 @@ pub fn VerticalCenter.new<T: std.Clone>(renderable: T, style: str = "") -> Verti
     VerticalCenter<T> { renderable: renderable.clone(), style: style.clone() }
 }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for VerticalCenter<T> {
+    fn prepare_frame(value: Self, mut console: rich.console.Console) { value.renderable.prepare_frame(mut console) }
     fn has_controls(value: Self) -> bool { value.renderable.has_controls() }
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         rich.measure.Measurement.get(console,options,value.renderable)?

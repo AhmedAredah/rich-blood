@@ -5,6 +5,8 @@ namespace rich.live
 pub struct Frames {
     items: Vec<rich.text.Text>
     interval: f64 = 0.0
+    animation_id: Option<u64> = .None
+    offset: f64 = 0.0
 }
 
 priv enum Command {
@@ -47,15 +49,24 @@ pub linear struct Background {
     priv console: rich.console.Console
 }
 
+priv fn position(frames: Frames, elapsed: f64) -> f64 {
+    if frames.interval == 0.0 { return frames.offset }
+    frames.offset + elapsed/frames.interval
+}
+
+priv fn frame_index(frames: Frames, elapsed: f64) -> u64 {
+    let count = frames.items.len().to_i64()
+    ((position(frames,elapsed).to_i64()%count + count)%count).to_u64()
+}
+
 priv fn select_frame(mut live: Live<rich.text.Text>, frames: Frames, start: f64) {
-    if frames.items.len() < 2 || frames.interval <= 0.0 { return }
-    let elapsed = live.console.get_time()-start
-    let index = (elapsed/frames.interval).to_u64() % frames.items.len()
+    if frames.items.len() < 2 { return }
+    let index = frame_index(frames,live.console.get_time()-start)
     live.renderable = frames.items[index].clone()
 }
 
 priv fn worker(settings: Settings, mut frames: Frames, commands: std.sync.Channel<Command>, painted: std.sync.Sink<()>) -> rich.console.ConsoleSnapshot needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    let live = Live.new(frames.items[0],console: settings.console.restore(),screen: settings.screen,
+    let live = Live.new(frames.items[frame_index(frames,0.0)],console: settings.console.restore(),screen: settings.screen,
         transient: settings.transient,redirect_stdout: settings.redirect_stdout,redirect_stderr: settings.redirect_stderr,
         vertical_overflow: settings.vertical_overflow.clone(),auto_refresh: settings.automatic,refresh_per_second: settings.rate)
     live.start(settings.supplied)?
@@ -81,10 +92,15 @@ priv fn worker(settings: Settings, mut frames: Frames, commands: std.sync.Channe
                     .Refresh => { live.refresh()?; let _ = painted.try_send(()) }
                     .Write(text,stderr) => live.write(text,stderr)?,
                     .Update(next,refresh) => {
+                        let now = live.console.get_time()
+                        let phase = if frames.animation_id.is_some() && frames.animation_id == next.animation_id {
+                            position(frames,now-start)
+                        } else { next.offset }
                         frames = next.clone()
-                        start = live.console.get_time()
+                        frames.offset = phase
+                        start = now
                         let before = live.last_refresh
-                        live.update(frames.items[0],refresh)?
+                        live.update(frames.items[frame_index(frames,0.0)],refresh)?
                         if refresh || live.last_refresh != before { let _ = painted.try_send(()) }
                     }
                 }
@@ -186,16 +202,13 @@ test "an idle background display refreshes and joins before returning its captur
 }
 
 pub fn animation(spinner: rich.spinner.Spinner, console: rich.console.Console) -> Frames fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    let state = spinner.playback()
-    let speed = if state.pending_speed == 0.0 { state.speed } else { state.pending_speed }
-    let seconds = if speed > 0.0 { spinner.interval/(speed*1000.0) } else { 0.0 }
-    let result = Frames { items: [], interval: seconds }
-    let sample = spinner.clone()
-    sample.speed = 0.0
-    let count = if seconds == 0.0 { 1u64 } else { sample.frames.len() }
-    for i in 0..count {
-        sample.frame_no_offset = state.offset+i.to_f64()
-        result.items.push(sample.__rich_console__(console,console.options())?)
+    let state = console._playback(spinner)
+    let offset = spinner._advance(console.get_time(),mut state)
+    let seconds = if state.speed != 0.0 { spinner.interval/(state.speed*1000.0) } else { 0.0 }
+    let result = Frames { items: [], interval: seconds, animation_id: .Some(spinner.animation_id), offset }
+    for i in 0..spinner.frames.len() {
+        let frame = spinner._frame_text(i.to_f64())
+        result.items.push(spinner._compose(move frame,console,console.options())?)
     }
     result
 }

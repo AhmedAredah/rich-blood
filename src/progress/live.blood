@@ -53,6 +53,7 @@ pub fn Live.get_renderable<T: std.Clone>(live: Live<T>) -> T {
 }
 
 namespace rich.console
+pub fn Console._end_frame(mut c: Console) { c.animation_time = .None }
 pub fn Console.get_time(c: Console) -> f64 {
     if c.settings.get_time is .Some(clock) { return clock() }
     std.perf.now_ns().to_f64()/1000000000.0
@@ -97,6 +98,8 @@ priv fn paint<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) 
     }
     live.last_refresh = live.console.get_time()
     let render = rich.live_render.LiveRender<T> { renderable: live.get_renderable(), last_render_height: live.last_render_height, has_rendered: live.has_rendered, vertical_overflow: live.vertical_overflow.clone() }
+    render.prepare_frame(mut live.console)
+    defer { live.console._end_frame() }
     if live.console.is_terminal() && !live.console.is_dumb_terminal() && live.console.is_interactive() {
         live.last_render_height = rich.live_render.write_frame(mut live.console,render)?
         live.has_rendered = true
@@ -137,6 +140,8 @@ pub fn Live.start<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<
 priv fn stage_pending<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if !live.is_started || !live.console.is_terminal() || !live.console.is_interactive() { return }
     let pending = rich.live_render.LiveRender<T> { renderable: live.get_renderable(), vertical_overflow: "visible" }
+    pending.prepare_frame(mut live.console)
+    defer { live.console._end_frame() }
     let frame = pending.render(live.console)?
     live.console.stage_frame(frame,pending.last_render_height,live.vertical_overflow)
 }
@@ -211,6 +216,7 @@ pub fn Live.stop<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T
 namespace rich.status
 pub struct Status {
     pub status: str
+    priv empty_label: bool = false
     pub spinner_style: str = "status.spinner"
     pub speed: f64 = 1.0
     pub renderable: rich.spinner.Spinner
@@ -227,7 +233,7 @@ pub fn Status.new<T: rich.table.CellContent>(status: T, options: StatusOptions =
     let label = status.as_cell()
     let markup = if label is .Raw(raw) { raw.clone() } else { "" }
     let animation = rich.spinner.Spinner.new(options.spinner,markup,options.spinner_style,options.speed)?
-    if !(label is .Raw(_)) { animation.update_renderable(label) }
+    if !(label is .Raw(_)) { animation.update_renderable(label)? }
     let live = rich.live.Live.new(animation)
     live.transient = true
     live.refresh_per_second = options.refresh_per_second
@@ -241,18 +247,18 @@ pub fn Status.start(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoErr
 pub fn Status.stop(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } { s.live.stop()? }
 pub fn Status.update(mut s: Status, status: Option<str> = .None, spinner: Option<str> = .None, spinner_style: Option<str> = .None, speed: Option<f64> = .None) needs { std.sys.Stdio } fails { NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle, std.sys.IoError } {
     if status is .Some(value) {
-        s.status = value.clone()
         s.renderable.update(value)?
+        s.status = value.clone()
+        s.empty_label = value.is_empty()
     }
     if spinner_style is .Some(style) { s.spinner_style = style.clone() }
     if speed is .Some(n) { s.speed = n }
     if spinner is .Some(name) {
         let next = rich.spinner.Spinner.new(name,"",s.spinner_style,s.speed)?
-        next.copy_label(s.renderable)
+        if !s.empty_label { next.copy_label(s.renderable) }
         s.renderable = move next
     } else {
-        s.renderable.update("",s.spinner_style,speed)?
-        if speed.is_some() { let _ = s.renderable.render(s.live.console.get_time()) }
+        s.renderable.update("",s.spinner_style,.Some(s.speed))?
     }
     s.live.update(s.renderable,s.live.is_started)?
 }
@@ -260,7 +266,8 @@ pub fn Status.update_renderable<T: rich.table.CellContent>(mut s: Status, status
     let label = status.as_cell()
     if label is .Raw(raw) { s.update(.Some(raw.clone()),spinner,spinner_style,speed)?; return }
     s.status = if label is .Text(text) { text.plain.clone() } else { "" }
-    s.renderable.update_renderable(label)
+    s.empty_label = if label is .Text(t) { t.plain.is_empty() } else { false }
+    s.renderable.update_renderable(label)?
     s.update(.None,spinner,spinner_style,speed)?
 }
 
@@ -300,6 +307,7 @@ pub fn Status.__enter__(mut s: Status) -> view Status from { s } needs { std.sys
 pub fn Status.__exit__(mut s: Status, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } { s.stop()? }
 
 impl rich.console.ConsoleRenderable for Status {
+    fn prepare_frame(value: Self, mut console: rich.console.Console) { value.renderable.prepare_frame(mut console) }
     fn background_frames(value: Self, console: rich.console.Console) -> rich.live.Frames fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         rich.live.animation(value.renderable,console)?
     }
@@ -524,6 +532,8 @@ test "status keeps the speed change across borrowed live frames" {
         let status = c.status("busy")?
         let _ = status.renderable.render(0.0)
         status.update(.None,.None,.None,.Some(2.0))?
+        assert status.renderable.speed == 1.0
+        let _ = status.live.renderable.render(0.08)
         let spinner = status.live.renderable
         assert spinner.frame_at(0.16,0.08).plain == "⠸ busy"
         assert spinner.frame_at(0.24,0.08).plain == "⠼ busy"

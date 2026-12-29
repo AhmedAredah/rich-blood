@@ -10,22 +10,32 @@ pub struct Spinner {
     pub speed: f64 = 1.0
     pub frame_no_offset: f64 = 0.0
     priv update_speed: f64 = 0.0
-    priv created: f64 = 0.0
+    priv revision: u64 = 0
     priv label: Option<rich.table.Cell> = .None
 }
 
 pub fn Spinner.new(name: str, text: str = "", style: str = "", speed: f64 = 1.0) -> Spinner fails { NotFound, rich.errors.MarkupError } {
     let spec = animation(name)
     if spec.0 == 0 { fail NotFound {} }
-    Spinner { created: std.perf.now_ns().to_f64()/1000000000.0, text: rich.text.Text.from_markup(text)?, name: name.clone(), frames: spec.1.clone(), interval: spec.0.to_f64(), style: style.clone(), speed }
+    Spinner { text: rich.text.Text.from_markup(text)?, name: name.clone(), frames: spec.1.clone(), interval: spec.0.to_f64(), style: style.clone(), speed }
 }
 
-priv fn frame_text(s: Spinner, frame: f64) -> rich.text.Text {
+pub fn Spinner.from_renderable<T: rich.table.CellContent>(name: str, text: T, style: str = "", speed: f64 = 1.0) -> Spinner fails { NotFound, rich.errors.MarkupError } {
+    let label = text.as_cell()
+    if label is .Raw(raw) { return Spinner.new(name,raw,style,speed)? }
+    let spinner = Spinner.new(name,"",style,speed)?
+    spinner.update_renderable(label)?
+    spinner
+}
+
+pub fn Spinner._frame_text(s: Spinner, frame: f64) -> rich.text.Text {
     let count = s.frames.len().to_i64()
     let index = ((frame.to_i64() % count + count) % count).to_u64()
+    if s.text.plain.is_empty() { return rich.text.Text.new(s.frames[index],s.style) }
     let result = rich.text.Text {}
     result.append(s.frames[index],s.style)
-    if !s.text.plain.is_empty() { result.append(" ", ""); result.append_text(s.text) }
+    result.append(" ")
+    result.append_text(s.text)
     result
 }
 
@@ -42,11 +52,21 @@ pub struct Playback {
     pub speed: f64 = 1.0
     pub offset: f64 = 0.0
     pub pending_speed: f64 = 0.0
+    pub sample: Option<f64> = .None
+    priv revision: u64 = 0
 }
 pub fn Spinner.playback(s: Spinner) -> Playback {
-    Playback { start: s.start_time, speed: s.speed, offset: s.frame_no_offset, pending_speed: s.update_speed }
+    Playback { start: s.start_time, speed: s.speed, offset: s.frame_no_offset, pending_speed: s.update_speed, revision: s.revision }
 }
 pub fn Spinner.play(s: Spinner, time: f64, mut state: Playback) -> rich.text.Text {
+    s._frame_text(s._advance(time,mut state))
+}
+pub fn Spinner._advance(s: Spinner, time: f64, mut state: Playback) -> f64 {
+    if state.revision != s.revision {
+        state.pending_speed = s.update_speed
+        state.revision = s.revision
+    }
+    state.sample = .Some(time)
     let start = state.start ?? time
     state.start = .Some(start)
     let frame = ((time-start)*state.speed)/(s.interval/1000.0)+state.offset
@@ -56,9 +76,25 @@ pub fn Spinner.play(s: Spinner, time: f64, mut state: Playback) -> rich.text.Tex
         state.speed = state.pending_speed
         state.pending_speed = 0.0
     }
-    frame_text(s,frame)
+    frame
 }
-pub fn Spinner.render(mut s: Spinner, time: f64) -> rich.text.Text {
+priv fn frame_value(s: Spinner, move frame: rich.text.Text) -> rich.table.Cell {
+    if s.label is .Some(label) {
+        let table = rich.table.Table.grid([],[1])
+        let cells: Vec<rich.table.Cell> = [.Text(move frame),label.clone()]
+        table.add_row(cells)
+        return .Grid(move table)
+    }
+    .Text(move frame)
+}
+
+pub fn Spinner.render(mut s: Spinner, time: f64) -> rich.table.Cell {
+    let frame = s._render_text(time)
+    frame_value(s,move frame)
+}
+
+pub fn Spinner._render_text(mut s: Spinner, time: f64) -> rich.text.Text {
+    if s.start_time.is_none() || s.update_speed != 0.0 { s.animation_id = std.sync.next_unique_id() }
     let state = s.playback()
     let result = s.play(time,mut state)
     s.frame_no_offset = state.offset
@@ -69,16 +105,16 @@ pub fn Spinner.render(mut s: Spinner, time: f64) -> rich.text.Text {
 }
 
 pub fn Spinner.update(mut s: Spinner, text: str = "", style: str = "", speed: Option<f64> = .None) fails { rich.errors.MarkupError } {
-    s.animation_id = std.sync.next_unique_id()
-    if !text.is_empty() { s.label = .None; s.text = rich.text.Text.from_markup(text)? }
+    if !text.is_empty() { s.text = rich.text.Text.from_markup(text)?; s.label = .None }
     if !style.is_empty() { s.style = style.clone() }
-    if speed is .Some(value) { s.update_speed = value }
+    if speed is .Some(value) && value != 0.0 { s.update_speed = value; s.revision += 1 }
 }
 
-pub fn Spinner.update_renderable<T: rich.table.CellContent>(mut s: Spinner, text: T) {
-    s.animation_id = std.sync.next_unique_id()
+pub fn Spinner.update_renderable<T: rich.table.CellContent>(mut s: Spinner, text: T) fails { rich.errors.MarkupError } {
     let cell = text.as_cell()
+    if cell is .Raw(raw) { s.update(raw)?; return }
     if cell is .Text(label) {
+        if label.plain.is_empty() { return }
         s.label = .None
         s.text = label.clone()
     } else {
@@ -94,10 +130,10 @@ pub fn Spinner.copy_label(mut s: Spinner, source: Spinner) {
 
 test "spinner frames and deferred speed changes" {
     let spinner = Spinner.new("dots", "[bold]Foo[/]", "", 1.0)?
-    assert spinner.render(0.0).plain == "⠋ Foo"
-    assert spinner.render(0.08).plain == "⠙ Foo"
+    assert spinner._render_text(0.0).plain == "⠋ Foo"
+    assert spinner._render_text(0.08).plain == "⠙ Foo"
     spinner.update("Bar", "red", .Some(2.0))?
-    assert spinner.render(0.16).plain == "⠹ Bar"
+    assert spinner._render_text(0.16).plain == "⠹ Bar"
     assert spinner.speed == 2.0
 }
 
@@ -106,31 +142,51 @@ impl rich.console.ConsoleRenderable for Spinner {
     fn background_frames(value: Self, console: rich.console.Console) -> rich.live.Frames fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         rich.live.animation(value,console)?
     }
+    fn prepare_frame(value: Self, mut console: rich.console.Console) {
+        let state = console._playback(value)
+        let _ = value._advance(console._frame_time(),mut state)
+        console._remember(value.animation_id,state)
+    }
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        rich.measure.Measurement.get(console,options,value.frame_at(0.0,value.start_time ?? 0.0))?
+        let frame = value.frame_at(0.0,value.start_time ?? 0.0)
+        rich.measure.Measurement.get(console,options,frame_value(value,move frame))?
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        let start = value.start_time ?? (if console.has_custom_clock() { 0.0 } else { value.created })
-        let frame = value.frame_at(console.get_time(),start)
-        if value.label is .Some(label) {
-            let table = rich.table.Table.grid([],[0,1])
-            let cells: Vec<rich.table.Cell> = [.Text(frame.clone()),label.clone()]
-            table.add_row(cells)
-            return table.__rich_console__(console,options)?
-        }
-        frame
+        let state = console._playback(value)
+        value._compose(value.play(console._frame_time(),mut state),console,options)?
     }
 }
 
+pub fn Spinner._compose(s: Spinner, move frame: rich.text.Text, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    if s.label.is_none() { return move frame }
+    frame_value(s,move frame).__rich_console__(console,options)?
+}
+
+namespace rich.console
+pub fn Console._playback(c: Console, spinner: rich.spinner.Spinner) -> rich.spinner.Playback {
+    c.animations.lookup(spinner.animation_id) ?? spinner.playback()
+}
+pub fn Console._frame_time(c: Console) -> f64 { c.animation_time ?? c.get_time() }
+pub fn Console._remember(mut c: Console, id: u64, state: rich.spinner.Playback) {
+    c.animation_time = state.sample
+    // Bound playback memory for applications printing many short-lived spinners.
+    if c.animations.len() >= 256 && c.animations.lookup(id).is_none() {
+        let keys = c.animations.keys()
+        let _ = c.animations.remove(keys[0])
+    }
+    c.animations.insert(id,state)
+}
+
+namespace rich.spinner
 priv fn second_frame() -> f64 { 0.08 }
 test "console clock advances the spinner and renderable labels use a grid" {
     let console = rich.console.Console.new(width: 20,get_time: .Some(second_frame))
     let spinner = Spinner.new("dots","Foo")?
-    assert spinner.__rich_console__(console,console.options())?.plain == "⠙ Foo"
-    spinner.update_renderable(rich.rule.Rule.new("Bar")?)
-    assert spinner.__rich_console__(console,console.options())?.plain == "⠙ ─"
+    assert spinner.__rich_console__(console,console.options())?.plain == "⠋ Foo"
+    spinner.update_renderable(rich.rule.Rule.new("Bar")?)?
+    assert spinner.__rich_console__(console,console.options())?.plain == "⠋ ─"
     let status = console.status("Foo")?
-    assert status.__rich_console__(console,console.options())?.plain == "⠙ Foo"
+    assert status.__rich_console__(console,console.options())?.plain == "⠋ Foo"
 }
 
 namespace rich.console
@@ -141,11 +197,11 @@ test "styled status labels survive animation changes and literal markup" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new()
         let status = c.status(rich.text.Text.new("[ready]","green"))?
-        let first = status.renderable.render(0.0)
+        let first = status.renderable._render_text(0.0)
         assert first.plain == "⠋ [ready]"
         assert first.spans[first.spans.len()-1].style == "green"
         status.update(.None,.Some("line"))?
-        assert status.renderable.render(0.0).plain == "- [ready]"
+        assert status.renderable._render_text(0.0).plain == "- [ready]"
         status.update_renderable(rich.text.Text.new("next","blue"))?
         assert status.renderable.text.style == "blue"
         status.update(.Some("[bold]done[/]"))?

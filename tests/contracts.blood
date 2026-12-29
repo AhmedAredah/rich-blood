@@ -329,3 +329,88 @@ test "layout wrappers reject nonrenderable children in print and segment paths" 
         assert rejects_child(mut c,rich.console.Group.new(numbers))
     }
 }
+
+namespace rich.console
+priv fn spinner_start() -> f64 { 4.0 }
+priv fn spinner_second() -> f64 { 4.09 }
+priv fn spinner_fast() -> f64 { 4.18 }
+priv fn spinner_later() -> f64 { 4.27 }
+
+test "console preserves a spinner clock across groups, label edits, speed changes and snapshots" {
+    provide { std.sys.Host } {
+        let c = Console.new(color_system: "",get_time: .Some(spinner_start))
+        let spinner = rich.spinner.Spinner.new("dots","Foo")?
+        c.begin_capture()
+        let first: Vec<rich.spinner.Spinner> = [spinner.clone()]
+        c.print(Group.new(first))?
+        c.settings.get_time = .Some(spinner_second)
+        spinner.update("Bar","",.Some(2.0))?
+        let second: Vec<rich.spinner.Spinner> = [spinner.clone()]
+        c.print(Group.new(second))?
+        let next = c.snapshot().restore()
+        next.settings.get_time = .Some(spinner_fast)
+        next.print(spinner)?
+        next.settings.get_time = .Some(spinner_later)
+        next.print(spinner)?
+        assert next.end_capture() == "⠋ Foo\n⠙ Bar\n⠸ Bar\n⠴ Bar\n"
+    }
+}
+
+test "console prints a rule label at the next animation frame" {
+    provide { std.sys.Host } {
+        let c = Console.new(width: 20,force_terminal: .Some(true),color_system: "standard",no_color: .Some(false),get_time: .Some(spinner_start))
+        let spinner = rich.spinner.Spinner.new("dots")?
+        c.begin_capture()
+        c.print(spinner)?
+        spinner.update_renderable(rich.rule.Rule.new("Bar")?)?
+        c.settings.get_time = .Some(spinner_second)
+        c.print(spinner)?
+        assert c.end_capture() == "⠋\n⠙ \x1b[92m─\x1b[0m\n"
+    }
+}
+
+namespace rich.progress
+test "finished spinner columns use parsed markup" {
+    let column = SpinnerColumn.new("dots","red",1.0,"[bold]done[/]")?
+    let task = Task { id: TaskID { value: 1 }, description: "done", finished_time: .Some(1.0) }
+    let result = column.render(task)
+    assert result.plain == "done" && result.spans[0].style == "bold"
+}
+
+namespace rich.live
+test "preparing background frames after printing retains distinct frames" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(color_system: "")
+        let spinner = rich.spinner.Spinner.new("dots","work")?
+        c.begin_capture()
+        c.print(spinner)?
+        let _ = c.end_capture()
+        spinner.update("","",.Some(2.0))?
+        let frames = animation(spinner,c)?
+        assert frames.interval == 0.04
+        assert frames.items[0].plain == "⠋ work"
+        assert frames.items[1].plain == "⠙ work"
+    }
+}
+
+test "background frames preserve partial and reverse animation positions" {
+    let spinner = rich.spinner.Spinner.new("dots","","",-1.0)?
+    let frames = animation(spinner,rich.console.Console.new())?
+    assert frame_index(frames,0.09) == spinner.frames.len()-1
+    frames.offset = 2.5
+    assert frame_index(frames,0.03) == 2
+    assert frame_index(frames,0.05) == 1
+}
+
+namespace rich.console
+test "vertical centering forwards the clock to its spinner" {
+    provide { std.sys.Host } {
+        let c = Console.new(width: 5,height: 1,color_system: "",get_time: .Some(spinner_start))
+        let centered = rich.align.VerticalCenter.new(rich.spinner.Spinner.new("dots","Foo")?)
+        c.begin_capture()
+        c.print(centered)?
+        c.settings.get_time = .Some(spinner_second)
+        c.print(centered)?
+        assert c.end_capture() == "⠋ Foo\n⠙ Foo\n"
+    }
+}

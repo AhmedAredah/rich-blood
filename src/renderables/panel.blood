@@ -125,6 +125,7 @@ priv fn edge(parts: Vec<str>, width: u64, title: rich.text.Text, align: str, sty
 }
 
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Panel<T> {
+    fn prepare_frame(value: Self, mut console: rich.console.Console) { value.renderable.prepare_frame(mut console) }
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let pad = rich.padding.Padding.unpack(value.padding) ?? (0,0,0,0)
         let margin = pad.1 + pad.3 + 2

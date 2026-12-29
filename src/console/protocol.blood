@@ -15,6 +15,7 @@ pub trait ConsoleRenderable {
     fn has_controls(value: Self) -> bool { false }
     fn group_has_controls(value: Self) -> bool { value.has_controls() }
     fn uses_print_end(value: Self) -> bool { !(value.render_kind() is .Protocol) }
+    fn prepare_frame(value: Self, mut console: Console) {}
     fn background_frames(value: Self, console: Console) -> rich.live.Frames from {} fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         rich.live.Frames { items: [value.__rich_console__(console,console.options())?] }
     }
@@ -129,6 +130,7 @@ priv fn collect_object<T: ConsoleRenderable>(mut group: PrintGroup, item: T, con
 }
 
 impl<A: ConsoleRenderable, B: ConsoleRenderable> ConsoleRenderable for (A,B) {
+    fn prepare_frame(value: Self, mut console: Console) { value.0.prepare_frame(mut console); value.1.prepare_frame(mut console) }
     fn group_has_controls(value: Self) -> bool { value.0.has_controls() || value.1.has_controls() }
     fn group_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let items: Vec<rich.segment.Segment> = []
@@ -152,6 +154,7 @@ impl<A: ConsoleRenderable, B: ConsoleRenderable> ConsoleRenderable for (A,B) {
     }
 }
 impl<A: ConsoleRenderable, B: ConsoleRenderable, C: ConsoleRenderable> ConsoleRenderable for (A,B,C) {
+    fn prepare_frame(value: Self, mut console: Console) { value.0.prepare_frame(mut console); value.1.prepare_frame(mut console); value.2.prepare_frame(mut console) }
     fn group_has_controls(value: Self) -> bool { value.0.has_controls() || value.1.has_controls() || value.2.has_controls() }
     fn group_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let items: Vec<rich.segment.Segment> = []
@@ -178,6 +181,7 @@ impl<A: ConsoleRenderable, B: ConsoleRenderable, C: ConsoleRenderable> ConsoleRe
     }
 }
 impl<A: ConsoleRenderable, B: ConsoleRenderable, C: ConsoleRenderable, D: ConsoleRenderable> ConsoleRenderable for (A,B,C,D) {
+    fn prepare_frame(value: Self, mut console: Console) { value.0.prepare_frame(mut console); value.1.prepare_frame(mut console); value.2.prepare_frame(mut console); value.3.prepare_frame(mut console) }
     fn group_has_controls(value: Self) -> bool { value.0.has_controls() || value.1.has_controls() || value.2.has_controls() || value.3.has_controls() }
     fn group_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let items: Vec<rich.segment.Segment> = []
@@ -208,6 +212,7 @@ impl<A: ConsoleRenderable, B: ConsoleRenderable, C: ConsoleRenderable, D: Consol
 }
 
 impl<T: ConsoleRenderable> ConsoleRenderable for Vec<T> {
+    fn prepare_frame(value: Self, mut console: Console) { for child in value { child.prepare_frame(mut console) } }
     fn group_has_controls(value: Self) -> bool { for child in value { if child.has_controls() { return true } }; false }
     fn group_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let items: Vec<rich.segment.Segment> = []

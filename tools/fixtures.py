@@ -2688,6 +2688,101 @@ for mode in ("normal", "transient", "ellipsis", "crop", "visible", "file", "redi
     )
     end()
 
+from rich.rule import Rule
+from rich.spinner import Spinner
+from rich.status import Status
+
+for label_name, label, expression in [
+    ("rule", Rule("Bar"), 'rich.rule.Rule.new("Bar")?'),
+    ("panel", Panel.fit("foo"), 'rich.panel.Panel.fit("foo")'),
+    ("markup", "[bold]Foo[/]", '"[bold]Foo[/]"'),
+    ("empty", "", '""'),
+    (
+        "styled text",
+        Text("[ready]", style="green"),
+        'rich.text.Text.new("[ready]","green")',
+    ),
+]:
+    group("spinner with " + label_name)
+    c = Console(width=20, force_terminal=True, color_system="standard", no_color=False)
+    spinner = Spinner("dots", label, style="red")
+    measurement = c.measure(spinner)
+    lines.extend(
+        [
+            "    provide { std.sys.Host } {",
+            '        let c = rich.console.Console.new(width: 20,force_terminal: .Some(true),color_system: "standard",no_color: .Some(false))',
+            f'        let spinner = rich.spinner.Spinner.from_renderable("dots",{expression},"red")?',
+            "        let size = c.measure(spinner)?",
+        ]
+    )
+    eq("    size.minimum", measurement.minimum)
+    eq("    size.maximum", measurement.maximum)
+    for moment in (0.0, 0.08):
+        with c.capture() as captured:
+            c.print(spinner.render(moment))
+        lines.extend(
+            ["        c.begin_capture()", f"        c.print(spinner.render({moment}))?"]
+        )
+        eq("    c.end_capture()", captured.get())
+    lines.append("    }")
+    end()
+
+group("spinner deferred speed and empty label")
+spinner = Spinner("dots", "old")
+lines.extend(
+    [
+        "    provide { std.sys.Host } {",
+        '        let c = rich.console.Console.new(color_system: "")',
+        '        let spinner = rich.spinner.Spinner.new("dots","old")?',
+    ]
+)
+for moment in (4.0, 4.09, 4.18, 4.22, 4.35):
+    if moment == 4.09:
+        spinner.update(speed=2.0)
+        spinner.update(text=Text(""), speed=0.0)
+        lines.extend(
+            [
+                '        spinner.update("","",.Some(2.0))?',
+                "        spinner.update_renderable(rich.text.Text.new())?",
+                '        spinner.update("","",.Some(0.0))?',
+            ]
+        )
+    frame = spinner.render(moment)
+    lines.extend(
+        ["        c.begin_capture()", f"        c.print(spinner.render({moment}))?"]
+    )
+    eq("    c.end_capture()", frame.plain + "\n")
+    eq("    spinner.speed", spinner.speed)
+    eq("    spinner.frame_no_offset", spinner.frame_no_offset)
+lines.append("    }")
+end()
+
+group("status defers speed and replaces empty labels")
+status = Status("old", console=Console(get_time=lambda: 4.0, color_system=None))
+status.update(speed=2.0)
+lines.extend(
+    [
+        "    provide { std.sys.Host } {",
+        '        let c = rich.console.Console.new(color_system: "")',
+        '        let status = c.status("old")?',
+        "        status.update(.None,.None,.None,.Some(2.0))?",
+    ]
+)
+eq("    status.speed", status.speed)
+eq("    status.renderable.speed", status.renderable.speed)
+eq("    status.renderable.start_time.is_none()", status.renderable.start_time is None)
+status.update("", spinner="line")
+lines.extend(
+    [
+        '        status.update(.Some(""),.Some("line"))?',
+        "        c.begin_capture()",
+        "        c.print(status.renderable.render(4.0))?",
+    ]
+)
+eq("    c.end_capture()", status.renderable.render(4.0).plain + "\n")
+lines.append("    }")
+end()
+
 (root / "tests/reference/reference_tests.blood").write_text(
     "\n".join(lines) + "\n", encoding="utf-8", newline="\n"
 )

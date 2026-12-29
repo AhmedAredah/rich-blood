@@ -117,15 +117,15 @@ pub struct SpinnerColumn {
     priv cache: Map<u64,(f64,rich.text.Text)> = Map.new()
     pub table_column: Option<rich.table.Column> = .None
     pub spinner: rich.spinner.Spinner
-    pub finished_text: str = " "
+    pub finished_text: rich.text.Text = rich.text.Text { plain: " " }
 }
 
 pub fn SpinnerColumn.set_spinner(mut c: SpinnerColumn, spinner_name: str, spinner_style: str = "progress.spinner", speed: f64 = 1.0) fails { NotFound, rich.errors.MarkupError } {
     c.spinner = rich.spinner.Spinner.new(spinner_name,"",spinner_style,speed)?
 }
 pub fn SpinnerColumn.render(mut c: SpinnerColumn, task: Task) -> rich.text.Text {
-    if task.finished() { return rich.text.Text.new(c.finished_text) }
-    c.spinner.render(task.get_time())
+    if task.finished() { return c.finished_text.clone() }
+    c.spinner._render_text(task.get_time())
 }
 pub fn BarColumn.render(c: BarColumn, task: Task) -> rich.progress_bar.ProgressBar {
     rich.progress_bar.ProgressBar { total: task.total, completed: task.completed, width: c.bar_width, pulse: !task.started(), style: c.style.clone(), complete_style: c.complete_style.clone(), finished_style: c.finished_style.clone(), pulse_style: c.pulse_style.clone() }
@@ -484,7 +484,7 @@ priv fn column_cell(spec: ColumnSpec, task: Task, mut playback: Option<rich.spin
         .Remaining(column) => column.render(task)
         .Elapsed(column) => column.render(task)
         .Spinner(column) => {
-            if task.finished() { rich.text.Text.new(column.finished_text) }
+            if task.finished() { column.finished_text.clone() }
             else {
                 let now = task.get_time()
                 let state = playback ?? column.spinner.playback()
@@ -560,7 +560,7 @@ pub fn RenderableColumn.new<T: std.Clone>(renderable: T, table_column: Option<ri
     RenderableColumn<T> { renderable: renderable.clone(), table_column: table_column.clone() }
 }
 pub fn SpinnerColumn.new(spinner_name: str = "dots", style: str = "progress.spinner", speed: f64 = 1.0, finished_text: str = " ", table_column: Option<rich.table.Column> = .None) -> SpinnerColumn fails { NotFound,rich.errors.MarkupError } {
-    SpinnerColumn { spinner: rich.spinner.Spinner.new(spinner_name,"",style,speed)?, finished_text: finished_text.clone(), table_column: table_column.clone() }
+    SpinnerColumn { spinner: rich.spinner.Spinner.new(spinner_name,"",style,speed)?, finished_text: rich.text.Text.from_markup(finished_text)?, table_column: table_column.clone() }
 }
 pub fn TextColumn.new(text_format: str, style: str = "none", justify: str = "left", markup: bool = true, highlighter: Option<fn(mut rich.text.Text) -> ()> = .None, table_column: Option<rich.table.Column> = .None) -> TextColumn {
     TextColumn { text_format: text_format.clone(), style: style.clone(), justify: justify.clone(), markup, highlighter: highlighter, table_column: table_column.clone() }

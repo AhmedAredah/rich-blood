@@ -71,6 +71,8 @@ pub struct Console {
     priv painted_frame: Option<rich.text.Text> = .None
     priv settings: ConsoleSettings = ConsoleSettings {}
     priv hooks: Vec<RenderHook> = []
+    priv animation_time: Option<f64> = .None
+    priv animations: Map<u64,rich.spinner.Playback> = Map.new()
     pub width: u64 = 80
     pub height: u64 = 25
     pub color_system: str = ""
@@ -510,6 +512,9 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
     let align = config.justify == "left" || config.justify == "center" || config.justify == "right"
     options.markup = config.markup
     options.highlight = config.highlight
+    let previous_time = c.animation_time
+    defer { c.animation_time = previous_time }
+    if options.max_width > 0 { objects.prepare_frame(mut c) }
     if objects.has_controls() {
         let segments = if align {
             let width = c.measure(objects,.Some(options.clone()))?.maximum.to_u64()
@@ -659,6 +664,7 @@ pub struct ConsoleSnapshot {
     priv no_color: bool
     priv themes: rich.theme.ThemeStack
     priv capture_depth: u64
+    priv animations: Map<u64,rich.spinner.Playback>
     priv recorded_segments: Vec<rich.segment.Segment>
     priv pending_records: Vec<rich.segment.Segment>
     priv alt_screen: bool
@@ -701,6 +707,7 @@ pub fn Console.snapshot(c: Console) -> ConsoleSnapshot {
         no_color: c.no_color,
         themes: c.themes.clone(),
         capture_depth: c.capture_depth,
+        animations: c.animations.clone(),
         recorded_segments: c.recorded_segments.clone(),
         pending_records: c.pending_records.clone(),
         alt_screen: c.alt_screen,
@@ -743,6 +750,7 @@ pub fn ConsoleSnapshot.restore(state: ConsoleSnapshot) -> Console {
     c.no_color = state.no_color
     c.themes = state.themes.clone()
     c.capture_depth = state.capture_depth
+    c.animations = state.animations.clone()
     c.recorded_segments = state.recorded_segments.clone()
     c.pending_records = state.pending_records.clone()
     c.alt_screen = state.alt_screen

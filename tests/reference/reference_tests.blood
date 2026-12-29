@@ -4739,3 +4739,133 @@ test "reference growing live display redirect" {
         assert live.console.end_capture() == "\x1b[?25lRunning step 0\n\r\x1b[2KStep 0\n\r\x1b[2K\x1b[1A\x1b[2KRunning step 1\nStep 0\n\r\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KRunning step 2\nStep 0\nStep 1\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KRunning step 3\nStep 0\nStep 1\nStep 2\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KRunning step 4\nStep 0\nStep 1\nStep 2\nStep 3\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KRunning step 5\nStep 0\nStep 1\nStep 2\nStep 3\nStep 4\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KRunning step 6\nStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KRunning step 7\nStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KRunning step 8\nStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\nStep 8\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KRunning step 9\nStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\nStep 8\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\nStep 8\nStep 9\n\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2KStep 0\nStep 1\nStep 2\nStep 3\nStep 4\nStep 5\nStep 6\nStep 7\nStep 8\nStep 9\n\n\x1b[?25h"
     }
 }
+
+test "reference spinner with rule" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 20,force_terminal: .Some(true),color_system: "standard",no_color: .Some(false))
+        let spinner = rich.spinner.Spinner.from_renderable("dots",rich.rule.Rule.new("Bar")?,"red")?
+        let size = c.measure(spinner)?
+        assert size.minimum == 3
+        assert size.maximum == 3
+        c.begin_capture()
+        c.print(spinner.render(0.0))?
+        assert c.end_capture() == "\x1b[31m⠋\x1b[0m \x1b[92m─\x1b[0m\n"
+        c.begin_capture()
+        c.print(spinner.render(0.08))?
+        assert c.end_capture() == "\x1b[31m⠙\x1b[0m \x1b[92m─\x1b[0m\n"
+    }
+}
+
+test "reference spinner with panel" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 20,force_terminal: .Some(true),color_system: "standard",no_color: .Some(false))
+        let spinner = rich.spinner.Spinner.from_renderable("dots",rich.panel.Panel.fit("foo"),"red")?
+        let size = c.measure(spinner)?
+        assert size.minimum == 9
+        assert size.maximum == 9
+        c.begin_capture()
+        c.print(spinner.render(0.0))?
+        assert c.end_capture() == "\x1b[31m⠋\x1b[0m ╭─────╮\n  │ foo │\n  ╰─────╯\n"
+        c.begin_capture()
+        c.print(spinner.render(0.08))?
+        assert c.end_capture() == "\x1b[31m⠙\x1b[0m ╭─────╮\n  │ foo │\n  ╰─────╯\n"
+    }
+}
+
+test "reference spinner with markup" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 20,force_terminal: .Some(true),color_system: "standard",no_color: .Some(false))
+        let spinner = rich.spinner.Spinner.from_renderable("dots","[bold]Foo[/]","red")?
+        let size = c.measure(spinner)?
+        assert size.minimum == 3
+        assert size.maximum == 5
+        c.begin_capture()
+        c.print(spinner.render(0.0))?
+        assert c.end_capture() == "\x1b[31m⠋\x1b[0m \x1b[1mFoo\x1b[0m\n"
+        c.begin_capture()
+        c.print(spinner.render(0.08))?
+        assert c.end_capture() == "\x1b[31m⠙\x1b[0m \x1b[1mFoo\x1b[0m\n"
+    }
+}
+
+test "reference spinner with empty" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 20,force_terminal: .Some(true),color_system: "standard",no_color: .Some(false))
+        let spinner = rich.spinner.Spinner.from_renderable("dots","","red")?
+        let size = c.measure(spinner)?
+        assert size.minimum == 1
+        assert size.maximum == 1
+        c.begin_capture()
+        c.print(spinner.render(0.0))?
+        assert c.end_capture() == "\x1b[31m⠋\x1b[0m\n"
+        c.begin_capture()
+        c.print(spinner.render(0.08))?
+        assert c.end_capture() == "\x1b[31m⠙\x1b[0m\n"
+    }
+}
+
+test "reference spinner with styled text" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 20,force_terminal: .Some(true),color_system: "standard",no_color: .Some(false))
+        let spinner = rich.spinner.Spinner.from_renderable("dots",rich.text.Text.new("[ready]","green"),"red")?
+        let size = c.measure(spinner)?
+        assert size.minimum == 7
+        assert size.maximum == 9
+        c.begin_capture()
+        c.print(spinner.render(0.0))?
+        assert c.end_capture() == "\x1b[31m⠋\x1b[0m \x1b[32m[ready]\x1b[0m\n"
+        c.begin_capture()
+        c.print(spinner.render(0.08))?
+        assert c.end_capture() == "\x1b[31m⠙\x1b[0m \x1b[32m[ready]\x1b[0m\n"
+    }
+}
+
+test "reference spinner deferred speed and empty label" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(color_system: "")
+        let spinner = rich.spinner.Spinner.new("dots","old")?
+        c.begin_capture()
+        c.print(spinner.render(4.0))?
+        assert c.end_capture() == "⠋ old\n"
+        assert spinner.speed == 1.0
+        assert spinner.frame_no_offset == 0.0
+        spinner.update("","",.Some(2.0))?
+        spinner.update_renderable(rich.text.Text.new())?
+        spinner.update("","",.Some(0.0))?
+        c.begin_capture()
+        c.print(spinner.render(4.09))?
+        assert c.end_capture() == "⠙ old\n"
+        assert spinner.speed == 2.0
+        assert spinner.frame_no_offset == 1.1249999999999982
+        c.begin_capture()
+        c.print(spinner.render(4.18))?
+        assert c.end_capture() == "⠸ old\n"
+        assert spinner.speed == 2.0
+        assert spinner.frame_no_offset == 1.1249999999999982
+        c.begin_capture()
+        c.print(spinner.render(4.22))?
+        assert c.end_capture() == "⠼ old\n"
+        assert spinner.speed == 2.0
+        assert spinner.frame_no_offset == 1.1249999999999982
+        c.begin_capture()
+        c.print(spinner.render(4.35))?
+        assert c.end_capture() == "⠧ old\n"
+        assert spinner.speed == 2.0
+        assert spinner.frame_no_offset == 1.1249999999999982
+    }
+}
+
+test "reference status defers speed and replaces empty labels" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(color_system: "")
+        let status = c.status("old")?
+        status.update(.None,.None,.None,.Some(2.0))?
+        assert status.speed == 2.0
+        assert status.renderable.speed == 1.0
+        assert status.renderable.start_time.is_none() == true
+        status.update(.Some(""),.Some("line"))?
+        c.begin_capture()
+        c.print(status.renderable.render(4.0))?
+        assert c.end_capture() == "-\n"
+    }
+}
