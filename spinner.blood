@@ -1,0 +1,51 @@
+namespace rich.spinner
+pub struct Spinner {
+    pub text: rich.text.Text
+    pub name: str
+    pub frames: Vec<str>
+    pub interval: f64
+    pub start_time: Option<f64> = .None
+    pub style: str = ""
+    pub speed: f64 = 1.0
+    pub frame_no_offset: f64 = 0.0
+    priv update_speed: f64 = 0.0
+}
+
+pub fn Spinner.new(name: str, text: str, style: str, speed: f64) -> Spinner fails { NotFound, rich.errors.MarkupError } {
+    let spec = animation(name)
+    if spec.0 == 0 { fail NotFound {} }
+    Spinner { text: rich.text.Text.from_markup(text)?, name: name.clone(), frames: spec.1.clone(), interval: spec.0.to_f64(), style: style.clone(), speed }
+}
+
+pub fn Spinner.render(mut s: Spinner, time: f64) -> rich.text.Text {
+    let start = s.start_time ?? time
+    s.start_time = .Some(start)
+    let frame = ((time - start) * s.speed) / (s.interval / 1000.0) + s.frame_no_offset
+    let count = s.frames.len().to_i64()
+    let index = ((frame.to_i64() % count + count) % count).to_u64()
+    let result = rich.text.Text {}
+    result.append(s.frames[index], s.style)
+    if s.update_speed != 0.0 {
+        s.frame_no_offset = frame
+        s.start_time = .Some(time)
+        s.speed = s.update_speed
+        s.update_speed = 0.0
+    }
+    if !s.text.plain.is_empty() { result.append(" ", ""); result.append_text(s.text) }
+    result
+}
+
+pub fn Spinner.update(mut s: Spinner, text: str, style: str, speed: Option<f64>) fails { rich.errors.MarkupError } {
+    if !text.is_empty() { s.text = rich.text.Text.from_markup(text)? }
+    if !style.is_empty() { s.style = style.clone() }
+    if speed is .Some(value) { s.update_speed = value }
+}
+
+test "spinner frames and deferred speed changes" {
+    let spinner = Spinner.new("dots", "[bold]Foo[/]", "", 1.0)?
+    assert spinner.render(0.0).plain == "⠋ Foo"
+    assert spinner.render(0.08).plain == "⠙ Foo"
+    spinner.update("Bar", "red", .Some(2.0))?
+    assert spinner.render(0.16).plain == "⠹ Bar"
+    assert spinner.speed == 2.0
+}

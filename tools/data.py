@@ -28,7 +28,10 @@ with (root/"data.blood").open("w") as f:
     for k,v in groups.items():emit(f'        {k} => '+lit('|'.join(v)))
     emit('        _ => ""\n    }\n}')
     emit('namespace rich.color\npriv fn names() -> str { '+lit('|'.join(k+'='+str(v) for k,v in ANSI_COLOR_NAMES.items()))+' }')
-    emit('namespace rich.spinner\npriv fn animations() -> str { '+lit(json.dumps(SPINNERS,ensure_ascii=False))+' }')
+    emit('namespace rich.spinner\npriv fn animation(name: str) -> (u64, Vec<str>) {\n    match name {')
+    for key,spec in SPINNERS.items():
+        emit('        '+lit(key)+' => ('+str(spec['interval'])+', ['+', '.join(map(lit,spec['frames']))+'])')
+    emit('        _ => (0, [])\n    }\n}')
     emit('namespace rich.box')
     for k,v in vars(box).items():
         if isinstance(v,box.Box) and k.isupper():emit('pub fn '+k+'() -> Box { Box { box: '+lit(str(v))+', ascii: '+str(v.ascii).lower()+' } }')
