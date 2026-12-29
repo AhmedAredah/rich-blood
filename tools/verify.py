@@ -38,6 +38,7 @@ def check_references():
         run(copy, sys.executable, "tools/inventory.py", "--check")
         for script in (
             "data",
+            "lexers",
             "fixtures",
             "renderer_fixtures",
             "export_fixtures",

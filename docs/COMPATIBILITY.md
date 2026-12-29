@@ -152,6 +152,8 @@ Use `Rule.from_text` with a styled title. For a panel, pass `styled_title: .Some
 
 Inspection accepts `attributes`, `method_names` and `doc` as explicit metadata. Blood cannot enumerate Python members or infer whether they are callable. Implement `rich.repr.RichReprResult` for objects passed to `rich.repr.auto`. The compiler cannot derive constructor parameters from a Python signature.
 
+`Syntax.guess_lexer` uses the aliases and filename patterns from Pygments 2.21.0. With no source it looks up the file extension as an alias. With source it first considers filename patterns, including names such as `Makefile` and `Dockerfile`. For ambiguous patterns, native source checks cover common templates, CMake, Coq, MATLAB, Objective-C, Perl and SQL. Other content-based decisions can differ from Python lexer plugins or their analysis methods. You can set the lexer explicitly with `Syntax.new` or `Syntax.from_path`.
+
 Syntax colors are generated from the 50 styles in Pygments 2.21.0. The Blood syntax library assigns its own token categories. Its lexer coverage and token boundaries can differ from Pygments. Markdown uses Blood's GFM parser with Rich's display conventions. Extension parsing and nested inline constructs can differ from markdown-it-py.
 
 ## Conversion and type inspection

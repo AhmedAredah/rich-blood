@@ -17,7 +17,7 @@ Spinners are from:
     ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
     IN THE SOFTWARE.
 
-Pygments syntax palette data
+Pygments syntax palette and lexer metadata
 
 Copyright (c) 2006-2022 by the respective authors (see AUTHORS file).
 All rights reserved.

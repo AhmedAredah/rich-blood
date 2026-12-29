@@ -1,0 +1,97 @@
+namespace rich.syntax
+
+priv fn source_matches(code: str, pattern: str) -> bool {
+    if (try regex.compile_pcre(pattern)) is .Ok(matcher) { return matcher.is_match(code) }
+    false
+}
+
+// Only inspect contents for filenames for which the registry has competing lexers.
+priv fn source_lexer(name: str, code: str) -> str {
+    if name == "CMakeLists.txt" && source_matches(code,"(?im)^[ \\t]*cmake_minimum_required[ \\t]*\\([ \\t]*version[ \\t]*[0-9]+(\\.[0-9]+)*[ \\t]*([ \\t]fatal_error)?[ \\t]*\\)[ \\t]*(#[^\\n]*)?$$") { return "cmake" }
+    if name.ends_with(".pl") {
+        if code.starts_with("#!") && source_matches(code,"^#![^\\n]*\\bperl6\\b") { return "perl6" }
+        if source_matches(code,"^#![^\\n]*\\bperl\\b|\\b(my|our)\\s+[$$@%(]") { return "perl" }
+    }
+    if name.ends_with(".h") || name.ends_with(".m") || name.ends_with(".hh") {
+        let objective = if name.ends_with(".hh") { "objective-c++" } else { "objective-c" }
+        // @class and @interface by themselves also occur in C documentation.
+        if code.contains("@") && source_matches(code,"@(implementation|protocol|end)|@[0-9\"]") { return objective }
+        if code.contains("[") && source_matches(code,"\\[\\s*[a-zA-Z_]\\w*\\s+([a-zA-Z_]\\w*\\s*\\]|([a-zA-Z_]\\w*)?:)") { return objective }
+        if name.ends_with(".m") && source_matches(code,"^[ \\t]*function[^\\n{]*(\\n|$$)|(^|\\n)([ \\t]*%|!\\w+)") { return "matlab" }
+    }
+    if name.ends_with(".v") && code.contains("Proof") && code.contains("Qed") { return "coq" }
+    if name.ends_with(".sql") && code.contains("{") {
+        if source_matches(code,"\\{\\{\\s*(ref|source)\\(.*\\)\\s*\\}\\}|\\{%-?\\s*macro \\w+\\(.*\\)\\s*-?%\\}") { return "sql+jinja" }
+    }
+    if name.ends_with(".php") || name.ends_with(".php3") || name.ends_with(".php4") || name.ends_with(".php5") {
+        if code.contains("<!DOCTYPE") {
+            if source_matches(code,"<!DOCTYPE\\s+[Hh][Tt][Mm][Ll]\\b[^>]*>") { return "html+php" }
+            if source_matches(code,"<!DOCTYPE\\s+[a-zA-Z_][^>]*>") { return "xml+php" }
+        }
+        if code.contains("<?") && source_matches(code,"(?i)^\\s*<\\?xml[^>]*\\?>") { return "xml+php" }
+        if code.contains("</") {
+            let end = code.len()
+            let count: u64 = 0
+            for item in std.text.char_indices(code) {
+                if count == 1000 { end = item.0; break }
+                count += 1
+            }
+            if source_matches(code[0..end],"(?is)<([a-z][a-z0-9._:-]*)(\\s[^>]*)?>.*?</\\1\\s*>") { return "xml+php" }
+        }
+        return "php"
+    }
+    let base = if name.ends_with(".html") || name.ends_with(".htm") || name.ends_with(".xhtml") { "html" }
+        else if name.ends_with(".xml") { "xml" }
+        else if name.ends_with(".css") { "css" }
+        else if name.ends_with(".js") { "javascript" }
+        else { return "" }
+    if code.contains("<%") && code.contains("%>") {
+        return if base == "html" { "rhtml" } else { "$base+ruby" }
+    }
+    if code.contains("<?") && source_matches(code,"<\\?(?!xml)") { return "$base+php" }
+    if code.contains("{") && source_matches(code,"\\{\\{.*?\\}\\}|\\{%\\s*(block|extends|if\\s*.*?%\\})") { return "$base+django" }
+    ""
+}
+
+// Pygments first checks filenames when source text is available. The
+// extension-only fallback uses lexer aliases, which are a different registry.
+priv fn filename_lexer(name: str, code: str) -> str {
+    let selected = source_lexer(name,code)
+    if !selected.is_empty() { return selected }
+    let exact = lexer_name("f:$name")
+    if !exact.is_empty() { return exact }
+    if name.starts_with("Makefile.") { return lexer_name("g:Makefile.*") }
+    if name.starts_with(".bash_") { return lexer_name("g:.bash_*") }
+    if name.starts_with("bash_") { return lexer_name("g:bash_*") }
+    if name.starts_with("Kconfig") { return lexer_name("g:Kconfig*") }
+    if name.starts_with("external.in") { return lexer_name("g:external.in*") }
+    if name.contains("Config.in") { return lexer_name("g:*Config.in*") }
+    if name.ends_with("Spec.hs") { return lexer_name("g:*Spec.hs") }
+    // A compound pattern such as *.html.j2 precedes the final suffix.
+    let last = name.rfind(".") ?? name.len()
+    if last == name.len() { return "" }
+    if (try name[0..last].rfind(".")) is .Ok(previous) {
+        let compound = name[previous+1..name.len()]
+        let candidate = lexer_name("s:$compound")
+        if !candidate.is_empty() { return candidate }
+    }
+    let suffix = name[last+1..name.len()]
+    lexer_name("s:$suffix")
+}
+
+pub fn Syntax.guess_lexer(path: str, code: str = "") -> str {
+    let start = if (try path.rfind("/")) is .Ok(at) { at+1 } else { 0 }
+    let name = path[start..path.len()]
+    if !code.is_empty() {
+        let found = filename_lexer(name,code)
+        if !found.is_empty() { return found }
+    }
+    let dot = name.rfind(".") ?? name.len()
+    if dot == name.len() { return "default" }
+    let first: u64 = 0
+    while first < dot && name.byte(first) == 46 { first += 1 }
+    if first == dot { return "default" }
+    let extension = std.text.ascii_lower_str(name[dot+1..name.len()].clone())
+    let alias = lexer_name("a:$extension")
+    if alias.is_empty() { "default" } else { alias }
+}

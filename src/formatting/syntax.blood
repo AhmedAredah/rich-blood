@@ -55,23 +55,6 @@ pub fn Syntax.new(code: str, lexer: str, options: SyntaxOptions = SyntaxOptions 
     }
 }
 pub fn Syntax.get_theme(name: str) -> SyntaxTheme { SyntaxTheme { name: name.clone(), styles: if name == "ansi_light" { ANSI_LIGHT() } else if name == "ansi_dark" { ANSI_DARK() } else { theme_styles(name) } } }
-pub fn Syntax.guess_lexer(path: str, code: str = "") -> str {
-    let parts = path.split(".")
-    let ext = std.text.ascii_lower_str(parts[parts.len()-1])
-    match ext {
-        "py" | "pyw" | "pyi" => "python"
-        "rs" => "rust"
-        "ts" | "tsx" => "typescript"
-        "js" | "jsx" | "mjs" => "javascript"
-        "sh" | "bash" => "bash"
-        "kt" => "kotlin"
-        "yml" => "yaml"
-        "md" => "markdown"
-        "html" => if code.contains("<%=") { "rhtml" } else if code.contains("{%") || (code.contains("{{") && code.contains("}}")) { "html+django" } else { "html" }
-        "c" | "json" | "yaml" | "swift" | "sql" | "toml" | "blood" | "diff" | "css" | "cpp" => ext.clone()
-        _ => "default"
-    }
-}
 
 pub struct PathOptions {
     pub encoding: str = "utf-8"
