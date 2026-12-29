@@ -1,6 +1,8 @@
 namespace rich.pretty
 
 pub struct Node {
+    // Keep None distinct from [] on public dataclass construction.
+    pub children_present: Option<bool> = .None
     pub bytes_value: Option<Vec<u8>> = .None
     pub string_value: Option<str> = .None
     pub string_key: Option<str> = .None
@@ -18,6 +20,30 @@ pub struct Node {
     pub key_separator: str = ": "
     pub separator: str = ", "
 }
+pub struct NodeOptions {
+    pub key_repr: str = ""
+    pub value_repr: str = ""
+    pub open_brace: str = ""
+    pub close_brace: str = ""
+    pub empty: str = ""
+    pub last: bool = false
+    pub is_tuple: bool = false
+    pub is_namedtuple: bool = false
+    pub children: Option<Vec<Node>> = .None
+    pub key_separator: str = ": "
+    pub separator: str = ", "
+}
+pub fn Node.new(options: NodeOptions = NodeOptions {}) -> Node {
+    Node {
+        key_repr: options.key_repr.clone(), value_repr: options.value_repr.clone(),
+        open_brace: options.open_brace.clone(), close_brace: options.close_brace.clone(),
+        empty: options.empty.clone(), last: options.last, is_tuple: options.is_tuple,
+        children_present: .Some(options.children.is_some()),
+        is_namedtuple: options.is_namedtuple, children: options.children.clone() ?? [],
+        key_separator: options.key_separator.clone(), separator: options.separator.clone()
+    }
+}
+
 
 // A single traversal drives token collection, output and early width rejection.
 priv trait TokenSink {
@@ -47,7 +73,10 @@ priv fn visit_tokens<S: TokenSink>(node: Node, mut sink: S, raw: bool = false) -
     }
     if raw && !node.repr_override.is_empty() { return sink.emit_token(node.repr_override) }
     if !node.value_repr.is_empty() { return sink.emit_token(node.value_repr) }
-    if node.children.is_empty() { return node.empty.is_empty() || sink.emit_token(node.empty) }
+    if node.children.is_empty() {
+        if !(node.children_present ?? !node.empty.is_empty()) { return true }
+        return sink.emit_token(node.empty)
+    }
     if !sink.emit_token(node.open_brace) { return false }
     let singleton = node.is_tuple && !node.is_namedtuple && node.children.len() == 1
     for child in node.children {
@@ -523,7 +552,7 @@ pub fn list_node(move children: Vec<Node>) -> Node {
 priv fn describe_node(value: Node) -> Node {
     let children: Vec<Node> = []
     for child in value.children { children.push(describe_node(child)) }
-    let child_values = if children.is_empty() && value.empty.is_empty() && !value.is_object {
+    let child_values = if children.is_empty() && !(value.children_present ?? (!value.empty.is_empty() || value.is_object)) {
         Node { value_repr: "None" }
     } else { list_node(move children) }
     let result = Node {

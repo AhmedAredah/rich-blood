@@ -11,6 +11,26 @@ from project import pinned_reference
 source = pinned_reference()
 
 
+def dataclass_fields(node):
+    """Read public and private constructor fields without importing the module."""
+    for field in node.body:
+        if not isinstance(field, ast.AnnAssign):
+            continue
+        value = field.value
+        if isinstance(value, ast.Call) and ast.unparse(value.func) == "field":
+            kwargs = {kw.arg: kw.value for kw in value.keywords}
+            if "init" in kwargs and not ast.literal_eval(kwargs["init"]):
+                continue
+            if "default" in kwargs:
+                value = kwargs["default"]
+            elif "default_factory" not in kwargs:
+                value = None
+        result = ast.unparse(field.target) + ": " + ast.unparse(field.annotation)
+        if value is not None:
+            result += " = " + ast.unparse(value)
+        yield result
+
+
 def entries(nodes, prefix=""):
     for node in nodes:
         if isinstance(node, ast.If) and "__name__" in ast.unparse(node.test):
@@ -35,6 +55,33 @@ def entries(nodes, prefix=""):
             }
             if isinstance(node, ast.ClassDef):
                 yield dict(row, bases=list(map(ast.unparse, node.bases)))
+                if any(ast.unparse(base) == "NamedTuple" for base in node.bases):
+                    fields = [
+                        ast.unparse(field)
+                        for field in node.body
+                        if isinstance(field, ast.AnnAssign)
+                    ]
+                    yield {
+                        "name": name + ".__new__",
+                        "kind": "NamedTupleConstructor",
+                        "decorators": [],
+                        "args": ", ".join(["cls", *fields]),
+                        "returns": name,
+                    }
+                if any(
+                    decorator.split("(")[0] == "dataclass"
+                    for decorator in row["decorators"]
+                ) and not any(
+                    isinstance(child, ast.FunctionDef) and child.name == "__init__"
+                    for child in node.body
+                ):
+                    yield {
+                        "name": name + ".__init__",
+                        "kind": "DataclassConstructor",
+                        "decorators": [],
+                        "args": ", ".join(["self", *dataclass_fields(node)]),
+                        "returns": "None",
+                    }
                 yield from entries(node.body, name + ".")
             else:
                 yield dict(

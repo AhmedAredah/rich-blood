@@ -171,8 +171,8 @@ for mod, entries in expanded_contract(contract).items():
             continue
         name = mod + "." + entry["name"]
         key = (
-            name.removesuffix("__init__") + "new"
-            if name.endswith(".__init__")
+            name.rsplit(".", 1)[0] + ".new"
+            if name.endswith((".__init__", ".__new__"))
             else name
         )
         if any(d.endswith(".setter") for d in entry["decorators"]):

@@ -4,6 +4,12 @@ The source contract is Textualize Rich 15.1.0 at the revision in UPSTREAM. Keep 
 
 Blood 0.0.26 uses dotted namespaces, companion functions and explicit borrowing. Use `rich.color.Color.parse("red")` and `rich.text.Text.new("hi")`. Computed Python properties such as `ColorTriplet.hex` are methods. Reserved names use the raw identifier syntax, such as `Control.r#move`. Python exceptions map to typed failures. Blood supports trailing defaults and labeled fields on an options struct. For example, use `Console.new(width: 28, highlight: false)`. Optional values use `.Some(value)` or `.None`. A Python variadic sequence maps to a Blood vector. For mixed arguments, pass a tuple of two to four objects to `Console.print`, for example `console.print(("count",12i64),sep: "=")?`. To display a tuple as one value, wrap it in `rich.pretty.Pretty.new`. Module objects requiring runtime construction, including box presets, use zero-argument functions. Span offsets count Unicode code points.
 
+## Record constructors
+
+Use `.new(...)` for Rich records, including named tuples and dataclasses. For example, `rich.region.Region.new(2,3,40,10)` creates a region and `rich.segment.Segment.new("ok",.Some(style))` preserves a resolved style. A segment with `control: .Some([])` has an explicit empty control list. A missing control list is `.None`. Similarly, `Node.new(empty: "[]",children: .Some([]))` emits the empty container, while omitting the children leaves the node blank.
+
+`Task.new` takes a typed clock function in the fifth position. Blood uses exclusive mutation for task state and has no Python reentrant lock parameter. `Column.new` accepts `ColumnOptions` and `Table.add_column` accepts `AddColumnOptions`. The option records have different field orders and highlight defaults. Both accept the same labeled arguments for styled headings and footers. Blood binds labeled options after the positional header, so supply an empty header when using only a styled heading, as in `Column.new("",styled_header: .Some(heading))`.
+
 ## Outstanding differences
 
 The checklist tracks unfinished behavior. The inventory is a source reference, not a compatibility claim. The package currently targets native Blood callers. No Python import bridge has been implemented. Numeric values are bounded by Blood field types. Pure width helpers use the latest table for auto. The environment-aware `rich._unicode_data.load()` reads UNICODE_VERSION. Numeric versions select the nearest supported version at or below the request, bounded by the oldest table. Complete exception parity and platform-specific behavior require review.
@@ -148,6 +154,10 @@ Use `console.get_style(name)?` to resolve a theme entry or a literal style. An u
 Required renderer styles can raise `MissingStyle` during rendering or measurement. Inline text and markup spans permit unknown names. Printing checks markup in top-level strings before reporting a missing print style. Standalone child renderers run after this lookup.
 
 `Color.parse` accepts Unicode decimal digits in RGB components. Indexed colors require one to three ASCII digits. Blood reports invalid integer components through `ColorParseError.message`. Python raises a built-in `ValueError` for this case. The difference also affects the exception type when an invalid integer occurs inside a style definition.
+
+For a style containing named colors, use `rich.style.Style.parse("bold red on blue")?`. For separate color objects, use `Style.new(color: .Some(red),bgcolor: .Some(blue),bold: .Some(true))`. The typed color fields cannot accept strings interchangeably. `Style.pick_first()` with no candidates raises `NotFound`. A candidate list contains optional styles.
+
+`Color.from_rgb` accepts integer and floating-point channels in the range 0 to 255. Blood needs type suffixes on literals passed to generic parameters, as in `Color.from_rgb(12u8,34i64,56.75f64)`. The result truncates the fractional channel to 56. Use `color.get_truecolor()?`, `color.downgrade(.STANDARD)?` and `color.get_ansi_codes()?` to propagate failures. An unavailable palette entry or a missing channel required by the color type raises `NotFound`. When rendering a malformed color record, infallible output helpers use the terminal default for the affected channel.
 
 ## Terminal settings
 

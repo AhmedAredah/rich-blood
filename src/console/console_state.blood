@@ -15,6 +15,10 @@ pub struct ConsoleThreadLocals {
     pub buffer: Vec<rich.segment.Segment> = []
     pub buffer_index: u64 = 0
 }
+pub fn ConsoleThreadLocals.new(theme_stack: rich.theme.ThemeStack, buffer: Vec<rich.segment.Segment> = [], buffer_index: u64 = 0) -> ConsoleThreadLocals {
+    ConsoleThreadLocals { theme_stack: theme_stack.clone(), buffer: buffer.clone(), buffer_index }
+}
+
 
 pub fn Console.__repr__(c: Console) -> str {
     let system = if COLOR_SYSTEMS().lookup(c.color_system) is .Some(s) { s.__str__() } else { "None" }

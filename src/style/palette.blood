@@ -17,14 +17,18 @@ pub fn Palette.r#match(p: Palette, color: rich.color_triplet.ColorTriplet) -> u6
     let index: u64 = 0
     for i in 0..p.colors.len() {
         let candidate = p.colors[i]
-        let mean = (color.red.to_i64() + candidate.red.to_i64()) / 2
-        let r = color.red.to_i64() - candidate.red.to_i64()
-        let g = color.green.to_i64() - candidate.green.to_i64()
-        let b = color.blue.to_i64() - candidate.blue.to_i64()
-        let distance = (512 + mean) * r * r / 256 + 4*g*g + (767 - mean) * b * b / 256
+        let distance = _distance(color,candidate)
         if distance < best { best = distance; index = i }
     }
     index
+}
+
+pub fn _distance(color: rich.color_triplet.ColorTriplet, candidate: rich.color_triplet.ColorTriplet) -> i64 {
+    let mean = (color.red.to_i64() + candidate.red.to_i64()) / 2
+    let r = color.red.to_i64() - candidate.red.to_i64()
+    let g = color.green.to_i64() - candidate.green.to_i64()
+    let b = color.blue.to_i64() - candidate.blue.to_i64()
+    (512 + mean) * r * r / 256 + 4*g*g + (767 - mean) * b * b / 256
 }
 
 namespace rich.terminal_theme
@@ -44,14 +48,45 @@ pub fn Color.system(c: Color) -> ColorSystem {
 }
 pub fn Color.is_system_defined(c: Color) -> bool { c.system() == .STANDARD || c.system() == .WINDOWS }
 
-pub fn Color.get_truecolor(c: Color, theme: rich.terminal_theme.TerminalTheme = rich.terminal_theme.DEFAULT_TERMINAL_THEME(), foreground: bool = true) -> rich.color_triplet.ColorTriplet {
-    if c.triplet is .Some(rgb) { return rgb }
-    if c.number is .Some(i) {
-        if c.r#type == .EIGHT_BIT { return rich._palettes.EIGHT_BIT_PALETTE().colors[i] }
-        if c.r#type == .WINDOWS { return rich._palettes.WINDOWS_PALETTE().colors[i] }
-        return theme.ansi_colors.colors[i]
+// Decode just the requested indexed color. Check the index before computing byte offsets.
+priv fn indexed_entry(index: u64) -> rich.color_triplet.ColorTriplet fails { NotFound } {
+    if index >= 256 { fail NotFound {} }
+    let data = rich._palettes.EIGHT_BIT_PALETTE_HEX
+    let offset = index*6
+    let value: Option<rich.color_triplet.ColorTriplet> = try rich.color.parse_rgb_hex(data[offset..offset+6].clone())
+    let .Some(rgb) = value else { fail NotFound {} }
+    rgb
+}
+
+priv fn match_system(color: rich.color_triplet.ColorTriplet, system: ColorSystem) -> u64 {
+    let best = std.i64.MAX
+    let index: u64 = 0
+    for i in 0..16 {
+        let candidate = if system == .WINDOWS { rich._palettes.windows_palette_entry(i) }
+            else { rich._palettes.standard_palette_entry(i) }
+        let distance = rich.palette._distance(color,candidate)
+        if distance < best { best = distance; index = i }
+        if best == 0 { break }
     }
-    if foreground { theme.foreground_color } else { theme.background_color }
+    index
+}
+
+pub fn Color.get_truecolor(c: Color, theme: rich.terminal_theme.TerminalTheme = rich.terminal_theme.DEFAULT_TERMINAL_THEME(), foreground: bool = true) -> rich.color_triplet.ColorTriplet fails { NotFound } {
+    if c.r#type == .DEFAULT {
+        return if foreground { theme.foreground_color } else { theme.background_color }
+    }
+    if c.r#type == .TRUECOLOR {
+        if c.triplet is .Some(rgb) { return rgb }
+        fail NotFound {}
+    }
+    let .Some(i) = c.number else { fail NotFound {} }
+    if c.r#type == .EIGHT_BIT { return indexed_entry(i)? }
+    if c.r#type == .WINDOWS {
+        if i >= 16 { fail NotFound {} }
+        return rich._palettes.windows_palette_entry(i)
+    }
+    if i >= theme.ansi_colors.colors.len() { fail NotFound {} }
+    theme.ansi_colors.colors[i]
 }
 
 priv fn nearest(n: u64, d: u64) -> u64 {
@@ -63,23 +98,31 @@ priv fn level(v: u8) -> u64 {
     if v < 95 { nearest(v.to_u64(),95) } else { nearest(v.to_u64()-55,40) }
 }
 
-pub fn Color.downgrade(c: Color, system: ColorSystem) -> Color {
+pub fn Color.downgrade(c: Color, system: ColorSystem) -> Color fails { NotFound } {
     if c.is_default() || c.system() == system || system == .TRUECOLOR { return c.clone() }
-    if system == .WINDOWS && (c.number ?? 256) < 16 { return Color { name: c.name.clone(), r#type: .WINDOWS, number: c.number } }
+    if system == .WINDOWS && c.r#type != .TRUECOLOR && (c.number ?? 256) < 16 { return Color { name: c.name.clone(), r#type: .WINDOWS, number: c.number } }
     if system == .EIGHT_BIT && c.system() != .TRUECOLOR { return c.clone() }
-    let rgb = c.get_truecolor(rich.terminal_theme.DEFAULT_TERMINAL_THEME(),true)
+    let rgb = if c.r#type == .TRUECOLOR {
+        let .Some(triplet) = c.triplet else { fail NotFound {} }
+        triplet
+    } else { indexed_entry(c.number ?? 256)? }
     if system == .STANDARD {
-        return Color { name: c.name.clone(), r#type: .STANDARD, number: .Some(rich._palettes.STANDARD_PALETTE().r#match(rgb) ?? 0) }
+        return Color { name: c.name.clone(), r#type: .STANDARD, number: .Some(match_system(rgb,system)) }
     }
     if system == .WINDOWS {
-        return Color { name: c.name.clone(), r#type: .WINDOWS, number: .Some(rich._palettes.WINDOWS_PALETTE().r#match(rgb) ?? 0) }
+        return Color { name: c.name.clone(), r#type: .WINDOWS, number: .Some(match_system(rgb,system)) }
     }
     let high = std.num.max(rgb.red,std.num.max(rgb.green,rgb.blue)).to_u64()
     let low = std.num.min(rgb.red,std.num.min(rgb.green,rgb.blue)).to_u64()
-    let sum = high+low
+    // Match colorsys.rgb_to_hls operation order at the 15% saturation boundary.
+    let light = high.to_f64()/255.0
+    let dark = low.to_f64()/255.0
+    let total = light+dark
+    let saturation = if high == low { 0.0 } else if total <= 1.0 { (light-dark)/total }
+        else { (light-dark)/(2.0-light-dark) }
     let n = 16 + 36*level(rgb.red) + 6*level(rgb.green) + level(rgb.blue)
-    if high == low || (high-low)*100 < 15*std.num.min(sum,510-sum) {
-        let gray = nearest(sum*25,510)
+    if saturation < 0.15 {
+        let gray = (total/2.0*25.0).round_ties_even().to_u64()
         n = match gray { 0 => 16, 25 => 231, _ => 231+gray }
     }
     Color { name: c.name.clone(), r#type: .EIGHT_BIT, number: .Some(n) }
@@ -94,9 +137,9 @@ pub fn blend_rgb(color1: rich.color_triplet.ColorTriplet, color2: rich.color_tri
 
 test "palette conversion and interpolation" {
     let red = Color.parse("#ff0000")?
-    assert (red.downgrade(.EIGHT_BIT).number ?? 0) == 196
-    assert (Color.parse("#ffffff")?.downgrade(.STANDARD).number ?? 0) == 15
-    assert Color.from_ansi(196).get_truecolor(rich.terminal_theme.DEFAULT_TERMINAL_THEME(),true).hex() == "#ff0000"
+    assert (red.downgrade(.EIGHT_BIT)?.number ?? 0) == 196
+    assert (Color.parse("#ffffff")?.downgrade(.STANDARD)?.number ?? 0) == 15
+    assert Color.from_ansi(196).get_truecolor(rich.terminal_theme.DEFAULT_TERMINAL_THEME(),true)?.hex() == "#ff0000"
     assert blend_rgb(parse_rgb_hex("000000")?,parse_rgb_hex("ffffff")?,0.5).hex() == "#7f7f7f"
 }
 

@@ -308,8 +308,8 @@ priv fn gutter_styles(theme: SyntaxTheme, console: rich.console.Console, base: s
         if foreground.color is .Some(fg) {
             if fg.is_system_defined() { normal = fg.name.clone(); active = normal.clone() }
             else {
-                let start = bg.get_truecolor()
-                let end = fg.get_truecolor()
+                let start = bg.get_truecolor() ?? rich.terminal_theme.DEFAULT_TERMINAL_THEME().background_color
+                let end = fg.get_truecolor() ?? rich.terminal_theme.DEFAULT_TERMINAL_THEME().foreground_color
                 normal = rich.color.blend_rgb(start,end,0.3).hex()
                 active = rich.color.blend_rgb(start,end,0.9).hex()
             }

@@ -48,6 +48,8 @@ OMITTED = {
     "rich.repr.auto": {"cls"},
     "rich.repr.rich_repr": {"cls"},
     "rich.syntax.PaddingProperty.__get__": {"objtype"},
+    # Task mutations require exclusive access in Blood. There is no Python RLock.
+    "rich.progress.Task.__init__": {"_lock"},
 }
 REQUIRED = {
     ("rich.live.Live.__init__", "renderable"),
@@ -64,6 +66,7 @@ EXTRA = {
     "rich.repr.auto": {"name", "object", "angular"},
     "rich.repr.rich_repr": {"name", "args", "angular"},
     "rich.table.Table.__init__": {"styled_title", "styled_caption"},
+    "rich.table.Column.__init__": {"styled_header", "styled_footer"},
     "rich.table.Table.add_column": {"styled_header", "styled_footer"},
     **{
         f"rich.prompt.{kind}.{method}": {"default"}

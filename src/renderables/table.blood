@@ -85,6 +85,7 @@ impl rich.console.ConsoleRenderable for Cell {
 }
 
 pub struct Column {
+    pub _index: u64 = 0
     pub header: str = ""
     pub styled_header: Option<rich.text.Text> = .None
     pub footer: str = ""
@@ -108,7 +109,7 @@ pub struct Column {
 /// Rich copies column settings without copying the rows they describe.
 pub fn Column.duplicate(column: Column) -> Column {
     Column {
-        header: column.header.clone(), styled_header: column.styled_header.clone(), footer: column.footer.clone(),
+        _index: column._index, header: column.header.clone(), styled_header: column.styled_header.clone(), footer: column.footer.clone(),
         styled_footer: column.styled_footer.clone(),
         header_style: column.header_style.clone(), footer_style: column.footer_style.clone(),
         style: column.style.clone(), justify: column.justify.clone(), vertical: column.vertical.clone(),
@@ -118,6 +119,8 @@ pub fn Column.duplicate(column: Column) -> Column {
 }
 pub fn Column.flexible(column: Column) -> bool { column.ratio.is_some() }
 pub struct Row { pub style: str = "", pub end_section: bool = false }
+pub fn Row.new(style: str = "", end_section: bool = false) -> Row { Row { style: style.clone(), end_section } }
+
 
 pub struct Table {
     pub columns: Vec<Column> = []
@@ -215,7 +218,11 @@ pub fn Table.new(headers: Vec<str> = [], settings: TableOptions = TableOptions {
 
 pub fn Table.from_columns(headers: Vec<Column>, settings: TableOptions = TableOptions {}) -> Table {
     let table = Table.new([],settings)
-    for header in headers { table.columns.push(header.duplicate()) }
+    for header in headers {
+        let column = header.duplicate()
+        column._index = table.columns.len()
+        table.columns.push(move column)
+    }
     table
 }
 
@@ -225,7 +232,7 @@ pub fn Table.grid(headers: Vec<str> = [], padding: Vec<u64> = [0], collapse_padd
     t
 }
 
-pub struct ColumnOptions {
+pub struct AddColumnOptions {
     pub footer: str = ""
     pub header_style: str = ""
     pub highlight: Option<bool> = .None
@@ -242,13 +249,44 @@ pub struct ColumnOptions {
     pub styled_header: Option<rich.text.Text> = .None
     pub styled_footer: Option<rich.text.Text> = .None
 }
-pub fn Table.add_column(mut t: Table, header: str = "", config: ColumnOptions = ColumnOptions {}) {
-    let column = Column.new(header,config)
+pub fn Table.add_column(mut t: Table, header: str = "", config: AddColumnOptions = AddColumnOptions {}) {
+    let column = column_from_options(header,config)
+    column._index = t.columns.len()
     column.highlight = config.highlight ?? t.highlight
     column.cells = Vec.filled(t.rows.len(), "")
     t.columns.push(move column)
 }
+pub struct ColumnOptions {
+    pub footer: str = ""
+    pub header_style: str = ""
+    pub footer_style: str = ""
+    pub style: str = ""
+    pub justify: str = "left"
+    pub vertical: str = "top"
+    pub overflow: str = "ellipsis"
+    pub width: Option<u64> = .None
+    pub min_width: Option<u64> = .None
+    pub max_width: Option<u64> = .None
+    pub ratio: Option<u64> = .None
+    pub no_wrap: bool = false
+    pub highlight: Option<bool> = .Some(false)
+    pub _index: u64 = 0
+    pub _cells: Vec<str> = []
+    pub styled_header: Option<rich.text.Text> = .None
+    pub styled_footer: Option<rich.text.Text> = .None
+}
 pub fn Column.new(header: str = "", config: ColumnOptions = ColumnOptions {}) -> Column {
+    Column {
+        header: header.clone(), footer: config.footer.clone(),
+        header_style: config.header_style.clone(), footer_style: config.footer_style.clone(),
+        style: config.style.clone(), justify: config.justify.clone(), vertical: config.vertical.clone(),
+        overflow: config.overflow.clone(), width: config.width, min_width: config.min_width,
+        max_width: config.max_width, ratio: config.ratio, no_wrap: config.no_wrap,
+        highlight: config.highlight ?? false, _index: config._index, cells: config._cells.clone(),
+        styled_header: config.styled_header.clone(), styled_footer: config.styled_footer.clone()
+    }
+}
+priv fn column_from_options(header: str, config: AddColumnOptions) -> Column {
     Column {
         header: header.clone(), styled_header: config.styled_header.clone(),
         footer: config.footer.clone(), styled_footer: config.styled_footer.clone(),

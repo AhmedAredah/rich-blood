@@ -45,7 +45,7 @@ Private data modules may be compiled into lookup functions. See tools/data.py fo
 | rich._unicode_data.unicode7-0-0 | 0 | `cell_table` |
 | rich._unicode_data.unicode8-0-0 | 0 | `cell_table` |
 | rich._unicode_data.unicode9-0-0 | 0 | `cell_table` |
-| rich._win32_console | 40 | `windll`, `windll` |
-| rich._windows | 5 | `windll`, `windll` |
+| rich._win32_console | 41 | `windll`, `windll` |
+| rich._windows | 6 | `windll`, `windll` |
 | rich._windows_renderer | 1 |  |
 | rich._wrap | 3 |  |

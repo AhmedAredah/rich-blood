@@ -1,6 +1,10 @@
 namespace rich.cells
 
 pub struct CellTable { pub unicode_version: str, pub widths: Vec<(u64,u64,u64)>, pub narrow_to_wide: str }
+pub fn CellTable.new(unicode_version: str, widths: Vec<(u64,u64,u64)>, narrow_to_wide: str) -> CellTable {
+    CellTable { unicode_version: unicode_version.clone(), widths: widths.clone(), narrow_to_wide: narrow_to_wide.clone() }
+}
+
 @derive(Copy, Eq)
 pub struct CellSpan { pub start: u64, pub end: u64, pub width: u64 }
 

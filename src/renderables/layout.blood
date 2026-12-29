@@ -2,6 +2,10 @@ namespace rich.layout
 pub struct LayoutError { pub message: str }
 pub struct NoSplitter { pub name: str }
 pub struct LayoutRender { pub r#region: rich.region.Region, pub render: Vec<Vec<rich.segment.Segment>> }
+pub fn LayoutRender.new(r#region: rich.region.Region, render: Vec<Vec<rich.segment.Segment>>) -> LayoutRender {
+    LayoutRender { r#region: r#region, render: render.clone() }
+}
+
 pub struct RenderMap { pub entries: Vec<(str,LayoutRender)> = [] }
 pub struct RegionMap { pub entries: Vec<(str,rich.region.Region)> = [] }
 pub struct RowSplitter { pub name: str = "row" }

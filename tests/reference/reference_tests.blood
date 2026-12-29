@@ -1956,6 +1956,121 @@ test "reference screen style errors precede child rendering" {
     assert failure12 == "Failed to get style \"foo'bar\"; unable to parse \"foo'bar\" as color; \"foo'bar\" is not a valid color"
 }
 
+test "reference explicit color swatch and constructor representation" {
+    let styles: Map<str,str> = Map.new()
+    styles.insert("red","green")
+    let c = rich.console.Console.new(theme: .Some(rich.theme.Theme.new(styles)?),force_terminal: .Some(true),color_system: "standard")
+    let red = rich.color.Color.new("red",.STANDARD,.Some(1))
+    let swatch = red.__rich__()
+    assert red.__repr__() == "Color('red', ColorType.STANDARD, number=1)"
+    assert red.__str__() == "Color('red', ColorType.STANDARD, number=1)"
+    assert swatch.plain == "<color 'red' (standard)⬤ >"
+    assert swatch.spans[0].start == 23
+    assert swatch.spans[0].end == 24
+    assert swatch.get_style_at_offset(c,23).__str__() == "red"
+    assert c.format(swatch) == "<color 'red' (standard)\x1b[31m⬤\x1b[0m >"
+    assert rich.color.Color.from_rgb(10.9f64,20.2f64,30.7f64).name == "#0a141e"
+    assert rich.color.Color.from_rgb(16u8,32i64,48.25f64).name == "#102030"
+    assert rich.color.Color.from_rgb(16u8,32u8,48u8).__repr__() == "Color('#102030', ColorType.TRUECOLOR, triplet=ColorTriplet(red=16, green=32, blue=48))"
+}
+
+test "reference declared color type controls conversion and ANSI output" {
+    let rgb = rich.color_triplet.ColorTriplet.new(12,34,56)
+    let color0 = rich.color.Color.new("custom",.DEFAULT,.None,.Some(rgb))
+    assert color0.get_truecolor()?.hex() == "#000000"
+    assert std.text.join(color0.get_ansi_codes(true)?, ";") == "39"
+    assert std.text.join(color0.get_ansi_codes(false)?, ";") == "49"
+    assert (color0.downgrade(.STANDARD)?.number ?? 999) == 999
+    assert (color0.downgrade(.EIGHT_BIT)?.number ?? 999) == 999
+    assert (color0.downgrade(.TRUECOLOR)?.number ?? 999) == 999
+    assert (color0.downgrade(.WINDOWS)?.number ?? 999) == 999
+    let color1 = rich.color.Color.new("custom",.STANDARD,.Some(5),.Some(rgb))
+    assert color1.get_truecolor()?.hex() == "#800080"
+    assert std.text.join(color1.get_ansi_codes(true)?, ";") == "35"
+    assert std.text.join(color1.get_ansi_codes(false)?, ";") == "45"
+    assert (color1.downgrade(.STANDARD)?.number ?? 999) == 5
+    assert (color1.downgrade(.EIGHT_BIT)?.number ?? 999) == 5
+    assert (color1.downgrade(.TRUECOLOR)?.number ?? 999) == 5
+    assert (color1.downgrade(.WINDOWS)?.number ?? 999) == 5
+    let color2 = rich.color.Color.new("custom",.EIGHT_BIT,.Some(5),.Some(rgb))
+    assert color2.get_truecolor()?.hex() == "#800080"
+    assert std.text.join(color2.get_ansi_codes(true)?, ";") == "38;5;5"
+    assert std.text.join(color2.get_ansi_codes(false)?, ";") == "48;5;5"
+    assert (color2.downgrade(.STANDARD)?.number ?? 999) == 5
+    assert (color2.downgrade(.EIGHT_BIT)?.number ?? 999) == 5
+    assert (color2.downgrade(.TRUECOLOR)?.number ?? 999) == 5
+    assert (color2.downgrade(.WINDOWS)?.number ?? 999) == 5
+    let color3 = rich.color.Color.new("custom",.TRUECOLOR,.Some(5),.Some(rgb))
+    assert color3.get_truecolor()?.hex() == "#0c2238"
+    assert std.text.join(color3.get_ansi_codes(true)?, ";") == "38;2;12;34;56"
+    assert std.text.join(color3.get_ansi_codes(false)?, ";") == "48;2;12;34;56"
+    assert (color3.downgrade(.STANDARD)?.number ?? 999) == 0
+    assert (color3.downgrade(.EIGHT_BIT)?.number ?? 999) == 17
+    assert (color3.downgrade(.TRUECOLOR)?.number ?? 999) == 5
+    assert (color3.downgrade(.WINDOWS)?.number ?? 999) == 0
+    let color4 = rich.color.Color.new("custom",.WINDOWS,.Some(5),.Some(rgb))
+    assert color4.get_truecolor()?.hex() == "#881798"
+    assert std.text.join(color4.get_ansi_codes(true)?, ";") == "35"
+    assert std.text.join(color4.get_ansi_codes(false)?, ";") == "45"
+    assert (color4.downgrade(.STANDARD)?.number ?? 999) == 5
+    assert (color4.downgrade(.EIGHT_BIT)?.number ?? 999) == 5
+    assert (color4.downgrade(.TRUECOLOR)?.number ?? 999) == 5
+    assert (color4.downgrade(.WINDOWS)?.number ?? 999) == 5
+    assert rich.color.Color.new("max",.STANDARD,.Some(std.u64.MAX)).get_ansi_codes(false)?[0] == "18446744073709551707"
+    assert rich.color.Color.new("max",.WINDOWS,.Some(std.u64.MAX)).get_ansi_codes(false)?[0] == "18446744073709551707"
+    assert (try rich.color.Color.new("missing",.EIGHT_BIT).get_ansi_codes()).is_err()
+    assert (try rich.color.Color.new("missing",.WINDOWS).get_ansi_codes()).is_err()
+    assert (try rich.color.Color.new("missing",.TRUECOLOR).get_ansi_codes()).is_err()
+    assert (try rich.color.Color.new("missing",.STANDARD).get_ansi_codes()).is_err()
+}
+
+test "reference all indexed colors and palette lookup failures" {
+    let theme = rich.terminal_theme.DEFAULT_TERMINAL_THEME()
+    let colors: Vec<str> = ["#000000", "#800000", "#008000", "#808000", "#000080", "#800080", "#008080", "#c0c0c0", "#808080", "#ff0000", "#00ff00", "#ffff00", "#0000ff", "#ff00ff", "#00ffff", "#ffffff", "#000000", "#00005f", "#000087", "#0000af", "#0000d7", "#0000ff", "#005f00", "#005f5f", "#005f87", "#005faf", "#005fd7", "#005fff", "#008700", "#00875f", "#008787", "#0087af", "#0087d7", "#0087ff", "#00af00", "#00af5f", "#00af87", "#00afaf", "#00afd7", "#00afff", "#00d700", "#00d75f", "#00d787", "#00d7af", "#00d7d7", "#00d7ff", "#00ff00", "#00ff5f", "#00ff87", "#00ffaf", "#00ffd7", "#00ffff", "#5f0000", "#5f005f", "#5f0087", "#5f00af", "#5f00d7", "#5f00ff", "#5f5f00", "#5f5f5f", "#5f5f87", "#5f5faf", "#5f5fd7", "#5f5fff", "#5f8700", "#5f875f", "#5f8787", "#5f87af", "#5f87d7", "#5f87ff", "#5faf00", "#5faf5f", "#5faf87", "#5fafaf", "#5fafd7", "#5fafff", "#5fd700", "#5fd75f", "#5fd787", "#5fd7af", "#5fd7d7", "#5fd7ff", "#5fff00", "#5fff5f", "#5fff87", "#5fffaf", "#5fffd7", "#5fffff", "#870000", "#87005f", "#870087", "#8700af", "#8700d7", "#8700ff", "#875f00", "#875f5f", "#875f87", "#875faf", "#875fd7", "#875fff", "#878700", "#87875f", "#878787", "#8787af", "#8787d7", "#8787ff", "#87af00", "#87af5f", "#87af87", "#87afaf", "#87afd7", "#87afff", "#87d700", "#87d75f", "#87d787", "#87d7af", "#87d7d7", "#87d7ff", "#87ff00", "#87ff5f", "#87ff87", "#87ffaf", "#87ffd7", "#87ffff", "#af0000", "#af005f", "#af0087", "#af00af", "#af00d7", "#af00ff", "#af5f00", "#af5f5f", "#af5f87", "#af5faf", "#af5fd7", "#af5fff", "#af8700", "#af875f", "#af8787", "#af87af", "#af87d7", "#af87ff", "#afaf00", "#afaf5f", "#afaf87", "#afafaf", "#afafd7", "#afafff", "#afd700", "#afd75f", "#afd787", "#afd7af", "#afd7d7", "#afd7ff", "#afff00", "#afff5f", "#afff87", "#afffaf", "#afffd7", "#afffff", "#d70000", "#d7005f", "#d70087", "#d700af", "#d700d7", "#d700ff", "#d75f00", "#d75f5f", "#d75f87", "#d75faf", "#d75fd7", "#d75fff", "#d78700", "#d7875f", "#d78787", "#d787af", "#d787d7", "#d787ff", "#d7af00", "#d7af5f", "#d7af87", "#d7afaf", "#d7afd7", "#d7afff", "#d7d700", "#d7d75f", "#d7d787", "#d7d7af", "#d7d7d7", "#d7d7ff", "#d7ff00", "#d7ff5f", "#d7ff87", "#d7ffaf", "#d7ffd7", "#d7ffff", "#ff0000", "#ff005f", "#ff0087", "#ff00af", "#ff00d7", "#ff00ff", "#ff5f00", "#ff5f5f", "#ff5f87", "#ff5faf", "#ff5fd7", "#ff5fff", "#ff8700", "#ff875f", "#ff8787", "#ff87af", "#ff87d7", "#ff87ff", "#ffaf00", "#ffaf5f", "#ffaf87", "#ffafaf", "#ffafd7", "#ffafff", "#ffd700", "#ffd75f", "#ffd787", "#ffd7af", "#ffd7d7", "#ffd7ff", "#ffff00", "#ffff5f", "#ffff87", "#ffffaf", "#ffffd7", "#ffffff", "#080808", "#121212", "#1c1c1c", "#262626", "#303030", "#3a3a3a", "#444444", "#4e4e4e", "#585858", "#626262", "#6c6c6c", "#767676", "#808080", "#8a8a8a", "#949494", "#9e9e9e", "#a8a8a8", "#b2b2b2", "#bcbcbc", "#c6c6c6", "#d0d0d0", "#dadada", "#e4e4e4", "#eeeeee"]
+    let standard: Vec<u64> = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0, 4, 4, 4, 4, 4, 2, 8, 8, 6, 12, 12, 2, 6, 6, 6, 6, 12, 2, 6, 6, 6, 6, 6, 2, 10, 6, 6, 6, 14, 2, 10, 10, 6, 14, 14, 1, 5, 5, 5, 5, 12, 3, 8, 8, 12, 12, 12, 3, 8, 8, 7, 12, 12, 2, 10, 7, 7, 7, 14, 10, 10, 10, 7, 14, 14, 10, 10, 10, 14, 14, 14, 1, 5, 5, 5, 5, 5, 3, 8, 8, 12, 12, 12, 3, 8, 7, 7, 7, 12, 3, 7, 7, 7, 7, 7, 10, 10, 7, 7, 7, 14, 10, 10, 10, 14, 14, 14, 1, 5, 5, 5, 5, 5, 3, 9, 9, 7, 13, 13, 3, 7, 7, 7, 7, 7, 3, 7, 7, 7, 7, 7, 11, 7, 7, 7, 7, 15, 11, 11, 11, 7, 15, 15, 1, 5, 5, 5, 5, 5, 3, 9, 9, 13, 13, 13, 3, 9, 7, 7, 7, 13, 3, 7, 7, 7, 7, 7, 11, 11, 11, 7, 15, 15, 11, 11, 11, 15, 15, 15, 1, 9, 5, 5, 5, 13, 9, 9, 9, 13, 13, 13, 9, 9, 9, 13, 13, 13, 11, 11, 7, 7, 7, 15, 11, 11, 11, 15, 15, 15, 11, 11, 11, 15, 15, 15, 0, 0, 0, 0, 8, 8, 8, 8, 8, 8, 8, 8, 7, 7, 7, 7, 7, 7, 7, 7, 7, 15, 15, 15]
+    let windows: Vec<u64> = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0, 0, 4, 4, 4, 4, 2, 8, 4, 4, 4, 12, 2, 2, 6, 6, 6, 12, 2, 2, 6, 6, 6, 6, 10, 10, 14, 14, 14, 14, 10, 10, 14, 14, 14, 14, 0, 5, 5, 5, 5, 5, 2, 8, 8, 8, 12, 12, 2, 8, 8, 6, 6, 12, 2, 8, 8, 14, 6, 6, 10, 10, 14, 14, 14, 14, 10, 14, 14, 14, 14, 14, 1, 5, 5, 5, 5, 13, 3, 8, 8, 8, 12, 12, 3, 8, 8, 8, 6, 12, 3, 8, 8, 14, 14, 14, 3, 14, 14, 14, 14, 14, 10, 14, 14, 14, 14, 14, 1, 13, 13, 13, 13, 13, 3, 9, 8, 8, 8, 12, 3, 8, 8, 8, 7, 7, 3, 8, 7, 7, 7, 7, 3, 11, 7, 7, 7, 7, 3, 11, 11, 7, 7, 15, 1, 1, 13, 13, 13, 13, 3, 9, 9, 9, 9, 7, 3, 9, 9, 7, 7, 7, 3, 3, 7, 7, 7, 7, 3, 11, 11, 7, 7, 15, 3, 11, 11, 11, 15, 15, 1, 1, 13, 13, 13, 13, 9, 9, 9, 9, 9, 7, 3, 9, 9, 7, 7, 7, 3, 11, 11, 7, 7, 7, 3, 11, 11, 11, 15, 15, 3, 11, 11, 11, 15, 15, 0, 0, 0, 0, 0, 0, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 7, 7, 7, 7, 7, 7, 15, 15]
+    for n in 0..256 {
+        let color = rich.color.Color.from_ansi(n)
+        assert color.get_truecolor(theme)?.hex() == colors[n]
+        assert (color.downgrade(.WINDOWS)?.number ?? 999) == windows[n]
+        assert (color.downgrade(.STANDARD)?.number ?? 999) == standard[n]
+    }
+    assert (try rich.color.Color.new("invalid",.WINDOWS,.Some(16)).get_truecolor(theme)).is_err()
+    assert (try rich.color.Color.new("invalid",.EIGHT_BIT,.Some(256)).get_truecolor(theme)).is_err()
+    assert (try rich.color.Color.new("invalid",.STANDARD,.Some(16)).get_truecolor(theme)).is_err()
+    assert (try rich.color.Color.from_ansi(std.u64.MAX).downgrade(.STANDARD)).is_err()
+}
+
+test "reference color system boundaries and Windows palette mapping" {
+    let standard: Vec<u64> = [0, 1, 2, 3, 4, 5, 6, 7, 7, 1, 2, 11, 4, 13, 14, 15]
+    let windows: Vec<str> = ["#0c0c0c", "#c50f1f", "#13a10e", "#c19c00", "#0037da", "#881798", "#3a96dd", "#cccccc", "#767676", "#e74856", "#16c60c", "#f9f1a5", "#3b78ff", "#b4009e", "#61d6d6", "#f2f2f2"]
+    for n in 0..16 {
+        let color = rich.color.Color.new("$n",.WINDOWS,.Some(n))
+        assert color.get_truecolor()?.hex() == windows[n]
+        assert (color.downgrade(.STANDARD)?.number ?? 999) == standard[n]
+    }
+    let samples: Vec<str> = ["#000000", "#171111", "#1b1818", "#1a1919", "#2e2222", "#453333", "#5c4444", "#4e4b4b", "#4d4c4c", "#735555", "#8a6666", "#997575", "#817e7e", "#807f7f", "#aa8c8c", "#bba3a3", "#b4b1b1", "#b3b2b2", "#ccbaba", "#ddd1d1", "#e7e4e4", "#e6e5e5", "#eee8e8", "#ffffff"]
+    let indices: Vec<u64> = [16, 16, 233, 233, 16, 237, 59, 239, 239, 95, 243, 102, 243, 243, 246, 145, 249, 249, 181, 188, 253, 253, 224, 231]
+    for i in 0..samples.len() {
+        let color = rich.color.Color.parse(samples[i])?
+        assert (color.downgrade(.EIGHT_BIT)?.number ?? 999) == indices[i]
+    }
+}
+
+test "reference style copies strip metadata and renew hyperlinks" {
+    let original = rich.style.Style.parse("bold red on blue link https://example.org")?
+    original.meta.insert("event","click")
+    let clean = original.without_color()
+    let linked = original.__add__(rich.style.Style.parse("italic")?)
+    assert clean.__str__() == "bold link https://example.org"
+    assert clean.meta.len() == 0
+    assert clean.link_id() != original.link_id() == true
+    assert linked.link_id() != original.link_id() == true
+    assert rich.style.Style.parse("red")?.without_color().__bool__() == true
+    assert rich.style.Style.null().without_color().__bool__() == false
+    assert (try rich.style.Style.pick_first()).is_err()
+}
+
 test "reference span precedence and theme names that are also colors" {
     let styles: Map<str,str> = Map.new()
     styles.insert("red","green")
@@ -2206,6 +2321,19 @@ test "reference nested angular repr and direct render failures" {
         output.print(rich.pretty.Pretty.new(rich.pretty.Node {}))?
         assert output.end_capture() == "Parent(<Child>)\n<class 'rich.pretty.Node'>.__repr__ returned empty string\n"
     }
+}
+
+test "reference node children omitted or explicitly empty" {
+    let node0 = rich.pretty.Node.new(empty: "[]",children: .None)
+    assert node0.render() == ""
+    assert node0.iter_tokens().len() == 0
+    let nested0: Vec<rich.pretty.Node> = [node0]
+    assert rich.pretty.pretty_repr(nested0) == "[\n    Node(\n        key_repr='',\n        value_repr='',\n        open_brace='',\n        close_brace='',\n        empty='[]',\n        last=False,\n        is_tuple=False,\n        is_namedtuple=False,\n        children=None,\n        key_separator=': ',\n        separator=', '\n    )\n]"
+    let node1 = rich.pretty.Node.new(empty: "[]",children: .Some([]))
+    assert node1.render() == "[]"
+    assert node1.iter_tokens().len() == 1
+    let nested1: Vec<rich.pretty.Node> = [node1]
+    assert rich.pretty.pretty_repr(nested1) == "[\n    Node(\n        key_repr='',\n        value_repr='',\n        open_brace='',\n        close_brace='',\n        empty='[]',\n        last=False,\n        is_tuple=False,\n        is_namedtuple=False,\n        children=[],\n        key_separator=': ',\n        separator=', '\n    )\n]"
 }
 
 test "reference nested Node dataclass fields" {
@@ -2840,59 +2968,59 @@ test "reference ANSI escapes, truecolor, private codes and blank lines" {
 }
 
 test "reference palette downgrades across color systems" {
-    assert (rich.color.Color.parse("#000000")?.downgrade(.EIGHT_BIT).number ?? 999) == 16
-    assert (rich.color.Color.parse("#000000")?.downgrade(.STANDARD).number ?? 999) == 0
-    assert (rich.color.Color.parse("#000000")?.downgrade(.WINDOWS).number ?? 999) == 0
-    assert (rich.color.Color.parse("#ffffff")?.downgrade(.EIGHT_BIT).number ?? 999) == 231
-    assert (rich.color.Color.parse("#ffffff")?.downgrade(.STANDARD).number ?? 999) == 15
-    assert (rich.color.Color.parse("#ffffff")?.downgrade(.WINDOWS).number ?? 999) == 15
-    assert (rich.color.Color.parse("#404142")?.downgrade(.EIGHT_BIT).number ?? 999) == 237
-    assert (rich.color.Color.parse("#404142")?.downgrade(.STANDARD).number ?? 999) == 8
-    assert (rich.color.Color.parse("#404142")?.downgrade(.WINDOWS).number ?? 999) == 8
-    assert (rich.color.Color.parse("#ff0000")?.downgrade(.EIGHT_BIT).number ?? 999) == 196
-    assert (rich.color.Color.parse("#ff0000")?.downgrade(.STANDARD).number ?? 999) == 1
-    assert (rich.color.Color.parse("#ff0000")?.downgrade(.WINDOWS).number ?? 999) == 1
-    assert (rich.color.Color.parse("#55aaee")?.downgrade(.EIGHT_BIT).number ?? 999) == 75
-    assert (rich.color.Color.parse("#55aaee")?.downgrade(.STANDARD).number ?? 999) == 6
-    assert (rich.color.Color.parse("#55aaee")?.downgrade(.WINDOWS).number ?? 999) == 6
-    assert (rich.color.Color.parse("#f1f2f3")?.downgrade(.EIGHT_BIT).number ?? 999) == 255
-    assert (rich.color.Color.parse("#f1f2f3")?.downgrade(.STANDARD).number ?? 999) == 15
-    assert (rich.color.Color.parse("#f1f2f3")?.downgrade(.WINDOWS).number ?? 999) == 15
-    assert (rich.color.Color.parse("#111111")?.downgrade(.EIGHT_BIT).number ?? 999) == 233
-    assert (rich.color.Color.parse("#111111")?.downgrade(.STANDARD).number ?? 999) == 0
-    assert (rich.color.Color.parse("#111111")?.downgrade(.WINDOWS).number ?? 999) == 0
-    assert (rich.color.Color.parse("#f04ab9")?.downgrade(.EIGHT_BIT).number ?? 999) == 205
-    assert (rich.color.Color.parse("#f04ab9")?.downgrade(.STANDARD).number ?? 999) == 13
-    assert (rich.color.Color.parse("#f04ab9")?.downgrade(.WINDOWS).number ?? 999) == 9
-    assert (rich.color.Color.parse("color(100)")?.downgrade(.EIGHT_BIT).number ?? 999) == 100
-    assert (rich.color.Color.parse("color(100)")?.downgrade(.STANDARD).number ?? 999) == 3
-    assert (rich.color.Color.parse("color(100)")?.downgrade(.WINDOWS).number ?? 999) == 3
-    assert (rich.color.Color.parse("color(250)")?.downgrade(.EIGHT_BIT).number ?? 999) == 250
-    assert (rich.color.Color.parse("color(250)")?.downgrade(.STANDARD).number ?? 999) == 7
-    assert (rich.color.Color.parse("color(250)")?.downgrade(.WINDOWS).number ?? 999) == 7
+    assert (rich.color.Color.parse("#000000")?.downgrade(.EIGHT_BIT)?.number ?? 999) == 16
+    assert (rich.color.Color.parse("#000000")?.downgrade(.STANDARD)?.number ?? 999) == 0
+    assert (rich.color.Color.parse("#000000")?.downgrade(.WINDOWS)?.number ?? 999) == 0
+    assert (rich.color.Color.parse("#ffffff")?.downgrade(.EIGHT_BIT)?.number ?? 999) == 231
+    assert (rich.color.Color.parse("#ffffff")?.downgrade(.STANDARD)?.number ?? 999) == 15
+    assert (rich.color.Color.parse("#ffffff")?.downgrade(.WINDOWS)?.number ?? 999) == 15
+    assert (rich.color.Color.parse("#404142")?.downgrade(.EIGHT_BIT)?.number ?? 999) == 237
+    assert (rich.color.Color.parse("#404142")?.downgrade(.STANDARD)?.number ?? 999) == 8
+    assert (rich.color.Color.parse("#404142")?.downgrade(.WINDOWS)?.number ?? 999) == 8
+    assert (rich.color.Color.parse("#ff0000")?.downgrade(.EIGHT_BIT)?.number ?? 999) == 196
+    assert (rich.color.Color.parse("#ff0000")?.downgrade(.STANDARD)?.number ?? 999) == 1
+    assert (rich.color.Color.parse("#ff0000")?.downgrade(.WINDOWS)?.number ?? 999) == 1
+    assert (rich.color.Color.parse("#55aaee")?.downgrade(.EIGHT_BIT)?.number ?? 999) == 75
+    assert (rich.color.Color.parse("#55aaee")?.downgrade(.STANDARD)?.number ?? 999) == 6
+    assert (rich.color.Color.parse("#55aaee")?.downgrade(.WINDOWS)?.number ?? 999) == 6
+    assert (rich.color.Color.parse("#f1f2f3")?.downgrade(.EIGHT_BIT)?.number ?? 999) == 255
+    assert (rich.color.Color.parse("#f1f2f3")?.downgrade(.STANDARD)?.number ?? 999) == 15
+    assert (rich.color.Color.parse("#f1f2f3")?.downgrade(.WINDOWS)?.number ?? 999) == 15
+    assert (rich.color.Color.parse("#111111")?.downgrade(.EIGHT_BIT)?.number ?? 999) == 233
+    assert (rich.color.Color.parse("#111111")?.downgrade(.STANDARD)?.number ?? 999) == 0
+    assert (rich.color.Color.parse("#111111")?.downgrade(.WINDOWS)?.number ?? 999) == 0
+    assert (rich.color.Color.parse("#f04ab9")?.downgrade(.EIGHT_BIT)?.number ?? 999) == 205
+    assert (rich.color.Color.parse("#f04ab9")?.downgrade(.STANDARD)?.number ?? 999) == 13
+    assert (rich.color.Color.parse("#f04ab9")?.downgrade(.WINDOWS)?.number ?? 999) == 9
+    assert (rich.color.Color.parse("color(100)")?.downgrade(.EIGHT_BIT)?.number ?? 999) == 100
+    assert (rich.color.Color.parse("color(100)")?.downgrade(.STANDARD)?.number ?? 999) == 3
+    assert (rich.color.Color.parse("color(100)")?.downgrade(.WINDOWS)?.number ?? 999) == 3
+    assert (rich.color.Color.parse("color(250)")?.downgrade(.EIGHT_BIT)?.number ?? 999) == 250
+    assert (rich.color.Color.parse("color(250)")?.downgrade(.STANDARD)?.number ?? 999) == 7
+    assert (rich.color.Color.parse("color(250)")?.downgrade(.WINDOWS)?.number ?? 999) == 7
 }
 
 test "reference ANSI color codes" {
-    assert std.text.join(rich.color.Color.parse("red")?.get_ansi_codes(true), ";") == "31"
-    assert std.text.join(rich.color.Color.parse("red")?.get_ansi_codes(false), ";") == "41"
-    assert std.text.join(rich.color.Color.parse("bright_blue")?.get_ansi_codes(true), ";") == "94"
-    assert std.text.join(rich.color.Color.parse("bright_blue")?.get_ansi_codes(false), ";") == "104"
-    assert std.text.join(rich.color.Color.parse("default")?.get_ansi_codes(true), ";") == "39"
-    assert std.text.join(rich.color.Color.parse("default")?.get_ansi_codes(false), ";") == "49"
-    assert std.text.join(rich.color.Color.parse("color(120)")?.get_ansi_codes(true), ";") == "38;5;120"
-    assert std.text.join(rich.color.Color.parse("color(120)")?.get_ansi_codes(false), ";") == "48;5;120"
-    assert std.text.join(rich.color.Color.parse("#0a81ed")?.get_ansi_codes(true), ";") == "38;2;10;129;237"
-    assert std.text.join(rich.color.Color.parse("#0a81ed")?.get_ansi_codes(false), ";") == "48;2;10;129;237"
-    assert std.text.join(rich.color.Color.parse("rgb(1, 2, 3)")?.get_ansi_codes(true), ";") == "38;2;1;2;3"
-    assert std.text.join(rich.color.Color.parse("rgb(1, 2, 3)")?.get_ansi_codes(false), ";") == "48;2;1;2;3"
-    assert std.text.join(rich.color.Color.parse("RGB(١٢, ０, 𝟛)")?.get_ansi_codes(true), ";") == "38;2;12;0;3"
-    assert std.text.join(rich.color.Color.parse("RGB(١٢, ０, 𝟛)")?.get_ansi_codes(false), ";") == "48;2;12;0;3"
-    assert std.text.join(rich.color.Color.parse("rgb(1, ２, 3 )")?.get_ansi_codes(true), ";") == "38;2;1;2;3"
-    assert std.text.join(rich.color.Color.parse("rgb(1, ２, 3 )")?.get_ansi_codes(false), ";") == "48;2;1;2;3"
-    assert std.text.join(rich.color.Color.parse(" Red ")?.get_ansi_codes(true), ";") == "31"
-    assert std.text.join(rich.color.Color.parse(" Red ")?.get_ansi_codes(false), ";") == "41"
-    assert std.text.join(rich.color.Color.parse("orange3")?.get_ansi_codes(true), ";") == "38;5;172"
-    assert std.text.join(rich.color.Color.parse("orange3")?.get_ansi_codes(false), ";") == "48;5;172"
+    assert std.text.join(rich.color.Color.parse("red")?.get_ansi_codes(true)?, ";") == "31"
+    assert std.text.join(rich.color.Color.parse("red")?.get_ansi_codes(false)?, ";") == "41"
+    assert std.text.join(rich.color.Color.parse("bright_blue")?.get_ansi_codes(true)?, ";") == "94"
+    assert std.text.join(rich.color.Color.parse("bright_blue")?.get_ansi_codes(false)?, ";") == "104"
+    assert std.text.join(rich.color.Color.parse("default")?.get_ansi_codes(true)?, ";") == "39"
+    assert std.text.join(rich.color.Color.parse("default")?.get_ansi_codes(false)?, ";") == "49"
+    assert std.text.join(rich.color.Color.parse("color(120)")?.get_ansi_codes(true)?, ";") == "38;5;120"
+    assert std.text.join(rich.color.Color.parse("color(120)")?.get_ansi_codes(false)?, ";") == "48;5;120"
+    assert std.text.join(rich.color.Color.parse("#0a81ed")?.get_ansi_codes(true)?, ";") == "38;2;10;129;237"
+    assert std.text.join(rich.color.Color.parse("#0a81ed")?.get_ansi_codes(false)?, ";") == "48;2;10;129;237"
+    assert std.text.join(rich.color.Color.parse("rgb(1, 2, 3)")?.get_ansi_codes(true)?, ";") == "38;2;1;2;3"
+    assert std.text.join(rich.color.Color.parse("rgb(1, 2, 3)")?.get_ansi_codes(false)?, ";") == "48;2;1;2;3"
+    assert std.text.join(rich.color.Color.parse("RGB(١٢, ０, 𝟛)")?.get_ansi_codes(true)?, ";") == "38;2;12;0;3"
+    assert std.text.join(rich.color.Color.parse("RGB(١٢, ０, 𝟛)")?.get_ansi_codes(false)?, ";") == "48;2;12;0;3"
+    assert std.text.join(rich.color.Color.parse("rgb(1, ２, 3 )")?.get_ansi_codes(true)?, ";") == "38;2;1;2;3"
+    assert std.text.join(rich.color.Color.parse("rgb(1, ２, 3 )")?.get_ansi_codes(false)?, ";") == "48;2;1;2;3"
+    assert std.text.join(rich.color.Color.parse(" Red ")?.get_ansi_codes(true)?, ";") == "31"
+    assert std.text.join(rich.color.Color.parse(" Red ")?.get_ansi_codes(false)?, ";") == "41"
+    assert std.text.join(rich.color.Color.parse("orange3")?.get_ansi_codes(true)?, ";") == "38;5;172"
+    assert std.text.join(rich.color.Color.parse("orange3")?.get_ansi_codes(false)?, ";") == "48;5;172"
 }
 
 test "reference color error spelling and component limits" {

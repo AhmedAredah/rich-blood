@@ -67,8 +67,8 @@ for module, items in api.items():
     matched = []
     for item in items:
         name = module + "." + item["name"]
-        if name.endswith(".__init__"):
-            name = name[:-8] + "new"
+        if name.endswith((".__init__", ".__new__")):
+            name = name.rsplit(".", 1)[0] + ".new"
         (matched if name in declared else missing).append(item["name"])
     result[module] = {"names_found": matched, "needs_review": missing}
 for internal, filename, title in [

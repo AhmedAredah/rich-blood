@@ -4,10 +4,18 @@ pub const ENABLE_VIRTUAL_TERMINAL_PROCESSING: u32 = 4
 pub struct LegacyWindowsError { pub operation: str }
 @derive(Copy, Eq)
 pub struct WindowsCoordinates { pub row: i64, pub col: i64 }
+pub fn WindowsCoordinates.new(row: i64, col: i64) -> WindowsCoordinates {
+    WindowsCoordinates { row, col }
+}
+
 
 namespace rich._windows
 @derive(Copy, Eq)
 pub struct WindowsConsoleFeatures { pub vt: bool = false, pub truecolor: bool = false }
+pub fn WindowsConsoleFeatures.new(vt: bool = false, truecolor: bool = false) -> WindowsConsoleFeatures {
+    WindowsConsoleFeatures { vt, truecolor }
+}
+
 pub fn features(mode: u32, major: u32, build: u32) -> WindowsConsoleFeatures {
     let vt = (mode & rich._win32_console.ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0
     WindowsConsoleFeatures { vt, truecolor: vt && (major > 10 || (major == 10 && build >= 15063)) }
@@ -127,12 +135,12 @@ pub fn LegacyWindowsTerm.attributes(term: LegacyWindowsTerm, style: rich.style.S
     let fore = term.default_text % 8
     let back = (term.default_text / 16) % 8
     if color is .Some(c) {
-        let n = c.downgrade(.WINDOWS).number ?? 7
+        let n = (c.downgrade(.WINDOWS) ?? rich.color.Color.r#default()).number ?? 7
         if style.attributes.lookup("bold") ?? false { n = n | 8 }
         if style.attributes.lookup("dim") ?? false { n = n % 8 }
         fore = map[n%16]
     }
-    if bgcolor is .Some(c) { back = map[(c.downgrade(.WINDOWS).number ?? 0)%16] }
+    if bgcolor is .Some(c) { back = map[((c.downgrade(.WINDOWS) ?? rich.color.Color.r#default()).number ?? 0)%16] }
     fore + back*16
 }
 pub fn LegacyWindowsTerm.write_styled(term: LegacyWindowsTerm, text: str, style: rich.style.Style) needs { Win32,std.sys.Stdio } fails { LegacyWindowsError,std.sys.IoError } {

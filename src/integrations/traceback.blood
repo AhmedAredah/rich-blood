@@ -11,6 +11,10 @@ pub struct Frame {
     pub locals: Map<str,rich.pretty.Node> = Map.new()
     pub last_instruction: Option<((u64,u64),(u64,u64))> = .None
 }
+pub fn Frame.new(filename: str, lineno: u64, name: str, line: str = "", locals: Option<Map<str,rich.pretty.Node>> = .None, last_instruction: Option<((u64,u64),(u64,u64))> = .None) -> Frame {
+    Frame { filename: filename.clone(), lineno, name: name.clone(), line: line.clone(), locals: locals.clone() ?? Map.new(), last_instruction }
+}
+
 pub struct _SyntaxError {
     pub offset: u64
     pub source_available: bool = false
@@ -30,7 +34,16 @@ pub struct Stack {
     pub is_group: bool = false
     pub exceptions: Vec<Trace> = []
 }
+pub fn Stack.new(exc_type: str, exc_value: str, syntax_error: Option<_SyntaxError> = .None, is_cause: bool = false, frames: Vec<Frame> = [], notes: Vec<str> = [], is_group: bool = false, exceptions: Vec<Trace> = []) -> Stack {
+    Stack {
+        exc_type: exc_type.clone(), exc_value: exc_value.clone(), syntax_error: syntax_error.clone(),
+        is_cause, frames: frames.clone(), notes: notes.clone(), is_group, exceptions: exceptions.clone()
+    }
+}
+
 pub struct Trace { pub stacks: Vec<Stack> = [] }
+pub fn Trace.new(stacks: Vec<Stack>) -> Trace { Trace { stacks: stacks.clone() } }
+
 pub struct Traceback {
     pub trace: Trace
     pub width: Option<u64> = .Some(100)

@@ -4,6 +4,10 @@ namespace rich.progress
 pub struct TaskID { pub value: u64 }
 @derive(Copy)
 pub struct ProgressSample { pub timestamp: f64, pub completed: f64 }
+pub fn ProgressSample.new(timestamp: f64, completed: f64) -> ProgressSample {
+    ProgressSample { timestamp, completed }
+}
+
 pub struct Task {
     pub id: TaskID
     pub description: str
@@ -18,6 +22,13 @@ pub struct Task {
     pub clock: Option<fn() -> f64> = .None
     pub samples: std.VecDeque<ProgressSample> = std.VecDeque.new<ProgressSample>()
 }
+pub fn Task.new(id: TaskID, description: str, total: Option<f64>, completed: f64, _get_time: fn() -> f64, finished_time: Option<f64> = .None, visible: bool = true, fields: Map<str,str> = Map.new(), finished_speed: Option<f64> = .None) -> Task {
+    Task {
+        id, description: description.clone(), total, completed, clock: .Some(_get_time),
+        finished_time, visible, fields: fields.clone(), finished_speed
+    }
+}
+
 
 pub fn Task.get_time(t: Task) -> f64 {
     if t.clock is .Some(get_time) { return get_time() }

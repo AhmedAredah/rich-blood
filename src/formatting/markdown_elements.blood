@@ -40,6 +40,10 @@ pub struct TextElement { pub new_line: bool = true, pub style: rich.style.Style 
 pub fn Paragraph.new(justify: str) -> Paragraph { Paragraph { text: rich.text.Text {}, justify: justify.clone() } }
 pub fn Paragraph.create(markdown: Markdown, token: Token) -> Paragraph { Paragraph.new(if markdown.justify.is_empty() { "left" } else { markdown.justify.clone() }) }
 pub struct HeadingFormat { pub justify: str = "left", pub style: str = "" }
+pub fn HeadingFormat.new(justify: str = "left", style: str = "") -> HeadingFormat {
+    HeadingFormat { justify: justify.clone(), style: style.clone() }
+}
+
 pub fn Heading.LEVEL_ALIGN() -> Map<str,str> {
     let result: Map<str,str> = Map.new()
     for i in 1..7 { result.insert("h$i",if i == 1 { "center" } else { "left" }) }

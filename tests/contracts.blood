@@ -243,3 +243,60 @@ test "explicit null style keeps the boundary between content and padding" {
     let parts = text.render(rich.console.Console.new())
     assert parts.len() == 2 && parts[0].text == "x" && parts[1].text == "  "
 }
+
+test "named tuple constructors accept fields in Rich order" {
+    let area = rich.region.Region.new(-1,2,40,12)
+    let dimensions = rich.console.ConsoleDimensions.new(40,12)
+    assert dimensions.width.to_i64() == area.width
+    let coord = rich._win32_console.WindowsCoordinates.new(2,5)
+    assert coord.row == area.y && coord.col == 5
+    let bounds = rich.measure.Measurement.new(3,7)
+    assert bounds.span() == 4
+    let rgb = rich.color_triplet.ColorTriplet.new(12,34,56)
+    let color = rich.color.Color.new("#0c2238",.TRUECOLOR,.None,.Some(rgb))
+    assert color.get_truecolor()? == rgb
+    let style = rich.style.Style.from_color(.Some(color))
+    let segment = rich.segment.Segment.new("word",.Some(style.clone()))
+    assert segment.explicit && segment.styled && !segment.is_control()
+    assert rich.segment.Segment.new("",.None,.Some([])).is_control()
+    let frame = rich.layout.LayoutRender.new(area,[[segment.clone()]])
+    assert frame.r#region == area && frame.render[0][0].text == "word"
+    let tag = rich.markup.Tag.new("link",.Some("test"))
+    assert tag.markup() == "[link=test]"
+    let span = rich.text.Span.new(0,4,style)
+    assert span.explicit && span.style == "#0c2238"
+    assert rich.text.Span.new(0,4,"bold").style == "bold"
+    let sample = rich.progress.ProgressSample.new(12.5,3.75)
+    assert sample.timestamp == 12.5 && sample.completed == 3.75
+    let table = rich.cells.CellTable.new("local",[(65,65,1)],"")
+    assert table.widths[0].0 == 65 && table.unicode_version == "local"
+}
+
+priv fn fixed_task_time() -> f64 { 42.5 }
+
+test "dataclass constructors expose Rich field order and defaults" {
+    let terminal = rich._windows.WindowsConsoleFeatures.new()
+    assert !terminal.vt && !terminal.truecolor
+    let size = rich.console.ConsoleDimensions.new(50,20)
+    let options = rich.console.ConsoleOptions.new(size,false,1,50,true,"utf-8",20)
+    assert options.max_height == 20 && options.no_wrap == .Some(false) && options.markup.is_none()
+    let state = rich.console.ConsoleThreadLocals.new(rich.theme.ThemeStack.new(rich.themes.DEFAULT()))
+    assert state.buffer.is_empty() && state.buffer_index == 0
+    let heading = rich.markdown.HeadingFormat.new()
+    assert heading.justify == "left" && heading.style.is_empty()
+    let child = rich.pretty.Node.new(key_repr: "answer",value_repr: "42",last: true)
+    let parent = rich.pretty.Node.new(open_brace: "{",close_brace: "}",children: .Some([child]))
+    assert parent.render() == "{answer: 42}"
+    let task = rich.progress.Task.new(rich.progress.TaskID { value: 7 },"download",.Some(20.0),5.0,fixed_task_time)
+    assert task.get_time() == 42.5 && task.percentage() == 25.0 && task.visible && !task.finished()
+    let column = rich.table.Column.new("name",_index: 3,_cells: ["Ada"])
+    assert column.cells[0] == "Ada" && column._index == 3 && !column.highlight
+    let copy = column.duplicate()
+    assert copy.cells.is_empty() && copy._index == 3
+    let row = rich.table.Row.new()
+    assert row.style.is_empty() && !row.end_section
+    let frame = rich.traceback.Frame.new("file.py",14,"run")
+    let stack = rich.traceback.Stack.new("ValueError","bad",.None,false,[frame])
+    let trace = rich.traceback.Trace.new([stack])
+    assert trace.stacks[0].frames[0].lineno == 14 && !trace.stacks[0].is_group
+}

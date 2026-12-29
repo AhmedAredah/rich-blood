@@ -3,6 +3,10 @@ namespace rich.region
 @derive(Copy, Eq, rich.pretty.Represent)
 @rich.pretty.Represent(named_tuple: true)
 pub struct Region { pub x: i64, pub y: i64, pub width: i64, pub height: i64 }
+pub fn Region.new(x: i64, y: i64, width: i64, height: i64) -> Region {
+    Region { x, y, width, height }
+}
+
 impl rich.repr.RichReprResult for Region {
     fn __rich_repr__(value: Self) -> Vec<rich.repr.Argument> {
         [rich.repr.Argument.new(value.x,"x"), rich.repr.Argument.new(value.y,"y"), rich.repr.Argument.new(value.width,"width"), rich.repr.Argument.new(value.height,"height")]
@@ -14,6 +18,10 @@ namespace rich.measure
 @derive(Copy, Eq, rich.pretty.Represent)
 @rich.pretty.Represent(named_tuple: true)
 pub struct Measurement { pub minimum: i64, pub maximum: i64 }
+pub fn Measurement.new(minimum: i64, maximum: i64) -> Measurement {
+    Measurement { minimum, maximum }
+}
+
 impl rich.repr.RichReprResult for Measurement {
     fn __rich_repr__(value: Self) -> Vec<rich.repr.Argument> {
         [rich.repr.Argument.new(value.minimum,"minimum"), rich.repr.Argument.new(value.maximum,"maximum")]
@@ -48,6 +56,10 @@ namespace rich.color_triplet
 @derive(Copy, Eq, rich.pretty.Represent)
 @rich.pretty.Represent(named_tuple: true)
 pub struct ColorTriplet { pub red: u8, pub green: u8, pub blue: u8 }
+pub fn ColorTriplet.new(red: u8, green: u8, blue: u8) -> ColorTriplet {
+    ColorTriplet { red, green, blue }
+}
+
 impl rich.repr.RichReprResult for ColorTriplet {
     fn __rich_repr__(value: Self) -> Vec<rich.repr.Argument> {
         [rich.repr.Argument.new(value.red,"red"), rich.repr.Argument.new(value.green,"green"), rich.repr.Argument.new(value.blue,"blue")]

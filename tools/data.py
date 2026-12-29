@@ -138,12 +138,21 @@ with (root / "src/generated/data.blood").open("w", encoding="utf-8", newline="\n
         values = "".join(
             "{:02x}{:02x}{:02x}".format(*c) for c in getattr(_palettes, key)._colors
         )
+        emit(f"pub const {key}_HEX: str = {lit(values)}")
+        if key != "EIGHT_BIT_PALETTE":
+            emit(
+                f"pub fn {key.lower()}_entry(index: u64) -> rich.color_triplet.ColorTriplet {{"
+            )
+            emit("    match index {")
+            for i, (r, g, b) in enumerate(getattr(_palettes, key)._colors):
+                emit(
+                    f"        {i} => rich.color_triplet.ColorTriplet.new({r},{g},{b}),"
+                )
+            emit("        _ => rich.color_triplet.ColorTriplet.new(0,0,0)")
+            emit("    }\n}")
         emit(
-            "pub fn "
-            + key
-            + "() -> rich.palette.Palette { rich.palette.Palette.from_hex("
-            + lit(values)
-            + ") }"
+            f"pub fn {key}() -> rich.palette.Palette "
+            f"{{ rich.palette.Palette.from_hex({key}_HEX) }}"
         )
     emit("namespace rich.terminal_theme")
     for key, theme in vars(terminal_theme).items():

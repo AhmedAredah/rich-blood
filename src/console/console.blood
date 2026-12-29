@@ -3,6 +3,10 @@ namespace rich.console
 @derive(Copy, rich.pretty.Represent)
 @rich.pretty.Represent(named_tuple: true)
 pub struct ConsoleDimensions { pub width: u64, pub height: u64 }
+pub fn ConsoleDimensions.new(width: u64, height: u64) -> ConsoleDimensions {
+    ConsoleDimensions { width, height }
+}
+
 impl rich.repr.RichReprResult for ConsoleDimensions {
     fn __rich_repr__(value: Self) -> Vec<rich.repr.Argument> {
         [rich.repr.Argument.new(value.width,"width"), rich.repr.Argument.new(value.height,"height")]
@@ -26,6 +30,13 @@ pub struct ConsoleOptions {
     pub markup: Option<bool> = .None
     pub height: Option<u64> = .None
 }
+pub fn ConsoleOptions.new(size: ConsoleDimensions, legacy_windows: bool, min_width: u64, max_width: u64, is_terminal: bool, encoding: str, max_height: u64, justify: str = "", overflow: str = "", no_wrap: Option<bool> = .Some(false), highlight: Option<bool> = .None, markup: Option<bool> = .None, height: Option<u64> = .None) -> ConsoleOptions {
+    ConsoleOptions {
+        size, legacy_windows, min_width, max_width, is_terminal, encoding: encoding.clone(), max_height,
+        justify: justify.clone(), overflow: overflow.clone(), no_wrap, highlight, markup, height
+    }
+}
+
 
 pub fn ConsoleOptions.ascii_only(o: ConsoleOptions) -> bool { !o.encoding.starts_with("utf") }
 pub fn ConsoleOptions.update_width(o: ConsoleOptions, width: u64) -> ConsoleOptions {

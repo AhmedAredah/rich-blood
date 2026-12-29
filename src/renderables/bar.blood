@@ -77,8 +77,8 @@ impl rich.console.ConsoleRenderable for ProgressBar {
             let theme = rich.terminal_theme.DEFAULT_TERMINAL_THEME()
             let front = console.get_style(value.pulse_style) ?? (rich.style.Style.parse("white") ?? rich.style.Style.null())
             let back = console.get_style(value.style) ?? (rich.style.Style.parse("black") ?? rich.style.Style.null())
-            let fg = (front.color.clone() ?? rich.color.Color.from_rgb(255,0,255)).get_truecolor(theme,true)
-            let bg = (back.color.clone() ?? rich.color.Color.from_rgb(0,0,0)).get_truecolor(theme,true)
+            let fg = (front.color.clone() ?? rich.color.Color.from_rgb(255u8,0u8,255u8)).get_truecolor(theme,true) ?? theme.foreground_color
+            let bg = (back.color.clone() ?? rich.color.Color.from_rgb(0u8,0u8,0u8)).get_truecolor(theme,true) ?? theme.background_color
             for i in 0..width {
                 let pos = (i+20-phase.to_u64())%20
                 if console.no_color || console.color_system.is_empty() {

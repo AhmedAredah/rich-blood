@@ -232,6 +232,9 @@ pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, rich.
     let console = rich.console.Console.new(width: 28, highlight: false)
     console.print("[bold]Welcome[/] :rocket:")?
     console.print(rich.panel.Panel.fit("Hello, 世界"))?
+    let heading = rich.text.Text.new("Name","bold")
+    let column = rich.table.Column.new("",styled_header: .Some(heading),highlight: .Some(true))
+    assert column.highlight && (column.styled_header ?? rich.text.Text {}).plain == "Name"
     let table = rich.table.Table.new(["Name","Value"])
     table.add_row(["answer","42"])
     console.print(table)?

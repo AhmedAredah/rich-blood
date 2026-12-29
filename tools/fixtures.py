@@ -16,7 +16,7 @@ sys.path.insert(0, str(ref))
 from rich import box, cells, filesize
 from rich._ratio import ratio_reduce, ratio_resolve
 from rich.ansi import AnsiDecoder
-from rich.color import Color, ColorParseError, ColorSystem
+from rich.color import Color, ColorParseError, ColorSystem, ColorType
 from rich.console import Console
 from rich.control import Control, escape_control_codes, strip_control_codes
 from rich.emoji import Emoji
@@ -936,6 +936,215 @@ from rich.text import Text
 from rich.theme import Theme
 from rich.tree import Tree
 
+group("explicit color swatch and constructor representation")
+swatch_console = Console(
+    theme=Theme({"red": "green"}),
+    force_terminal=True,
+    color_system="standard",
+    no_color=False,
+)
+lines.extend(
+    [
+        "    let styles: Map<str,str> = Map.new()",
+        '    styles.insert("red","green")',
+        '    let c = rich.console.Console.new(theme: .Some(rich.theme.Theme.new(styles)?),force_terminal: .Some(true),color_system: "standard")',
+        '    let red = rich.color.Color.new("red",.STANDARD,.Some(1))',
+        "    let swatch = red.__rich__()",
+    ]
+)
+red = Color("red", ColorType.STANDARD, number=1)
+swatch = red.__rich__()
+eq("red.__repr__()", repr(red))
+eq("red.__str__()", str(red))
+eq("swatch.plain", swatch.plain)
+eq("swatch.spans[0].start", swatch.spans[0].start)
+eq("swatch.spans[0].end", swatch.spans[0].end)
+eq(
+    "swatch.get_style_at_offset(c,23).__str__()",
+    str(swatch.get_style_at_offset(swatch_console, 23)),
+)
+eq("c.format(swatch)", swatch_console._render_buffer(swatch.render(swatch_console)))
+eq(
+    "rich.color.Color.from_rgb(10.9f64,20.2f64,30.7f64).name",
+    Color.from_rgb(10.9, 20.2, 30.7).name,
+)
+eq(
+    "rich.color.Color.from_rgb(16u8,32i64,48.25f64).name",
+    Color.from_rgb(16, 32, 48.25).name,
+)
+eq(
+    "rich.color.Color.from_rgb(16u8,32u8,48u8).__repr__()",
+    repr(Color.from_rgb(16, 32, 48)),
+)
+end()
+
+group("declared color type controls conversion and ANSI output")
+lines.append("    let rgb = rich.color_triplet.ColorTriplet.new(12,34,56)")
+for i, kind in enumerate(ColorType):
+    color = Color(
+        "custom",
+        kind,
+        None if kind == ColorType.DEFAULT else 5,
+        ColorTriplet(12, 34, 56),
+    )
+    number = ".None" if color.number is None else ".Some(5)"
+    lines.append(
+        f'    let color{i} = rich.color.Color.new("custom",.{kind.name},{number},.Some(rgb))'
+    )
+    eq(f"color{i}.get_truecolor()?.hex()", color.get_truecolor().hex)
+    for fg in [True, False]:
+        eq(
+            f'std.text.join(color{i}.get_ansi_codes({str(fg).lower()})?, ";")',
+            ";".join(color.get_ansi_codes(fg)),
+        )
+    for system in ColorSystem:
+        converted = color.downgrade(system)
+        eq(
+            f"(color{i}.downgrade(.{system.name})?.number ?? 999)",
+            converted.number if converted.number is not None else 999,
+        )
+for kind in [ColorType.STANDARD, ColorType.WINDOWS]:
+    value = Color("max", kind, 2**64 - 1)
+    eq(
+        f'rich.color.Color.new("max",.{kind.name},.Some(std.u64.MAX)).get_ansi_codes(false)?[0]',
+        value.get_ansi_codes(False)[0],
+    )
+for kind in (
+    ColorType.EIGHT_BIT,
+    ColorType.WINDOWS,
+    ColorType.TRUECOLOR,
+    ColorType.STANDARD,
+):
+    try:
+        Color("missing", kind).get_ansi_codes()
+    except AssertionError:
+        lines.append(
+            f'    assert (try rich.color.Color.new("missing",.{kind.name}).get_ansi_codes()).is_err()'
+        )
+    else:
+        raise AssertionError(kind)
+end()
+
+group("all indexed colors and palette lookup failures")
+indexed = [Color.from_ansi(n) for n in range(256)]
+lines.extend(
+    [
+        "    let theme = rich.terminal_theme.DEFAULT_TERMINAL_THEME()",
+        "    let colors: Vec<str> = "
+        + json.dumps([color.get_truecolor().hex for color in indexed]),
+        "    let standard: Vec<u64> = "
+        + json.dumps(
+            [color.downgrade(ColorSystem.STANDARD).number for color in indexed]
+        ),
+        "    let windows: Vec<u64> = "
+        + json.dumps(
+            [color.downgrade(ColorSystem.WINDOWS).number for color in indexed]
+        ),
+        "    for n in 0..256 {",
+        "        let color = rich.color.Color.from_ansi(n)",
+        "        assert color.get_truecolor(theme)?.hex() == colors[n]",
+        "        assert (color.downgrade(.WINDOWS)?.number ?? 999) == windows[n]",
+        "        assert (color.downgrade(.STANDARD)?.number ?? 999) == standard[n]",
+        "    }",
+    ]
+)
+for kind, index in [
+    (ColorType.WINDOWS, 16),
+    (ColorType.EIGHT_BIT, 256),
+    (ColorType.STANDARD, 16),
+]:
+    try:
+        Color("invalid", kind, index).get_truecolor()
+    except IndexError:
+        lines.append(
+            f'    assert (try rich.color.Color.new("invalid",.{kind.name},.Some({index})).get_truecolor(theme)).is_err()'
+        )
+    else:
+        raise AssertionError((kind, index))
+lines.append(
+    "    assert (try rich.color.Color.from_ansi(std.u64.MAX).downgrade(.STANDARD)).is_err()"
+)
+end()
+
+group("color system boundaries and Windows palette mapping")
+windows = [Color(str(i), ColorType.WINDOWS, i) for i in range(16)]
+lines.append(
+    "    let standard: Vec<u64> = "
+    + json.dumps([color.downgrade(ColorSystem.STANDARD).number for color in windows])
+)
+lines.append(
+    "    let windows: Vec<str> = "
+    + json.dumps([color.get_truecolor().hex for color in windows])
+)
+lines.extend(
+    [
+        "    for n in 0..16 {",
+        '        let color = rich.color.Color.new("$n",.WINDOWS,.Some(n))',
+        "        assert color.get_truecolor()?.hex() == windows[n]",
+        "        assert (color.downgrade(.STANDARD)?.number ?? 999) == standard[n]",
+        "    }",
+    ]
+)
+# Compare both sides of the HLS saturation threshold and every grayscale rounding tie.
+pairs = [
+    (lo, hi)
+    for lo in range(256)
+    for hi in range(lo, 256)
+    if 100 * (hi - lo) == 15 * min(hi + lo, 510 - hi - lo)
+    or (hi + lo) % 102 == 51
+    and hi - lo < 4
+]
+colors = [Color.from_rgb(hi, lo, lo) for lo, hi in pairs]
+lines.append("    let samples: Vec<str> = " + json.dumps([c.name for c in colors]))
+lines.append(
+    "    let indices: Vec<u64> = "
+    + json.dumps([c.downgrade(ColorSystem.EIGHT_BIT).number for c in colors])
+)
+lines.extend(
+    [
+        "    for i in 0..samples.len() {",
+        "        let color = rich.color.Color.parse(samples[i])?",
+        "        assert (color.downgrade(.EIGHT_BIT)?.number ?? 999) == indices[i]",
+        "    }",
+    ]
+)
+end()
+
+group("style copies strip metadata and renew hyperlinks")
+lines.extend(
+    [
+        '    let original = rich.style.Style.parse("bold red on blue link https://example.org")?',
+        '    original.meta.insert("event","click")',
+        "    let clean = original.without_color()",
+        '    let linked = original.__add__(rich.style.Style.parse("italic")?)',
+    ]
+)
+original = Style(
+    bold=True,
+    color="red",
+    bgcolor="blue",
+    link="https://example.org",
+    meta={"event": "click"},
+)
+clean = original.without_color
+eq("clean.__str__()", str(clean))
+eq("clean.meta.len()", len(clean.meta))
+eq("clean.link_id() != original.link_id()", clean.link_id != original.link_id)
+eq(
+    "linked.link_id() != original.link_id()",
+    (original + Style(italic=True)).link_id != original.link_id,
+)
+eq(
+    'rich.style.Style.parse("red")?.without_color().__bool__()',
+    bool(Style(color="red").without_color),
+)
+eq(
+    "rich.style.Style.null().without_color().__bool__()",
+    bool(Style.null().without_color),
+)
+lines.append("    assert (try rich.style.Style.pick_first()).is_err()")
+end()
+
 group("span precedence and theme names that are also colors")
 lines.extend(
     [
@@ -1119,6 +1328,19 @@ with console.capture() as captured:
     console.print(Pretty(Node()))
 eq("    output.end_capture()", captured.get())
 lines.append("    }")
+end()
+
+group("node children omitted or explicitly empty")
+for i, children in enumerate([None, []]):
+    node = Node(empty="[]", children=children)
+    value = ".None" if children is None else ".Some([])"
+    lines.append(
+        f'    let node{i} = rich.pretty.Node.new(empty: "[]",children: {value})'
+    )
+    eq(f"node{i}.render()", node.render())
+    eq(f"node{i}.iter_tokens().len()", len(list(node.iter_tokens())))
+    lines.append(f"    let nested{i}: Vec<rich.pretty.Node> = [node{i}]")
+    eq(f"rich.pretty.pretty_repr(nested{i})", pretty_repr([node]))
 end()
 
 group("nested Node dataclass fields")
@@ -1597,7 +1819,7 @@ for name in [
     for system in (ColorSystem.EIGHT_BIT, ColorSystem.STANDARD, ColorSystem.WINDOWS):
         color = Color.parse(name).downgrade(system)
         eq(
-            f"(rich.color.Color.parse({q(name)})?.downgrade(.{system.name}).number ?? 999)",
+            f"(rich.color.Color.parse({q(name)})?.downgrade(.{system.name})?.number ?? 999)",
             color.number,
         )
 end()
@@ -1617,7 +1839,7 @@ for name in [
 ]:
     for fg in [True, False]:
         eq(
-            f'std.text.join(rich.color.Color.parse({q(name)})?.get_ansi_codes({str(fg).lower()}), ";")',
+            f'std.text.join(rich.color.Color.parse({q(name)})?.get_ansi_codes({str(fg).lower()})?, ";")',
             ";".join(Color.parse(name).get_ansi_codes(fg)),
         )
 end()

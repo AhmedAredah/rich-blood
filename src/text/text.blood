@@ -4,6 +4,11 @@ namespace rich.text
 pub struct MetaEntry { pub key: str, pub value: str }
 @derive(Eq)
 pub struct Span { pub start: i64, pub end: i64, pub style: str, pub meta: Vec<MetaEntry> = [], pub explicit: bool = false }
+pub fn Span.new<S: SpanStyle>(start: i64, end: i64, style: S) -> Span {
+    let span = style.styled_span(start,end)
+    span ?? Span { start, end, style: "" }
+}
+
 
 pub fn Span.split(s: Span, offset: i64) -> (Span, Option<Span>) {
     if offset < s.start || offset >= s.end { return (s.clone(), .None) }

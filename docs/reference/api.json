@@ -695,6 +695,13 @@
       ]
     },
     {
+      "name": "WindowsCoordinates.__new__",
+      "kind": "NamedTupleConstructor",
+      "decorators": [],
+      "args": "cls, row: int, col: int",
+      "returns": "WindowsCoordinates"
+    },
+    {
       "name": "WindowsCoordinates.row",
       "kind": "field",
       "declaration": "row: int"
@@ -947,6 +954,13 @@
         "dataclass"
       ],
       "bases": []
+    },
+    {
+      "name": "WindowsConsoleFeatures.__init__",
+      "kind": "DataclassConstructor",
+      "decorators": [],
+      "args": "self, vt: bool = False, truecolor: bool = False",
+      "returns": "None"
     },
     {
       "name": "WindowsConsoleFeatures.vt",
@@ -1419,6 +1433,13 @@
       ]
     },
     {
+      "name": "CellTable.__new__",
+      "kind": "NamedTupleConstructor",
+      "decorators": [],
+      "args": "cls, unicode_version: str, widths: Sequence[tuple[int, int, int]], narrow_to_wide: frozenset[str]",
+      "returns": "CellTable"
+    },
+    {
       "name": "CellTable.unicode_version",
       "kind": "field",
       "declaration": "unicode_version: str"
@@ -1604,6 +1625,13 @@
       ]
     },
     {
+      "name": "Color.__new__",
+      "kind": "NamedTupleConstructor",
+      "decorators": [],
+      "args": "cls, name: str, type: ColorType, number: int | None = None, triplet: ColorTriplet | None = None",
+      "returns": "Color"
+    },
+    {
       "name": "Color.name",
       "kind": "field",
       "declaration": "name: str"
@@ -1760,6 +1788,13 @@
       ]
     },
     {
+      "name": "ColorTriplet.__new__",
+      "kind": "NamedTupleConstructor",
+      "decorators": [],
+      "args": "cls, red: int, green: int, blue: int",
+      "returns": "ColorTriplet"
+    },
+    {
       "name": "ColorTriplet.red",
       "kind": "field",
       "declaration": "red: int"
@@ -1884,6 +1919,13 @@
       ]
     },
     {
+      "name": "ConsoleDimensions.__new__",
+      "kind": "NamedTupleConstructor",
+      "decorators": [],
+      "args": "cls, width: int, height: int",
+      "returns": "ConsoleDimensions"
+    },
+    {
       "name": "ConsoleDimensions.width",
       "kind": "field",
       "declaration": "width: int"
@@ -1900,6 +1942,13 @@
         "dataclass"
       ],
       "bases": []
+    },
+    {
+      "name": "ConsoleOptions.__init__",
+      "kind": "DataclassConstructor",
+      "decorators": [],
+      "args": "self, size: ConsoleDimensions, legacy_windows: bool, min_width: int, max_width: int, is_terminal: bool, encoding: str, max_height: int, justify: JustifyMethod | None = None, overflow: OverflowMethod | None = None, no_wrap: bool | None = False, highlight: bool | None = None, markup: bool | None = None, height: int | None = None",
+      "returns": "None"
     },
     {
       "name": "ConsoleOptions.size",
@@ -2288,6 +2337,13 @@
       "bases": [
         "threading.local"
       ]
+    },
+    {
+      "name": "ConsoleThreadLocals.__init__",
+      "kind": "DataclassConstructor",
+      "decorators": [],
+      "args": "self, theme_stack: ThemeStack, buffer: list[Segment] = field(default_factory=list), buffer_index: int = 0",
+      "returns": "None"
     },
     {
       "name": "ConsoleThreadLocals.theme_stack",
@@ -3566,6 +3622,13 @@
       ]
     },
     {
+      "name": "LayoutRender.__new__",
+      "kind": "NamedTupleConstructor",
+      "decorators": [],
+      "args": "cls, region: Region, render: list[list[Segment]]",
+      "returns": "LayoutRender"
+    },
+    {
       "name": "LayoutRender.region",
       "kind": "field",
       "declaration": "region: Region"
@@ -4179,6 +4242,13 @@
       "bases": []
     },
     {
+      "name": "HeadingFormat.__init__",
+      "kind": "DataclassConstructor",
+      "decorators": [],
+      "args": "self, justify: JustifyMethod = 'left', style: str = ''",
+      "returns": "None"
+    },
+    {
       "name": "HeadingFormat.justify",
       "kind": "field",
       "declaration": "justify: JustifyMethod = 'left'"
@@ -4689,6 +4759,13 @@
       ]
     },
     {
+      "name": "Tag.__new__",
+      "kind": "NamedTupleConstructor",
+      "decorators": [],
+      "args": "cls, name: str, parameters: str | None",
+      "returns": "Tag"
+    },
+    {
       "name": "Tag.name",
       "kind": "field",
       "declaration": "name: str"
@@ -4737,6 +4814,13 @@
       "bases": [
         "NamedTuple"
       ]
+    },
+    {
+      "name": "Measurement.__new__",
+      "kind": "NamedTupleConstructor",
+      "decorators": [],
+      "args": "cls, minimum: int, maximum: int",
+      "returns": "Measurement"
     },
     {
       "name": "Measurement.minimum",
@@ -5026,6 +5110,13 @@
         "dataclass"
       ],
       "bases": []
+    },
+    {
+      "name": "Node.__init__",
+      "kind": "DataclassConstructor",
+      "decorators": [],
+      "args": "self, key_repr: str = '', value_repr: str = '', open_brace: str = '', close_brace: str = '', empty: str = '', last: bool = False, is_tuple: bool = False, is_namedtuple: bool = False, children: list['Node'] | None = None, key_separator: str = ': ', separator: str = ', '",
+      "returns": "None"
     },
     {
       "name": "Node.key_repr",
@@ -5496,6 +5587,13 @@
       ]
     },
     {
+      "name": "ProgressSample.__new__",
+      "kind": "NamedTupleConstructor",
+      "decorators": [],
+      "args": "cls, timestamp: float, completed: float",
+      "returns": "ProgressSample"
+    },
+    {
       "name": "ProgressSample.timestamp",
       "kind": "field",
       "declaration": "timestamp: float"
@@ -5512,6 +5610,13 @@
         "dataclass"
       ],
       "bases": []
+    },
+    {
+      "name": "Task.__init__",
+      "kind": "DataclassConstructor",
+      "decorators": [],
+      "args": "self, id: TaskID, description: str, total: float | None, completed: float, _get_time: GetTimeCallable, finished_time: float | None = None, visible: bool = True, fields: dict[str, Any] = field(default_factory=dict), finished_speed: float | None = None, _lock: RLock = field(repr=False, default_factory=RLock)",
+      "returns": "None"
     },
     {
       "name": "Task.id",
@@ -6203,6 +6308,13 @@
       ]
     },
     {
+      "name": "Region.__new__",
+      "kind": "NamedTupleConstructor",
+      "decorators": [],
+      "args": "cls, x: int, y: int, width: int, height: int",
+      "returns": "Region"
+    },
+    {
       "name": "Region.x",
       "kind": "field",
       "declaration": "x: int"
@@ -6475,6 +6587,13 @@
       "bases": [
         "NamedTuple"
       ]
+    },
+    {
+      "name": "Segment.__new__",
+      "kind": "NamedTupleConstructor",
+      "decorators": [],
+      "args": "cls, text: str, style: Style | None = None, control: Sequence[ControlCode] | None = None",
+      "returns": "Segment"
     },
     {
       "name": "Segment.text",
@@ -7521,6 +7640,13 @@
       "bases": []
     },
     {
+      "name": "Column.__init__",
+      "kind": "DataclassConstructor",
+      "decorators": [],
+      "args": "self, header: 'RenderableType' = '', footer: 'RenderableType' = '', header_style: StyleType = '', footer_style: StyleType = '', style: StyleType = '', justify: 'JustifyMethod' = 'left', vertical: 'VerticalAlignMethod' = 'top', overflow: 'OverflowMethod' = 'ellipsis', width: int | None = None, min_width: int | None = None, max_width: int | None = None, ratio: int | None = None, no_wrap: bool = False, highlight: bool = False, _index: int = 0, _cells: list['RenderableType'] = field(default_factory=list)",
+      "returns": "None"
+    },
+    {
       "name": "Column.header",
       "kind": "field",
       "declaration": "header: 'RenderableType' = ''"
@@ -7622,6 +7748,13 @@
         "dataclass"
       ],
       "bases": []
+    },
+    {
+      "name": "Row.__init__",
+      "kind": "DataclassConstructor",
+      "decorators": [],
+      "args": "self, style: StyleType | None = None, end_section: bool = False",
+      "returns": "None"
     },
     {
       "name": "Row.style",
@@ -7823,6 +7956,13 @@
       "bases": [
         "NamedTuple"
       ]
+    },
+    {
+      "name": "Span.__new__",
+      "kind": "NamedTupleConstructor",
+      "decorators": [],
+      "args": "cls, start: int, end: int, style: str | Style",
+      "returns": "Span"
     },
     {
       "name": "Span.start",
@@ -8409,6 +8549,13 @@
       "bases": []
     },
     {
+      "name": "Frame.__init__",
+      "kind": "DataclassConstructor",
+      "decorators": [],
+      "args": "self, filename: str, lineno: int, name: str, line: str = '', locals: dict[str, pretty.Node] | None = None, last_instruction: tuple[tuple[int, int], tuple[int, int]] | None = None",
+      "returns": "None"
+    },
+    {
       "name": "Frame.filename",
       "kind": "field",
       "declaration": "filename: str"
@@ -8445,6 +8592,13 @@
         "dataclass"
       ],
       "bases": []
+    },
+    {
+      "name": "Stack.__init__",
+      "kind": "DataclassConstructor",
+      "decorators": [],
+      "args": "self, exc_type: str, exc_value: str, syntax_error: _SyntaxError | None = None, is_cause: bool = False, frames: list[Frame] = field(default_factory=list), notes: list[str] = field(default_factory=list), is_group: bool = False, exceptions: list['Trace'] = field(default_factory=list)",
+      "returns": "None"
     },
     {
       "name": "Stack.exc_type",
@@ -8493,6 +8647,13 @@
         "dataclass"
       ],
       "bases": []
+    },
+    {
+      "name": "Trace.__init__",
+      "kind": "DataclassConstructor",
+      "decorators": [],
+      "args": "self, stacks: list[Stack]",
+      "returns": "None"
     },
     {
       "name": "Trace.stacks",

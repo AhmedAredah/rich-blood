@@ -23,6 +23,17 @@ pub struct ControlCode { pub code: ControlType, pub parameters: Vec<str> = [] }
 @derive(rich.pretty.Represent)
 @rich.pretty.Represent(named_tuple: true)
 pub struct Segment { pub styled: bool = false, pub text: str, pub style: str = "", pub control: Vec<ControlCode> = [], pub control_present: bool = false, pub meta: Vec<rich.text.MetaEntry> = [], pub explicit: bool = false }
+pub fn Segment.new(text: str, style: Option<rich.style.Style> = .None, control: Option<Vec<ControlCode>> = .None) -> Segment {
+    let result = Segment { text: text.clone(), control: control.clone() ?? [], control_present: control.is_some() }
+    if style is .Some(layer) {
+        result.styled = true
+        result.explicit = true
+        result.style = layer.__str__()
+        result.meta = rich.text.meta_entries(layer.meta)
+    }
+    result
+}
+
 pub struct Segments { pub segments: Vec<Segment>, pub new_lines: bool = false }
 pub struct SegmentLines { pub lines: Vec<Vec<Segment>>, pub new_lines: bool = false }
 

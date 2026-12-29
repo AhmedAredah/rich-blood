@@ -91,9 +91,9 @@ priv fn svg_style(style: rich.style.Style, theme: rich.terminal_theme.TerminalTh
     let fg = theme.foreground_color
     let bg = theme.background_color
     let background = ""
-    if style.color is .Some(color) { if !color.is_default() { fg = color.get_truecolor(theme) } }
+    if style.color is .Some(color) { if !color.is_default() { fg = color.get_truecolor(theme) ?? theme.foreground_color } }
     if style.bgcolor is .Some(color) {
-        if !color.is_default() { bg = color.get_truecolor(theme); background = bg.hex() }
+        if !color.is_default() { bg = color.get_truecolor(theme,false) ?? theme.background_color; background = bg.hex() }
     }
     if style.attributes.lookup("reverse") ?? false {
         background = fg.hex()

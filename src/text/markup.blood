@@ -14,6 +14,10 @@ namespace rich.markup
 @derive(rich.pretty.Represent)
 @rich.pretty.Represent(named_tuple: true)
 pub struct Tag { pub name: str, pub parameters: Option<str> = .None }
+pub fn Tag.new(name: str, parameters: Option<str>) -> Tag {
+    Tag { name: name.clone(), parameters: parameters.clone() }
+}
+
 impl rich.repr.RichReprResult for Tag {
     fn __rich_repr__(value: Self) -> Vec<rich.repr.Argument> {
         [rich.repr.Argument.new(value.name,"name"), rich.repr.Argument.new(value.parameters,"parameters")]

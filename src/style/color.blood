@@ -16,6 +16,10 @@ pub struct Color {
     pub number: Option<u64> = .None
     pub triplet: Option<rich.color_triplet.ColorTriplet> = .None
 }
+pub fn Color.new(name: str, r#type: ColorType, number: Option<u64> = .None, triplet: Option<rich.color_triplet.ColorTriplet> = .None) -> Color {
+    Color { name: name.clone(), r#type: r#type, number, triplet }
+}
+
 
 pub fn Color.from_ansi(number: u64) -> Color {
     Color { name: "color($number)", r#type: if number < 16 { .STANDARD } else { .EIGHT_BIT }, number: .Some(number) }
@@ -25,9 +29,25 @@ pub fn Color.from_triplet(triplet: rich.color_triplet.ColorTriplet) -> Color {
     Color { name: triplet.hex(), r#type: .TRUECOLOR, triplet: .Some(triplet) }
 }
 
-pub fn Color.from_rgb(red: u8, green: u8, blue: u8) -> Color {
-    Color.from_triplet(rich.color_triplet.ColorTriplet { red, green, blue })
+/// Convert numeric channels in the documented 0 to 255 range, truncating fractions.
+pub trait Channel { fn channel_byte(value: Self) -> u8 }
+impl Channel for u8 { fn channel_byte(value: Self) -> u8 { value } }
+impl Channel for u16 { fn channel_byte(value: Self) -> u8 { value.to_u8() } }
+impl Channel for u32 { fn channel_byte(value: Self) -> u8 { value.to_u8() } }
+impl Channel for u64 { fn channel_byte(value: Self) -> u8 { value.to_u8() } }
+impl Channel for i8 { fn channel_byte(value: Self) -> u8 { value.to_u8() } }
+impl Channel for i16 { fn channel_byte(value: Self) -> u8 { value.to_u8() } }
+impl Channel for i32 { fn channel_byte(value: Self) -> u8 { value.to_u8() } }
+impl Channel for i64 { fn channel_byte(value: Self) -> u8 { value.to_u8() } }
+impl Channel for f32 { fn channel_byte(value: Self) -> u8 { value.to_u8() } }
+impl Channel for f64 { fn channel_byte(value: Self) -> u8 { value.to_u8() } }
+
+pub fn Color.from_rgb<R: Channel, G: Channel, B: Channel>(red: R, green: G, blue: B) -> Color {
+    Color.from_triplet(rich.color_triplet.ColorTriplet.new(red.channel_byte(),green.channel_byte(),blue.channel_byte()))
 }
+
+pub fn Color.__repr__(c: Color) -> str { rich.repr.auto("Color",c) }
+pub fn Color.__str__(c: Color) -> str { c.__repr__() }
 
 pub fn Color.r#default() -> Color { Color { name: "default", r#type: .DEFAULT } }
 pub fn Color.is_default(c: Color) -> bool { c.r#type == .DEFAULT }
@@ -114,23 +134,28 @@ pub fn Color.parse(color: str) -> Color fails { ColorParseError } {
     result
 }
 
-pub fn Color.get_ansi_codes(c: Color, foreground: bool = true) -> Vec<str> {
+pub fn Color.get_ansi_codes(c: Color, foreground: bool = true) -> Vec<str> fails { NotFound } {
     let base: u64 = if foreground { 30 } else { 40 }
-    if c.triplet is .Some(t) { return ["${base + 8}", "2", "${t.red}", "${t.green}", "${t.blue}"] }
-    if c.number is .Some(n) {
-        if c.r#type == .EIGHT_BIT { return ["${base + 8}", "5", "$n"] }
-        let offset: u64 = if n < 8 { 0 } else { 52 }
-        return ["${base + offset + n}"]
+    if c.is_default() { return ["${base+9}"] }
+    if c.r#type == .TRUECOLOR {
+        let .Some(t) = c.triplet else { fail NotFound {} }
+        return ["${base+8}", "2", "${t.red}", "${t.green}", "${t.blue}"]
     }
-    ["${base + 9}"]
+    let .Some(n) = c.number else { fail NotFound {} }
+    if c.r#type == .EIGHT_BIT { return ["${base+8}", "5", "$n"] }
+    let offset = if n < 8 { base } else { base+52 }
+    if n > std.u64.MAX-offset {
+        return [std.bigint.BigInt.from_u64(n).add(std.bigint.BigInt.from_u64(offset)).to_str()]
+    }
+    ["${offset+n}"]
 }
 
 test "named, RGB and indexed color codes" {
     let red = Color.parse(" Red ")?
-    assert red.get_ansi_codes(true)[0] == "31"
-    assert Color.parse("color(180)")?.get_ansi_codes(false)[2] == "180"
+    assert red.get_ansi_codes(true)?[0] == "31"
+    assert Color.parse("color(180)")?.get_ansi_codes(false)?[2] == "180"
     assert Color.parse("#ff0044")?.name == "#ff0044"
-    assert Color.parse("rgb(1, 2, 3)")?.get_ansi_codes(true)[4] == "3"
+    assert Color.parse("rgb(1, 2, 3)")?.get_ansi_codes(true)?[4] == "3"
 }
 
 pub fn ANSI_COLOR_NAMES() -> Map<str,u64> {
@@ -143,7 +168,7 @@ pub fn ANSI_COLOR_NAMES() -> Map<str,u64> {
     }
     result
 }
-pub const RE_COLOR: str = "^#([0-9a-f]{6})$$|color\\(([0-9]{1,3})\\)$$|rgb\\(([0-9\\s,]+)\\)$$"
+pub const RE_COLOR: str = "^#([0-9a-f]{6})$$|color\\(([0-9]{1,3})\\)$$|rgb\\(([\\d\\s,]+)\\)$$"
 pub fn ColorSystem.__repr__(system: ColorSystem) -> str {
     match system {
         .STANDARD => "ColorSystem.STANDARD", .EIGHT_BIT => "ColorSystem.EIGHT_BIT",
@@ -162,7 +187,9 @@ impl rich.console.RichCast<rich.text.Text> for Color {
         let kind = std.text.ascii_lower_str(color.r#type.__repr__().replace("ColorType.",""))
         let label = rich.pretty.traverse(color.name).value_repr.clone()
         let result = rich.text.Text.new("<color $label ($kind)")
-        result.append("⬤",color.name)
+        let start = result.len()
+        result.append("⬤","")
+        result.stylize(rich.style.Style.from_color(.Some(color.clone())),start,.Some(start+1))
         result.append(" >","")
         result
     }

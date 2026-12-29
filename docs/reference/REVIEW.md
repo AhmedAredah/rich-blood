@@ -10,11 +10,11 @@ Source declarations matched by spelling only. Properties, inheritance, construct
 | rich.ansi | 6 |  |
 | rich.bar | 8 |  |
 | rich.box | 30 |  |
-| rich.cells | 12 |  |
-| rich.color | 38 |  |
-| rich.color_triplet | 7 |  |
+| rich.cells | 13 |  |
+| rich.color | 39 |  |
+| rich.color_triplet | 8 |  |
 | rich.columns | 4 |  |
-| rich.console | 134 | `HighlighterType`, `ConsoleOptions.copy`, `RenderableType`, `RenderResult` |
+| rich.console | 137 | `HighlighterType`, `ConsoleOptions.copy`, `RenderableType`, `RenderResult` |
 | rich.constrain | 4 |  |
 | rich.containers | 20 | `T` |
 | rich.control | 18 |  |
@@ -27,37 +27,37 @@ Source declarations matched by spelling only. Properties, inheritance, construct
 | rich.highlighter | 21 |  |
 | rich.json | 4 |  |
 | rich.jupyter | 8 |  |
-| rich.layout | 38 |  |
+| rich.layout | 39 |  |
 | rich.live | 12 |  |
 | rich.live_render | 8 |  |
 | rich.logging | 8 |  |
-| rich.markdown | 90 |  |
-| rich.markup | 9 |  |
-| rich.measure | 10 |  |
+| rich.markdown | 91 |  |
+| rich.markup | 10 |  |
+| rich.measure | 11 |  |
 | rich.padding | 7 | `PaddingDimensions` |
 | rich.pager | 4 |  |
 | rich.palette | 5 |  |
 | rich.panel | 5 |  |
-| rich.pretty | 25 |  |
-| rich.progress | 97 | `ProgressType`, `GetTimeCallable` |
+| rich.pretty | 26 |  |
+| rich.progress | 99 | `ProgressType`, `GetTimeCallable` |
 | rich.progress_bar | 8 |  |
 | rich.prompt | 38 | `PromptType`, `DefaultType` |
 | rich.protocol | 2 |  |
-| rich.region | 5 |  |
+| rich.region | 6 |  |
 | rich.repr | 8 | `T`, `Result` |
 | rich.rule | 5 |  |
 | rich.scope | 1 |  |
 | rich.screen | 4 |  |
-| rich.segment | 51 |  |
+| rich.segment | 52 |  |
 | rich.spinner | 6 |  |
 | rich.status | 10 |  |
 | rich.style | 52 | `StyleType`, `Style.copy` |
 | rich.styled | 4 |  |
 | rich.syntax | 32 | `TokenType`, `SyntaxPosition` |
-| rich.table | 36 | `Column.copy` |
+| rich.table | 38 | `Column.copy` |
 | rich.terminal_theme | 7 |  |
-| rich.text | 66 | `TextType`, `GetStyleCallable`, `Text.copy` |
+| rich.text | 67 | `TextType`, `GetStyleCallable`, `Text.copy` |
 | rich.theme | 11 |  |
 | rich.themes | 1 |  |
-| rich.traceback | 30 |  |
+| rich.traceback | 33 |  |
 | rich.tree | 7 | `GuideType` |

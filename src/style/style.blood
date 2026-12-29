@@ -1,6 +1,6 @@
 namespace rich.style
 @derive(rich.pretty.Represent)
-pub struct Style { priv link_identity: str = "", pub color: Option<rich.color.Color> = .None, pub bgcolor: Option<rich.color.Color> = .None, pub link: str = "", pub attributes: Map<str,bool> = Map.new(), pub meta: Map<str,str> = Map.new() }
+pub struct Style { priv non_null: bool = false, priv link_identity: str = "", pub color: Option<rich.color.Color> = .None, pub bgcolor: Option<rich.color.Color> = .None, pub link: str = "", pub attributes: Map<str,bool> = Map.new(), pub meta: Map<str,str> = Map.new() }
 
 pub fn Style.STYLE_ATTRIBUTES() -> Map<str,str> {
     let names: Map<str,str> = Map.new()
@@ -32,9 +32,14 @@ pub fn Style.__str__(s: Style) -> str {
 }
 
 pub fn Style.__bool__(s: Style) -> bool {
-    !s.attributes.is_empty() || s.color.is_some() || s.bgcolor.is_some() || !s.link.is_empty() || !s.meta.is_empty()
+    s.non_null || !s.attributes.is_empty() || s.color.is_some() || s.bgcolor.is_some() || !s.link.is_empty() || !s.meta.is_empty()
 }
-pub fn Style.__add__(s: Style, style: Style) -> Style { Style.combine([s.clone(),style.clone()]) }
+pub fn Style.__add__(s: Style, style: Style) -> Style {
+    let result = s.clone()
+    _overlay(mut result,style)
+    if !result.link.is_empty() { result.link_identity = "${std.perf.now_ns()}" }
+    result
+}
 pub fn Style.from_meta(meta: Map<str,str>) -> Style { Style { meta: meta.clone() } }
 pub fn Style.on(meta: Map<str,str> = Map.new(), handlers: Map<str,str> = Map.new()) -> Style {
     let s = Style.from_meta(meta)
@@ -115,7 +120,10 @@ pub fn Style.parse(style_definition: str) -> Style fails { rich.errors.StyleSynt
 }
 
 pub fn Style.without_color(s: Style) -> Style {
-    Style { attributes: s.attributes.clone(), meta: s.meta.clone(), link: s.link.clone(), link_identity: s.link_identity.clone() }
+    if !s.__bool__() { return Style.null() }
+    let result = Style { non_null: true, attributes: s.attributes.clone(), link: s.link.clone() }
+    if !s.link.is_empty() { result.link_identity = "${std.perf.now_ns()}" }
+    result
 }
 
 pub fn Style.update_link(s: Style, link: str = "") -> Style {
@@ -126,6 +134,7 @@ pub fn Style.update_link(s: Style, link: str = "") -> Style {
 }
 
 pub fn _overlay(mut result: Style, s: Style) {
+    if s.non_null { result.non_null = true }
     if s.color.is_some() { result.color = s.color.clone() }
     if s.bgcolor.is_some() { result.bgcolor = s.bgcolor.clone() }
     if !s.link.is_empty() { result.link = s.link.clone(); result.link_identity = s.link_identity.clone() }
@@ -150,8 +159,8 @@ pub fn Style.render(s: Style, text: str = "", color_system: str = "truecolor", l
     for i in 0..attrs.len() {
         if s.attributes.lookup(attrs[i]) ?? false { codes.push(values[i].clone()) }
     }
-    if s.color is .Some(fg) { for v in fg.downgrade(system).get_ansi_codes(true) { codes.push(v.clone()) } }
-    if s.bgcolor is .Some(bg) { for v in bg.downgrade(system).get_ansi_codes(false) { codes.push(v.clone()) } }
+    if s.color is .Some(fg) { for v in ((fg.downgrade(system) ?? rich.color.Color.r#default()).get_ansi_codes(true) ?? ["39"]) { codes.push(v.clone()) } }
+    if s.bgcolor is .Some(bg) { for v in ((bg.downgrade(system) ?? rich.color.Color.r#default()).get_ansi_codes(false) ?? ["49"]) { codes.push(v.clone()) } }
     let out = text.clone()
     if !codes.is_empty() {
         let seq = std.text.join(codes, ";")
@@ -178,7 +187,7 @@ pub fn Style.transparent_background(s: Style) -> bool {
 }
 pub fn Style.chain(styles: Vec<Style>) -> Style { Style.combine(styles) }
 pub fn Style.clear_meta_and_links(s: Style) -> Style { let clean = s.update_link(""); clean.meta = Map.new(); clean }
-pub fn Style.pick_first(values: Vec<Option<Style>>) -> Style fails { NotFound } {
+pub fn Style.pick_first(values: Vec<Option<Style>> = []) -> Style fails { NotFound } {
     for value in values { if value is .Some(s) { return s.clone() } }
     fail NotFound {}
 }
@@ -189,15 +198,15 @@ pub fn Style.get_html_style(s: Style, theme: rich.terminal_theme.TerminalTheme =
     let fg = if reverse { s.bgcolor.clone() } else { s.color.clone() }
     let bg = if reverse { s.color.clone() } else { s.bgcolor.clone() }
     if s.attributes.lookup("dim") ?? false {
-        let rgb = if fg is .Some(c) { c.get_truecolor(theme,true) } else { theme.foreground_color }
+        let rgb = if fg is .Some(c) { c.get_truecolor(theme,true) ?? theme.foreground_color } else { theme.foreground_color }
         fg = .Some(rich.color.Color.from_triplet(rich.color.blend_rgb(rgb,theme.background_color,0.5)))
     }
     if fg is .Some(color) {
-        let hex = color.get_truecolor(theme,true).hex()
+        let hex = (color.get_truecolor(theme,true) ?? theme.foreground_color).hex()
         parts.push("color: $hex")
         parts.push("text-decoration-color: $hex")
     }
-    if bg is .Some(color) { parts.push("background-color: ${color.get_truecolor(theme,false).hex()}") }
+    if bg is .Some(color) { parts.push("background-color: ${(color.get_truecolor(theme,false) ?? theme.background_color).hex()}") }
     if s.attributes.lookup("bold") ?? false { parts.push("font-weight: bold") }
     if s.attributes.lookup("italic") ?? false { parts.push("font-style: italic") }
     if s.attributes.lookup("underline") ?? false { parts.push("text-decoration: underline") }
@@ -211,7 +220,7 @@ pub fn StyleStack.new(default_style: Style) -> StyleStack { StyleStack { stack: 
 pub fn StyleStack.current(s: StyleStack) -> Style { s.stack[s.stack.len()-1].clone() }
 pub fn StyleStack.push(mut s: StyleStack, style: Style) {
     let current = s.current()
-    s.stack.push(Style.combine([current.clone(),style.clone()]))
+    s.stack.push(current.__add__(style))
 }
 pub fn StyleStack.pop(mut s: StyleStack) -> Style fails { rich.errors.StyleStackError } {
     if s.stack.len() < 2 { fail rich.errors.StyleStackError { message: "Unable to pop base style" } }

@@ -2,10 +2,10 @@
 
 Each Python default is compared with the Blood parameter or its labeled option. Overloads are counted separately. Matching literals have identical types and values after unwrapping an optional value. Expressions and alternative representations such as an empty style string for None need manual review. A required Blood argument can also indicate an overload or a typed context parameter.
 
-- Different literal — 177
-- Expression — 82
-- Matching literal — 768
-- No named parameter — 2
+- Different literal — 180
+- Expression — 88
+- Matching literal — 815
+- No named parameter — 3
 - Required in Blood — 3
 
 | Callable | Parameter | Python | Blood | Review |
@@ -26,6 +26,8 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.columns.Columns.__init__` | `renderables` | `None` | `[]` | `Different literal` |
 | `rich.columns.Columns.__init__` | `align` | `None` | `"left"` | `Different literal` |
 | `rich.columns.Columns.__init__` | `title` | `None` | `""` | `Different literal` |
+| `rich.console.ConsoleOptions.__init__` | `overflow` | `None` | `""` | `Different literal` |
+| `rich.console.ConsoleOptions.__init__` | `justify` | `None` | `""` | `Different literal` |
 | `rich.console.ConsoleOptions.update` | `width` | `NO_CHANGE` | `.None` | `Expression` |
 | `rich.console.ConsoleOptions.update` | `min_width` | `NO_CHANGE` | `.None` | `Expression` |
 | `rich.console.ConsoleOptions.update` | `max_width` | `NO_CHANGE` | `.None` | `Expression` |
@@ -37,6 +39,7 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.console.ConsoleOptions.update` | `height` | `NO_CHANGE` | `.None` | `Expression` |
 | `rich.console.PagerContext.__init__` | `pager` | `None` | `rich.pager.SystemPager {}` | `Expression` |
 | `rich.console.ScreenContext.update` | `style` | `None` | `""` | `Different literal` |
+| `rich.console.ConsoleThreadLocals.__init__` | `buffer` | `field(default_factory=list)` | `[]` | `Expression` |
 | `rich.console.Console.__init__` | `force_jupyter` | `None` | `false` | `Different literal` |
 | `rich.console.Console.__init__` | `width` | `None` | `std.u64.MAX` | `Expression` |
 | `rich.console.Console.__init__` | `height` | `None` | `std.u64.MAX` | `Expression` |
@@ -121,6 +124,8 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.progress.open` | `console` | `None` | `rich.console.default_console()` | `Expression` |
 | `rich.progress.open` | `refresh_per_second` | `10` | `10.0` | `Different literal` |
 | `rich.progress.RenderableColumn.__init__` | `renderable` | `''` | `—` | `Required in Blood` |
+| `rich.progress.Task.__init__` | `_lock` | `field(repr=False, default_factory=RLock)` | `—` | `No named parameter` |
+| `rich.progress.Task.__init__` | `fields` | `field(default_factory=dict)` | `Map.new()` | `Expression` |
 | `rich.progress.Progress.__init__` | `console` | `None` | `rich.console.default_console()` | `Expression` |
 | `rich.progress.Progress.__init__` | `refresh_per_second` | `10` | `10.0` | `Different literal` |
 | `rich.progress.Progress.track` | `completed` | `0` | `0.0` | `Different literal` |
@@ -214,6 +219,8 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.syntax.Syntax.from_path` | `theme` | `DEFAULT_THEME` | `"monokai"` | `Expression` |
 | `rich.syntax.Syntax.from_path` | `lexer` | `None` | `""` | `Different literal` |
 | `rich.syntax.Syntax.guess_lexer` | `code` | `None` | `""` | `Different literal` |
+| `rich.table.Column.__init__` | `_cells` | `field(default_factory=list)` | `[]` | `Expression` |
+| `rich.table.Row.__init__` | `style` | `None` | `""` | `Different literal` |
 | `rich.table.Table.__init__` | `title` | `None` | `""` | `Different literal` |
 | `rich.table.Table.__init__` | `caption` | `None` | `""` | `Different literal` |
 | `rich.table.Table.__init__` | `box` | `box.HEAVY_HEAD` | `.Some(rich.box.HEAVY_HEAD())` | `Expression` |
@@ -258,6 +265,9 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.traceback.install` | `locals_hide_sunder` | `None` | `false` | `Different literal` |
 | `rich.traceback.install` | `locals_overflow` | `None` | `""` | `Different literal` |
 | `rich.traceback.install` | `suppress` | `()` | `[]` | `Different literal` |
+| `rich.traceback.Stack.__init__` | `exceptions` | `field(default_factory=list)` | `[]` | `Expression` |
+| `rich.traceback.Stack.__init__` | `notes` | `field(default_factory=list)` | `[]` | `Expression` |
+| `rich.traceback.Stack.__init__` | `frames` | `field(default_factory=list)` | `[]` | `Expression` |
 | `rich.traceback.Traceback.__init__` | `trace` | `None` | `—` | `Required in Blood` |
 | `rich.traceback.Traceback.__init__` | `theme` | `None` | `"ansi_dark"` | `Different literal` |
 | `rich.traceback.Traceback.__init__` | `locals_max_length` | `LOCALS_MAX_LENGTH` | `10` | `Expression` |
