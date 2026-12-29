@@ -73,13 +73,31 @@ pub fn Text.stylize_before(mut t: Text, style: str, start: i64 = 0, end: Option<
     for span in old { t.spans.push(span.clone()) }
 }
 
-pub fn Text.append(mut t: Text, text: str, style: str = "") -> view Text from { t } {
-    let clean = rich.control.strip_control_codes(text)
-    if !style.is_empty() && !clean.is_empty() {
-        let start = t.len()
-        t.spans.push(Span { start, end: start + std.text.char_count(clean).to_i64(), style: style.clone() })
+pub trait TextPart {
+    fn append_part(value: Self, mut target: Text, style: str)
+}
+impl TextPart for str {
+    fn append_part(text: Self, mut t: Text, style: str) {
+        let clean = rich.control.strip_control_codes(text)
+        if !style.is_empty() && !clean.is_empty() {
+            let start = t.len()
+            t.spans.push(Span { start, end: start + std.text.char_count(clean).to_i64(), style: style.clone() })
+        }
+        t.plain.push(clean)
     }
-    t.plain.push(clean)
+}
+impl TextPart for Text {
+    fn append_part(value: Self, mut target: Text, style: str) {
+        let _ = target.append_text(value)
+    }
+}
+impl TextPart for (str,str) {
+    fn append_part(value: Self, mut target: Text, style: str) {
+        value.0.append_part(mut target,value.1)
+    }
+}
+pub fn Text.append<P: TextPart>(mut t: Text, text: P, style: str = "") -> view Text from { t } {
+    text.append_part(mut t,style)
     t
 }
 
@@ -206,9 +224,9 @@ pub fn Text.styled(text: str, style: str = "", justify: str = "", overflow: str 
     t
 }
 
-pub fn Text.assemble(parts: Vec<Text>, style: str = "", justify: str = "", overflow: str = "", no_wrap: Option<bool> = .None, end: str = "\n", tab_size: u64 = 8, meta: Map<str,str> = Map.new()) -> Text {
+pub fn Text.assemble<P: TextPart>(parts: Vec<P>, style: str = "", justify: str = "", overflow: str = "", no_wrap: Option<bool> = .None, end: str = "\n", tab_size: u64 = 8, meta: Map<str,str> = Map.new()) -> Text {
     let result = Text.new("",style,justify,overflow,no_wrap,end,tab_size)
-    for part in parts { result.append_text(part) }
+    for part in parts { result.append(part) }
     if !meta.is_empty() { result.apply_meta(meta,0,.None) }
     result
 }
@@ -345,7 +363,7 @@ pub fn Text.__eq__(t: Text, other: Text) -> bool {
     true
 }
 pub fn Text.__contains__(t: Text, other: str) -> bool { t.plain.contains(other) }
-pub fn Text.__add__(t: Text, other: Text) -> Text { let result = t.clone(); result.append_text(other); result }
+pub fn Text.__add__<P: TextPart>(t: Text, other: P) -> Text { let result = t.clone(); result.append(other); result }
 pub fn Text.__getitem__(t: Text, slice: i64) -> Text fails { NotFound } {
     let index = slice
     let offset = if index < 0 { t.len()+index } else { index }
@@ -425,4 +443,20 @@ test "append returns the receiver and copy_styles keeps prior spans" {
     assert text.plain == "Hi"
     assert text.spans.len() == 2
     assert text.spans[0].end == 2 && text.spans[1].end == 2
+}
+
+namespace rich.text
+test "text composition preserves nested spans and accepts pairs" {
+    let text = Text.new("A")
+    text.append(Text.new("B","red"))
+    let joined = text.__add__("C")
+    assert joined.plain == "ABC" && text.plain == "AB"
+    assert joined.spans.len() == 1 && joined.spans[0].style == "red"
+    assert joined.spans[0].start == 1 && joined.spans[0].end == 2
+    let pairs: Vec<(str,str)> = [("A","blue"),("中","red")]
+    let assembled = Text.assemble(pairs)
+    assert assembled.plain == "A中" && assembled.spans.len() == 2
+    assert assembled.spans[1].start == 1 && assembled.spans[1].end == 2
+    let strings: Vec<str> = ["A","B"]
+    assert Text.assemble(strings).plain == "AB"
 }

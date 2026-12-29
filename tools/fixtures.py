@@ -610,9 +610,130 @@ for event in [
         raise ValueError(f"Unexpectedly accepted handler {event}")
 end()
 import logging
+from unittest.mock import patch
 
+import rich.traceback as tb
 from rich.logging import RichHandler
 from rich.text import Text
+
+for scenario in [
+    "source",
+    "locals",
+    "pseudo",
+    "missing",
+    "suppressed",
+    "hidden",
+    "syntax",
+    "syntax_file",
+    "message",
+    "cause",
+    "group",
+]:
+    group("traceback " + scenario)
+    width = 22 if scenario == "message" else 52
+    filename = "<stdin>" if scenario == "pseudo" else "example.py"
+    source = ["def f():", "    return x", ""]
+    supplied = scenario in ("source", "locals", "suppressed")
+    stack = tb.Stack(exc_type="ValueError", exc_value="bad", notes=["check x"])
+    frame = tb.Frame(filename, 2, "parse")
+    lines.extend(
+        [
+            "    provide { std.sys.Host } {",
+            f'        let c = rich.console.Console.new(width: {width},color_system: "",highlight: false)',
+            '        let stack = rich.traceback.Stack { exc_type: "ValueError", exc_value: "bad", notes: ["check x"] }',
+        ]
+    )
+    if scenario not in ("syntax", "syntax_file", "message", "group"):
+        lines.append(
+            f'        let frame = rich.traceback.Frame {{ filename: {q(filename)}, lineno: 2, name: "parse" }}'
+        )
+    if supplied:
+        lines.append(f"        frame.source = {json.dumps(source)}")
+    if scenario in ("locals", "pseudo"):
+        frame.locals = {"x": 42}
+        lines.append('        frame.locals.insert("x",rich.pretty.traverse(42i64))')
+    if scenario == "message":
+        stack.exc_value = "bad value for the current operation"
+        stack.notes = ["check x before starting the next operation"]
+        lines.append(f"        stack.exc_value = {q(stack.exc_value)}")
+        lines.append(f"        stack.notes = [{q(stack.notes[0])}]")
+    elif scenario == "syntax_file":
+        supplied = True
+        stack.syntax_error = tb._SyntaxError(
+            offset=3,
+            filename=filename,
+            line="x = ",
+            lineno=1,
+            msg="invalid syntax",
+            notes=["check x"],
+        )
+        lines.append(
+            '        stack.syntax_error = .Some(rich.traceback._SyntaxError { offset: 3, filename: "example.py", source_available: true, line: "x = ", lineno: 1, msg: "invalid syntax", notes: ["check x"] })'
+        )
+    elif scenario == "syntax":
+        stack.syntax_error = tb._SyntaxError(
+            offset=3, filename="<stdin>", line="x = ", lineno=1, msg="invalid syntax"
+        )
+        lines.append(
+            '        stack.syntax_error = .Some(rich.traceback._SyntaxError { offset: 3, filename: "<stdin>", line: "x = ", lineno: 1, msg: "invalid syntax" })'
+        )
+    elif scenario == "group":
+        stack.is_group = True
+        stack.exceptions = [
+            tb.Trace(stacks=[tb.Stack(exc_type="KeyError", exc_value="x")])
+        ]
+        lines.append("        stack.is_group = true")
+        lines.append(
+            '        stack.exceptions.push(rich.traceback.Trace { stacks: [rich.traceback.Stack { exc_type: "KeyError", exc_value: "x" }] })'
+        )
+    else:
+        count = 7 if scenario == "hidden" else 1
+        stack.frames = [frame] * count
+        lines.append(
+            f"        for _ in 0..{count} {{ stack.frames.push(frame.clone()) }}"
+        )
+    stacks = [stack]
+    if scenario == "cause":
+        stack.is_cause = True
+        stacks.insert(0, tb.Stack(exc_type="Error", exc_value="failed"))
+        lines.append("        stack.is_cause = true")
+        lines.append(
+            '        let trace = rich.traceback.Trace { stacks: [rich.traceback.Stack { exc_type: "Error", exc_value: "failed" },stack] }'
+        )
+    else:
+        lines.append("        let trace = rich.traceback.Trace { stacks: [stack] }")
+    suppress = ["example.py"] if scenario == "suppressed" else []
+    report = tb.Traceback(
+        tb.Trace(stacks=stacks), code_width=16, show_locals=True, max_frames=4
+    )
+    report.suppress = suppress
+    console = Console(width=width, highlight=False, color_system=None)
+    with (
+        patch(
+            "rich.traceback.os.path.exists",
+            side_effect=lambda path, supplied=supplied, filename=filename: (
+                supplied and str(path) == filename
+            ),
+        ),
+        patch(
+            "rich.traceback.linecache.getlines",
+            return_value="\n".join(source).splitlines(keepends=True)
+            if supplied
+            else [],
+        ),
+        console.capture() as capture,
+    ):
+        console.print(report)
+    lines.extend(
+        [
+            f"        let report = rich.traceback.Traceback.new(trace,code_width: .Some(16), show_locals: true,max_frames: 4,suppress: {json.dumps(suppress)})",
+            "        c.begin_capture()",
+            "        c.print(report)?",
+            f"        assert c.end_capture() == {q(capture.get())}",
+            "    }",
+        ]
+    )
+    end()
 
 group("log record types, timestamps and percent conversions")
 record = logging.LogRecord("app.ui", 30, "/tmp/.env", 42, "café 100%", (), None)

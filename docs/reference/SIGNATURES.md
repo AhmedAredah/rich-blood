@@ -2,11 +2,11 @@
 
 This comparison includes inherited Rich callables. It maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.
 
-- Different count — 25
+- Different count — 27
 - Field access — 31
 - No function — 4
 - Same names — 713
-- Same names with labeled options — 63
+- Same names with labeled options — 61
 
 | Callable | Python parameters | Blood parameters | Review |
 |---|---|---|---|
@@ -116,12 +116,12 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.syntax.Syntax.lexer` | — | — | Field access |
 | `rich.table.Column.copy` | — | — | No function |
 | `rich.table.Column.cells` | — | — | Field access |
-| `rich.table.Table.__init__` | `headers`, `title`, `caption`, `width`, `min_width`, `box`, `safe_box`, `padding`, `collapse_padding`, `pad_edge`, `expand`, `show_header`, `show_footer`, `show_edge`, `show_lines`, `leading`, `style`, `row_styles`, `header_style`, `footer_style`, `border_style`, `title_style`, `caption_style`, `title_justify`, `caption_justify`, `highlight` | `headers`, `title`, `caption`, `width`, `min_width`, `box`, `safe_box`, `padding`, `collapse_padding`, `pad_edge`, `expand`, `show_header`, `show_footer`, `show_edge`, `show_lines`, `leading`, `style`, `row_styles`, `header_style`, `footer_style`, `border_style`, `title_style`, `caption_style`, `title_justify`, `caption_justify`, `highlight` | Same names with labeled options |
+| `rich.table.Table.__init__` | `headers`, `title`, `caption`, `width`, `min_width`, `box`, `safe_box`, `padding`, `collapse_padding`, `pad_edge`, `expand`, `show_header`, `show_footer`, `show_edge`, `show_lines`, `leading`, `style`, `row_styles`, `header_style`, `footer_style`, `border_style`, `title_style`, `caption_style`, `title_justify`, `caption_justify`, `highlight` | `headers`, `title`, `caption`, `width`, `min_width`, `box`, `safe_box`, `padding`, `collapse_padding`, `pad_edge`, `expand`, `show_header`, `show_footer`, `show_edge`, `show_lines`, `leading`, `style`, `row_styles`, `header_style`, `footer_style`, `border_style`, `title_style`, `caption_style`, `title_justify`, `caption_justify`, `highlight`, `styled_title`, `styled_caption` | Different count |
 | `rich.table.Table.expand` | — | — | Field access |
 | `rich.table.Table.expand` | `expand` | — | Field access |
 | `rich.table.Table.padding` | — | — | Field access |
 | `rich.table.Table.padding` | `padding` | — | Field access |
-| `rich.table.Table.add_column` | `header`, `footer`, `header_style`, `highlight`, `footer_style`, `style`, `justify`, `vertical`, `overflow`, `width`, `min_width`, `max_width`, `ratio`, `no_wrap` | `header`, `footer`, `header_style`, `highlight`, `footer_style`, `style`, `justify`, `vertical`, `overflow`, `width`, `min_width`, `max_width`, `ratio`, `no_wrap` | Same names with labeled options |
+| `rich.table.Table.add_column` | `header`, `footer`, `header_style`, `highlight`, `footer_style`, `style`, `justify`, `vertical`, `overflow`, `width`, `min_width`, `max_width`, `ratio`, `no_wrap` | `header`, `footer`, `header_style`, `highlight`, `footer_style`, `style`, `justify`, `vertical`, `overflow`, `width`, `min_width`, `max_width`, `ratio`, `no_wrap`, `styled_header`, `styled_footer` | Different count |
 | `rich.table.Table.add_row` | `renderables`, `style`, `end_section` | `renderables`, `style`, `end_section` | Same names with labeled options |
 | `rich.text.Text.plain` | — | — | Field access |
 | `rich.text.Text.spans` | — | — | Field access |

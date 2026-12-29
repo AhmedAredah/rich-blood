@@ -1,0 +1,100 @@
+"""Enforce the reviewed Blood mappings independently of the generated reports."""
+
+# Alias and type-variable declarations are represented by concrete parameter
+# types, traits or generic constraints at use sites. See docs/COMPATIBILITY.md.
+TYPE_NAMES = {
+    "rich.console.HighlighterType",
+    "rich.console.RenderableType",
+    "rich.console.RenderResult",
+    "rich.containers.T",
+    "rich.padding.PaddingDimensions",
+    "rich.progress.ProgressType",
+    "rich.progress.GetTimeCallable",
+    "rich.prompt.PromptType",
+    "rich.prompt.DefaultType",
+    "rich.repr.T",
+    "rich.repr.Result",
+    "rich.style.StyleType",
+    "rich.syntax.TokenType",
+    "rich.syntax.SyntaxPosition",
+    "rich.text.TextType",
+    "rich.text.GetStyleCallable",
+    "rich.tree.GuideType",
+}
+COPY_METHODS = {
+    "rich.console.ConsoleOptions.copy": "clone",
+    "rich.text.Text.copy": "clone",
+    "rich.style.Style.copy": "duplicate",
+    "rich.table.Column.copy": "duplicate",
+}
+
+
+# The compiler supplies clone. Check the handwritten replacements by name.
+def check_names(missing, declared, inherited_missing):
+    errors = sorted(missing - TYPE_NAMES - COPY_METHODS.keys())
+    for source, target in COPY_METHODS.items():
+        replacement = source.rsplit(".", 1)[0] + "." + target
+        if source in missing and target != "clone" and replacement not in declared:
+            errors.append(replacement)
+    if errors or inherited_missing:
+        raise SystemExit(
+            f"Unmapped public names {errors}, inherited gaps {inherited_missing}"
+        )
+
+
+# Python descriptors, decorators and frame introspection supply these implicitly.
+OMITTED = {
+    "rich.reconfigure": {"args", "kwargs"},
+    "rich.repr.auto": {"cls"},
+    "rich.repr.rich_repr": {"cls"},
+    "rich.syntax.PaddingProperty.__get__": {"objtype"},
+    "rich.traceback.Traceback.extract": {"_visited_exceptions"},
+}
+REQUIRED = {
+    ("rich.live.Live.__init__", "renderable"),
+    ("rich.progress.RenderableColumn.__init__", "renderable"),
+    ("rich.traceback.Traceback.__init__", "trace"),
+}
+EXTRA = {
+    "rich.inspect": {"attributes", "method_names", "doc"},
+    "rich.console.group": {"renderables"},
+    "rich.console.Console.print_exception": {"traceback"},
+    "rich.console.Console.log": {"frames"},
+    "rich.panel.Panel.__init__": {"styled_title", "styled_subtitle"},
+    "rich.panel.Panel.fit": {"styled_title", "styled_subtitle"},
+    "rich.repr.auto": {"name", "object", "angular"},
+    "rich.repr.rich_repr": {"name", "args", "angular"},
+    "rich.table.Table.__init__": {"styled_title", "styled_caption"},
+    "rich.table.Table.add_column": {"styled_header", "styled_footer"},
+    **{
+        f"rich.prompt.{kind}.{method}": {"default"}
+        for kind in ("PromptBase", "Prompt", "Confirm", "IntPrompt", "FloatPrompt")
+        for method in ("ask", "__call__")
+    },
+}
+
+
+def check_parameters(name, expected, actual, status, console_settings):
+    if status == "Field access" or (status == "No function" and name in COPY_METHODS):
+        return
+    if name == "rich.reconfigure":
+        if actual != console_settings:
+            raise SystemExit("reconfigure must expose the complete console settings")
+        return
+    allowed = EXTRA.get(name, set())
+    shared = [key for key in expected if key in actual]
+    ordered = [key for key in actual if key in expected]
+    if (
+        status == "No function"
+        or set(expected) - set(actual) - OMITTED.get(name, set())
+        or set(actual) - set(expected) - allowed
+        or shared != ordered
+    ):
+        raise SystemExit(f"Unreviewed signature for {name}: {expected} -> {actual}")
+
+
+def check_default(name, key, status):
+    if status == "No named parameter" and key not in OMITTED.get(name, set()):
+        raise SystemExit(f"Missing default parameter {name}.{key}")
+    if status == "Required in Blood" and (name, key) not in REQUIRED:
+        raise SystemExit(f"Optional parameter became required: {name}.{key}")

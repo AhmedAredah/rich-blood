@@ -43,6 +43,8 @@ Use `?` to propagate the export failures. Unknown names raise `NotFound` and mal
 
 Python aliases such as `StyleType`, `RenderableType`, `TextType` and `PaddingDimensions` describe unions. Blood has no transparent type aliases. The native API accepts concrete values, generics or tagged variants according to the operation. Fixed sets of strings such as `AlignMethod` use refinements. Callback types are written as function types. Generic variables such as `T`, `DefaultType` and `ProgressType` are declared on their functions and structures. The `copy` restriction also applies to `ConsoleOptions`, `Style` and `Column`.
 
+For styled column headings and footers, pass `styled_header` and `styled_footer` to `Table.add_column` or `Column.new`. Use `Table.from_columns` for a vector of configured columns and `Column.from_text` for a styled heading. Use `styled_title` and `styled_caption` for literal table labels. These options keep the string and empty-vector defaults on the regular constructors, which Blood cannot infer for generic arguments.
+
 For homogeneous rows, pass panels containing strings, styled text or tables directly. Pretty values preserve their formatting options in a cell. For mixed table rows, pass a `Vec<rich.table.Cell>` with variants such as `.Raw("key")`, `.Text(value)`, `.Panel(panel)` and `.Grid(inner_table)`. Uniform rows accept a slice of the underlying type. The console evaluates these cells at the available width. The typed `RichCast<R>` protocol expresses a conversion to a statically known type. Use the render protocol derive for chains of these conversions.
 
 [Internal module coverage](reference/INTERNAL.md) lists implementation modules separately. The generated Unicode tables are packed into lookup functions, one per version and data kind. The `windll` objects used by ctypes are replaced by an optional Blood service.
@@ -61,7 +63,7 @@ Progress columns expose `get_table_column`, `render` and a mutable `__call__` th
 
 `Progress.open` and `wrap_file` return an owning reader. Inspect the task on `reader.progress`. Byte reads, line reads and seeks update the byte position. Use `read_text()` to decode the remaining bytes. The reader, `Syntax.from_path` and `Theme.read` share support for UTF-8, UTF-8 with a signature, UTF-16, UTF-32, ASCII, Latin-1 and Windows-1252. Use an explicit `-le` or `-be` suffix for UTF-16 and UTF-32 files without a byte order mark. This reader reopens its path for positional reads, so replacing a file during a read can change the source. It does not implement the full Python codec registry or text stream buffering.
 
-`Console.print_exception` needs a structured traceback as its first argument. Supply frames to `Traceback.from_exception`, or construct a `Trace` for an exception chain or group. Local variables are explicit pretty-print nodes. The Python extractor's private set of visited exception objects has no counterpart in an owned tree of frames. Frame source context and themes still require output comparisons.
+`Console.print_exception` needs a structured traceback as its first argument. Supply frames to `Traceback.from_exception`, or construct a `Trace` for an exception chain or group. Local variables are explicit pretty-print nodes. The Python extractor's private set of visited exception objects has no counterpart in an owned tree of frames. The theme is selected by name. Token colors may differ where the Blood and Python lexers disagree.
 
 ## Live output and context managers
 
@@ -85,6 +87,8 @@ A `rich.json.DataGraph` holds an indexed collection of nodes. Use `.Value` for s
 The standard `JSON.new`, `JSON.from_data` and print paths accept the same options. As with a decoded Python dictionary of ordinary string keys and JSON values, these inputs never require a custom fallback or cycle detection. Blood cannot specialize a generic implementation for an arbitrary type implementing `std.Json` alongside a separate graph implementation, so the graph method is explicit.
 
 ## Text mutation and internal utilities
+
+`Text.append` and `Text.__add__` accept strings or styled text. Apply styling to the text object before appending it. Blood requires one failure signature across the generic implementations. The string append path is infallible, so a separate style on an existing text object is ignored instead of raising Python's `ValueError`. `Text.assemble` accepts vectors of strings, text objects or pairs of strings containing the text and style. For mixed parts, build the result with successive calls to `append`.
 
 `Text.append`, `append_text` and `append_tokens` return a borrowed view of the updated text. Use `set_plain` for Rich's property setter behavior, including control stripping and span trimming. A direct assignment to the public field cannot invoke a setter in Blood.
 
@@ -110,7 +114,7 @@ let output = console.capture_with({ mut target: rich.console.Console =>
 
 ## Traceback input
 
-Supply the whole source file as a vector of lines in `Frame.source` for contextual rendering. Line numbers start at one. If the file is unavailable, provide the current statement as `Frame.line`. The formatter uses the configured context radius, theme, code width and wrapping policy. It never opens an arbitrary path while rendering.
+For contextual rendering, split the source at each newline and preserve any final empty part in `Frame.source`. Supply `last_instruction` as a pair of (line, column) positions for error underlining. Columns begin at zero. A synthetic filename such as `<stdin>` shows the function and any supplied locals without a source panel. To include a known syntax error file in the panel header, set `_SyntaxError.source_available` to true. Line numbers start at one. If the file is unavailable, provide the current statement as `Frame.line`. The formatter uses the configured context radius, theme, code width and wrapping policy. It never opens an arbitrary path while rendering.
 
 ## Rendering overrides
 

@@ -6,6 +6,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
+from contract import check_default, check_parameters
 from inheritance import expanded_contract
 
 root = Path(__file__).resolve().parents[1]
@@ -54,6 +55,7 @@ def compare_defaults(name, params, native_values):
                 )
             except (SyntaxError, ValueError):
                 status = "Expression"
+        check_default(name, key, status)
         default_counts[status] += 1
         if status != "Matching literal":
             row = (name, key, expected, raw or "—", status)
@@ -213,6 +215,9 @@ for mod, entries in expanded_contract(contract).items():
                 status = "Different names or order"
             else:
                 status = "Different count"
+        check_parameters(
+            name, names, args, status, structs["rich.console.ConsoleSettings"]
+        )
         compare_defaults(
             name, params, {**defaults.get(key, {}), **option_defaults.get(key, {})}
         )

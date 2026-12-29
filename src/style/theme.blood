@@ -24,30 +24,92 @@ pub fn Theme.config(t: Theme) -> str {
     "[styles]\n$body"
 }
 
-pub fn Theme.from_file(config_file: str, source: str = "", inherit: bool = true) -> Theme fails { rich.errors.StyleSyntaxError } {
-    let styles: Map<str,str> = Map.new()
-    let active = false
-    let found = false
-    for line in config_file.split("\n") {
-        let row = line.trim()
-        if row.starts_with("[") {
-            if !row.ends_with("]") { fail rich.errors.StyleSyntaxError { message: "Invalid section $row" } }
-            active = row == "[styles]"
-            if active && found { fail rich.errors.StyleSyntaxError { message: "Duplicate section [styles]" } }
-            if active { found = true }
+// Resolve ConfigParser's basic interpolation against the merged defaults and
+// section, with the same maximum recursion depth as the Python parser.
+priv fn interpolate(value: str, fields: Map<str,str>, depth: u64, mut remaining: u64) -> str fails { rich.errors.StyleSyntaxError } {
+    if depth > 10 && value.contains("%") { fail rich.errors.StyleSyntaxError { message: "Interpolation depth exceeded" } }
+    if remaining == 0 { fail rich.errors.StyleSyntaxError { message: "Theme expansion too large" } }
+    remaining -= 1
+    let result = ""
+    let start: u64 = 0
+    while start < value.len() {
+        let offset = value[start..value.len()].find("%") ?? (value.len()-start)
+        if offset > remaining { fail rich.errors.StyleSyntaxError { message: "Theme expansion too large" } }
+        remaining -= offset
+        result.push(value[start..start+offset])
+        start += offset
+        if start == value.len() { break }
+        start += 1
+        if start < value.len() && value.byte(start) == 37 {
+            if remaining == 0 { fail rich.errors.StyleSyntaxError { message: "Theme expansion too large" } }
+            remaining -= 1
+            result.push("%")
+            start += 1
             continue
         }
-        if !active || row.is_empty() || row.starts_with("#") || row.starts_with(";") { continue }
-        let pos = row.find("=") ?? (row.find(":") ?? row.len())
-        if pos == row.len() { fail rich.errors.StyleSyntaxError { message: if source.is_empty() { row.clone() } else { "$source: $row" } } }
-        let name = std.text.ascii_lower_str(row[0..pos].clone().trim())
-        let value = row[pos+1..row.len()].clone().trim()
-        if name.is_empty() || styles.contains(name) {
-            fail rich.errors.StyleSyntaxError { message: "Invalid or duplicate style '$name'" }
-        }
-        styles.insert(move name,move value)
+        if start == value.len() || value.byte(start) != 40 { fail rich.errors.StyleSyntaxError { message: "Invalid interpolation in $value" } }
+        start += 1
+        let end = start+(value[start..value.len()].find(")") ?? (value.len()-start))
+        if end == start || end+1 >= value.len() || value.byte(end+1) != 115 { fail rich.errors.StyleSyntaxError { message: "Invalid interpolation in $value" } }
+        let name = std.text.lower(value[start..end].clone())
+        let .Some(raw) = fields.lookup(name) else { fail rich.errors.StyleSyntaxError { message: "Missing theme option $name" } }
+        result.push(interpolate(raw,fields,depth+1,mut remaining)?)
+        start = end+2
     }
-    if !found { fail rich.errors.StyleSyntaxError { message: "Missing [styles] section" } }
+    result
+}
+
+pub fn Theme.from_file(config_file: str, source: str = "", inherit: bool = true) -> Theme fails { rich.errors.StyleSyntaxError } {
+    let defaults: Map<str,str> = Map.new()
+    let styles: Map<str,str> = Map.new()
+    let sections: Map<str,bool> = Map.new()
+    let seen: Map<str,bool> = Map.new()
+    let section = ""
+    let previous = ""
+    let indent: u64 = 0
+    for line in config_file.split("\n") {
+        let row = line.trim()
+        if row.is_empty() || row.starts_with("#") || row.starts_with(";") { continue }
+        let padding = line.len()-std.text.trim_start(line).len()
+        if !previous.is_empty() && padding > indent {
+            if section == "styles" || section == "DEFAULT" {
+                let value = if section == "styles" { styles.lookup(previous) ?? "" } else { defaults.lookup(previous) ?? "" }
+                value.push("\n")
+                value.push(row)
+                if section == "styles" { styles.insert(previous.clone(),move value) }
+                else { defaults.insert(previous.clone(),move value) }
+            }
+            continue
+        }
+        if row.starts_with("[") && (row.rfind("]") ?? 0) > 1 {
+            let end = row.rfind("]") ?? row.len()
+            section = row[1..end].clone()
+            if sections.contains(section) && section != "DEFAULT" { fail rich.errors.StyleSyntaxError { message: "Duplicate section $row" } }
+            sections.insert(section.clone(),true)
+            previous = ""
+            seen = Map.new()
+            continue
+        }
+        let pos = std.num.min(row.find("=") ?? row.len(),row.find(":") ?? row.len())
+        if section.is_empty() || pos == row.len() { fail rich.errors.StyleSyntaxError { message: if source.is_empty() { row.clone() } else { "$source: $row" } } }
+        let name = std.text.lower(row[0..pos].clone().trim())
+        if name.is_empty() || seen.contains(name) || (section == "DEFAULT" && defaults.contains(name)) {
+            fail rich.errors.StyleSyntaxError { message: "Invalid or duplicate theme option $name" }
+        }
+        previous = name.clone()
+        indent = padding
+        seen.insert(name.clone(),true)
+        let value = row[pos+1..row.len()].clone().trim()
+        if section == "styles" { styles.insert(move name,move value) }
+        else if section == "DEFAULT" { defaults.insert(move name,move value) }
+    }
+    if !sections.contains("styles") { fail rich.errors.StyleSyntaxError { message: "Missing [styles] section" } }
+    for key in styles.keys() { defaults.insert(key.clone(),styles.lookup(key) ?? "") }
+    let remaining = rich.console.MAX_FORMAT_EXPANSION
+    for key in defaults.keys() {
+        let raw = defaults.lookup(key) ?? ""
+        styles.insert(key.clone(),interpolate(raw,defaults,1,mut remaining)?)
+    }
     Theme.new(styles,inherit)?
 }
 
@@ -124,4 +186,27 @@ test "constructor and config validate and normalize styles" {
     assert (try Theme.new(styles,false)).is_err()
     assert (try Theme.from_file("[other]\nkey = blue")).is_err()
     assert (try Theme.from_file("[styles]\nkey = blue\nKey = red")).is_err()
+}
+
+test "theme defaults interpolate using section overrides and continuation lines" {
+    let config = "[DEFAULT]\nbase = red\naccent = %(base)s underline\n[styles]\nbase = blue\nstrong = bold\n    %(accent)s\nurl: link https://example.org/?x=y"
+    let theme = Theme.from_file(config,"",false)?
+    assert theme.styles.lookup("strong") == .Some("bold underline blue")
+    assert theme.styles.lookup("accent") == .Some("underline blue")
+    assert theme.styles.lookup("url") == .Some("link https://example.org/?x=y")
+    assert (try Theme.from_file("[styles]\na = %(b)s\nb = %(a)s")).is_err()
+    assert (try Theme.from_file("[styles]\na = %(missing)s")).is_err()
+    assert (try Theme.from_file("orphan=red\n[styles]\na=red")).is_err()
+}
+
+test "theme interpolation permits ten references before a literal" {
+    let config = "[styles]\nbase = red"
+    let last = "base"
+    for i in 0..10 {
+        config.push("\ncolor$i = %($last)s")
+        last = "color$i"
+    }
+    assert Theme.from_file(config,"",false)?.styles.lookup("color9") == .Some("red")
+    config.push("\nover = %(color9)s")
+    assert (try Theme.from_file(config,"",false)).is_err()
 }

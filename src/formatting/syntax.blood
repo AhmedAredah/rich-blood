@@ -20,6 +20,7 @@ pub struct Syntax {
     pub background_color: str = ""
     pub indent_guides: bool = false
     pub padding: Vec<u64> = [0]
+    pub last_source_line: Option<u64> = .None
     pub ranges: Vec<(str,(u64,u64),(u64,u64),bool)> = []
 }
 pub struct SyntaxOptions {
@@ -319,7 +320,7 @@ priv fn gutter_styles(theme: SyntaxTheme, console: rich.console.Console, base: s
 
 priv fn number_width(value: Syntax) -> u64 {
     if !value.line_numbers { return 0 }
-    let last = value.start_line + value.code.split("\n").len()-1
+    let last = value.last_source_line ?? (value.start_line + value.code.split("\n").len()-1)
     "$last".len() + NUMBERS_COLUMN_DEFAULT_PADDING
 }
 

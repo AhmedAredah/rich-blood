@@ -32,6 +32,8 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.Marku
 
 ## Review workflow
 
+The API checks enforce the mappings in [tools/contract.py](tools/contract.py). A missing public or inherited declaration, reordered shared parameters, or a new required argument fails verification even after regenerating the reports. Document unavoidable language differences in [the interface mapping](docs/COMPATIBILITY.md) and test the corresponding Blood usage.
+
 Run `python tools/review.py` and `python tools/signatures.py` to update the [declared name](docs/reference/REVIEW.md), [inherited name](docs/reference/INHERITED.md) and [parameter](docs/reference/SIGNATURES.md) comparisons, including the [default-value review](docs/reference/DEFAULTS.md). Regenerate Python reference cases with `python tools/fixtures.py`, `python tools/renderer_fixtures.py` and `python tools/export_fixtures.py`. Run `blood test` to check native behavior against the committed fixtures. Run `python tools/consumer.py` to build and compare the sample application.
 
 ## Command-line tools

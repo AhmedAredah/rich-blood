@@ -1488,6 +1488,164 @@ test "reference event metadata literals" {
     assert (try rich.markup.render("[@click=a(3,4))]x[/]")).is_err()
 }
 
+test "reference traceback source" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 52,color_system: "",highlight: false)
+        let stack = rich.traceback.Stack { exc_type: "ValueError", exc_value: "bad", notes: ["check x"] }
+        let frame = rich.traceback.Frame { filename: "example.py", lineno: 2, name: "parse" }
+        frame.source = ["def f():", "    return x", ""]
+        for _ in 0..1 { stack.frames.push(frame.clone()) }
+        let trace = rich.traceback.Trace { stacks: [stack] }
+        let report = rich.traceback.Traceback.new(trace,code_width: .Some(16), show_locals: true,max_frames: 4,suppress: [])
+        c.begin_capture()
+        c.print(report)?
+        assert c.end_capture() == "╭─────── Traceback (most recent call last) ────────╮\n│ example.py:2 in parse                            │\n│                                                  │\n│   1 def f():                                     │\n│ ❱ 2 │   return x                                 │\n│   3                                              │\n╰──────────────────────────────────────────────────╯\nValueError: bad\n[NOTE] check x\n"
+    }
+}
+
+test "reference traceback locals" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 52,color_system: "",highlight: false)
+        let stack = rich.traceback.Stack { exc_type: "ValueError", exc_value: "bad", notes: ["check x"] }
+        let frame = rich.traceback.Frame { filename: "example.py", lineno: 2, name: "parse" }
+        frame.source = ["def f():", "    return x", ""]
+        frame.locals.insert("x",rich.pretty.traverse(42i64))
+        for _ in 0..1 { stack.frames.push(frame.clone()) }
+        let trace = rich.traceback.Trace { stacks: [stack] }
+        let report = rich.traceback.Traceback.new(trace,code_width: .Some(16), show_locals: true,max_frames: 4,suppress: [])
+        c.begin_capture()
+        c.print(report)?
+        assert c.end_capture() == "╭─────── Traceback (most recent call last) ────────╮\n│ example.py:2 in parse                            │\n│                                                  │\n│   1 def f():         ╭─ locals ─╮                │\n│ ❱ 2 │   return x     │ x = 42   │                │\n│   3                  ╰──────────╯                │\n╰──────────────────────────────────────────────────╯\nValueError: bad\n[NOTE] check x\n"
+    }
+}
+
+test "reference traceback pseudo" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 52,color_system: "",highlight: false)
+        let stack = rich.traceback.Stack { exc_type: "ValueError", exc_value: "bad", notes: ["check x"] }
+        let frame = rich.traceback.Frame { filename: "<stdin>", lineno: 2, name: "parse" }
+        frame.locals.insert("x",rich.pretty.traverse(42i64))
+        for _ in 0..1 { stack.frames.push(frame.clone()) }
+        let trace = rich.traceback.Trace { stacks: [stack] }
+        let report = rich.traceback.Traceback.new(trace,code_width: .Some(16), show_locals: true,max_frames: 4,suppress: [])
+        c.begin_capture()
+        c.print(report)?
+        assert c.end_capture() == "╭─────── Traceback (most recent call last) ────────╮\n│ in parse:2                                       │\n│ ╭─ locals ─╮                                     │\n│ │ x = 42   │                                     │\n│ ╰──────────╯                                     │\n╰──────────────────────────────────────────────────╯\nValueError: bad\n[NOTE] check x\n"
+    }
+}
+
+test "reference traceback missing" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 52,color_system: "",highlight: false)
+        let stack = rich.traceback.Stack { exc_type: "ValueError", exc_value: "bad", notes: ["check x"] }
+        let frame = rich.traceback.Frame { filename: "example.py", lineno: 2, name: "parse" }
+        for _ in 0..1 { stack.frames.push(frame.clone()) }
+        let trace = rich.traceback.Trace { stacks: [stack] }
+        let report = rich.traceback.Traceback.new(trace,code_width: .Some(16), show_locals: true,max_frames: 4,suppress: [])
+        c.begin_capture()
+        c.print(report)?
+        assert c.end_capture() == "╭─────── Traceback (most recent call last) ────────╮\n│ in parse:2                                       │\n╰──────────────────────────────────────────────────╯\nValueError: bad\n[NOTE] check x\n"
+    }
+}
+
+test "reference traceback suppressed" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 52,color_system: "",highlight: false)
+        let stack = rich.traceback.Stack { exc_type: "ValueError", exc_value: "bad", notes: ["check x"] }
+        let frame = rich.traceback.Frame { filename: "example.py", lineno: 2, name: "parse" }
+        frame.source = ["def f():", "    return x", ""]
+        for _ in 0..1 { stack.frames.push(frame.clone()) }
+        let trace = rich.traceback.Trace { stacks: [stack] }
+        let report = rich.traceback.Traceback.new(trace,code_width: .Some(16), show_locals: true,max_frames: 4,suppress: ["example.py"])
+        c.begin_capture()
+        c.print(report)?
+        assert c.end_capture() == "╭─────── Traceback (most recent call last) ────────╮\n│ example.py:2 in parse                            │\n╰──────────────────────────────────────────────────╯\nValueError: bad\n[NOTE] check x\n"
+    }
+}
+
+test "reference traceback hidden" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 52,color_system: "",highlight: false)
+        let stack = rich.traceback.Stack { exc_type: "ValueError", exc_value: "bad", notes: ["check x"] }
+        let frame = rich.traceback.Frame { filename: "example.py", lineno: 2, name: "parse" }
+        for _ in 0..7 { stack.frames.push(frame.clone()) }
+        let trace = rich.traceback.Trace { stacks: [stack] }
+        let report = rich.traceback.Traceback.new(trace,code_width: .Some(16), show_locals: true,max_frames: 4,suppress: [])
+        c.begin_capture()
+        c.print(report)?
+        assert c.end_capture() == "╭─────── Traceback (most recent call last) ────────╮\n│ in parse:2                                       │\n│                                                  │\n│ in parse:2                                       │\n│                                                  │\n│             ... 3 frames hidden ...              │\n│                                                  │\n│ in parse:2                                       │\n│                                                  │\n│ in parse:2                                       │\n╰──────────────────────────────────────────────────╯\nValueError: bad\n[NOTE] check x\n"
+    }
+}
+
+test "reference traceback syntax" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 52,color_system: "",highlight: false)
+        let stack = rich.traceback.Stack { exc_type: "ValueError", exc_value: "bad", notes: ["check x"] }
+        stack.syntax_error = .Some(rich.traceback._SyntaxError { offset: 3, filename: "<stdin>", line: "x = ", lineno: 1, msg: "invalid syntax" })
+        let trace = rich.traceback.Trace { stacks: [stack] }
+        let report = rich.traceback.Traceback.new(trace,code_width: .Some(16), show_locals: true,max_frames: 4,suppress: [])
+        c.begin_capture()
+        c.print(report)?
+        assert c.end_capture() == "╭──────────────────────────────────────────────────╮\n│ x =                                              │\n│   ▲                                              │\n╰──────────────────────────────────────────────────╯\nValueError: invalid syntax\n[NOTE] check x\n"
+    }
+}
+
+test "reference traceback syntax_file" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 52,color_system: "",highlight: false)
+        let stack = rich.traceback.Stack { exc_type: "ValueError", exc_value: "bad", notes: ["check x"] }
+        stack.syntax_error = .Some(rich.traceback._SyntaxError { offset: 3, filename: "example.py", source_available: true, line: "x = ", lineno: 1, msg: "invalid syntax", notes: ["check x"] })
+        let trace = rich.traceback.Trace { stacks: [stack] }
+        let report = rich.traceback.Traceback.new(trace,code_width: .Some(16), show_locals: true,max_frames: 4,suppress: [])
+        c.begin_capture()
+        c.print(report)?
+        assert c.end_capture() == "╭──────────────────────────────────────────────────╮\n│  example.py:1                                    │\n│ x =                                              │\n│   ▲                                              │\n╰──────────────────────────────────────────────────╯\nValueError: invalid syntax\n[NOTE] check x\n"
+    }
+}
+
+test "reference traceback message" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 22,color_system: "",highlight: false)
+        let stack = rich.traceback.Stack { exc_type: "ValueError", exc_value: "bad", notes: ["check x"] }
+        stack.exc_value = "bad value for the current operation"
+        stack.notes = ["check x before starting the next operation"]
+        let trace = rich.traceback.Trace { stacks: [stack] }
+        let report = rich.traceback.Traceback.new(trace,code_width: .Some(16), show_locals: true,max_frames: 4,suppress: [])
+        c.begin_capture()
+        c.print(report)?
+        assert c.end_capture() == "ValueError: bad value \nfor the current \noperation\n[NOTE] check x before \nstarting the next \noperation\n"
+    }
+}
+
+test "reference traceback cause" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 52,color_system: "",highlight: false)
+        let stack = rich.traceback.Stack { exc_type: "ValueError", exc_value: "bad", notes: ["check x"] }
+        let frame = rich.traceback.Frame { filename: "example.py", lineno: 2, name: "parse" }
+        for _ in 0..1 { stack.frames.push(frame.clone()) }
+        stack.is_cause = true
+        let trace = rich.traceback.Trace { stacks: [rich.traceback.Stack { exc_type: "Error", exc_value: "failed" },stack] }
+        let report = rich.traceback.Traceback.new(trace,code_width: .Some(16), show_locals: true,max_frames: 4,suppress: [])
+        c.begin_capture()
+        c.print(report)?
+        assert c.end_capture() == "╭─────── Traceback (most recent call last) ────────╮\n│ in parse:2                                       │\n╰──────────────────────────────────────────────────╯\nValueError: bad\n[NOTE] check x\n\nThe above exception was the direct cause of the \nfollowing exception:\n\nError: failed\n"
+    }
+}
+
+test "reference traceback group" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 52,color_system: "",highlight: false)
+        let stack = rich.traceback.Stack { exc_type: "ValueError", exc_value: "bad", notes: ["check x"] }
+        stack.is_group = true
+        stack.exceptions.push(rich.traceback.Trace { stacks: [rich.traceback.Stack { exc_type: "KeyError", exc_value: "x" }] })
+        let trace = rich.traceback.Trace { stacks: [stack] }
+        let report = rich.traceback.Traceback.new(trace,code_width: .Some(16), show_locals: true,max_frames: 4,suppress: [])
+        c.begin_capture()
+        c.print(report)?
+        assert c.end_capture() == "ValueError: bad\n[NOTE] check x\n\n╭──────────────── Sub-exception #1 ────────────────╮\n│ KeyError: x                                      │\n╰──────────────────────────────────────────────────╯\n"
+    }
+}
+
 test "reference log record types, timestamps and percent conversions" {
     let extras: Map<str,str> = Map.new()
     extras.insert("request-id","abc")

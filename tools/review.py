@@ -4,6 +4,7 @@ import json
 import re
 from pathlib import Path
 
+from contract import check_names
 from inheritance import inherited_members
 
 root = Path(__file__).resolve().parents[1]
@@ -126,3 +127,15 @@ for cls, members in inherited_members(api).items():
     "\n".join(report) + "\n", encoding="utf-8", newline="\n"
 )
 print("Inherited name review", total - gaps, "matched,", gaps, "unmatched")
+
+
+check_names(
+    {
+        module + "." + key
+        for module, row in result.items()
+        if not module.startswith("rich._")
+        for key in row["needs_review"]
+    },
+    declared,
+    gaps,
+)

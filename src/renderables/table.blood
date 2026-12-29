@@ -89,6 +89,7 @@ pub struct Column {
     pub header: str = ""
     pub styled_header: Option<rich.text.Text> = .None
     pub footer: str = ""
+    pub styled_footer: Option<rich.text.Text> = .None
     pub header_style: str = ""
     pub footer_style: str = ""
     pub style: str = ""
@@ -109,6 +110,7 @@ pub struct Column {
 pub fn Column.duplicate(column: Column) -> Column {
     Column {
         header: column.header.clone(), styled_header: column.styled_header.clone(), footer: column.footer.clone(),
+        styled_footer: column.styled_footer.clone(),
         header_style: column.header_style.clone(), footer_style: column.footer_style.clone(),
         style: column.style.clone(), justify: column.justify.clone(), vertical: column.vertical.clone(),
         overflow: column.overflow.clone(), width: column.width, min_width: column.min_width,
@@ -123,6 +125,8 @@ pub struct Table {
     pub rows: Vec<Row> = []
     pub title: str = ""
     pub caption: str = ""
+    pub styled_title: Option<rich.text.Text> = .None
+    pub styled_caption: Option<rich.text.Text> = .None
     pub width: Option<u64> = .None
     pub min_width: Option<u64> = .None
     pub safe_box: Option<bool> = .None
@@ -174,11 +178,14 @@ pub struct TableOptions {
     pub title_justify: str = "center"
     pub caption_justify: str = "center"
     pub highlight: bool = false
+    pub styled_title: Option<rich.text.Text> = .None
+    pub styled_caption: Option<rich.text.Text> = .None
 }
 pub fn Table.new(headers: Vec<str> = [], settings: TableOptions = TableOptions {}) -> Table {
     let table = Table {
         title: settings.title.clone(),
         caption: settings.caption.clone(),
+        styled_title: settings.styled_title.clone(), styled_caption: settings.styled_caption.clone(),
         width: settings.width,
         min_width: settings.min_width,
         box: settings.box.clone(),
@@ -207,6 +214,12 @@ pub fn Table.new(headers: Vec<str> = [], settings: TableOptions = TableOptions {
     table
 }
 
+pub fn Table.from_columns(headers: Vec<Column>, settings: TableOptions = TableOptions {}) -> Table {
+    let table = Table.new([],settings)
+    for header in headers { table.columns.push(header.duplicate()) }
+    table
+}
+
 pub fn Table.grid(headers: Vec<str> = [], padding: Vec<u64> = [0], collapse_padding: bool = true, pad_edge: bool = false, expand: bool = false) -> Table {
     let t = Table { padding: padding.clone(), box: .None, show_header: false, show_edge: false, collapse_padding, pad_edge, expand }
     for header in headers { t.add_column(header) }
@@ -227,12 +240,21 @@ pub struct ColumnOptions {
     pub max_width: Option<u64> = .None
     pub ratio: Option<u64> = .None
     pub no_wrap: bool = false
+    pub styled_header: Option<rich.text.Text> = .None
+    pub styled_footer: Option<rich.text.Text> = .None
 }
 pub fn Table.add_column(mut t: Table, header: str = "", config: ColumnOptions = ColumnOptions {}) {
-    let column = Column {
-        footer: config.footer.clone(),
+    let column = Column.new(header,config)
+    column.highlight = config.highlight ?? t.highlight
+    column.cells = Vec.filled(t.rows.len(), "")
+    t.columns.push(move column)
+}
+pub fn Column.new(header: str = "", config: ColumnOptions = ColumnOptions {}) -> Column {
+    Column {
+        header: header.clone(), styled_header: config.styled_header.clone(),
+        footer: config.footer.clone(), styled_footer: config.styled_footer.clone(),
         header_style: config.header_style.clone(),
-        highlight: config.highlight ?? t.highlight,
+        highlight: config.highlight ?? false,
         footer_style: config.footer_style.clone(),
         style: config.style.clone(),
         justify: config.justify.clone(),
@@ -244,10 +266,11 @@ pub fn Table.add_column(mut t: Table, header: str = "", config: ColumnOptions = 
         ratio: config.ratio,
         no_wrap: config.no_wrap,
     }
-    column.header = header.clone()
-    column.renderables = Map.new()
-    column.cells = Vec.filled(t.rows.len(), "")
-    t.columns.push(move column)
+}
+pub fn Column.from_text(header: rich.text.Text, config: ColumnOptions = ColumnOptions {}) -> Column {
+    let column = Column.new("",config)
+    column.styled_header = .Some(header.clone())
+    column
 }
 pub fn Table.add_row<T: CellContent>(mut t: Table, renderables: [T], options: Row = Row {}) {
     while t.columns.len() < renderables.len() { t.add_column("") }
@@ -286,6 +309,10 @@ priv fn header_text(col: Column, console: rich.console.Console) -> rich.text.Tex
     if col.styled_header is .Some(text) { return text.clone() }
     console.render_str(col.header,highlight: .Some(col.highlight))?
 }
+priv fn footer_text(col: Column, console: rich.console.Console) -> rich.text.Text fails { rich.errors.MarkupError } {
+    if col.styled_footer is .Some(text) { return text.clone() }
+    console.render_str(col.footer,highlight: .Some(col.highlight))?
+}
 priv fn widest(text: rich.text.Text) -> u64 {
     let width: u64 = 0
     for line in text.plain.split("\n") { width = std.num.max(width,rich.cells.cell_len(line,"auto")) }
@@ -302,7 +329,7 @@ priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> V
         let col = t.columns[i]
         let pad = margins(t,i)
         let natural: u64 = if t.show_header { widest(header_text(col,console)?) } else { 0 }
-        if t.show_footer { natural = std.num.max(natural,widest(console.render_str(col.footer,highlight: .Some(col.highlight))?)) }
+        if t.show_footer { natural = std.num.max(natural,widest(footer_text(col,console)?)) }
         for j in 0..col.cells.len() {
             if col.renderables.contains(j) { continue }
             let parsed = console.render_str(col.cells[j],highlight: .Some(col.highlight))?
@@ -393,12 +420,16 @@ priv fn row_lines(t: Table, console: rich.console.Console, widths: Vec<u64>, row
         let pad = margins(t,i)
         let available = widths[i] - std.num.min(widths[i], pad.0 + pad.1)
         let parsed = if level == "head" { header_text(col,console)? }
-        else if level == "foot" { console.render_str(col.footer,highlight: .Some(col.highlight))? }
+        else if level == "foot" { footer_text(col,console)? }
         else if col.renderables.lookup(row) is .Some(cell) {
             if cell is .Text(text) { text.clone() } else { cell.__rich_console__(console,console.options().update_width(available))? }
         } else { console.render_str(col.cells[row],highlight: .Some(col.highlight))? }
         let simple = !parsed.plain.contains("\n") && !parsed.plain.contains("\t") && parsed.justify.is_empty() && parsed.cell_len() <= available
-        let parts: Vec<rich.text.Text> = if simple { [parsed.clone()] } else { parsed.wrap(console,available,"",col.overflow,parsed.tab_size,.Some(col.no_wrap)).lines.clone() }
+        let parts: Vec<rich.text.Text> = if simple { [parsed.clone()] } else {
+            let overflow = if parsed.overflow.is_empty() { col.overflow.clone() } else { parsed.overflow.clone() }
+            let nowrap = parsed.no_wrap ?? col.no_wrap
+            parsed.wrap(console,available,"",overflow,parsed.tab_size,.Some(nowrap)).lines.clone()
+        }
         height = std.num.max(height,parts.len())
         columns.push(move parts)
     }
@@ -441,7 +472,7 @@ priv fn row_lines(t: Table, console: rich.console.Console, widths: Vec<u64>, row
                 _ => "${col.style} ${t.get_row_style(console,row)}"
             }
             cell.stylize_before(base.trim(),0,.None)
-            if level == "head" && col.styled_header.is_some() && pad.1 > 0 {
+            if pad.1 > 0 && ((level == "head" && col.styled_header.is_some()) || (level == "foot" && col.styled_footer.is_some())) {
                 // Alignment and inter-column padding are separate styled segments.
                 cell.stylize("none",-pad.1.to_i64())
             }
@@ -453,8 +484,14 @@ priv fn row_lines(t: Table, console: rich.console.Console, widths: Vec<u64>, row
     out
 }
 
-priv fn label(console: rich.console.Console, text: str, width: u64, justify: str, style: str) -> rich.text.Text fails { rich.errors.MarkupError } {
-    let title = console.render_str(text,style: style.clone(),highlight: .Some(false))?
+priv fn has_label(text: str, styled: Option<rich.text.Text>) -> bool {
+    if styled is .Some(value) { !value.plain.is_empty() } else { !text.is_empty() }
+}
+
+priv fn label(console: rich.console.Console, text: str, styled: Option<rich.text.Text>, width: u64, justify: str, style: str) -> rich.text.Text fails { rich.errors.MarkupError } {
+    let title = if styled is .Some(value) {
+        value.clone()
+    } else { console.render_str(text,style: style.clone(),highlight: .Some(false))? }
     let rows = title.wrap(console,width).lines.clone()
     for i in 0..rows.len() { rows[i].align(justify,width," ") }
     rich.text.Text.new("\n").join(rows)
@@ -474,7 +511,7 @@ impl rich.console.ConsoleRenderable for Table {
             let words: u64 = 0
             if value.show_header { words = header_text(col,console)?.measure_content(console,options).minimum.to_u64() }
             if value.show_footer {
-                let text = console.render_str(col.footer,highlight: .Some(col.highlight))?
+                let text = footer_text(col,console)?
                 words = std.num.max(words,text.measure_content(console,options).minimum.to_u64())
             }
             for j in 0..col.cells.len() {
@@ -525,9 +562,9 @@ impl rich.console.ConsoleRenderable for Table {
         if value.box is .Some(b) { if value.show_edge { lines.push(rich.text.Text { plain: b.get_bottom(widths), style: value.border_style.clone() }) } }
         let width = if lines.is_empty() { 0 } else { lines[0].cell_len() }
         let result = rich.text.Text { style: if value.style == "none" { "" } else { value.style.clone() } }
-        if !value.title.is_empty() { result.append_text(label(console,value.title,width,value.title_justify,value.title_style)?); result.append("\n","") }
+        if has_label(value.title,value.styled_title) { result.append_text(label(console,value.title,value.styled_title,width,value.title_justify,value.title_style)?); result.append("\n","") }
         result.append_text(rich.text.Text.new("\n").join(lines))
-        if !value.caption.is_empty() { result.append("\n",""); result.append_text(label(console,value.caption,width,value.caption_justify,value.caption_style)?) }
+        if has_label(value.caption,value.styled_caption) { result.append("\n",""); result.append_text(label(console,value.caption,value.styled_caption,width,value.caption_justify,value.caption_style)?) }
         result
     }
 }
@@ -635,4 +672,27 @@ test "grid cells preserve nested panel content and pretty options" {
         let .Pretty(item) = custom.as_cell() else { assert false; return }
         assert item.indent_size == 2 && item.expand_all && item.margin == 3
     }
+}
+
+namespace rich.table
+test "styled titles captions headers and footers preserve literal brackets" {
+    provide { std.sys.Host } {
+        let column = Column.from_text(rich.text.Text.new("[id]","bold"),styled_footer: .Some(rich.text.Text.new("[end]","dim")))
+        let t = Table.from_columns([column],show_footer: true,styled_title: .Some(rich.text.Text.new("[title]","red")),styled_caption: .Some(rich.text.Text.new("[note]","blue")))
+        t.add_row(["42"])
+        let c = rich.console.Console.new(width: 40,color_system: "")
+        c.begin_capture()
+        c.print(t)?
+        assert c.end_capture() == " [title] \n┏━━━━━━━┓\n┃ [id]  ┃\n┡━━━━━━━┩\n│ 42    │\n├───────┤\n│ [end] │\n└───────┘\n [note]  \n"
+    }
+}
+
+test "empty text labels are skipped and literal labels retain their own style" {
+    let c = rich.console.Console.new(width: 10)
+    let empty = rich.text.Text {}
+    assert !has_label("",.Some(empty))
+    let title = label(c,"",.Some(rich.text.Text.new("x","red")),10,"center","green")?
+    assert title.plain == "    x     "
+    assert title.spans.len() == 1 && title.spans[0].style == "red"
+    assert title.spans[0].start == 0 && title.spans[0].end == 10
 }

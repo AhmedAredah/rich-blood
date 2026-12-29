@@ -13,6 +13,7 @@ pub struct Frame {
 }
 pub struct _SyntaxError {
     pub offset: u64
+    pub source_available: bool = false
     pub filename: str
     pub line: str
     pub lineno: u64
@@ -184,74 +185,124 @@ pub fn Traceback.from_exception(exc_type: str, exc_value: str, traceback: Vec<Fr
     )
 }
 
-priv fn stack_text(t: Traceback, stack: Stack, width: u64, console: rich.console.Console) -> rich.text.Text {
+priv fn frame_lexer(filename: str, code: str) -> str {
+    let paths = filename.replace("\\","/").split("/")
+    let name = paths[paths.len()-1]
+    let dot = name.rfind(".") ?? name.len()
+    if dot == 0 || dot == name.len() {
+        let end = code.find("\n") ?? code.len()
+        if code.starts_with("#!") && std.text.ascii_lower_str(code[0..end].clone()).contains("python") { return "python" }
+        return "text"
+    }
+    if Traceback.LEXERS().lookup(name[dot..name.len()].clone()) is .Some(lexer) { return lexer.clone() }
+    let lexer = rich.syntax.Syntax.guess_lexer(filename,code)
+    if lexer == "default" { "text" } else { lexer }
+}
+
+priv fn mark_instruction(mut syntax: rich.syntax.Syntax, line: str, index: u64, line_no: u64, location: ((u64,u64),(u64,u64))) {
+    let length = std.text.char_count(line)
+    let left = if line_no == location.0.0 { location.0.1 } else { 0 }
+    if left == 0 { left = length-std.text.char_count(std.text.trim_start(line)) }
+    let right = if line_no == location.1.0 { std.num.min(length,location.1.1) } else { length }
+    if left < right { syntax.stylize_range("traceback.error_range",(index+1,left),(index+1,right)) }
+}
+
+priv fn frame_syntax(t: Traceback, frame: Frame) -> rich.syntax.Syntax {
+    let single = frame.source.is_empty() || (!frame.line.is_empty() && frame.lineno > frame.source.len())
+    let first = if single { frame.lineno } else { 1 }
+    let current = if single { 1 } else { frame.lineno }
+    let start = current-std.num.min(current,t.extra_lines)
+    let end = current+std.num.min(std.u64.MAX-current,t.extra_lines)
+    // Keep the prefix for multiline lexer state, and size the number gutter
+    // from the complete file without tokenizing the unused suffix.
+    let count = if single { 1 } else { std.num.min(frame.source.len(),end) }
+    let code = if single { frame.line.clone() } else { "" }
+    if !single {
+        for i in 0..count {
+            if i > 0 { code.push("\n") }
+            code.push(frame.source[i])
+        }
+    }
+    let lexer = frame_lexer(frame.filename,code)
+    let syntax = rich.syntax.Syntax.new(code,lexer,theme: t.theme.clone(),line_numbers: true,
+        start_line: first,line_range: .Some((.Some(start),.Some(end))),highlight_lines: [frame.lineno],
+        word_wrap: t.word_wrap,code_width: t.code_width,indent_guides: t.indent_guides)
+    if !single { syntax.last_source_line = .Some(frame.source.len()) }
+    if frame.last_instruction is .Some(location) {
+        for index in 0..count {
+            let line_no = index+first
+            if line_no < location.0.0 || line_no > location.1.0 { continue }
+            if single { mark_instruction(mut syntax,frame.line,index,line_no,location) }
+            else { mark_instruction(mut syntax,frame.source[index],index,line_no,location) }
+        }
+    }
+    syntax
+}
+
+priv fn frame_locals(t: Traceback, frame: Frame) -> rich.panel.Panel<rich.table.Table> {
+    rich.scope.render_scope(frame.locals,title: "locals",indent_guides: t.indent_guides,
+        max_length: .Some(t.locals_max_length),max_string: .Some(t.locals_max_string),
+        max_depth: t.locals_max_depth,overflow: t.locals_overlow.clone())
+}
+
+priv fn stack_text(t: Traceback, stack: Stack, width: u64, console: rich.console.Console) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let result = rich.text.Text {}
     let count = stack.frames.len()
     let limit = if t.max_frames == 0 { count } else { std.num.max(4,t.max_frames) }
+    let options = console.options().update_width(width)
+    let theme = rich.syntax.Syntax.get_theme(t.theme)
     for i in 0..count {
-        if count > limit && i >= limit/2 && i < count - limit/2 {
-            if i == limit/2 { result.append("... ${count-limit/2*2} frames hidden ...\n","dim") }
+        if t.max_frames != 0 && count > limit/2*2 && i >= limit/2 && i < count-limit/2 {
+            if i == limit/2 {
+                let notice = rich.text.Text.new("... ${count-limit/2*2} frames hidden ...","traceback.error")
+                notice.align("center",width)
+                result.append("\n\n")
+                result.append_text(notice)
+            }
             continue
         }
         let frame = stack.frames[i]
-        result.append("${frame.filename}:${frame.lineno}","cyan")
-        result.append(" in ","")
-        result.append(frame.name,"bold green")
-        result.append("\n","")
+        let pseudo = frame.filename.starts_with("<")
+        let available = !pseudo && (!frame.source.is_empty() || !frame.line.is_empty())
+        if i > 0 { result.append(if pseudo { "\n" } else { "\n\n" }) }
+        if available {
+            let filename = rich.text.Text.new(frame.filename,theme.get_style_for_token(.StringLit))
+            let _ = filename.highlight_regex("(?P<dim>.*/)(?P<bold>.+)") ?? 0
+            result.append_text(filename)
+            result.append(":"); result.append("${frame.lineno}",theme.get_style_for_token(.Number))
+            result.append(" in ")
+        } else { result.append("in ") }
+        result.append(frame.name,theme.get_style_for_token(.Function))
+        if !available { result.append(":"); result.append("${frame.lineno}",theme.get_style_for_token(.Number)) }
+        if pseudo && !frame.locals.is_empty() {
+            result.append("\n")
+            result.append_text(frame_locals(t,frame).__rich_console__(console,options)?)
+        }
+        if !available { continue }
         let hidden = for path in t.suppress { if frame.filename.starts_with(path) { break true } } else { false }
         if hidden { continue }
-        let source = frame.source.clone()
-        let current = if frame.lineno > 0 { frame.lineno-1 } else { 0 }
-        if current >= source.len() {
-            source.clear()
-            if !frame.line.is_empty() { source.push(frame.line.clone()) }
-            current = 0
-        }
-        if !source.is_empty() {
-            let start = current - std.num.min(current,t.extra_lines)
-            let end = current + 1 + std.num.min(t.extra_lines,source.len()-current-1)
-            let lexer = rich.syntax.Syntax.guess_lexer(frame.filename,source[current])
-            let available = std.num.max(1,width-std.num.min(width,6))
-            let limit = std.num.max(1,std.num.min(available,t.code_width ?? available))
-            for j in start..end {
-                let syntax = rich.syntax.Syntax.new(source[j],lexer,theme: t.theme.clone(),indent_guides: t.indent_guides,word_wrap: t.word_wrap)
-                let code = syntax.highlight(source[j])
-                code.remove_suffix("\n")
-                if t.indent_guides { code = code.with_indent_guides(.Some(syntax.tab_size),"│","dim") }
-                let rows: Vec<rich.text.Text> = []
-                if t.word_wrap { rows = code.wrap(console,limit).lines.clone() }
-                else { code.truncate(limit,"ellipsis",false); rows.push(move code) }
-                for k in 0..rows.len() {
-                    if j == current && k == 0 { result.append("❱ ","red") } else { result.append("  ") }
-                    result.append_text(rows[k])
-                    result.append("\n")
-                }
-            }
-        }
-        if t.show_locals {
-            let keys = frame.locals.keys()
-            keys.sort()
-            for key in keys {
-                if t.locals_hide_dunder && key.starts_with("__") { continue }
-                if t.locals_hide_sunder && key.starts_with("_") { continue }
-                if frame.locals.lookup(key) is .Some(value) {
-                    let prefix = "  $key = "
-                    let margin = rich.cells.cell_len(prefix)
-                    let available = std.num.max(1,width-std.num.min(width,margin))
-                    let raw = rich.pretty.pretty_repr(value,available,4,.Some(t.locals_max_length),.Some(t.locals_max_string),t.locals_max_depth)
-                    let rows = rich.text.Text.new(raw).wrap(console,available,"",t.locals_overlow)
-                    result.append(prefix,"cyan")
-                    for i in 0..rows.lines.len() {
-                        if i > 0 { result.append("\n"); result.append(std.text.repeat(" ",margin)) }
-                        result.append_text(rows.lines[i])
-                    }
-                    result.append("\n","")
-                }
-            }
+        result.append("\n\n")
+        let syntax = frame_syntax(t,frame)
+        if frame.locals.is_empty() {
+            result.append_text(syntax.__rich_console__(console,options)?)
+        } else {
+            let columns = rich.columns.Columns.new([],padding: [1])
+            columns.add_renderable(syntax)
+            columns.add_renderable(frame_locals(t,frame))
+            result.append_text(columns.__rich_console__(console,options)?)
         }
     }
-    result.remove_suffix("\n")
     result
+}
+
+priv fn append_detail(mut result: rich.text.Text, prefix: str, style: str, message: str, console: rich.console.Console, width: u64) {
+    let detail = rich.text.Text.new(message)
+    rich.highlighter.highlight_repr(mut detail)
+    let line = rich.text.Text {}
+    line.append(prefix,style)
+    line.append_text(detail)
+    let rows = line.wrap(console,width)
+    let _ = result.append_text(rich.text.Text.new("\n").join(rows.lines))
 }
 
 impl rich.console.ConsoleRenderable for Traceback {
@@ -261,10 +312,8 @@ impl rich.console.ConsoleRenderable for Traceback {
         for index in 0..value.trace.stacks.len() {
             let stack = value.trace.stacks[value.trace.stacks.len()-1-index]
             if !stack.frames.is_empty() {
-                let body = stack_text(value,stack,std.num.max(1,width-std.num.min(width,4)),console)
-                let panel = rich.panel.Panel.new(body)
-                panel.title = "Traceback (most recent call last)"
-                panel.border_style = "red"
+                let body = stack_text(value,stack,std.num.max(1,width-std.num.min(width,4)),console)?
+                let panel = rich.panel.Panel.new(body,title: "[traceback.title]Traceback [dim](most recent call last)",border_style: "traceback.border")
                 result.append_text(panel.__rich_console__(console,options.update_width(width))?)
                 result.append("\n","")
             }
@@ -276,16 +325,24 @@ impl rich.console.ConsoleRenderable for Traceback {
                 let spaces = std.text.repeat(" ",offset)
                 code.append("\n$spaces","")
                 code.append("▲","traceback.offset")
-                let panel = rich.panel.Panel.new(code,border_style: "red")
+                if error.source_available && error.filename != "<stdin>" {
+                    let header = rich.text.Text.new(" ${error.filename}:${error.lineno}\n")
+                    let _ = header.highlight_regex("(?P<dim>.*/)(?P<bold>[^:]+)") ?? 0
+                    header.append_text(code)
+                    code = move header
+                }
+                code.no_wrap = .Some(true)
+                let panel = rich.panel.Panel.new(code,border_style: "traceback.border.syntax_error")
                 result.append_text(panel.__rich_console__(console,options.update_width(width))?)
                 result.append("\n","")
             }
-            result.append(stack.exc_type,"bold red")
-            if stack.syntax_error is .Some(error) {
-                result.append(": ${error.msg}","")
-                for note in error.notes { result.append("\n[NOTE] $note","traceback.note") }
-            } else if !stack.exc_value.is_empty() { result.append(": ${stack.exc_value}","") }
-            for note in stack.notes { result.append("\n[NOTE] $note","traceback.note") }
+            let message = if stack.syntax_error is .Some(error) { error.msg.clone() } else { stack.exc_value.clone() }
+            let prefix = if !message.is_empty() || stack.syntax_error.is_some() { "${stack.exc_type}: " } else { stack.exc_type.clone() }
+            append_detail(mut result,prefix,"traceback.exc_type",message,console,options.max_width)
+            for note in stack.notes {
+                result.append("\n")
+                append_detail(mut result,"[NOTE] ","traceback.note",note,console,options.max_width)
+            }
             if stack.is_group {
                 for i in 0..stack.exceptions.len() {
                     let nested = value.clone()
@@ -300,7 +357,10 @@ impl rich.console.ConsoleRenderable for Traceback {
             }
             if index+1 < value.trace.stacks.len() {
                 let message = if stack.is_cause { "The above exception was the direct cause of the following exception:" } else { "During handling of the above exception, another exception occurred:" }
-                result.append("\n\n$message\n\n","italic")
+                let wrapped = rich.text.Text.new(message,"italic").wrap(console,options.max_width)
+                result.append("\n\n")
+                result.append_text(rich.text.Text.new("\n").join(wrapped.lines))
+                result.append("\n\n")
             }
         }
         result
@@ -353,7 +413,7 @@ test "syntax errors point at the failing code point" {
 }
 
 test "trace extraction filters local names and nested groups keep their notes" {
-    let frame = Frame { filename: "app", lineno: 1, name: "main" }
+    let frame = Frame { filename: "<stdin>", lineno: 1, name: "main" }
     frame.locals.insert("__name__",rich.pretty.traverse("app"))
     frame.locals.insert("answer",rich.pretty.traverse("42"))
     let child = Traceback.extract("ValueError","bad",[frame],show_locals: true)
@@ -371,14 +431,14 @@ test "trace extraction filters local names and nested groups keep their notes" {
 test "traceback context window, wrapping and syntax highlighting" {
     let frame = Frame { filename: "example.py", lineno: 3, name: "parse", source: ["hidden","before","return 12345678","after","hidden"] }
     let trace = Traceback.from_exception("ValueError","x",[frame],code_width: .Some(8),extra_lines: 1,word_wrap: true)
-    let text = stack_text(trace,trace.trace.stacks[0],40,rich.console.Console.new())
+    let text = stack_text(trace,trace.trace.stacks[0],40,rich.console.Console.new())?
     assert text.plain.contains("before") && text.plain.contains("after")
     assert !text.plain.contains("hidden")
-    assert text.plain.contains("12345678") && !text.plain.contains("…")
+    assert text.plain.contains("return") && text.plain.contains("12345678")
     trace.extra_lines = 0
     trace.word_wrap = false
-    let clipped = stack_text(trace,trace.trace.stacks[0],40,rich.console.Console.new())
-    assert !clipped.plain.contains("before") && clipped.plain.contains("…")
+    let clipped = stack_text(trace,trace.trace.stacks[0],40,rich.console.Console.new())?
+    assert !clipped.plain.contains("before") && clipped.plain.contains("❱ 3 return 1")
 }
 
 test "locals overflow and source guides change traceback rendering" {
@@ -386,11 +446,43 @@ test "locals overflow and source guides change traceback rendering" {
     frame.locals.insert("x",rich.pretty.traverse("abcdefghijklmnop"))
     let report = Traceback.from_exception("Error","x",[frame],show_locals: true,indent_guides: true,locals_overflow: "ellipsis")
     let c = rich.console.Console.new()
-    let text = stack_text(report,report.trace.stacks[0],18,c)
-    assert text.plain.contains("│") && text.plain.contains("…")
+    let text = stack_text(report,report.trace.stacks[0],18,c)?
+    assert text.plain.contains("❱ 1 │   return x") && text.plain.contains("…")
     report.indent_guides = false
     report.locals_overlow = "fold"
-    let folded = stack_text(report,report.trace.stacks[0],18,c)
-    assert !folded.plain.contains("│") && !folded.plain.contains("…")
+    let folded = stack_text(report,report.trace.stacks[0],18,c)?
+    assert folded.plain.contains("❱ 1     return x") && !folded.plain.contains("…")
     assert folded.plain.contains("mnop")
+}
+
+test "instruction ranges omit indentation on continuation lines" {
+    let frame = Frame { filename: "app.py", lineno: 1, name: "f", source: ["    x = (a +","        b)"], last_instruction: .Some(((1,9),(2,9))) }
+    let report = Traceback.new(Trace {})
+    let syntax = frame_syntax(report,frame)
+    let text = syntax.highlight(syntax.code)
+    let hits: Vec<rich.text.Span> = []
+    for span in text.spans { if span.style == "traceback.error_range" { hits.push(span.clone()) } }
+    assert hits.len() == 2
+    assert hits[0].start == 9 && hits[0].end == 12
+    assert hits[1].start == 21 && hits[1].end == 22
+}
+
+test "traceback lexers inspect only the first line of extensionless scripts" {
+    assert frame_lexer("/tmp/v1.0/tool","#!/usr/bin/python3\nprint(1)") == "python"
+    assert frame_lexer("tool","#!/bin/sh\npython script") == "text"
+    assert frame_lexer("mod.pxd","") == "cython"
+    assert frame_lexer("mod.pxi","") == "pyrex"
+}
+
+test "traceback lexer stops after the context window and retains gutter width" {
+    let source = Vec.filled(12000,"ignored")
+    source[0] = "first"
+    source[1] = "second"
+    let frame = Frame { filename: "demo.py", lineno: 1, name: "parse", source: move source }
+    let report = Traceback.new(Trace {},extra_lines: 1)
+    let syntax = frame_syntax(report,frame)
+    assert syntax.code == "first\nsecond"
+    let c = rich.console.Console.new()
+    let output = syntax.__rich_console__(c,c.options())?
+    assert output.plain.starts_with("❱     1 first")
 }

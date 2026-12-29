@@ -250,7 +250,10 @@ pub fn Status.update(mut s: Status, status: Option<str> = .None, spinner: Option
         let next = rich.spinner.Spinner.new(name,"",s.spinner_style,s.speed)?
         next.copy_label(s.renderable)
         s.renderable = move next
-    } else { s.renderable.update("",s.spinner_style,speed)? }
+    } else {
+        s.renderable.update("",s.spinner_style,speed)?
+        if speed.is_some() { let _ = s.renderable.render(s.live.console.get_time()) }
+    }
     s.live.update(s.renderable,s.live.is_started)?
 }
 pub fn Status.update_renderable<T: rich.table.CellContent>(mut s: Status, status: T, spinner: Option<str> = .None, spinner_style: Option<str> = .None, speed: Option<f64> = .None) needs { std.sys.Stdio } fails { NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, std.sys.IoError } {
@@ -507,5 +510,20 @@ test "three nested levels preserve the middle frame and reject malformed updates
         assert inner.console.end_capture() == "\x1b[?25louter\nmiddle\ninner"
         outer.stop()?
         let _ = outer.console.end_capture()
+    }
+}
+
+namespace rich.status
+priv fn change_time() -> f64 { 0.08 }
+test "status keeps the speed change across borrowed live frames" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(get_time: .Some(change_time))
+        let status = c.status("busy")?
+        let _ = status.renderable.render(0.0)
+        status.update(.None,.None,.None,.Some(2.0))?
+        let spinner = status.live.renderable
+        assert spinner.frame_at(0.16,0.08).plain == "⠸ busy"
+        assert spinner.frame_at(0.24,0.08).plain == "⠼ busy"
+        assert spinner.frame_at(0.241,0.08).plain == "⠴ busy"
     }
 }

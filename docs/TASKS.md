@@ -8,7 +8,8 @@ Pinned source revision in UPSTREAM. The full module list is in MODULES.md and so
 - [x] Port tables, panels, alignment, columns, rules, layout, trees and screens.
 - [x] Port status, spinners, progress, live updates, prompts, input and file wrappers.
 - [x] Port pretty printing, inspect, logging, traceback, JSON, Markdown and syntax.
-- [ ] Verify terminal, notebook, Windows, export, CLI and extension integrations.
+- [x] Verify Unix terminal, notebook, export, command-line and extension integrations.
+- [x] Exercise the platform-independent Windows adapter paths and inspect the cross-compiled Windows objects.
 - [x] Review 1. Compare public symbols, signatures, defaults, properties and protocols to the pinned release.
 - [x] Review 2. Compare output, errors, state and side effects against upstream fixtures and tests.
 - [x] Review 3. Test installation and consumer examples in a clean environment. Record differences in the interface mapping.
@@ -22,7 +23,8 @@ The port milestones record native implementations. The separate module checklist
 - [x] Compare reference renders for Markdown and syntax layout.
 - [x] Compare HTML and SVG output for plain, styled Unicode and multiline text, custom templates, themes and font ratios.
 - [x] Build a separate application and compare console, emoji, panel and table output with Python Rich.
-- [ ] Close remaining parameter, protocol and default-value gaps.
+- [x] Audit the differences in parameter names, argument order, defaults and protocols and enforce the reviewed mappings with automated checks.
+- [ ] Verify all runtime edge cases in the [interface mapping](COMPATIBILITY.md) against the pinned Python implementation.
 - [x] Compare notebook MIME output and verify publication through a local IPython kernel.
 - [x] Cross-compile all ten Kernel32 bindings to Windows objects.
 - [ ] Run the Windows adapter on a native Windows console.
@@ -56,3 +58,6 @@ The port milestones record native implementations. The separate module checklist
 - The command tests attach a 36-by-24 pseudo-terminal on POSIX. Fifteen comparisons cover terminal sizing, explicit columns, color depth, disabled colors and dumb terminals for JSON, Markdown and syntax.
 - Log formatting checks compare the percent and brace styles with Python logging and capture a Rich handler with the time column disabled. Cases include timestamp precision, signed and alternate numeric forms, Unicode strings and user-supplied fields.
 - Typed cell tests cover panels containing styled text and tables, pretty-printed dictionaries with custom options, and literal status text across spinner changes.
+- Tracebacks use the pinned renderer as a reference for source windows, locals, missing or suppressed files, hidden frames, syntax errors, notes, exception groups and chained errors. A 12,000-line input checks that highlighting stops at the end of the context window while preserving gutter width.
+- Styled table tests check literal titles, captions, headers, footers and nested content. Text composition checks both styled text and string-style pairs. Theme tests include default sections, continuation lines, option references, URL delimiters, interpolation depth and cycles.
+- The contract check runs with both source review tools. It rejects new gaps even if the generated Markdown reports have been updated. The signature review compares the ordering of all shared parameters, including signatures with additional typed inputs.
