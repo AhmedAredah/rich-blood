@@ -37,5 +37,5 @@ if __name__ == "__main__":
     if "--references-only" not in sys.argv:
         for command in ("check", "lint", "test"):
             run(root, "blood", command)
-        for test in ("consumer", "windows_adapter"):
+        for test in ("unicode_tables", "consumer", "windows_adapter"):
             run(root, sys.executable, f"tools/{test}.py")

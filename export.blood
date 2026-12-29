@@ -185,7 +185,7 @@ pub fn display(segments: Vec<rich.segment.Segment>, text: str) -> JupyterRendera
     let c = rich.console.Console.new()
     for s in rich.segment.Segment.simplify(segments) {
         if s.is_control() { continue }
-        let value = html.escape_text(s.text)
+        let value = s.text.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
         let style = c.get_style(s.style) ?? rich.style.Style.null()
         let rule = style.get_html_style(theme)
         if !rule.is_empty() { value = "<span style=\"$rule\">$value</span>" }
@@ -205,12 +205,34 @@ pub fn JupyterMixin._repr_mimebundle_<T: rich.console.ConsoleRenderable>(value: 
     let segments = text.render(c,text.end)
     display(segments,"${text.plain}${text.end}")._repr_mimebundle_(include,exclude)
 }
-pub service Display {
+pub service Display default NoDisplay {
     fn publish(bundle: Map<str,str>)
 }
-pub fn print<T: rich.console.ConsoleRenderable + std.Clone>(value: T) needs { Display } fails { rich.errors.MarkupError } {
-    let wrapper = JupyterMixin<T> { renderable: value.clone() }
-    Display.publish(wrapper._repr_mimebundle_([],[])?)
+pub layer NoDisplay: Display {
+    fn publish(bundle: Map<str,str>) {}
+}
+pub fn print<T: rich.console.ConsoleRenderable>(args: T, kwargs: rich.console.PrintOptions = rich.console.PrintOptions {}) needs { std.sys.Stdio, rich.ConsoleState, Display } fails { std.sys.IoError,rich.errors.MarkupError } {
+    let console = rich.get_console()
+    console.print_jupyter(args,kwargs)?
+    rich.ConsoleState.save(console)
+}
+
+priv layer CheckDisplay: Display {
+    fn publish(bundle: Map<str,str>) {
+        assert (bundle.lookup("text/plain") ?? "") == "one|two!"
+        assert (bundle.lookup("text/html") ?? "").contains("one|two!")
+    }
+}
+test "notebook print delegates to the configured console and handles options" {
+    provide { std.sys.Stdio.Capture, rich.ConfiguredConsole, CheckDisplay } {
+        let words: Vec<str> = ["one","two"]
+        rich.jupyter.print(words,sep: "|",end: "!")?
+        assert std.sys.Stdio.Capture.stdout_text()? == "one|two!"
+        rich.reconfigure(force_jupyter: true,record: true,highlight: false)
+        rich.jupyter.print(words,sep: "|",end: "!")?
+        let console = rich.get_console()
+        assert console.export_text() == "one|two!"
+    }
 }
 
 test "notebook MIME representation honors includes and excludes" {

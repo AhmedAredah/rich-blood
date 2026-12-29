@@ -31,4 +31,22 @@ for name, contents in (("plain", "Hi"), ("color", "[bold red on blue]Hi[/] & <ä½
         svg = console.export_svg(clear=False,unique_id="ref",code_format=template)
         lines.append('        assert c.export_svg("Rich",rich.terminal_theme.SVG_EXPORT_THEME(),false,'+quote(template)+',0.61,"ref") == '+quote(svg))
     lines.extend(['        assert c.export_svg() == '+quote(console.export_svg()),'    }','}'])
+from rich.jupyter import _render_segments
+for name, markup in (
+    ("plain","hello, ç•Œ"), ("style","[bold red]abc[/] & <data>"),
+    ("lines","a\nb"), ("link","[link=https://example.org]site[/link]"),
+    ("escaped","<a href='x'>\"quoted\"</a>"), ("spaces","  x  y ")):
+    console = Console(width=80, highlight=False, color_system=None)
+    segments = list(console.render(markup))
+    bundle = {"text/plain":console._render_buffer(segments),"text/html":_render_segments(segments)}
+    lines.extend(["",f'test "reference notebook {name}" {{',
+                  '    let c = Console.new(width: 80, highlight: false)',
+                  f'    let segments = c.render({quote(markup)})?',
+                  '    let plain = ""',
+                  '    for segment in segments { plain.push(segment.text) }',
+                  '    let data = rich.jupyter.display(segments,plain)._repr_mimebundle_()'])
+    for key,value in bundle.items():
+        lines.append(f'    assert (data.lookup("{key}") ?? "") == {quote(value)}')
+    lines.append("}")
+
 (root/"export_tests.blood").write_text("\n".join(lines)+"\n")

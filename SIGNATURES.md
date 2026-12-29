@@ -2,10 +2,10 @@
 
 This comparison maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.
 
-- Different count — 19
+- Different count — 18
 - Field access — 32
 - No function — 5
-- Same names — 551
+- Same names — 552
 - Same names with labeled options — 49
 
 | Callable | Python parameters | Blood parameters | Review |
@@ -43,7 +43,6 @@ This comparison maps setters to set_ methods, retains all service parameters, re
 | `rich.console.Console.input` | `prompt`, `markup`, `emoji`, `password`, `stream` | `prompt`, `markup`, `emoji`, `password`, `stream` | Same names with labeled options |
 | `rich.json.JSON.__init__` | `json`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | `json`, `indent`, `highlight`, `ensure_ascii`, `allow_nan`, `sort_keys` | Different count |
 | `rich.json.JSON.from_data` | `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | `data`, `indent`, `highlight`, `ensure_ascii`, `allow_nan`, `sort_keys` | Different count |
-| `rich.jupyter.print` | `args`, `kwargs` | `value` | Different count |
 | `rich.layout.Layout.__init__` | `renderable`, `name`, `size`, `minimum_size`, `ratio`, `visible` | `renderable`, `name`, `size`, `minimum_size`, `ratio`, `visible` | Same names with labeled options |
 | `rich.layout.Layout.renderable` | — | — | Field access |
 | `rich.layout.Layout.children` | — | — | Field access |

@@ -48,3 +48,63 @@ test "reference multiline exports" {
         assert c.export_svg() == "<svg class=\"rich-terminal\" viewBox=\"0 0 165 98.8\" xmlns=\"http://www.w3.org/2000/svg\">\n    <!-- Generated with Rich https://www.textualize.io -->\n    <style>\n\n    @font-face {\n        font-family: \"Fira Code\";\n        src: local(\"FiraCode-Regular\"),\n                url(\"https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff2/FiraCode-Regular.woff2\") format(\"woff2\"),\n                url(\"https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff/FiraCode-Regular.woff\") format(\"woff\");\n        font-style: normal;\n        font-weight: 400;\n    }\n    @font-face {\n        font-family: \"Fira Code\";\n        src: local(\"FiraCode-Bold\"),\n                url(\"https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff2/FiraCode-Bold.woff2\") format(\"woff2\"),\n                url(\"https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff/FiraCode-Bold.woff\") format(\"woff\");\n        font-style: bold;\n        font-weight: 700;\n    }\n\n    .terminal-3093108056-matrix {\n        font-family: Fira Code, monospace;\n        font-size: 20px;\n        line-height: 24.4px;\n        font-variant-east-asian: full-width;\n    }\n\n    .terminal-3093108056-title {\n        font-size: 18px;\n        font-weight: bold;\n        font-family: arial;\n    }\n\n    .terminal-3093108056-r1 { fill: #c5c8c6 }\n    </style>\n\n    <defs>\n    <clipPath id=\"terminal-3093108056-clip-terminal\">\n      <rect x=\"0\" y=\"0\" width=\"145.39999999999998\" height=\"47.8\" />\n    </clipPath>\n    <clipPath id=\"terminal-3093108056-line-0\">\n    <rect x=\"0\" y=\"1.5\" width=\"146.4\" height=\"24.65\"/>\n            </clipPath>\n    </defs>\n\n    <rect fill=\"#292929\" stroke=\"rgba(255,255,255,0.35)\" stroke-width=\"1\" x=\"1\" y=\"1\" width=\"163\" height=\"96.8\" rx=\"8\"/><text class=\"terminal-3093108056-title\" fill=\"#c5c8c6\" text-anchor=\"middle\" x=\"81\" y=\"27\">Rich</text>\n            <g transform=\"translate(26,22)\">\n            <circle cx=\"0\" cy=\"0\" r=\"7\" fill=\"#ff5f57\"/>\n            <circle cx=\"22\" cy=\"0\" r=\"7\" fill=\"#febc2e\"/>\n            <circle cx=\"44\" cy=\"0\" r=\"7\" fill=\"#28c840\"/>\n            </g>\n        \n    <g transform=\"translate(9, 41)\" clip-path=\"url(#terminal-3093108056-clip-terminal)\">\n    \n    <g class=\"terminal-3093108056-matrix\">\n    <text class=\"terminal-3093108056-r1\" x=\"0\" y=\"20\" textLength=\"73.2\" clip-path=\"url(#terminal-3093108056-line-0)\">line&#160;1</text><text class=\"terminal-3093108056-r1\" x=\"146.4\" y=\"20\" textLength=\"12.2\" clip-path=\"url(#terminal-3093108056-line-0)\">\n</text><text class=\"terminal-3093108056-r1\" x=\"0\" y=\"44.4\" textLength=\"73.2\" clip-path=\"url(#terminal-3093108056-line-1)\">second</text><text class=\"terminal-3093108056-r1\" x=\"146.4\" y=\"44.4\" textLength=\"12.2\" clip-path=\"url(#terminal-3093108056-line-1)\">\n</text>\n    </g>\n    </g>\n</svg>\n"
     }
 }
+
+test "reference notebook plain" {
+    let c = Console.new(width: 80, highlight: false)
+    let segments = c.render("hello, 界")?
+    let plain = ""
+    for segment in segments { plain.push(segment.text) }
+    let data = rich.jupyter.display(segments,plain)._repr_mimebundle_()
+    assert (data.lookup("text/plain") ?? "") == "hello, 界\n"
+    assert (data.lookup("text/html") ?? "") == "<pre style=\"white-space:pre;overflow-x:auto;line-height:normal;font-family:Menlo,'DejaVu Sans Mono',consolas,'Courier New',monospace\">hello, 界\n</pre>\n"
+}
+
+test "reference notebook style" {
+    let c = Console.new(width: 80, highlight: false)
+    let segments = c.render("[bold red]abc[/] & <data>")?
+    let plain = ""
+    for segment in segments { plain.push(segment.text) }
+    let data = rich.jupyter.display(segments,plain)._repr_mimebundle_()
+    assert (data.lookup("text/plain") ?? "") == "abc & <data>\n"
+    assert (data.lookup("text/html") ?? "") == "<pre style=\"white-space:pre;overflow-x:auto;line-height:normal;font-family:Menlo,'DejaVu Sans Mono',consolas,'Courier New',monospace\"><span style=\"color: #800000; text-decoration-color: #800000; font-weight: bold\">abc</span> &amp; &lt;data&gt;\n</pre>\n"
+}
+
+test "reference notebook lines" {
+    let c = Console.new(width: 80, highlight: false)
+    let segments = c.render("a\nb")?
+    let plain = ""
+    for segment in segments { plain.push(segment.text) }
+    let data = rich.jupyter.display(segments,plain)._repr_mimebundle_()
+    assert (data.lookup("text/plain") ?? "") == "a\nb\n"
+    assert (data.lookup("text/html") ?? "") == "<pre style=\"white-space:pre;overflow-x:auto;line-height:normal;font-family:Menlo,'DejaVu Sans Mono',consolas,'Courier New',monospace\">a\nb\n</pre>\n"
+}
+
+test "reference notebook link" {
+    let c = Console.new(width: 80, highlight: false)
+    let segments = c.render("[link=https://example.org]site[/link]")?
+    let plain = ""
+    for segment in segments { plain.push(segment.text) }
+    let data = rich.jupyter.display(segments,plain)._repr_mimebundle_()
+    assert (data.lookup("text/plain") ?? "") == "site\n"
+    assert (data.lookup("text/html") ?? "") == "<pre style=\"white-space:pre;overflow-x:auto;line-height:normal;font-family:Menlo,'DejaVu Sans Mono',consolas,'Courier New',monospace\"><a href=\"https://example.org\" target=\"_blank\">site</a>\n</pre>\n"
+}
+
+test "reference notebook escaped" {
+    let c = Console.new(width: 80, highlight: false)
+    let segments = c.render("<a href='x'>\"quoted\"</a>")?
+    let plain = ""
+    for segment in segments { plain.push(segment.text) }
+    let data = rich.jupyter.display(segments,plain)._repr_mimebundle_()
+    assert (data.lookup("text/plain") ?? "") == "<a href='x'>\"quoted\"</a>\n"
+    assert (data.lookup("text/html") ?? "") == "<pre style=\"white-space:pre;overflow-x:auto;line-height:normal;font-family:Menlo,'DejaVu Sans Mono',consolas,'Courier New',monospace\">&lt;a href='x'&gt;\"quoted\"&lt;/a&gt;\n</pre>\n"
+}
+
+test "reference notebook spaces" {
+    let c = Console.new(width: 80, highlight: false)
+    let segments = c.render("  x  y ")?
+    let plain = ""
+    for segment in segments { plain.push(segment.text) }
+    let data = rich.jupyter.display(segments,plain)._repr_mimebundle_()
+    assert (data.lookup("text/plain") ?? "") == "  x  y \n"
+    assert (data.lookup("text/html") ?? "") == "<pre style=\"white-space:pre;overflow-x:auto;line-height:normal;font-family:Menlo,'DejaVu Sans Mono',consolas,'Courier New',monospace\">  x  y \n</pre>\n"
+}

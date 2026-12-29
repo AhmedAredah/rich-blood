@@ -115,8 +115,8 @@ pub fn Console.new(settings: ConsoleSettings = ConsoleSettings {}) -> Console {
     c.highlight = settings.highlight
     c.settings = settings.clone()
     if settings.theme is .Some(theme) { c.themes = rich.theme.ThemeStack.new(theme) }
-    let cols = settings._environ.lookup("COLUMNS") ?? ""
-    let rows = settings._environ.lookup("LINES") ?? ""
+    let cols = settings._environ.lookup(if settings.force_jupyter { "JUPYTER_COLUMNS" } else { "COLUMNS" }) ?? ""
+    let rows = settings._environ.lookup(if settings.force_jupyter { "JUPYTER_LINES" } else { "LINES" }) ?? ""
     c.width = if settings.width > 0 { settings.width } else { std.num.parse_u64(cols) ?? (if settings.force_jupyter { 115 } else { 80 }) }
     c.height = if settings.height > 0 { settings.height } else { std.num.parse_u64(rows) ?? (if settings.force_jupyter { 100 } else { 25 }) }
     if settings.color_system != "auto" { c.color_system = settings.color_system.clone() }
@@ -137,6 +137,7 @@ pub fn Console.options(c: Console) -> ConsoleOptions {
 
 pub fn Console.begin_capture(mut c: Console) { c.captures.push("") }
 pub fn Console.end_capture(mut c: Console) -> str { c.captures.pop() ?? "" }
+pub fn Console.is_jupyter(c: Console) -> bool { c.settings.force_jupyter }
 pub fn Console.is_terminal(c: Console) -> bool { c.force_terminal }
 pub fn Console.is_alt_screen(c: Console) -> bool { c.alt_screen }
 pub struct RenderStrOptions {
@@ -555,4 +556,44 @@ test "render lays out generic objects and respects the Text end" {
     let text = rich.text.Text { plain: "ok", end: "!" }
     assert console.render(text)?[1].text == "!"
     assert console.render(text,.Some(console.options().update_width(0)))?.is_empty()
+}
+
+test "notebook dimensions use the notebook environment and explicit overrides" {
+    let env: Map<str,str> = Map.new()
+    env.insert("COLUMNS","25")
+    env.insert("LINES","5")
+    let notebook = Console.new(force_jupyter: true,_environ: env.clone())
+    assert notebook.width == 115 && notebook.height == 100
+    assert notebook.color_system == "truecolor"
+    env.insert("JUPYTER_COLUMNS","314")
+    env.insert("JUPYTER_LINES","220")
+    let sized = Console.new(force_jupyter: true,_environ: env.clone())
+    assert sized.width == 314 && sized.height == 220
+    let fixed = Console.new(force_jupyter: true,width: 40,height: 40,_environ: env.clone())
+    assert fixed.width == 40 && fixed.height == 40
+    env.insert("JUPYTER_COLUMNS","broken")
+    env.insert("JUPYTER_LINES","broken")
+    let fallback = Console.new(force_jupyter: true,_environ: env.clone())
+    assert fallback.width == 115 && fallback.height == 100
+}
+
+pub fn Console.print_jupyter<T: ConsoleRenderable>(mut c: Console, objects: T, config: PrintOptions = PrintOptions {}) needs { rich.jupyter.Display, std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError } {
+    if !c.is_jupyter() || !c.captures.is_empty() || c.quiet {
+        c.print(objects,config)?
+        return
+    }
+    let count = c.recorded_segments.len()
+    let record = c.record
+    let target = c.clone()
+    target.record = true
+    provide { std.sys.Stdio.Capture } { target.print(objects,config)? }
+    let segments: Vec<rich.segment.Segment> = []
+    let plain = ""
+    for i in count..target.recorded_segments.len() {
+        let segment = target.recorded_segments[i]
+        if !segment.is_control() { plain.push(segment.text) }
+        segments.push(segment.clone())
+    }
+    if record { c = move target }
+    rich.jupyter.Display.publish(rich.jupyter.display(segments,plain)._repr_mimebundle_())
 }

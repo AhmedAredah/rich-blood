@@ -41,3 +41,5 @@ Run `python tools/windows_adapter.py` to type-check the two packages in a separa
 For a full local review, run `python tools/verify.py`. It regenerates data, reference output and API reports in a temporary directory, checks for drift, then runs the compiler, linter, native tests and isolated application builds. Use `--references-only` to check the generated files without compiling.
 
 The lint configuration allows `unwired_export` because library operations can be called exclusively by downstream applications. The public API inventory and consumer tests cover exports separately. All other lint rules retain their default settings.
+
+Run `python tools/unicode_tables.py` to compare the complete decoded Unicode data with Python. This builds a separate Blood package using the production decoder and the packed data, then checks every interval and variation selector in version order.

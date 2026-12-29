@@ -41,3 +41,7 @@ For mixed table rows, pass a `Vec<rich.table.Cell>` with variants such as `.Raw(
 `Live.new` accepts a typed `get_renderable` callback. `Live.update` checks the refresh interval, and a caller running an event loop can call `Live.tick()` while idle. There is no independent refresh thread. Send standard output or error through `Live.write` to apply the configured stream redirection. Native process-wide output streams are unchanged.
 
 Context exit methods accept optional exception type and value strings and an optional structured trace. Blood callers can omit them on success. `rich.reconfigure` accepts the same labeled settings as `Console.new`. To retain an already constructed console and its captures in a `ConfiguredConsole` scope, use `rich.ConsoleConfiguration.replace(console)`.
+
+## Notebook rendering
+
+`rich.jupyter.print` takes the same print options as the console and uses the configured console. For a notebook, provide a `rich.jupyter.Display` implementation with a `publish` method and configure `force_jupyter: true`. The default display discards bundles when no notebook host is present. `Console.print_jupyter` exposes the host-aware path explicitly. Regular `Console.print` writes to the selected Blood stream. A real notebook kernel has yet to be exercised.
