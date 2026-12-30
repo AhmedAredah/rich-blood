@@ -15,6 +15,7 @@ pub struct Live<T> {
     pub is_started: bool = false
     priv has_rendered: bool = false
     priv supplied: bool = true
+    priv before_update: Option<T> = .None
     priv nested: bool = false
     priv owns_screen: bool = false
     pub last_render_height: u64 = 0
@@ -81,6 +82,7 @@ pub fn Live.write<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<
 
 pub fn Live.refresh<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if !live.is_started {
+        live.before_update = .None
         if live.provider is .Some(callback) { live.renderable = callback() }
         return
     }
@@ -121,6 +123,7 @@ pub fn Live.start<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<
     if live.nested {
         live.last_render_height = live.console.live_height()
         live.is_started = true
+        live.before_update = .None
         stage_pending(mut live)
         return
     }
@@ -135,34 +138,49 @@ pub fn Live.start<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<
     if live.screen && !live.console.is_alt_screen() { live.owns_screen = live.console.set_alt_screen(true)? }
     let _ = live.console.show_cursor(false)?
     live.is_started = true
+    if !refresh && live.console.is_terminal() && live.console.is_interactive() {
+        if live.before_update is .Some(initial) {
+            stage_value(mut live.console,initial,live.vertical_overflow)
+        }
+    }
+    live.before_update = .None
     if refresh { live.refresh()? }
     else { stage_pending(mut live) }
 }
 priv fn stage_pending<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) {
     if !live.is_started || !live.console.is_terminal() || !live.console.is_interactive() { return }
-    if live.renderable._live_markup() is .Some(markup) {
-        live.console.stage_frame(rich.console.LiveFrame { markup: .Some(markup.clone()), lines: [], overflow: live.vertical_overflow.clone(), layouts: rich.console.LayoutFrames.new() })
+    stage_value(mut live.console,live.renderable,live.vertical_overflow)
+}
+
+priv fn stage_value<T: rich.console.ConsoleRenderable + std.Clone>(mut console: rich.console.Console, value: T, overflow: str) {
+    if value._live_markup() is .Some(markup) {
+        console.stage_frame(rich.console.LiveFrame { markup: .Some(markup.clone()), lines: [], overflow: overflow.clone(), layouts: rich.console.LayoutFrames.new() })
         return
     }
-    let pending = rich.live_render.LiveRender<T> { renderable: live.renderable.clone(), vertical_overflow: "visible" }
-    pending.prepare_frame(mut live.console)
-    defer { live.console._end_frame() }
+    let pending = rich.live_render.LiveRender<T> { renderable: value.clone(), vertical_overflow: "visible" }
+    pending.prepare_frame(mut console)
+    defer { console._end_frame() }
     let layouts = rich.console.LayoutFrames.new(true)
     // An unpainted parent may be replaced before the first nested refresh.
     let failure: Option<rich.console.LiveFailure> = .None
-    let lines = rich.live_render._source_lines(pending,live.console,mut layouts) catch {
+    let lines = rich.live_render._source_lines(pending,console,mut layouts) catch {
         rich.errors.MarkupError { message } => { failure = .Some(.Markup(message)); [] }
         rich.errors.NotRenderableError { message } => { failure = .Some(.Render(message)); [] }
         rich.errors.MissingStyle { message } => { failure = .Some(.Style(message)); [] }
     }
-    live.console.stage_frame(rich.console.LiveFrame { failure: move failure, lines: move lines, overflow: live.vertical_overflow.clone(), layouts: move layouts })
+    console.stage_frame(rich.console.LiveFrame { failure: move failure, lines: move lines, overflow: overflow.clone(), layouts: move layouts })
 }
 pub fn Live.update<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, renderable: T, refresh: bool = false) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if renderable.render_kind() is .String {
         let _ = renderable.__rich_console__(live.console,live.console.options())?
     }
     live.supplied = true
-    if live.provider.is_none() { live.renderable = renderable.clone() }
+    if live.provider.is_none() {
+        if !live.is_started && !refresh && live.before_update.is_none() {
+            live.before_update = .Some(live.renderable.clone())
+        }
+        live.renderable = renderable.clone()
+    }
     if refresh { live.refresh()? }
     else {
         let previous = live.last_refresh
@@ -199,10 +217,11 @@ pub fn Live.stop<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T
                 live.console.print(frame)?
                 live.console._write_live(previous.clone())?
             } else {
+                if live.console.is_alt_screen() && live.console.has_live_frame() { live.console.control(rich.control.Control.home())? }
                 live.console.print(frame)?
                 if live.console.has_live_frame() && live.console.is_interactive() {
-                    let outer = live.console.combined_frame()?
-                    live.console._paint_live(move outer)?
+                    let outer = live.console._initial_live_rows()?
+                    live.console._paint_live(move outer,true)?
                 }
             }
         }
@@ -211,11 +230,17 @@ pub fn Live.stop<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T
     live.vertical_overflow = "visible"
     let alt = live.owns_screen
     live.owns_screen = false
-    errdefer { restore_terminal(mut live.console,alt) }
     if !alt {
+        // Preserve the render failure even when the terminal is unavailable.
+        errdefer { let _: Option<()> = try finish_display(mut live,false) }
         paint(mut live)?
-        if live.console.is_terminal() && live.last_render_height > 0 { live.console.line(1)? }
     }
+    finish_display(mut live,alt)?
+}
+
+priv fn finish_display<T: std.Clone>(mut live: Live<T>, alt: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    errdefer { restore_terminal(mut live.console,alt) }
+    if !alt && live.console.is_terminal() && live.last_render_height > 0 { live.console.line(1)? }
     let _ = live.console.show_cursor(true)?
     if alt { let _ = live.console.set_alt_screen(false)? }
     else if live.transient {
@@ -354,9 +379,9 @@ impl rich.console.ConsoleRenderable for Status {
 
 namespace rich.live_render
 pub fn _source_lines<T: rich.console.ConsoleRenderable>(render: LiveRender<T>, console: rich.console.Console, mut layouts: rich.console.LayoutFrames) -> Vec<(Vec<rich.segment.Segment>,bool)> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    if !render.style.is_empty() { let _ = console.get_style(render.style)? }
+    let layer = _frame_style(render,console)?
     let parts = rich.console._nested_segments(console,render.renderable,console.options(),mut layouts)?
-    if !render.style.is_empty() { parts = rich.segment.apply_style_in(console,parts,render.style) }
+    rich.segment._apply_resolved(console,mut parts,layer,rich.style.Style.null())
     rich.segment.Segment.split_lines_terminator(parts)
 }
 

@@ -27,6 +27,7 @@
 - [x] Compare lazy tracking, manual and automatic counts, resolved column styles, signed time estimates and file task updates. Test early display cleanup and file error order.
 - [x] Compare spinner wrapping, controls, literal finished labels, style updates and invalid replacement order. Check deferred status refresh and repeated table animation.
 - [x] Check Live and Progress refresh-rate errors, provider timing, deferred markup, nested Progress refresh, initial display settings and repeated stops.
+- [x] Compare LiveRender theme lookup, typed styles, unstyled segments, fixed-height padding, pending outer frames and cleanup on final render failure. Check displayed layout regions before and after nested refresh.
 - [ ] Verify all runtime edge cases in the [interface mapping](COMPATIBILITY.md) against the pinned Python implementation.
 - [x] Compare notebook MIME output and verify publication through a local IPython kernel.
 - [x] Cross-compile all ten Kernel32 bindings to Windows objects.

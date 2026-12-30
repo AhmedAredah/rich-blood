@@ -1175,6 +1175,165 @@ for width, height, wrap_width, child_height, overflow in [
         ]
     )
 
+for case, layer, arguments in [
+    ("default", "", ""),
+    ("theme", "red", ',"red"'),
+    (
+        "resolved",
+        Style.parse("red"),
+        ',"", "ellipsis",.Some(rich.style.Style.parse("red")?)',
+    ),
+    ("null", Style.null(), ',"", "ellipsis",.Some(rich.style.Style.null())'),
+]:
+    console = Console(
+        width=6,
+        height=4,
+        highlight=False,
+        theme=Theme({"": "blue", "red": "green"}),
+    )
+    live = LiveRender(Text("x\ny"), style=layer)
+    parts = list(console.render(live, console.options.update(height=3)))
+    lines.extend(
+        [
+            "",
+            f'test "reference live {case} style and fixed height" {{',
+            "    let styles: Map<str,str> = Map.new()",
+            '    styles.insert("","blue")',
+            '    styles.insert("red","green")',
+            "    let c = rich.console.Console.new(width: 6,height: 4,highlight: false,theme: .Some(rich.theme.Theme.new(styles)?))",
+            f'    let live = rich.live_render.LiveRender.new(rich.text.Text.new("x\\ny"){arguments})',
+            "    let parts = c.render(live,.Some(c.options().update_height(3)))?",
+            f"    assert parts.len() == {len(parts)}",
+        ]
+    )
+    for i, part in enumerate(parts):
+        lines.append(
+            f"    assert parts[{i}].text == {quote(part.text)} && parts[{i}].styled == {quote(part.style is not None)}"
+        )
+        if part.style is not None:
+            lines.append(
+                f"    assert parts[{i}].resolve_style(c).__str__() == {quote(str(part.style))}"
+            )
+    lines.append("}")
+
+from rich.errors import MarkupError
+from rich.live import Live
+
+for screen in (False, True):
+    for timing in ("before", "after", "refreshed"):
+        console = Console(
+            width=5,
+            height=2,
+            highlight=False,
+            force_terminal=True,
+            color_system=None,
+            _environ={},
+        )
+        live_options = {
+            "console": console,
+            "auto_refresh": False,
+            "redirect_stdout": False,
+            "redirect_stderr": False,
+        }
+        outer = Live("A", screen=screen, **live_options)
+        middle = Live("I", **live_options)
+        inner = Live("J", **live_options)
+        with console.capture() as capture:
+            if timing == "before":
+                outer.update("B")
+            outer.start()
+            if timing != "before":
+                outer.update("B", refresh=timing == "refreshed")
+            middle.start()
+            inner.start()
+            inner.stop()
+        with console.capture():
+            middle.stop()
+            outer.stop()
+        lines.extend(
+            [
+                "",
+                f'test "reference live nested stop with screen {screen} and update {timing}" {{',
+                "    provide { std.sys.Stdio.Capture } {",
+                '        let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "none",highlight: false)',
+                f'        let outer = rich.live.Live.new("A",console: c,screen: {quote(screen)},auto_refresh: false)?',
+                "        outer.console.begin_capture()",
+            ]
+        )
+        if timing == "before":
+            lines.append('        outer.update("B")?')
+        lines.append("        outer.start()?")
+        if timing != "before":
+            lines.append(f'        outer.update("B",{quote(timing == "refreshed")})?')
+        lines.extend(
+            [
+                '        let middle = rich.live.Live.new("I",console: outer.console.clone(),auto_refresh: false)?',
+                "        middle.start()?",
+                '        let inner = rich.live.Live.new("J",console: middle.console.clone(),auto_refresh: false)?',
+                "        inner.start()?",
+                "        inner.stop()?",
+                f"        assert inner.console.end_capture() == {quote(capture.get())}",
+                "        middle.stop()?",
+                "        outer.stop()?",
+                "        let _ = outer.console.end_capture()",
+                "    }",
+                "}",
+            ]
+        )
+
+for transient in (False, True):
+    console = Console(
+        width=12,
+        height=2,
+        force_terminal=True,
+        color_system=None,
+        highlight=False,
+        _environ={},
+    )
+    live = Live(
+        Panel("A"),
+        console=console,
+        transient=transient,
+        auto_refresh=False,
+        redirect_stdout=False,
+        redirect_stderr=False,
+    )
+    with console.capture():
+        live.start(refresh=True)
+        live.update(Panel("[/]"))
+    with console.capture() as cleanup:
+        try:
+            live.stop()
+        except MarkupError as error:
+            failure = str(error)
+        else:
+            raise AssertionError("invalid panel markup was accepted")
+    lines.extend(
+        [
+            "",
+            f'test "reference live cleanup on final render failure with transient {transient}" {{',
+            "    provide { std.sys.Stdio.Capture } {",
+            '        let c = rich.console.Console.new(width: 12,height: 2,force_terminal: .Some(true),color_system: "none",highlight: false)',
+            f'        let live = rich.live.Live.new(rich.panel.Panel.new("A"),console: c,transient: {quote(transient)},auto_refresh: false)?',
+            "        live.console.begin_capture()",
+            "        live.start(true)?",
+            '        live.update(rich.panel.Panel.new("[/]"))?',
+            "        let _ = live.console.end_capture()",
+            "        live.console.begin_capture()",
+            '        let failure = try { live.stop()?; "" } catch {',
+            "            rich.errors.MarkupError { message } => message.clone(),",
+            '            rich.errors.MissingStyle { .. } => "style",',
+            '            rich.errors.NotRenderableError { .. } => "render",',
+            '            std.sys.IoError { .. } => "io",',
+            "        }",
+            f"        assert failure == {quote(failure)}",
+            f"        assert live.console.end_capture() == {quote(cleanup.get())}",
+            f"        assert live.is_started == {quote(live.is_started)}",
+            "    }",
+            "}",
+        ]
+    )
+
 from rich.layout import Layout
 
 console = Console(

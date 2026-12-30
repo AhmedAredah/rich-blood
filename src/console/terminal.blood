@@ -175,6 +175,7 @@ namespace rich.live_render
 pub struct LiveRender<T> {
     pub renderable: T
     pub style: str = ""
+    pub resolved_style: Option<rich.style.Style> = .None
     pub vertical_overflow: str = "ellipsis"
     pub last_render_height: u64 = 0
     pub has_rendered: bool = false
@@ -198,9 +199,14 @@ pub fn LiveRender.restore_cursor<T>(live: LiveRender<T>) -> rich.control.Control
     cursor_control(live.last_render_height,true,live.has_rendered)
 }
 
+pub fn _frame_style<T>(live: LiveRender<T>, console: rich.console.Console) -> rich.style.Style fails { rich.errors.MissingStyle } {
+    if live.resolved_style is .Some(style) { return style.clone() }
+    console.get_style(live.style)?
+}
+
 pub fn _live_lines<T: rich.console.ConsoleRenderable>(live: LiveRender<T>, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<Vec<rich.segment.Segment>> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    if !live.style.is_empty() { let _ = console.get_style(live.style)? }
-    rich.console._nested_lines(console,live.renderable,options,live.style,false,mut frames)?
+    let layer = _frame_style(live,console)?
+    rich.console._nested_lines(console,live.renderable,options,"",false,mut frames,.Some(move layer))?
 }
 
 // Rich wraps at the supplied width but limits overflow to the physical screen.
@@ -268,8 +274,8 @@ pub fn Screen.new<T: std.Clone>(renderables: T, style: str = "", application_mod
 }
 
 namespace rich.live_render
-pub fn LiveRender.new<T: std.Clone>(renderable: T, style: str = "", vertical_overflow: str = "ellipsis") -> LiveRender<T> {
-    LiveRender<T> { renderable: renderable.clone(), style: style.clone(), vertical_overflow: vertical_overflow.clone() }
+pub fn LiveRender.new<T: std.Clone>(renderable: T, style: str = "", vertical_overflow: str = "ellipsis", resolved_style: Option<rich.style.Style> = .None) -> LiveRender<T> {
+    LiveRender<T> { renderable: renderable.clone(), style: style.clone(), vertical_overflow: vertical_overflow.clone(), resolved_style: resolved_style.clone() }
 }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for LiveRender<T> {
     fn prepare_frame(value: Self, mut console: rich.console.Console) { value.renderable.prepare_frame(mut console) }
@@ -335,5 +341,32 @@ test "live refresh publishes the displayed layout dimensions" {
         let area = root.displayed_map(live.console).entries[0].1.r#region
         assert area.width == 8 && area.height == 3
         live.stop()?
+    }
+}
+
+test "a nested stop publishes only the layout it replays" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 8,height: 3,force_terminal: .Some(true))
+        let first = rich.layout.Layout.new("first",name: "first")
+        let next = rich.layout.Layout.new("next",name: "next")
+        let middle = rich.layout.Layout.new("middle",name: "middle")
+        let root = rich.live.Live.new(first,console: c,auto_refresh: false)?
+        root.start()?
+        root.update(next)?
+        let child = rich.live.Live.new(middle,console: root.console.clone(),auto_refresh: false)?
+        child.start()?
+        let leaf = rich.live.Live.new("leaf",console: child.console.clone(),auto_refresh: false)?
+        leaf.start()?
+        leaf.stop()?
+        assert first.displayed_map(leaf.console).entries.len() == 1
+        assert next.displayed_map(leaf.console).entries.is_empty()
+        assert middle.displayed_map(leaf.console).entries.is_empty()
+        child.console = leaf.console.clone()
+        child.refresh()?
+        assert next.displayed_map(child.console).entries.len() == 1
+        assert middle.displayed_map(child.console).entries.len() == 1
+        child.stop()?
+        root.console = child.console.clone()
+        root.stop()?
     }
 }

@@ -2,12 +2,12 @@
 
 This comparison includes inherited Rich callables. It maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. An omitted-default prompt overload requires an optional default in Blood and the same remaining parameter names in order. For positional __call__ arguments, supply .None before an explicit stream. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.
 
-- Different count — 61
+- Different count — 62
 - Field access — 30
 - No function — 4
 - Overload covered by optional default — 5
 - Positional default before stream — 5
-- Same names — 708
+- Same names — 707
 - Same names with labeled options — 44
 
 | Callable | Python parameters | Blood parameters | Review |
@@ -53,6 +53,7 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.live.Live.__init__` | `renderable`, `console`, `screen`, `auto_refresh`, `refresh_per_second`, `transient`, `redirect_stdout`, `redirect_stderr`, `vertical_overflow`, `get_renderable` | `renderable`, `console`, `screen`, `auto_refresh`, `refresh_per_second`, `transient`, `redirect_stdout`, `redirect_stderr`, `vertical_overflow`, `get_renderable` | Same names with labeled options |
 | `rich.live.Live.is_started` | — | — | Field access |
 | `rich.live.Live.renderable` | — | — | Field access |
+| `rich.live_render.LiveRender.__init__` | `renderable`, `style`, `vertical_overflow` | `renderable`, `style`, `vertical_overflow`, `resolved_style` | Different count |
 | `rich.live_render.LiveRender.last_render_height` | — | — | Field access |
 | `rich.logging.RichHandler.__init__` | `level`, `console`, `show_time`, `omit_repeated_times`, `show_level`, `show_path`, `enable_link_path`, `highlighter`, `markup`, `rich_tracebacks`, `tracebacks_width`, `tracebacks_code_width`, `tracebacks_extra_lines`, `tracebacks_theme`, `tracebacks_word_wrap`, `tracebacks_show_locals`, `tracebacks_suppress`, `tracebacks_max_frames`, `locals_max_length`, `locals_max_string`, `log_time_format`, `keywords` | `level`, `console`, `show_time`, `omit_repeated_times`, `show_level`, `show_path`, `enable_link_path`, `highlighter`, `markup`, `rich_tracebacks`, `tracebacks_width`, `tracebacks_code_width`, `tracebacks_extra_lines`, `tracebacks_theme`, `tracebacks_word_wrap`, `tracebacks_show_locals`, `tracebacks_suppress`, `tracebacks_max_frames`, `locals_max_length`, `locals_max_string`, `log_time_format`, `keywords` | Same names with labeled options |
 | `rich.markdown.Markdown.__init__` | `markup`, `code_theme`, `justify`, `style`, `hyperlinks`, `inline_code_lexer`, `inline_code_theme` | `markup`, `code_theme`, `justify`, `style`, `hyperlinks`, `inline_code_lexer`, `inline_code_theme` | Same names with labeled options |

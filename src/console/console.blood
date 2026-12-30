@@ -70,6 +70,7 @@ pub struct Console {
     priv buffer_index: u64 = 0
     priv live_providers: Map<u64,LiveProvider> = Map.new()
     priv live_stack: Vec<Option<LiveFrame>> = []
+    priv initial_frame: Option<LiveFrame> = .None
     priv displayed_height: u64 = 0
     priv painted_frame: Option<Vec<rich.segment.Segment>> = .None
     priv settings: ConsoleSettings = ConsoleSettings {}
@@ -879,6 +880,7 @@ pub struct ConsoleSnapshot {
     priv buffer: str
     priv buffer_index: u64
     priv live_stack: Vec<Option<LiveFrame>>
+    priv initial_frame: Option<LiveFrame>
     priv displayed_height: u64
     priv painted_frame: Option<Vec<rich.segment.Segment>>
     priv width: u64
@@ -924,6 +926,7 @@ pub fn Console.snapshot(c: Console) -> ConsoleSnapshot {
         buffer: c.buffer.clone(),
         buffer_index: c.buffer_index,
         live_stack: c.live_stack.clone(),
+        initial_frame: c.initial_frame.clone(),
         displayed_height: c.displayed_height,
         painted_frame: c.painted_frame.clone(),
         width: c.width,
@@ -969,6 +972,7 @@ pub fn ConsoleSnapshot.restore(state: ConsoleSnapshot) -> Console {
     c.buffer = state.buffer.clone()
     c.buffer_index = state.buffer_index
     c.live_stack = state.live_stack.clone()
+    c.initial_frame = state.initial_frame.clone()
     c.displayed_height = state.displayed_height
     c.painted_frame = state.painted_frame.clone()
     c.width = state.width

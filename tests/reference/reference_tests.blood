@@ -3340,6 +3340,21 @@ test "reference screen style errors precede child rendering" {
     assert failure12 == "Failed to get style \"foo'bar\"; unable to parse \"foo'bar\" as color; \"foo'bar\" is not a valid color"
 }
 
+test "reference absent segment styles and empty theme keys" {
+    let styles: Map<str,str> = Map.new()
+    styles.insert("","blue")
+    let c = rich.console.Console.new(theme: .Some(rich.theme.Theme.new(styles)?))
+    let plain = rich.segment.Segment.new("x")
+    let named = rich.segment.Segment { text: "x", style: "", styled: true }
+    let explicit = rich.segment.Segment.new("x",.Some(rich.style.Style.null()))
+    assert plain.styled == false
+    assert plain.resolve_style(c).__str__() == "none"
+    assert named.styled == true
+    assert named.resolve_style(c).__str__() == "blue"
+    assert explicit.styled == true
+    assert explicit.resolve_style(c).__str__() == "none"
+}
+
 test "reference explicit color swatch and constructor representation" {
     let styles: Map<str,str> = Map.new()
     styles.insert("red","green")

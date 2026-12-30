@@ -1984,6 +1984,232 @@ test "reference live visible in 7 by 4 with child height 6" {
     }
 }
 
+test "reference live default style and fixed height" {
+    let styles: Map<str,str> = Map.new()
+    styles.insert("","blue")
+    styles.insert("red","green")
+    let c = rich.console.Console.new(width: 6,height: 4,highlight: false,theme: .Some(rich.theme.Theme.new(styles)?))
+    let live = rich.live_render.LiveRender.new(rich.text.Text.new("x\ny"))
+    let parts = c.render(live,.Some(c.options().update_height(3)))?
+    assert parts.len() == 5
+    assert parts[0].text == "x" && parts[0].styled == true
+    assert parts[0].resolve_style(c).__str__() == "blue"
+    assert parts[1].text == "\n" && parts[1].styled == false
+    assert parts[2].text == "y" && parts[2].styled == true
+    assert parts[2].resolve_style(c).__str__() == "blue"
+    assert parts[3].text == "\n" && parts[3].styled == false
+    assert parts[4].text == "      " && parts[4].styled == true
+    assert parts[4].resolve_style(c).__str__() == "blue"
+}
+
+test "reference live theme style and fixed height" {
+    let styles: Map<str,str> = Map.new()
+    styles.insert("","blue")
+    styles.insert("red","green")
+    let c = rich.console.Console.new(width: 6,height: 4,highlight: false,theme: .Some(rich.theme.Theme.new(styles)?))
+    let live = rich.live_render.LiveRender.new(rich.text.Text.new("x\ny"),"red")
+    let parts = c.render(live,.Some(c.options().update_height(3)))?
+    assert parts.len() == 5
+    assert parts[0].text == "x" && parts[0].styled == true
+    assert parts[0].resolve_style(c).__str__() == "green"
+    assert parts[1].text == "\n" && parts[1].styled == false
+    assert parts[2].text == "y" && parts[2].styled == true
+    assert parts[2].resolve_style(c).__str__() == "green"
+    assert parts[3].text == "\n" && parts[3].styled == false
+    assert parts[4].text == "      " && parts[4].styled == true
+    assert parts[4].resolve_style(c).__str__() == "green"
+}
+
+test "reference live resolved style and fixed height" {
+    let styles: Map<str,str> = Map.new()
+    styles.insert("","blue")
+    styles.insert("red","green")
+    let c = rich.console.Console.new(width: 6,height: 4,highlight: false,theme: .Some(rich.theme.Theme.new(styles)?))
+    let live = rich.live_render.LiveRender.new(rich.text.Text.new("x\ny"),"", "ellipsis",.Some(rich.style.Style.parse("red")?))
+    let parts = c.render(live,.Some(c.options().update_height(3)))?
+    assert parts.len() == 5
+    assert parts[0].text == "x" && parts[0].styled == true
+    assert parts[0].resolve_style(c).__str__() == "red"
+    assert parts[1].text == "\n" && parts[1].styled == false
+    assert parts[2].text == "y" && parts[2].styled == true
+    assert parts[2].resolve_style(c).__str__() == "red"
+    assert parts[3].text == "\n" && parts[3].styled == false
+    assert parts[4].text == "      " && parts[4].styled == true
+    assert parts[4].resolve_style(c).__str__() == "red"
+}
+
+test "reference live null style and fixed height" {
+    let styles: Map<str,str> = Map.new()
+    styles.insert("","blue")
+    styles.insert("red","green")
+    let c = rich.console.Console.new(width: 6,height: 4,highlight: false,theme: .Some(rich.theme.Theme.new(styles)?))
+    let live = rich.live_render.LiveRender.new(rich.text.Text.new("x\ny"),"", "ellipsis",.Some(rich.style.Style.null()))
+    let parts = c.render(live,.Some(c.options().update_height(3)))?
+    assert parts.len() == 5
+    assert parts[0].text == "x" && parts[0].styled == false
+    assert parts[1].text == "\n" && parts[1].styled == false
+    assert parts[2].text == "y" && parts[2].styled == false
+    assert parts[3].text == "\n" && parts[3].styled == false
+    assert parts[4].text == "      " && parts[4].styled == true
+    assert parts[4].resolve_style(c).__str__() == "none"
+}
+
+test "reference live nested stop with screen False and update before" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "none",highlight: false)
+        let outer = rich.live.Live.new("A",console: c,screen: false,auto_refresh: false)?
+        outer.console.begin_capture()
+        outer.update("B")?
+        outer.start()?
+        let middle = rich.live.Live.new("I",console: outer.console.clone(),auto_refresh: false)?
+        middle.start()?
+        let inner = rich.live.Live.new("J",console: middle.console.clone(),auto_refresh: false)?
+        inner.start()?
+        inner.stop()?
+        assert inner.console.end_capture() == "\x1b[?25lJ\nA"
+        middle.stop()?
+        outer.stop()?
+        let _ = outer.console.end_capture()
+    }
+}
+
+test "reference live nested stop with screen False and update after" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "none",highlight: false)
+        let outer = rich.live.Live.new("A",console: c,screen: false,auto_refresh: false)?
+        outer.console.begin_capture()
+        outer.start()?
+        outer.update("B",false)?
+        let middle = rich.live.Live.new("I",console: outer.console.clone(),auto_refresh: false)?
+        middle.start()?
+        let inner = rich.live.Live.new("J",console: middle.console.clone(),auto_refresh: false)?
+        inner.start()?
+        inner.stop()?
+        assert inner.console.end_capture() == "\x1b[?25lJ\nA"
+        middle.stop()?
+        outer.stop()?
+        let _ = outer.console.end_capture()
+    }
+}
+
+test "reference live nested stop with screen False and update refreshed" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "none",highlight: false)
+        let outer = rich.live.Live.new("A",console: c,screen: false,auto_refresh: false)?
+        outer.console.begin_capture()
+        outer.start()?
+        outer.update("B",true)?
+        let middle = rich.live.Live.new("I",console: outer.console.clone(),auto_refresh: false)?
+        middle.start()?
+        let inner = rich.live.Live.new("J",console: middle.console.clone(),auto_refresh: false)?
+        inner.start()?
+        inner.stop()?
+        assert inner.console.end_capture() == "\x1b[?25lB\r\x1b[2KJ\nB"
+        middle.stop()?
+        outer.stop()?
+        let _ = outer.console.end_capture()
+    }
+}
+
+test "reference live nested stop with screen True and update before" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "none",highlight: false)
+        let outer = rich.live.Live.new("A",console: c,screen: true,auto_refresh: false)?
+        outer.console.begin_capture()
+        outer.update("B")?
+        outer.start()?
+        let middle = rich.live.Live.new("I",console: outer.console.clone(),auto_refresh: false)?
+        middle.start()?
+        let inner = rich.live.Live.new("J",console: middle.console.clone(),auto_refresh: false)?
+        inner.start()?
+        inner.stop()?
+        assert inner.console.end_capture() == "\x1b[?1049h\x1b[H\x1b[?25l\x1b[HJ\nA"
+        middle.stop()?
+        outer.stop()?
+        let _ = outer.console.end_capture()
+    }
+}
+
+test "reference live nested stop with screen True and update after" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "none",highlight: false)
+        let outer = rich.live.Live.new("A",console: c,screen: true,auto_refresh: false)?
+        outer.console.begin_capture()
+        outer.start()?
+        outer.update("B",false)?
+        let middle = rich.live.Live.new("I",console: outer.console.clone(),auto_refresh: false)?
+        middle.start()?
+        let inner = rich.live.Live.new("J",console: middle.console.clone(),auto_refresh: false)?
+        inner.start()?
+        inner.stop()?
+        assert inner.console.end_capture() == "\x1b[?1049h\x1b[H\x1b[?25l\x1b[HJ\nA"
+        middle.stop()?
+        outer.stop()?
+        let _ = outer.console.end_capture()
+    }
+}
+
+test "reference live nested stop with screen True and update refreshed" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "none",highlight: false)
+        let outer = rich.live.Live.new("A",console: c,screen: true,auto_refresh: false)?
+        outer.console.begin_capture()
+        outer.start()?
+        outer.update("B",true)?
+        let middle = rich.live.Live.new("I",console: outer.console.clone(),auto_refresh: false)?
+        middle.start()?
+        let inner = rich.live.Live.new("J",console: middle.console.clone(),auto_refresh: false)?
+        inner.start()?
+        inner.stop()?
+        assert inner.console.end_capture() == "\x1b[?1049h\x1b[H\x1b[?25l\x1b[HB    \n     \x1b[HJ\nB    \n     "
+        middle.stop()?
+        outer.stop()?
+        let _ = outer.console.end_capture()
+    }
+}
+
+test "reference live cleanup on final render failure with transient False" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 12,height: 2,force_terminal: .Some(true),color_system: "none",highlight: false)
+        let live = rich.live.Live.new(rich.panel.Panel.new("A"),console: c,transient: false,auto_refresh: false)?
+        live.console.begin_capture()
+        live.start(true)?
+        live.update(rich.panel.Panel.new("[/]"))?
+        let _ = live.console.end_capture()
+        live.console.begin_capture()
+        let failure = try { live.stop()?; "" } catch {
+            rich.errors.MarkupError { message } => message.clone(),
+            rich.errors.MissingStyle { .. } => "style",
+            rich.errors.NotRenderableError { .. } => "render",
+            std.sys.IoError { .. } => "io",
+        }
+        assert failure == "closing tag '[/]' at position 0 has nothing to close"
+        assert live.console.end_capture() == "\n\x1b[?25h"
+        assert live.is_started == false
+    }
+}
+
+test "reference live cleanup on final render failure with transient True" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 12,height: 2,force_terminal: .Some(true),color_system: "none",highlight: false)
+        let live = rich.live.Live.new(rich.panel.Panel.new("A"),console: c,transient: true,auto_refresh: false)?
+        live.console.begin_capture()
+        live.start(true)?
+        live.update(rich.panel.Panel.new("[/]"))?
+        let _ = live.console.end_capture()
+        live.console.begin_capture()
+        let failure = try { live.stop()?; "" } catch {
+            rich.errors.MarkupError { message } => message.clone(),
+            rich.errors.MissingStyle { .. } => "style",
+            rich.errors.NotRenderableError { .. } => "render",
+            std.sys.IoError { .. } => "io",
+        }
+        assert failure == "closing tag '[/]' at position 0 has nothing to close"
+        assert live.console.end_capture() == "\n\x1b[?25h\r\x1b[1A\x1b[2K\x1b[1A\x1b[2K"
+        assert live.is_started == false
+    }
+}
+
 test "reference layout segments and refresh of a hidden subtree" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 8,height: 2,force_terminal: .Some(true),highlight: false,color_system: "standard")

@@ -121,6 +121,7 @@ EXTRA = {
     "rich.console.group": {"renderables"},
     "rich.console.Console.print_exception": {"traceback"},
     "rich.console.Console.log": {"frames"},
+    "rich.live_render.LiveRender.__init__": {"resolved_style"},
     "rich.screen.Screen.__init__": {"resolved_style"},
     "rich.tree.Tree.__init__": {"resolved_style", "resolved_guide_style"},
     "rich.tree.Tree.add": {"resolved_style", "resolved_guide_style"},

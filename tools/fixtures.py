@@ -1563,6 +1563,27 @@ from rich.text import Text
 from rich.theme import Theme
 from rich.tree import Tree
 
+group("absent segment styles and empty theme keys")
+theme_console = Console(theme=Theme({"": "blue"}))
+lines.extend(
+    [
+        "    let styles: Map<str,str> = Map.new()",
+        '    styles.insert("","blue")',
+        "    let c = rich.console.Console.new(theme: .Some(rich.theme.Theme.new(styles)?))",
+        '    let plain = rich.segment.Segment.new("x")',
+        '    let named = rich.segment.Segment { text: "x", style: "", styled: true }',
+        '    let explicit = rich.segment.Segment.new("x",.Some(rich.style.Style.null()))',
+    ]
+)
+for name, segment in [
+    ("plain", Segment("x")),
+    ("named", Segment("x", theme_console.get_style(""))),
+    ("explicit", Segment("x", Style.null())),
+]:
+    eq(f"{name}.styled", segment.style is not None)
+    eq(f"{name}.resolve_style(c).__str__()", str(segment.style or Style.null()))
+end()
+
 group("explicit color swatch and constructor representation")
 swatch_console = Console(
     theme=Theme({"red": "green"}),

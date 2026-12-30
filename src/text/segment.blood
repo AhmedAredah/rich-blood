@@ -44,6 +44,8 @@ pub fn Segment.line() -> Segment { Segment { text: "\n" } }
 pub fn Segment.resolve_style(s: Segment, console: rich.console.Console) -> rich.style.Style {
     let layer = if s.resolved is .Some(saved) { saved.get() }
         else if s.explicit { rich.style.Style.parse(s.style) ?? rich.style.Style.null() }
+        // A missing segment style must not look up the empty theme key.
+        else if !s.styled && s.style.is_empty() { rich.style.Style.null() }
         else { rich.console._resolve_layers(console,s.style) }
     for field in s.meta { layer.meta.insert(field.key.clone(),field.value.clone()) }
     layer

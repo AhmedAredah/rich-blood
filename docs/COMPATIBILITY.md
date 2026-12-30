@@ -272,6 +272,8 @@ Use `Spinner.new("dots","work",style: "red",speed: 2.0)?` and `spinner.update(te
 
 `Live.new`, `Live.empty`, `Progress.new` and `Status.new` reject nonpositive refresh rates with `rich.errors.AssertionError`. Use `?` to propagate this checked failure. The module helpers `track`, `open` and `wrap_file` treat zero as the default rate and propagate negative-rate errors. Progress configures its live display at construction.
 
+`LiveRender.new` accepts a style name in its second argument. Blood needs a concrete type for this defaulted argument, so pass a Style object with `resolved_style: .Some(style)`. Names, including the empty name, use the current console theme. A supplied Style bypasses theme lookup.
+
 Live evaluates a provider at construction and refresh. Starting without a refresh defers string markup parsing until the first paint. Nested displays can refresh parent providers that return strings or Text. The console retains the staged frame for other parent types because its stack has a single concrete element type.
 
 `Spinner.render(time)` returns a `rich.table.Cell`. Match `.Text` for a text label or `.Grid` for a different renderable. Both can be printed directly. Explicit rendering advances the spinner itself. Because Blood passes the renderable to the console by shared view, each console tracks playback for up to 256 recently encountered animations. Repeated prints and live refreshes use the first frame as the time origin. Borrowed measurement and standalone `__rich_console__` calls read playback without committing it. Use `LiveRender.render` on the mutable value to retain the measured height across calls.
