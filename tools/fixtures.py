@@ -3312,6 +3312,69 @@ for i, (layer, expression) in enumerate(
         )
 end()
 
+group("console output combines resolved defaults and per-call styles")
+lines.extend(
+    [
+        "    provide { std.sys.Stdio.Capture } {",
+        "        let aliases: Map<str,str> = Map.new()",
+        '        aliases.insert("red","green")',
+        "        let theme = rich.theme.Theme.new(aliases)?",
+        '        let red = rich.style.Style.parse("red")?',
+        '        let bold = rich.style.Style.parse("bold blue")?',
+    ]
+)
+for i, (base, settings) in enumerate(
+    [
+        (None, ""),
+        ("red", ',style: "red"'),
+        (Style.parse("red"), ",resolved_style: .Some(red.clone())"),
+    ]
+):
+    output = Console(
+        theme=Theme({"red": "green"}),
+        style=base,
+        width=6,
+        highlight=False,
+        force_terminal=True,
+        no_color=False,
+        color_system="standard",
+    )
+    lines.append(
+        f'        let console{i} = rich.console.Console.new(theme: .Some(theme.clone()),width: 6,highlight: false,force_terminal: .Some(true),color_system: "standard"{settings})'
+    )
+    lines.append(f"        let writer{i} = console{i}.snapshot().restore()")
+    for layer, argument in [
+        (None, ""),
+        (Style.parse("bold blue"), ",resolved_style: .Some(bold.clone())"),
+        ("red", ',style: "red"'),
+    ]:
+        for method, value, ending, highlight in [
+            ("print", "a\nb", "\n", False),
+            ("print", "[i]x[/]", "!", False),
+            ("out", "a\nb", "\n", False),
+            ("out", "[i]raw[/]:cat:", "!", False),
+            ("out", "42", "\n", True),
+        ]:
+            with output.capture() as captured:
+                getattr(output, method)(
+                    value, style=layer, end=ending, highlight=highlight
+                )
+            lines.extend(
+                [
+                    f"        writer{i}.begin_capture()",
+                    f"        writer{i}.{method}({q(value)},end: {q(ending)},highlight: .Some({q(highlight)}){argument})?",
+                ]
+            )
+            eq(f"    writer{i}.end_capture()", captured.get())
+lines.extend(
+    [
+        '        let failed = try { writer0.out("x",style: "unknown-output-style")?; false } catch { rich.errors.MissingStyle { .. } => true, _ => ? }',
+        "        assert failed",
+        "    }",
+    ]
+)
+end()
+
 group("typed base colors bypass theme aliases and combine with named spans")
 alias_console = Console(theme=Theme({"red": "blue"}))
 sample = Text("abc", style=Style.parse("red"))

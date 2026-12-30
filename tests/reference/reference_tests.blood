@@ -5863,6 +5863,159 @@ test "reference resolved base styles survive copies, slices and assembly" {
     assert runs3_1[0].styled == false
 }
 
+test "reference console output combines resolved defaults and per-call styles" {
+    provide { std.sys.Stdio.Capture } {
+        let aliases: Map<str,str> = Map.new()
+        aliases.insert("red","green")
+        let theme = rich.theme.Theme.new(aliases)?
+        let red = rich.style.Style.parse("red")?
+        let bold = rich.style.Style.parse("bold blue")?
+        let console0 = rich.console.Console.new(theme: .Some(theme.clone()),width: 6,highlight: false,force_terminal: .Some(true),color_system: "standard")
+        let writer0 = console0.snapshot().restore()
+        writer0.begin_capture()
+        writer0.print("a\nb",end: "\n",highlight: .Some(false))?
+        assert writer0.end_capture() == "a\nb\n"
+        writer0.begin_capture()
+        writer0.print("[i]x[/]",end: "!",highlight: .Some(false))?
+        assert writer0.end_capture() == "\x1b[3mx\x1b[0m!"
+        writer0.begin_capture()
+        writer0.out("a\nb",end: "\n",highlight: .Some(false))?
+        assert writer0.end_capture() == "a\nb\n"
+        writer0.begin_capture()
+        writer0.out("[i]raw[/]:cat:",end: "!",highlight: .Some(false))?
+        assert writer0.end_capture() == "[i]raw[/]:cat:!"
+        writer0.begin_capture()
+        writer0.out("42",end: "\n",highlight: .Some(true))?
+        assert writer0.end_capture() == "\x1b[1;36m42\x1b[0m\n"
+        writer0.begin_capture()
+        writer0.print("a\nb",end: "\n",highlight: .Some(false),resolved_style: .Some(bold.clone()))?
+        assert writer0.end_capture() == "\x1b[1;34ma\x1b[0m\n\x1b[1;34mb\x1b[0m\n"
+        writer0.begin_capture()
+        writer0.print("[i]x[/]",end: "!",highlight: .Some(false),resolved_style: .Some(bold.clone()))?
+        assert writer0.end_capture() == "\x1b[1;3;34mx\x1b[0m\x1b[1;34m!\x1b[0m"
+        writer0.begin_capture()
+        writer0.out("a\nb",end: "\n",highlight: .Some(false),resolved_style: .Some(bold.clone()))?
+        assert writer0.end_capture() == "\x1b[1;34ma\x1b[0m\n\x1b[1;34mb\x1b[0m\n"
+        writer0.begin_capture()
+        writer0.out("[i]raw[/]:cat:",end: "!",highlight: .Some(false),resolved_style: .Some(bold.clone()))?
+        assert writer0.end_capture() == "\x1b[1;34m[i]raw[/]:cat:\x1b[0m\x1b[1;34m!\x1b[0m"
+        writer0.begin_capture()
+        writer0.out("42",end: "\n",highlight: .Some(true),resolved_style: .Some(bold.clone()))?
+        assert writer0.end_capture() == "\x1b[1;36m42\x1b[0m\n"
+        writer0.begin_capture()
+        writer0.print("a\nb",end: "\n",highlight: .Some(false),style: "red")?
+        assert writer0.end_capture() == "\x1b[32ma\x1b[0m\n\x1b[32mb\x1b[0m\n"
+        writer0.begin_capture()
+        writer0.print("[i]x[/]",end: "!",highlight: .Some(false),style: "red")?
+        assert writer0.end_capture() == "\x1b[3;32mx\x1b[0m\x1b[32m!\x1b[0m"
+        writer0.begin_capture()
+        writer0.out("a\nb",end: "\n",highlight: .Some(false),style: "red")?
+        assert writer0.end_capture() == "\x1b[32ma\x1b[0m\n\x1b[32mb\x1b[0m\n"
+        writer0.begin_capture()
+        writer0.out("[i]raw[/]:cat:",end: "!",highlight: .Some(false),style: "red")?
+        assert writer0.end_capture() == "\x1b[32m[i]raw[/]:cat:\x1b[0m\x1b[32m!\x1b[0m"
+        writer0.begin_capture()
+        writer0.out("42",end: "\n",highlight: .Some(true),style: "red")?
+        assert writer0.end_capture() == "\x1b[1;36m42\x1b[0m\n"
+        let console1 = rich.console.Console.new(theme: .Some(theme.clone()),width: 6,highlight: false,force_terminal: .Some(true),color_system: "standard",style: "red")
+        let writer1 = console1.snapshot().restore()
+        writer1.begin_capture()
+        writer1.print("a\nb",end: "\n",highlight: .Some(false))?
+        assert writer1.end_capture() == "\x1b[32ma\x1b[0m\n\x1b[32mb\x1b[0m\n"
+        writer1.begin_capture()
+        writer1.print("[i]x[/]",end: "!",highlight: .Some(false))?
+        assert writer1.end_capture() == "\x1b[3;32mx\x1b[0m\x1b[32m!\x1b[0m"
+        writer1.begin_capture()
+        writer1.out("a\nb",end: "\n",highlight: .Some(false))?
+        assert writer1.end_capture() == "\x1b[32ma\nb\x1b[0m\x1b[32m\n\x1b[0m"
+        writer1.begin_capture()
+        writer1.out("[i]raw[/]:cat:",end: "!",highlight: .Some(false))?
+        assert writer1.end_capture() == "\x1b[32m[i]raw[/]:cat:\x1b[0m\x1b[32m!\x1b[0m"
+        writer1.begin_capture()
+        writer1.out("42",end: "\n",highlight: .Some(true))?
+        assert writer1.end_capture() == "\x1b[1;36m42\x1b[0m\x1b[32m\n\x1b[0m"
+        writer1.begin_capture()
+        writer1.print("a\nb",end: "\n",highlight: .Some(false),resolved_style: .Some(bold.clone()))?
+        assert writer1.end_capture() == "\x1b[1;32ma\x1b[0m\n\x1b[1;32mb\x1b[0m\n"
+        writer1.begin_capture()
+        writer1.print("[i]x[/]",end: "!",highlight: .Some(false),resolved_style: .Some(bold.clone()))?
+        assert writer1.end_capture() == "\x1b[1;3;32mx\x1b[0m\x1b[1;32m!\x1b[0m"
+        writer1.begin_capture()
+        writer1.out("a\nb",end: "\n",highlight: .Some(false),resolved_style: .Some(bold.clone()))?
+        assert writer1.end_capture() == "\x1b[1;32ma\x1b[0m\n\x1b[1;32mb\x1b[0m\n"
+        writer1.begin_capture()
+        writer1.out("[i]raw[/]:cat:",end: "!",highlight: .Some(false),resolved_style: .Some(bold.clone()))?
+        assert writer1.end_capture() == "\x1b[1;32m[i]raw[/]:cat:\x1b[0m\x1b[1;32m!\x1b[0m"
+        writer1.begin_capture()
+        writer1.out("42",end: "\n",highlight: .Some(true),resolved_style: .Some(bold.clone()))?
+        assert writer1.end_capture() == "\x1b[1;36m42\x1b[0m\n"
+        writer1.begin_capture()
+        writer1.print("a\nb",end: "\n",highlight: .Some(false),style: "red")?
+        assert writer1.end_capture() == "\x1b[32ma\x1b[0m\n\x1b[32mb\x1b[0m\n"
+        writer1.begin_capture()
+        writer1.print("[i]x[/]",end: "!",highlight: .Some(false),style: "red")?
+        assert writer1.end_capture() == "\x1b[3;32mx\x1b[0m\x1b[32m!\x1b[0m"
+        writer1.begin_capture()
+        writer1.out("a\nb",end: "\n",highlight: .Some(false),style: "red")?
+        assert writer1.end_capture() == "\x1b[32ma\x1b[0m\n\x1b[32mb\x1b[0m\n"
+        writer1.begin_capture()
+        writer1.out("[i]raw[/]:cat:",end: "!",highlight: .Some(false),style: "red")?
+        assert writer1.end_capture() == "\x1b[32m[i]raw[/]:cat:\x1b[0m\x1b[32m!\x1b[0m"
+        writer1.begin_capture()
+        writer1.out("42",end: "\n",highlight: .Some(true),style: "red")?
+        assert writer1.end_capture() == "\x1b[1;36m42\x1b[0m\n"
+        let console2 = rich.console.Console.new(theme: .Some(theme.clone()),width: 6,highlight: false,force_terminal: .Some(true),color_system: "standard",resolved_style: .Some(red.clone()))
+        let writer2 = console2.snapshot().restore()
+        writer2.begin_capture()
+        writer2.print("a\nb",end: "\n",highlight: .Some(false))?
+        assert writer2.end_capture() == "\x1b[31ma\x1b[0m\n\x1b[31mb\x1b[0m\n"
+        writer2.begin_capture()
+        writer2.print("[i]x[/]",end: "!",highlight: .Some(false))?
+        assert writer2.end_capture() == "\x1b[3;31mx\x1b[0m\x1b[31m!\x1b[0m"
+        writer2.begin_capture()
+        writer2.out("a\nb",end: "\n",highlight: .Some(false))?
+        assert writer2.end_capture() == "\x1b[31ma\nb\x1b[0m\x1b[31m\n\x1b[0m"
+        writer2.begin_capture()
+        writer2.out("[i]raw[/]:cat:",end: "!",highlight: .Some(false))?
+        assert writer2.end_capture() == "\x1b[31m[i]raw[/]:cat:\x1b[0m\x1b[31m!\x1b[0m"
+        writer2.begin_capture()
+        writer2.out("42",end: "\n",highlight: .Some(true))?
+        assert writer2.end_capture() == "\x1b[1;36m42\x1b[0m\x1b[31m\n\x1b[0m"
+        writer2.begin_capture()
+        writer2.print("a\nb",end: "\n",highlight: .Some(false),resolved_style: .Some(bold.clone()))?
+        assert writer2.end_capture() == "\x1b[1;31ma\x1b[0m\n\x1b[1;31mb\x1b[0m\n"
+        writer2.begin_capture()
+        writer2.print("[i]x[/]",end: "!",highlight: .Some(false),resolved_style: .Some(bold.clone()))?
+        assert writer2.end_capture() == "\x1b[1;3;31mx\x1b[0m\x1b[1;31m!\x1b[0m"
+        writer2.begin_capture()
+        writer2.out("a\nb",end: "\n",highlight: .Some(false),resolved_style: .Some(bold.clone()))?
+        assert writer2.end_capture() == "\x1b[1;31ma\x1b[0m\n\x1b[1;31mb\x1b[0m\n"
+        writer2.begin_capture()
+        writer2.out("[i]raw[/]:cat:",end: "!",highlight: .Some(false),resolved_style: .Some(bold.clone()))?
+        assert writer2.end_capture() == "\x1b[1;31m[i]raw[/]:cat:\x1b[0m\x1b[1;31m!\x1b[0m"
+        writer2.begin_capture()
+        writer2.out("42",end: "\n",highlight: .Some(true),resolved_style: .Some(bold.clone()))?
+        assert writer2.end_capture() == "\x1b[1;36m42\x1b[0m\n"
+        writer2.begin_capture()
+        writer2.print("a\nb",end: "\n",highlight: .Some(false),style: "red")?
+        assert writer2.end_capture() == "\x1b[31ma\x1b[0m\n\x1b[31mb\x1b[0m\n"
+        writer2.begin_capture()
+        writer2.print("[i]x[/]",end: "!",highlight: .Some(false),style: "red")?
+        assert writer2.end_capture() == "\x1b[3;31mx\x1b[0m\x1b[31m!\x1b[0m"
+        writer2.begin_capture()
+        writer2.out("a\nb",end: "\n",highlight: .Some(false),style: "red")?
+        assert writer2.end_capture() == "\x1b[31ma\x1b[0m\n\x1b[31mb\x1b[0m\n"
+        writer2.begin_capture()
+        writer2.out("[i]raw[/]:cat:",end: "!",highlight: .Some(false),style: "red")?
+        assert writer2.end_capture() == "\x1b[31m[i]raw[/]:cat:\x1b[0m\x1b[31m!\x1b[0m"
+        writer2.begin_capture()
+        writer2.out("42",end: "\n",highlight: .Some(true),style: "red")?
+        assert writer2.end_capture() == "\x1b[1;36m42\x1b[0m\n"
+        let failed = try { writer0.out("x",style: "unknown-output-style")?; false } catch { rich.errors.MissingStyle { .. } => true, _ => ? }
+        assert failed
+    }
+}
+
 test "reference typed base colors bypass theme aliases and combine with named spans" {
     let aliases: Map<str,str> = Map.new()
     aliases.insert("red","blue")

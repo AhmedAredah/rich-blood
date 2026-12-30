@@ -50,6 +50,8 @@ console.print(Text.assemble(("Ａ", active), ("B", Style.null())))
 console.print(Text.assemble("start ", edited, ("!", active)))
 base = Text("download", style=active)
 console.print(base)
+console.out("[literal] :rocket:", style=active)
+console.print("go", style=active)
 console.print(Text.from_markup("[italic]open[/] file", style=active))
 console.print(Text.from_ansi("a\nb", style=active))
 label = Text.styled("run", active)
@@ -385,6 +387,8 @@ pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.text.ZeroDivision
     let base_runs = console.render(base)?
     assert base_runs[0].resolve_style(console).link == "url"
     console.print(base)?
+    console.out("[literal] :rocket:",resolved_style: .Some(action.clone()))?
+    console.print("go",resolved_style: .Some(action.clone()))?
     console.print(rich.text.Text.from_markup("[italic]open[/] file","",true,"","","","\\n",.Some(action.clone()))?)?
     console.print(rich.text.Text.from_ansi("a\\nb","","","",.None,"\\n",8,.Some(action.clone())))?
     let label = rich.text.Text.styled("run","","","",.Some(action.clone()))

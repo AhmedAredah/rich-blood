@@ -124,6 +124,7 @@ pub struct ConsoleSettings {
     pub get_datetime: Option<fn() -> str> = .None
     pub get_time: Option<fn() -> f64> = .None
     pub _environ: Map<str,str> = Map.new()
+    pub resolved_style: Option<rich.style.Style> = .None
 }
 pub fn default_console() -> Console { Console {} }
 pub fn Console.new(settings: ConsoleSettings = ConsoleSettings {}) -> Console {
@@ -535,6 +536,7 @@ pub struct PrintOptions {
     pub crop: bool = true
     pub soft_wrap: Option<bool> = .None
     pub new_line_start: bool = false
+    pub resolved_style: Option<rich.style.Style> = .None
 }
 
 priv fn crop_output(c: Console, mut text: rich.text.Text, width: u64) {
@@ -622,14 +624,19 @@ priv fn append_output(c: Console, mut output: str, part: rich.segment.Segment, t
     }
 }
 
-priv fn print_segments(mut c: Console, move segments: Vec<rich.segment.Segment>, crop: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+priv fn print_segments(mut c: Console, move segments: Vec<rich.segment.Segment>, crop: bool, line_style: Option<rich.style.Style> = .None) needs { std.sys.Stdio } fails { std.sys.IoError } {
     if c.quiet || segments.is_empty() { return }
-    let lines = if crop { rich.segment.Segment.split_and_crop_lines(segments,c.width,"",false,true) }
-        else { let raw: Vec<Vec<rich.segment.Segment>> = [move segments]; move raw }
+    let lines = if crop || line_style.is_some() {
+        let width = if crop { c.width } else { std.u64.MAX }
+        rich.segment.Segment.split_and_crop_lines(segments,width,"",false,true)
+    } else { let raw: Vec<Vec<rich.segment.Segment>> = [move segments]; move raw }
     let output = ""
     let recording = c.record && c.capture_depth == 0
     let terminal = segment_terminal(c)
     for line in move lines {
+        if line_style is .Some(layer) {
+            rich.segment._apply_resolved(c,mut line,layer,rich.style.Style.null(),true)
+        }
         for part in move line {
             append_output(c,mut output,part,terminal)
             if recording { record_segment(mut c,move part) }
@@ -640,19 +647,33 @@ priv fn print_segments(mut c: Console, move segments: Vec<rich.segment.Segment>,
 
 priv fn emit_frame(mut c: Console, move segments: Vec<rich.segment.Segment>, options: ConsoleOptions, config: PrintOptions, outer: rich.style.Style, align: bool, soft_wrap: bool) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MissingStyle } {
     if align { segments = rich.align.align_segments(c,segments,options,config.justify,rich.align.AlignOptions {})? }
-    if outer.__bool__() { rich.segment._apply_resolved(c,mut segments,outer,rich.style.Style.null()) }
+    // A per-call style excludes terminators and creates a new link per segment.
+    let per_line = config.resolved_style.is_some() || !config.style.is_empty()
+    if !per_line && outer.__bool__() { rich.segment._apply_resolved(c,mut segments,outer,rich.style.Style.null()) }
     if config.new_line_start {
         let output = ""
         for part in segments { output.push(part.text) }
         if multiline_output(output) { c.line(1)? }
     }
-    print_segments(mut c,move segments,config.crop && !soft_wrap)?
+    let layer: Option<rich.style.Style> = if per_line { .Some(outer.clone()) } else { .None }
+    print_segments(mut c,move segments,config.crop && !soft_wrap,layer)?
 }
 
 priv fn check_print_text<T: ConsoleRenderable>(objects: T, c: Console, options: ConsoleOptions) fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     if objects.render_kind() is .Protocol && objects.uses_print_end() && !objects.validate_print(c,options)? {
         fail rich.errors.NotRenderableError { message: rich.text.TextValueError {}.message }
     }
+}
+
+// The console wraps each renderable before the per-call style is applied.
+priv fn print_styles(c: Console, config: PrintOptions) -> (rich.style.Style,rich.style.Style) fails { rich.errors.MissingStyle } {
+    let base = if c.settings.resolved_style is .Some(layer) { layer.clone() }
+        else if c.settings.style.is_empty() { rich.style.Style.null() }
+        else { c.get_style(c.settings.style)? }
+    let call = if config.resolved_style is .Some(layer) { layer.clone() }
+        else if config.style.is_empty() { rich.style.Style.null() }
+        else { c.get_style(config.style)? }
+    (move base,move call)
 }
 
 pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: PrintOptions = PrintOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
@@ -677,18 +698,22 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
         if options.overflow.is_empty() { options.overflow = "ignore" }
     }
     let outer = rich.style.Style.null()
-    if !c.settings.style.is_empty() || !config.style.is_empty() {
-        for name in [c.settings.style.clone(),config.style.clone()] {
-            if name.is_empty() { continue }
-            let checked = try c.get_style(name)
-            if checked is .Err(error) {
-                // Top-level markup errors take precedence over a missing print style.
-                if !objects.validate_print(c,options)? {
-                    fail rich.errors.NotRenderableError { message: rich.text.TextValueError {}.message }
-                }
-                fail rich.errors.MissingStyle { message: error.message.clone() }
+    let after_hooks = rich.style.Style.null()
+    if c.settings.resolved_style.is_some() || config.resolved_style.is_some() || !c.settings.style.is_empty() || !config.style.is_empty() {
+        let checked = try print_styles(c,config)
+        if checked is .Err(error) {
+            // Top-level markup errors take precedence over a missing print style.
+            if !objects.validate_print(c,options)? {
+                fail rich.errors.NotRenderableError { message: rich.text.TextValueError {}.message }
             }
-            if checked is .Ok(style) { outer = style.__add__(outer) }
+            fail rich.errors.MissingStyle { message: error.message.clone() }
+        }
+        if checked is .Ok(styles) {
+            if c.hooks.is_empty() { outer = styles.1.__add__(styles.0) }
+            else {
+                outer = styles.0.clone()
+                after_hooks = styles.1.clone()
+            }
         }
     }
     let align = !objects.is_sequence() && (config.justify == "left" || config.justify == "center" || config.justify == "right")
@@ -719,38 +744,43 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
         .Text(text) => move text
         .Segments(parts) => {
             if c.hooks.is_empty() || contains_controls(parts) {
+                if !c.hooks.is_empty() { outer = after_hooks.__add__(outer) }
                 emit_frame(mut c,move parts,options,config,outer,align,soft_wrap)?
                 return
             }
             rich.text.from_segments(parts)
         }
     }
-    if outer.__bool__() && objects.uses_print_end() && c.hooks.is_empty() {
-        let segments = layout_segments(c,rendered,config.end)?
+    if objects.uses_print_end() { rendered.end = config.end.clone() }
+    if c.hooks.is_empty() && (outer.__bool__() || config.resolved_style.is_some()) {
+        let segments = layout_segments(c,rendered,rendered.end)?
         emit_frame(mut c,move segments,options,config,outer,align,soft_wrap)?
         return
     }
-    if objects.uses_print_end() { rendered.end = config.end.clone() }
     if align {
         let aligned = rich.align.align_segments(c,layout_segments(c,rendered,rendered.end)?,options,config.justify,rich.align.AlignOptions {})?
         rendered = rich.text.from_segments(aligned)
-        rendered.end = ""
     }
-    if outer.__bool__() {
-        rich.style._overlay(mut outer,rendered._base_style(c) ?? rich.style.Style.null())
-        rendered.style = ""
-        rendered.resolved_style = .None
-        rendered._stylize_before(outer)
+    if !c.hooks.is_empty() {
+        // Hooks see the console style on the original content and its ending.
+        if outer.__bool__() {
+            let original = layout_segments(c,rendered,rendered.end)?
+            rich.segment._apply_resolved(c,mut original,outer,rich.style.Style.null())
+            rendered = rich.text.from_segments(original)
+        }
+        let items: Vec<rich.text.Text> = [move rendered]
+        for hook in c.hooks { items = hook.process_renderables(items) }
+        let parts: Vec<rich.segment.Segment> = []
+        for item in items { append_parts(mut parts,layout_segments(c,item,item.end)?) }
+        emit_frame(mut c,move parts,options,config,after_hooks,false,soft_wrap)?
+        return
     }
     if config.new_line_start {
         let output = "${rendered.plain}${rendered.end}"
         if multiline_output(output) { c.line(1)? }
     }
     if config.crop && !soft_wrap { crop_output(c,mut rendered,c.width) }
-    if c.hooks.is_empty() { print_layout(mut c,rendered)?; return }
-    let items: Vec<rich.text.Text> = [move rendered]
-    for hook in c.hooks { items = hook.process_renderables(items) }
-    for item in items { print_layout(mut c,item)? }
+    print_layout(mut c,rendered)?
 }
 
 pub trait OutputObjects {
@@ -770,14 +800,31 @@ pub struct OutOptions {
     pub end: str = "\n"
     pub style: str = ""
     pub highlight: Option<bool> = .None
+    pub resolved_style: Option<rich.style.Style> = .None
 }
-pub fn Console.out<T: OutputObjects>(mut c: Console, objects: T, options: OutOptions = OutOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError } {
-    let text = rich.text.Text { plain: objects.as_output(options.sep), style: options.style.clone(), end: options.end.clone(), no_wrap: .Some(true), overflow: "ignore" }
-    if options.highlight ?? c.highlight {
-        if c.settings.highlighter is .Some(custom) { custom(mut text) }
-        else { rich.highlighter.highlight_repr(mut text) }
+pub fn Console.out<T: OutputObjects>(mut c: Console, objects: T, options: OutOptions = OutOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    let raw = objects.as_output(options.sep)
+    c.print(raw,PrintOptions {
+        end: options.end.clone(), style: options.style.clone(), resolved_style: options.resolved_style.clone(),
+        highlight: options.highlight, emoji: .Some(false), markup: .Some(false),
+        no_wrap: .Some(true), overflow: "ignore", crop: false
+    })?
+}
+
+test "output gives each linked segment its own identity" {
+    provide { std.sys.Stdio.Capture } {
+        let c = Console.new(record: true,highlight: false)
+        let link = rich.style.Style.new(link: "https://example.org")
+        c.out("a\nb",end: "!",resolved_style: .Some(link.clone()))?
+        assert c.recorded_segments.len() == 4
+        let first = c.recorded_segments[0].resolve_style(c)
+        let second = c.recorded_segments[2].resolve_style(c)
+        let last = c.recorded_segments[3].resolve_style(c)
+        assert !c.recorded_segments[1].styled
+        assert first.link == link.link && second.link == link.link && last.link == link.link
+        assert first.link_id() != link.link_id()
+        assert first.link_id() != second.link_id() && last.link_id() != first.link_id() && last.link_id() != second.link_id()
     }
-    c.print_text(text)?
 }
 
 test "out skips markup, emoji expansion and wrapping" {
@@ -863,6 +910,7 @@ pub struct ConsoleSnapshot {
     priv theme: Option<rich.theme.Theme>
     priv stderr: bool
     priv style: str
+    priv resolved_style: Option<rich.style.Style>
     priv tab_size: i64
     priv emoji_variant: str
     priv log_time: bool
@@ -907,6 +955,7 @@ pub fn Console.snapshot(c: Console) -> ConsoleSnapshot {
         theme: c.settings.theme.clone(),
         stderr: c.settings.stderr,
         style: c.settings.style.clone(),
+        resolved_style: c.settings.resolved_style.clone(),
         tab_size: c.tab_size,
         emoji_variant: c.settings.emoji_variant.clone(),
         log_time: c.settings.log_time,
@@ -951,6 +1000,7 @@ pub fn ConsoleSnapshot.restore(state: ConsoleSnapshot) -> Console {
     c.settings.theme = state.theme.clone()
     c.settings.stderr = state.stderr
     c.settings.style = state.style.clone()
+    c.settings.resolved_style = state.resolved_style.clone()
     c.tab_size = state.tab_size
     c.settings.emoji_variant = state.emoji_variant.clone()
     c.settings.log_time = state.log_time

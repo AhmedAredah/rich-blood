@@ -12,6 +12,7 @@
 - [x] Audit the differences in parameter names, argument order, defaults and protocols and enforce the reviewed mappings with automated checks.
 - [x] Match Python’s length validation after a crop removes more characters than the text contains. The direct `__len__()` result can be negative. Later operations such as appending a string, applying a style or calling `set_length` then raise `ValueError` in Rich.
 - [x] Compare named and resolved text styles across construction, copying, assembly, markup, ANSI input and console rendering. Check theme overrides, metadata and link identity.
+- [x] Compare console and per-call styles in captured output from `print` and `out`, including snapshots, custom endings, highlighting, links and render hooks.
 - [ ] Verify all runtime edge cases in the [interface mapping](COMPATIBILITY.md) against the pinned Python implementation.
 - [x] Compare notebook MIME output and verify publication through a local IPython kernel.
 - [x] Cross-compile all ten Kernel32 bindings to Windows objects.

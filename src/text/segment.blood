@@ -219,16 +219,18 @@ pub fn apply_style_in(console: rich.console.Console, segments: Vec<Segment>, sty
     result
 }
 
-pub fn _apply_resolved(console: rich.console.Console, mut result: Vec<Segment>, base: rich.style.Style, top: rich.style.Style) {
+pub fn _apply_resolved(console: rich.console.Console, mut result: Vec<Segment>, base: rich.style.Style, top: rich.style.Style, skip_new_lines: bool = false) {
     if !base.__bool__() && !top.__bool__() { return }
     for i in 0..result.len() {
         if !result[i].control.is_empty() {
             clear_style(mut result[i])
             continue
         }
+        if skip_new_lines && result[i].text == "\n" { continue }
         let resolved = base.clone()
         rich.style._overlay(mut resolved,result[i].resolve_style(console))
         rich.style._overlay(mut resolved,top)
+        if !resolved.link.is_empty() { resolved = resolved.duplicate() }
         result[i].style = if resolved.__bool__() { resolved.__str__() } else { "" }
         result[i].meta = rich.text.meta_entries(resolved.meta)
         result[i].explicit = true

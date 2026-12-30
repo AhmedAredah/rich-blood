@@ -2,17 +2,17 @@
 
 This comparison includes inherited Rich callables. It maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. An omitted-default prompt overload requires an optional default in Blood and the same remaining parameter names in order. For positional __call__ arguments, supply .None before an explicit stream. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.
 
-- Different count — 28
+- Different count — 31
 - Field access — 30
 - No function — 4
 - Overload covered by optional default — 5
 - Positional default before stream — 5
 - Same names — 722
-- Same names with labeled options — 63
+- Same names with labeled options — 60
 
 | Callable | Python parameters | Blood parameters | Review |
 |---|---|---|---|
-| `rich.reconfigure` | `args`, `kwargs` | `color_system`, `force_terminal`, `force_jupyter`, `force_interactive`, `soft_wrap`, `theme`, `stderr`, `file`, `quiet`, `width`, `height`, `style`, `no_color`, `tab_size`, `record`, `markup`, `emoji`, `emoji_variant`, `highlight`, `log_time`, `log_path`, `log_time_format`, `highlighter`, `legacy_windows`, `safe_box`, `get_datetime`, `get_time`, `_environ` | Different count |
+| `rich.reconfigure` | `args`, `kwargs` | `color_system`, `force_terminal`, `force_jupyter`, `force_interactive`, `soft_wrap`, `theme`, `stderr`, `file`, `quiet`, `width`, `height`, `style`, `no_color`, `tab_size`, `record`, `markup`, `emoji`, `emoji_variant`, `highlight`, `log_time`, `log_path`, `log_time_format`, `highlighter`, `legacy_windows`, `safe_box`, `get_datetime`, `get_time`, `_environ`, `resolved_style` | Different count |
 | `rich.print` | `objects`, `sep`, `end`, `file`, `flush` | `objects`, `sep`, `end`, `file`, `flush` | Same names with labeled options |
 | `rich.print_json` | `json`, `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | `json`, `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | Same names with labeled options |
 | `rich.inspect` | `obj`, `console`, `title`, `help`, `methods`, `docs`, `private`, `dunder`, `sort`, `all`, `value` | `obj`, `attributes`, `doc`, `console`, `title`, `help`, `method_names`, `methods`, `docs`, `private`, `dunder`, `sort`, `all`, `value` | Different count |
@@ -25,7 +25,7 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.console.ConsoleOptions.update` | `width`, `min_width`, `max_width`, `justify`, `overflow`, `no_wrap`, `highlight`, `markup`, `height` | `width`, `min_width`, `max_width`, `justify`, `overflow`, `no_wrap`, `highlight`, `markup`, `height` | Same names with labeled options |
 | `rich.console.Group.renderables` | — | — | Field access |
 | `rich.console.group` | `fit` | `renderables`, `fit` | Different count |
-| `rich.console.Console.__init__` | `color_system`, `force_terminal`, `force_jupyter`, `force_interactive`, `soft_wrap`, `theme`, `stderr`, `file`, `quiet`, `width`, `height`, `style`, `no_color`, `tab_size`, `record`, `markup`, `emoji`, `emoji_variant`, `highlight`, `log_time`, `log_path`, `log_time_format`, `highlighter`, `legacy_windows`, `safe_box`, `get_datetime`, `get_time`, `_environ` | `color_system`, `force_terminal`, `force_jupyter`, `force_interactive`, `soft_wrap`, `theme`, `stderr`, `file`, `quiet`, `width`, `height`, `style`, `no_color`, `tab_size`, `record`, `markup`, `emoji`, `emoji_variant`, `highlight`, `log_time`, `log_path`, `log_time_format`, `highlighter`, `legacy_windows`, `safe_box`, `get_datetime`, `get_time`, `_environ` | Same names with labeled options |
+| `rich.console.Console.__init__` | `color_system`, `force_terminal`, `force_jupyter`, `force_interactive`, `soft_wrap`, `theme`, `stderr`, `file`, `quiet`, `width`, `height`, `style`, `no_color`, `tab_size`, `record`, `markup`, `emoji`, `emoji_variant`, `highlight`, `log_time`, `log_path`, `log_time_format`, `highlighter`, `legacy_windows`, `safe_box`, `get_datetime`, `get_time`, `_environ` | `color_system`, `force_terminal`, `force_jupyter`, `force_interactive`, `soft_wrap`, `theme`, `stderr`, `file`, `quiet`, `width`, `height`, `style`, `no_color`, `tab_size`, `record`, `markup`, `emoji`, `emoji_variant`, `highlight`, `log_time`, `log_path`, `log_time_format`, `highlighter`, `legacy_windows`, `safe_box`, `get_datetime`, `get_time`, `_environ`, `resolved_style` | Different count |
 | `rich.console.Console.file` | — | — | Field access |
 | `rich.console.Console.file` | `new_file` | — | Field access |
 | `rich.console.Console.color_system` | — | — | Field access |
@@ -37,8 +37,8 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.console.Console.status` | `status`, `spinner`, `spinner_style`, `speed`, `refresh_per_second` | `status`, `spinner`, `spinner_style`, `speed`, `refresh_per_second` | Same names with labeled options |
 | `rich.console.Console.render_str` | `text`, `style`, `justify`, `overflow`, `emoji`, `markup`, `highlight`, `highlighter` | `text`, `style`, `justify`, `overflow`, `emoji`, `markup`, `highlight`, `highlighter`, `resolved_style` | Different count |
 | `rich.console.Console.rule` | `title`, `characters`, `style`, `align` | `title`, `characters`, `style`, `align` | Same names with labeled options |
-| `rich.console.Console.out` | `objects`, `sep`, `end`, `style`, `highlight` | `objects`, `sep`, `end`, `style`, `highlight` | Same names with labeled options |
-| `rich.console.Console.print` | `objects`, `sep`, `end`, `style`, `justify`, `overflow`, `no_wrap`, `emoji`, `markup`, `highlight`, `width`, `height`, `crop`, `soft_wrap`, `new_line_start` | `objects`, `sep`, `end`, `style`, `justify`, `overflow`, `no_wrap`, `emoji`, `markup`, `highlight`, `width`, `height`, `crop`, `soft_wrap`, `new_line_start` | Same names with labeled options |
+| `rich.console.Console.out` | `objects`, `sep`, `end`, `style`, `highlight` | `objects`, `sep`, `end`, `style`, `highlight`, `resolved_style` | Different count |
+| `rich.console.Console.print` | `objects`, `sep`, `end`, `style`, `justify`, `overflow`, `no_wrap`, `emoji`, `markup`, `highlight`, `width`, `height`, `crop`, `soft_wrap`, `new_line_start` | `objects`, `sep`, `end`, `style`, `justify`, `overflow`, `no_wrap`, `emoji`, `markup`, `highlight`, `width`, `height`, `crop`, `soft_wrap`, `new_line_start`, `resolved_style` | Different count |
 | `rich.console.Console.print_json` | `json`, `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | `json`, `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | Same names with labeled options |
 | `rich.console.Console.print_exception` | `width`, `extra_lines`, `theme`, `word_wrap`, `show_locals`, `suppress`, `max_frames` | `traceback`, `width`, `extra_lines`, `theme`, `word_wrap`, `show_locals`, `suppress`, `max_frames` | Different count |
 | `rich.console.Console.log` | `objects`, `sep`, `end`, `style`, `justify`, `emoji`, `markup`, `highlight`, `log_locals`, `_stack_offset` | `objects`, `sep`, `end`, `style`, `justify`, `emoji`, `markup`, `highlight`, `log_locals`, `_stack_offset`, `frames` | Different count |
