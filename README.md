@@ -4,11 +4,17 @@ Format terminal output with styled text, tables, trees, progress bars, Markdown 
 
 ## Install
 
-From a Blood 0.0.26 application, run
+In an empty directory with Blood 0.0.26, create a workspace and pin Rich to its release tag.
 
 ```sh
-blood pkg add github:AhmedAredah/rich-blood@v0.1.0 --name rich --caps Stdio
+git clone --depth 1 --branch v0.1.0 https://github.com/AhmedAredah/rich-blood.git rich
+cp rich/package.lock .
+mkdir app
+echo 'Workspace { members: ["app", "rich"] }' > workspace.blood
+echo 'Package { name: "app", entry: "app.main", deps: [Dep { name: "rich" }] }' > app/package.blood
 ```
+
+Save the example as `app/main.blood` and run `blood run app.main`. For an existing workspace, [add Rich as a member](docs/DEVELOPMENT.md#local-workspace).
 
 ## Example
 

@@ -6,6 +6,8 @@ Use CPython 3.14 to regenerate all reference data. The inspection fixtures depen
 
 ## Local workspace
 
+Use a workspace member for v0.1.0. Blood 0.0.26 checks host providers in inline tests when it loads this release as a fetched dependency. As a result, `blood pkg add` can fetch the tag successfully while `blood check` rejects the package.
+
 For local development, add this package to a Blood workspace as a member named `rich`. Declare `Dep { name: "rich" }` in the application package. For a fresh workspace, place this checkout under `rich/`, copy `rich/package.lock` to the workspace root and create these files.
 
 - `workspace.blood` contains `Workspace { members: ["app", "rich"] }`.
