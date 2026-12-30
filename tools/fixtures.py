@@ -1091,7 +1091,7 @@ eq("swatch.plain", swatch.plain)
 eq("swatch.spans[0].start", swatch.spans[0].start)
 eq("swatch.spans[0].end", swatch.spans[0].end)
 eq(
-    "swatch.get_style_at_offset(c,23).__str__()",
+    "swatch.get_style_at_offset(c,23)?.__str__()",
     str(swatch.get_style_at_offset(swatch_console, 23)),
 )
 eq("c.format(swatch)", swatch_console._render_buffer(swatch.render(swatch_console)))
@@ -1167,7 +1167,7 @@ lines.extend(
         '    let words = rich.text.Text.new("a b")',
         "    words.stylize(ink)",
         '    let justified = rich.containers.Lines.new([words.clone(),rich.text.Text.new("c")])',
-        '    justified.justify(c,5,"full")',
+        '    justified.justify(c,5,"full")?',
         '    let original = rich.segment.Segment.new("ab",.Some(ink.clone()))',
         "    let parts = original.split_cells(1)?",
         '    let empty = rich.segment.Segment.new("a",.Some(rich.style.Style.null()))',
@@ -1182,7 +1182,7 @@ eq(
 eq("justified.lines[0].plain", justified[0].plain)
 for offset in range(1, 4):
     eq(
-        f'rich.repr.auto("Style",justified.lines[0].get_style_at_offset(c,{offset}))',
+        f'rich.repr.auto("Style",justified.lines[0].get_style_at_offset(c,{offset})?)',
         repr(justified[0].get_style_at_offset(typed_console, offset)),
     )
 for index, part in enumerate(Segment("ab", typed_ink).split_cells(1)):
@@ -1590,10 +1590,12 @@ lines.extend(
         "    provide { std.sys.Host } {",
         "        c.begin_capture()",
         '        c.print(rich.text.Text.new("x","bold"),style: "red")?',
+        '        c.print(rich.text.Text.new("x","repr.number red"),style: "italic")?',
     ]
 )
 with console.capture() as captured:
     console.print(Text("x", "bold"), style="red")
+    console.print(Text("x", "repr.number red"), style="italic")
 eq("    c.end_capture()", captured.get())
 lines.append("    }")
 lines.extend(
@@ -2487,7 +2489,7 @@ lines.extend(
         '    ink.meta.insert("tag","source")',
         "    syntax.stylize_range(ink,(1,0),(2,2))",
         "    let typed = syntax.highlight(syntax.code)",
-        "    let layer = typed.get_style_at_offset(rich.console.Console.new(),2)",
+        "    let layer = typed.get_style_at_offset(rich.console.Console.new(),2)?",
         '    assert layer.meta.lookup("tag") == .Some("source")',
     ]
 )
@@ -2594,7 +2596,7 @@ for index, markup in enumerate(
         ((4, "fold"), (5, "ellipsis"), (6, "crop"))
     ):
         rows = Text.from_markup(markup).wrap(Console(), width, overflow=overflow)
-        lines.append(f'    let rows{number} = text.wrap(c,{width},"","{overflow}")')
+        lines.append(f'    let rows{number} = text.wrap(c,{width},"","{overflow}")?')
         eq(f"rows{number}.len()", len(rows))
         for row, text in enumerate(rows):
             check_text(text, f"rows{number}.lines[{row}]")
@@ -2642,7 +2644,7 @@ def wrap_case(index, source, width, justify="", override="", overflow="", nowrap
         f'    let text = rich.text.Text.new({q(source)},"",{q(justify)},{q(overflow)},.Some({q(nowrap)}))'
     )
     lines.append(
-        f'    let rows = text.wrap(rich.console.Console.new(width: 20),{width},"",{q(override)})'
+        f'    let rows = text.wrap(rich.console.Console.new(width: 20),{width},"",{q(override)})?'
     )
     eq("rows.len()", len(rows))
     for row, value in enumerate(rows):
@@ -2739,7 +2741,7 @@ for i, align in enumerate(("center", "right")):
         f'    let rows{i} = rich.containers.Lines.new([rich.text.Text.from_markup("[bold]Ａ[/]ＢＣ")?,rich.text.Text.new("x ")])'
     )
     lines.append(
-        f'    rows{i}.justify(rich.console.Console.new(),3,{q(align)},"ignore")'
+        f'    rows{i}.justify(rich.console.Console.new(),3,{q(align)},"ignore")?'
     )
     for j, row in enumerate(rows):
         check_text(row, f"rows{i}.lines[{j}]")
@@ -3252,6 +3254,78 @@ eq(
     Style.from_meta({"event": "click"}).link_id
     == Style.from_meta({"event": "click"}).link_id,
 )
+end()
+
+group("theme files and Unicode indentation")
+for i, source in enumerate(
+    [
+        "[styles]\n\u2003a=blue\n  bold",
+        "[DEFAULT]\ncolor = red\n[styles]\nColor\u2003: blue\nstrong = bold %(color)s",
+        "[styles]\nURL = link https://example.org/a%%20b",
+        "[styles]\n",
+    ]
+):
+    expected = Theme.from_file(StringIO(source), inherit=False)
+    eq(f'rich.theme.Theme.from_file({q(source)},"",false)?.config()', expected.config)
+lines.extend(
+    [
+        "    let definitions: Map<str,str> = Map.new()",
+        '    definitions.insert("warning","red")',
+        "    let full = rich.theme.Theme.new(definitions)?",
+        "    let loaded = rich.theme.Theme.from_file(full.config())?",
+        "    assert loaded.config() == full.config()",
+        "    for key in full.styles.keys() { assert loaded.styles.get(key)?.__eq__(full.styles.get(key)?) }",
+    ]
+)
+end()
+
+group("theme fallback and context lookup")
+theme = Theme({"accent": "bold blue"}, inherit=False)
+stack = ThemeStack(theme)
+console = Console(theme=theme)
+lines.extend(
+    [
+        '    let theme = rich.theme.Theme.from_file("[styles]\\naccent = bold blue","",false)?',
+        "    let stack = rich.theme.ThemeStack.new(theme)",
+        "    let c = rich.console.Console.new(theme: .Some(theme.clone()))",
+        '    let red = rich.style.Style.parse("red")?',
+    ]
+)
+for key in ("missing", "accent"):
+    eq(
+        f'(stack.get("{key}",.Some(red.clone())) ?? rich.style.Style.null()).__str__()',
+        str(stack.get(key, Style.parse("red"))),
+    )
+    for default in ("accent", "underline green"):
+        eq(
+            f'c.get_style("{key}",.Name("{default}"))?.__str__()',
+            str(console.get_style(key, default=default)),
+        )
+lines.extend(
+    [
+        '    assert (try c.get_style("missing",.Name("unknown-style"))).is_err()',
+        '    let text = rich.text.Text.new("ab","accent")',
+        '    text.stylize("accent red",0,.Some(1))',
+        '    assert (try rich.text.Text.new("x","missing").get_style_at_offset(c,0)).is_err()',
+        "    let ctx = c.use_theme(rich.theme.Theme {},false)",
+        "    ctx.__enter__()",
+    ]
+)
+sample = Text("ab", style="accent")
+sample.stylize("accent red", 0, 1)
+eq(
+    "text.get_style_at_offset(c,0)?.__str__()",
+    str(sample.get_style_at_offset(console, 0)),
+)
+lines.append("    let rendered = text.render(c)?")
+for index, segment in enumerate(sample.render(console)):
+    eq(f"rendered[{index}].resolve_style(c).__str__()", str(segment.style))
+lines.append(
+    '    assert (try rich.text.Text.new("a b cc","missing").wrap(c,4,"full")).is_err()'
+)
+with console.use_theme(Theme(inherit=False), inherit=False):
+    eq('ctx.console.get_style("accent")?.__str__()', str(console.get_style("accent")))
+lines.append("    ctx.__exit__()?")
 end()
 
 group("typed theme styles and links")

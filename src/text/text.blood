@@ -122,11 +122,11 @@ test "style objects preserve metadata, explicit negation and precedence" {
     t.stylize(rich.style.Style.null())
     assert t.spans.len() == 3
     let c = rich.console.Console.new()
-    let middle = t.get_style_at_offset(c,1)
+    let middle = t.get_style_at_offset(c,1)?
     assert (middle.meta.lookup("id") ?? "") == "7"
     assert !(middle.bold() ?? true) && (middle.italic() ?? false)
-    assert t.get_style_at_offset(c,0).meta.is_empty()
-    assert t.get_style_at_offset(c,2).meta.is_empty()
+    assert t.get_style_at_offset(c,0)?.meta.is_empty()
+    assert t.get_style_at_offset(c,2)?.meta.is_empty()
 }
 
 pub trait TextPart {
@@ -323,14 +323,14 @@ pub fn Text.append_tokens<S: SpanStyle>(mut t: Text, tokens: Vec<(str,S)>) -> vi
 pub fn Span.resolve_style(span: Span, console: rich.console.Console) -> rich.style.Style {
     let layer = if span.resolved is .Some(saved) { saved.get() }
         else if span.explicit { rich.style.Style.parse(span.style) ?? rich.style.Style.null() }
-        else { rich.console._resolve_layers(console,span.style) }
+        else { console.get_style(span.style) ?? rich.style.Style.null() }
     for field in span.meta { layer.meta.insert(field.key.clone(),field.value.clone()) }
     layer
 }
 
-pub fn Text.get_style_at_offset(t: Text, console: rich.console.Console, offset: i64) -> rich.style.Style {
+pub fn Text.get_style_at_offset(t: Text, console: rich.console.Console, offset: i64) -> rich.style.Style fails { rich.errors.MissingStyle } {
     let pos = if offset < 0 { t.len() + offset } else { offset }
-    let styles: Vec<rich.style.Style> = [rich.console._resolve_layers(console,t.style)]
+    let styles: Vec<rich.style.Style> = [console.get_style(t.style)?.duplicate()]
     for span in t.spans {
         if span.start <= pos && pos < span.end {
             let layer = span.resolve_style(console)
@@ -595,13 +595,13 @@ test "metadata survives Unicode slicing and joining" {
     meta.insert("id","row-3")
     text.apply_meta(meta,-2,.None)
     let c = rich.console.Console.new()
-    assert text.get_style_at_offset(c,0).meta.is_empty()
+    assert text.get_style_at_offset(c,0)?.meta.is_empty()
     let item = text.__getitem__(1i64)?
-    assert (item.get_style_at_offset(c,0).meta.lookup("id") ?? "") == "row-3"
+    assert (item.get_style_at_offset(c,0)?.meta.lookup("id") ?? "") == "row-3"
     let handlers: Map<str,str> = Map.new()
     handlers.insert("click","open")
     let _ = text.on(Map.new(),handlers)
-    assert (text.get_style_at_offset(c,-1).meta.lookup("@click") ?? "") == "open"
+    assert (text.get_style_at_offset(c,-1)?.meta.lookup("@click") ?? "") == "open"
 }
 
 test "append returns the receiver and copy_styles keeps prior spans" {
@@ -648,12 +648,12 @@ test "explicit styles bypass theme aliases and survive segment operations" {
     let text = Text.new("aＡ\nzz")
     text.stylize("red",0,.Some(1))
     text.stylize(explicit,1)
-    assert text.get_style_at_offset(console,0).__str__() == "blue"
-    assert text.get_style_at_offset(console,1).__str__() == "red"
+    assert text.get_style_at_offset(console,0)?.__str__() == "blue"
+    assert text.get_style_at_offset(console,1)?.__str__() == "red"
     let segments = text.render(console)?
     assert segments[1].resolve_style(console).__str__() == "red"
     let copy = from_segments(segments)
-    assert (copy.get_style_at_offset(console,1).meta.lookup("id") ?? "") == "first"
+    assert (copy.get_style_at_offset(console,1)?.meta.lookup("id") ?? "") == "first"
     let lines = rich.segment.Segment.split_lines(segments)
     let clipped = rich.segment.Segment.adjust_line_length(lines[1],1,"",false)
     assert clipped[0].meta[0].value == "first"
@@ -663,10 +663,10 @@ test "explicit styles bypass theme aliases and survive segment operations" {
     assert rich.segment.Segment.simplify([pieces.0.clone(),other]).len() == 2
     let words = Text.new("a b")
     assert words.highlight_words(["b"],rich.style.Style.from_meta(explicit.meta)) == 1
-    assert words.get_style_at_offset(console,2).italic().is_none()
+    assert words.get_style_at_offset(console,2)?.italic().is_none()
     assert words.render(console)?[1].meta[0].value == "first"
     assert words.highlight_regex_style("a",explicit)? == 1
-    let first = words.get_style_at_offset(console,0)
+    let first = words.get_style_at_offset(console,0)?
     assert first.__str__() == "red"
     assert (first.meta.lookup("id") ?? "") == "first"
 }

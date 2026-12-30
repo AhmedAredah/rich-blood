@@ -149,12 +149,12 @@ test "decoded color bypasses theme aliases and typed tokens preserve metadata" {
     aliases.insert("color(1)","blue")
     let c = rich.console.Console.new(theme: .Some(rich.theme.Theme.new(aliases)?))
     let t = Text.from_ansi("\x1b[31mＡ")
-    assert t.get_style_at_offset(c,0).__str__() == "color(1)"
+    assert t.get_style_at_offset(c,0)?.__str__() == "color(1)"
     let ink = rich.style.Style.parse("bold")?
     ink.meta.insert("id","first")
     let tokens: Vec<(str,rich.style.Style)> = [("a\x07",ink.clone()),("b",rich.style.Style.null()),("🐈",ink.clone())]
     let _ = t.append_tokens(tokens)
     assert t.plain == "Ａab🐈" && t.spans.len() == 3
     assert t.spans[2].start == 3 && t.spans[2].end == 4
-    assert t.get_style_at_offset(c,3).meta.lookup("id") == .Some("first")
+    assert t.get_style_at_offset(c,3)?.meta.lookup("id") == .Some("first")
 }

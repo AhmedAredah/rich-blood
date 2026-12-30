@@ -183,6 +183,7 @@ for name, width, sources in [
             "![foo **bar**](url)",
             "[![alt](img.png)](https://example.org)",
             "[site](https://example.org)",
+            "[`x`](https://example.org)",
             "<https://example.org>",
             "[empty]()",
             "[site](<a b>)",

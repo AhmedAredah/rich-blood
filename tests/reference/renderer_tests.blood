@@ -126,6 +126,9 @@ test "reference Markdown inline elements" {
         c.print(rich.markdown.Markdown.new("[site](https://example.org)"))?
         assert stable_links(c.end_capture()) == "\x1b]8;id=0;https://example.org\x1b\\\x1b[4;34msite\x1b[0m\x1b]8;;\x1b\\                         \n"
         c.begin_capture()
+        c.print(rich.markdown.Markdown.new("[`x`](https://example.org)"))?
+        assert stable_links(c.end_capture()) == "\x1b]8;id=0;https://example.org\x1b\\\x1b[1;4;36;40mx\x1b[0m\x1b]8;;\x1b\\                            \n"
+        c.begin_capture()
         c.print(rich.markdown.Markdown.new("<https://example.org>"))?
         assert stable_links(c.end_capture()) == "\x1b]8;id=0;https://example.org\x1b\\\x1b[4;34mhttps://example.org\x1b[0m\x1b]8;;\x1b\\          \n"
         c.begin_capture()

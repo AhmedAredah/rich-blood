@@ -78,10 +78,14 @@ pub fn Theme.from_file(config_file: str, source: str = "", inherit: bool = true)
     let section = ""
     let previous = ""
     let indent: u64 = 0
+    let filename = if source.is_empty() { "<???>" } else { source.clone() }
+    let number: u64 = 0
     for line in config_file.split("\n") {
-        let row = line.trim()
+        number += 1
+        let row = rich._wrap.strip_space(line,true)
         if row.is_empty() || row.starts_with("#") || row.starts_with(";") { continue }
-        let padding = line.len()-std.text.trim_start(line).len()
+        let first = line.find(row) ?? 0
+        let padding = std.text.char_count(line[0..first].clone())
         if !previous.is_empty() && padding > indent {
             if section == "styles" || section == "DEFAULT" {
                 let value = if section == "styles" { styles.lookup(previous) ?? "" } else { defaults.lookup(previous) ?? "" }
@@ -95,22 +99,22 @@ pub fn Theme.from_file(config_file: str, source: str = "", inherit: bool = true)
         if row.starts_with("[") && (row.rfind("]") ?? 0) > 1 {
             let end = row.rfind("]") ?? row.len()
             section = row[1..end].clone()
-            if sections.contains(section) && section != "DEFAULT" { fail rich.errors.StyleSyntaxError { message: "Duplicate section $row" } }
+            if sections.contains(section) && section != "DEFAULT" { fail rich.errors.StyleSyntaxError { message: "$filename, line $number: Duplicate section $row" } }
             sections.insert(section.clone(),true)
             previous = ""
             seen = Map.new()
             continue
         }
         let pos = std.num.min(row.find("=") ?? row.len(),row.find(":") ?? row.len())
-        if section.is_empty() || pos == row.len() { fail rich.errors.StyleSyntaxError { message: if source.is_empty() { row.clone() } else { "$source: $row" } } }
-        let name = std.text.lower(row[0..pos].clone().trim())
+        if section.is_empty() || pos == row.len() { fail rich.errors.StyleSyntaxError { message: "$filename, line $number: $row" } }
+        let name = std.text.lower(rich._wrap.strip_space(row[0..pos].clone()))
         if name.is_empty() || seen.contains(name) || (section == "DEFAULT" && defaults.contains(name)) {
-            fail rich.errors.StyleSyntaxError { message: "Invalid or duplicate theme option $name" }
+            fail rich.errors.StyleSyntaxError { message: "$filename, line $number: Invalid or duplicate theme option $name" }
         }
         previous = name.clone()
         indent = padding
         seen.insert(name.clone(),true)
-        let value = row[pos+1..row.len()].clone().trim()
+        let value = rich._wrap.strip_space(row[pos+1..row.len()].clone(),true)
         if section == "styles" { styles.insert(move name,move value) }
         else if section == "DEFAULT" { defaults.insert(move name,move value) }
     }
@@ -132,11 +136,13 @@ pub struct ThemeStack { pub entries: Vec<Theme>, priv builtin_depth: u64 = 0 }
 pub fn ThemeStack.new(theme: Theme) -> ThemeStack { ThemeStack { entries: [theme.clone()] } }
 // Keep the default console lightweight until a style is requested.
 pub fn ThemeStack._builtin() -> ThemeStack { ThemeStack { entries: [Theme {}], builtin_depth: 1 } }
-pub fn ThemeStack.get(s: ThemeStack, name: str) -> Option<rich.style.Style> {
+pub fn ThemeStack.get(s: ThemeStack, name: str, r#default: Option<rich.style.Style> = .None) -> Option<rich.style.Style> {
     let top = s.entries[s.entries.len()-1]
     if top.styles.lookup(name) is .Some(style) { return .Some(style.clone()) }
-    if s.builtin_depth == s.entries.len() { return rich.default_styles._lookup(name) }
-    .None
+    if s.builtin_depth == s.entries.len() {
+        if rich.default_styles._lookup(name) is .Some(style) { return .Some(style.clone()) }
+    }
+    r#default.clone()
 }
 pub fn ThemeStack.push_theme(mut s: ThemeStack, theme: Theme, inherit: bool = true) {
     let next = if inherit { s.entries[s.entries.len()-1].clone() } else { Theme {} }
@@ -172,18 +178,19 @@ namespace rich.themes
 pub fn DEFAULT() -> rich.theme.Theme { rich.theme.Theme { styles: rich.default_styles.DEFAULT_STYLES() } }
 
 namespace rich.console
+pub enum StyleFallback { None, Some(rich.style.Style), Name(str) }
 pub trait StyleLookup {
-    fn lookup_style(name: Self, c: Console, fallback: Option<rich.style.Style>) -> rich.style.Style from {} fails { rich.errors.MissingStyle }
+    fn lookup_style(name: Self, c: Console, fallback: StyleFallback) -> rich.style.Style from {} fails { rich.errors.MissingStyle }
 }
 impl StyleLookup for str {
-    fn lookup_style(name: Self, c: Console, fallback: Option<rich.style.Style>) -> rich.style.Style fails { rich.errors.MissingStyle } {
+    fn lookup_style(name: Self, c: Console, fallback: StyleFallback) -> rich.style.Style fails { rich.errors.MissingStyle } {
         resolve_layers(c,name,fallback,false)?
     }
 }
 impl StyleLookup for rich.style.Style {
-    fn lookup_style(name: Self, c: Console, fallback: Option<rich.style.Style>) -> rich.style.Style fails { rich.errors.MissingStyle } { name.clone() }
+    fn lookup_style(name: Self, c: Console, fallback: StyleFallback) -> rich.style.Style fails { rich.errors.MissingStyle } { name.clone() }
 }
-pub fn Console.get_style<S: StyleLookup>(c: Console, name: S, r#default: Option<rich.style.Style> = .None) -> rich.style.Style fails { rich.errors.MissingStyle } {
+pub fn Console.get_style<S: StyleLookup>(c: Console, name: S, r#default: StyleFallback = .None) -> rich.style.Style fails { rich.errors.MissingStyle } {
     name.lookup_style(c,r#default)?
 }
 
@@ -191,7 +198,7 @@ pub fn _resolve_layers(c: Console, name: str) -> rich.style.Style {
     resolve_layers(c,name,.None,true) ?? rich.style.Style.null()
 }
 
-priv fn resolve_layers(c: Console, name: str, fallback_style: Option<rich.style.Style>, combined_layers: bool) -> rich.style.Style fails { rich.errors.MissingStyle } {
+priv fn resolve_layers(c: Console, name: str, fallback_style: StyleFallback, combined_layers: bool) -> rich.style.Style fails { rich.errors.MissingStyle } {
     if c.themes.get(name) is .Some(named) {
         if !named.link.is_empty() { return named.duplicate() }
         return named.clone()
@@ -218,6 +225,7 @@ priv fn resolve_layers(c: Console, name: str, fallback_style: Option<rich.style.
         if valid && prefix.is_empty() { return combined }
     }
     if fallback_style is .Some(fallback) { return fallback.clone() }
+    if fallback_style is .Name(other) { return resolve_layers(c,other,.None,false)? }
     let detail = if parsed is .Err(error) { error.message.clone() } else { "" }
     let quoted = rich.pretty.traverse(name).value_repr
     fail rich.errors.MissingStyle { message: "Failed to get style $quoted; $detail" }
@@ -278,4 +286,12 @@ test "theme interpolation permits ten references before a literal" {
     assert Theme.from_file(config,"",false)?.styles.get("color9")?.__str__() == "red"
     config.push("\nover = %(color9)s")
     assert (try Theme.from_file(config,"",false)).is_err()
+}
+
+test "duplicate theme entries identify their source line" {
+    for row in ["[styles]","Title=red"] {
+        let parsed = try Theme.from_file("[styles]\ntitle=blue\n$row","theme.ini")
+        assert parsed.is_err()
+        if parsed is .Err(error) { assert error.message.contains("theme.ini, line 3") }
+    }
 }

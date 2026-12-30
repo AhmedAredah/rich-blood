@@ -406,13 +406,13 @@ priv fn stack_text(t: Traceback, stack: Stack, width: u64, console: rich.console
     result
 }
 
-priv fn append_detail(mut result: rich.text.Text, prefix: str, style: str, message: str, console: rich.console.Console, width: u64) {
+priv fn append_detail(mut result: rich.text.Text, prefix: str, style: str, message: str, console: rich.console.Console, width: u64) fails { rich.errors.MissingStyle } {
     let detail = rich.text.Text.new(message)
     rich.highlighter.highlight_repr(mut detail)
     let line = rich.text.Text {}
     line.append(prefix,style)
     line.append_text(detail)
-    let rows = line.wrap(console,width)
+    let rows = line.wrap(console,width)?
     let _ = result.append_text(rich.text.Text.new("\n").join(rows.lines))
 }
 
@@ -454,10 +454,10 @@ priv fn render_trace(value: Traceback, trace: Trace, reverse: bool, console: ric
         }
         let message = if stack.syntax_error is .Some(error) { error.msg.clone() } else { stack.exc_value.clone() }
         let prefix = if !message.is_empty() || stack.syntax_error.is_some() { "${stack.exc_type}: " } else { stack.exc_type.clone() }
-        append_detail(mut result,prefix,"traceback.exc_type",message,console,options.max_width)
+        append_detail(mut result,prefix,"traceback.exc_type",message,console,options.max_width)?
         for note in stack.notes {
             result.append("\n")
-            append_detail(mut result,"[NOTE] ","traceback.note",note,console,options.max_width)
+            append_detail(mut result,"[NOTE] ","traceback.note",note,console,options.max_width)?
         }
         if stack.is_group {
             for i in 0..stack.exceptions.len() {
@@ -471,7 +471,7 @@ priv fn render_trace(value: Traceback, trace: Trace, reverse: bool, console: ric
         }
         if index+1 < trace.stacks.len() {
             let message = if stack.is_cause { "The above exception was the direct cause of the following exception:" } else { "During handling of the above exception, another exception occurred:" }
-            let wrapped = rich.text.Text.new(message,"italic").wrap(console,options.max_width)
+            let wrapped = rich.text.Text.new(message,"italic").wrap(console,options.max_width)?
             result.append("\n\n")
             result.append_text(rich.text.Text.new("\n").join(wrapped.lines))
             result.append("\n\n")

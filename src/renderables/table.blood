@@ -545,7 +545,7 @@ priv fn row_lines(t: Table, border: Option<rich.box.Box>, border_style: rich.sty
         let parts: Vec<rich.text.Text> = if simple { [parsed.clone()] } else {
             let overflow = if parsed.overflow.is_empty() { col.overflow.clone() } else { parsed.overflow.clone() }
             let nowrap = parsed.no_wrap ?? col.no_wrap
-            parsed.wrap(console,available,"",overflow,parsed.tab_size,.Some(nowrap)).lines.clone()
+            parsed.wrap(console,available,"",overflow,parsed.tab_size,.Some(nowrap))?.lines.clone()
         }
         height = std.num.max(height,parts.len())
         columns.push(move parts)
@@ -613,11 +613,11 @@ priv fn has_label(text: str, styled: Option<rich.text.Text>) -> bool {
     if styled is .Some(value) { !value.plain.is_empty() } else { !text.is_empty() }
 }
 
-priv fn label(console: rich.console.Console, text: str, styled: Option<rich.text.Text>, width: u64, justify: str, style: str) -> rich.text.Text fails { rich.errors.MarkupError } {
+priv fn label(console: rich.console.Console, text: str, styled: Option<rich.text.Text>, width: u64, justify: str, style: str) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.MissingStyle } {
     let title = if styled is .Some(value) {
         value.clone()
     } else { console.render_str(text,style: style.clone(),highlight: .Some(false))? }
-    let rows = title.wrap(console,width).lines.clone()
+    let rows = title.wrap(console,width)?.lines.clone()
     for i in 0..rows.len() { rich._wrap.align_text(mut rows[i],justify,width) }
     rich.text.Text.new("\n").join(rows)
 }

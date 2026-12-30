@@ -171,7 +171,7 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Panel
         for line in lines.lines {
             if content == 0 { rows.push(rich.text.Text {}); continue }
             if line.cell_len() <= content { rows.push(line.clone()); continue }
-            let wrapped = line.wrap(console,content,"","fold",line.tab_size,.Some(false))
+            let wrapped = line.wrap(console,content,"","fold",line.tab_size,.Some(false))?
             for piece in wrapped.lines { rows.push(piece.clone()) }
         }
         for i in 0..pad.2 { rows.push(rich.text.Text {}) }
@@ -212,6 +212,6 @@ test "title markup overrides the surrounding border color" {
     let c = rich.console.Console.new(width: 11)
     let panel = Panel.new("body",title: "[red]abc[/]",border_style: "blue")
     let output = panel.__rich_console__(c,c.options())?
-    assert output.get_style_at_offset(c,0).color == rich.style.Style.parse("blue")?.color
-    assert output.get_style_at_offset(c,5).color == rich.style.Style.parse("red")?.color
+    assert output.get_style_at_offset(c,0)?.color == rich.style.Style.parse("blue")?.color
+    assert output.get_style_at_offset(c,5)?.color == rich.style.Style.parse("red")?.color
 }

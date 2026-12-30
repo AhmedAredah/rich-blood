@@ -9,6 +9,7 @@ priv struct InlineState {
     length: i64 = 0
     link_start: i64 = 0
     link_span: u64 = 0
+    link_depth: u64 = 0
     unsafe_link: bool = false
     source: str
     cursor: u64 = 0
@@ -24,10 +25,10 @@ priv fn token_text(mut s: InlineState, content: str, style: str) {
     let start = s.length
     s.length += std.text.char_count(clean).to_i64()
     s.text.plain.push(clean)
-    if !style.is_empty() { s.text.spans.push(rich.text.Span { start, end: s.length, style: style.clone() }) }
     for name in s.stack {
         if !name.is_empty() { s.text.spans.push(rich.text.Span { start, end: s.length, style: name.clone() }) }
     }
+    if !style.is_empty() { s.text.spans.push(rich.text.Span { start, end: s.length, style: style.clone() }) }
 }
 priv fn hex_byte(byte: u8) -> bool {
     (byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 70) || (byte >= 97 && byte <= 102)
@@ -53,8 +54,10 @@ priv fn address_text(raw: str) -> str {
     result
 }
 
-priv fn link_style(address: str) -> str {
-    if address.is_empty() { "markdown.link_url" } else { "markdown.link_url link $address" }
+priv fn attach_link(mut s: InlineState, start: i64, address: str) {
+    if address.is_empty() || start >= s.length { return }
+    let link = rich.style.Style.new(link: address.clone())
+    s.text.spans.push(rich.text.Span.new(start,s.length,link))
 }
 
 priv fn link_suffix(mut s: InlineState, dest: str) {
@@ -139,8 +142,11 @@ priv fn parse_inline(mut s: InlineState, event: md.Inline) {
             if !explicit { token_text(mut s,address,"") }
             else {
                 let dest = address_text(if kind is .Email { "mailto:$address" } else { address.clone() })
-                let style = if safe && s.hyperlinks { link_style(dest) } else { "markdown.link" }
-                token_text(mut s,address,style)
+                if safe && s.hyperlinks {
+                    let start = s.length
+                    token_text(mut s,address,"markdown.link_url")
+                    attach_link(mut s,start,dest)
+                } else { token_text(mut s,address,"markdown.link") }
                 if !s.hyperlinks { link_suffix(mut s,dest) }
             }
         }
@@ -152,10 +158,11 @@ priv fn parse_inline(mut s: InlineState, event: md.Inline) {
             if !safe { token_text(mut s,"[","") }
             s.link_start = s.length
             s.link_span = s.text.spans.len()
-            s.stack.push(if safe && s.hyperlinks { link_style(address) } else { "" })
+            s.link_depth = s.stack.len()
+            if safe && s.hyperlinks { s.stack.push("markdown.link_url") }
         }
         .EndLink => {
-            let _ = s.stack.pop() ?? ""
+            s.stack.truncate(s.link_depth)
             let address = s.links.pop() ?? ""
             if s.unsafe_link {
                 token_text(mut s,"]($address)","")
@@ -165,6 +172,9 @@ priv fn parse_inline(mut s: InlineState, event: md.Inline) {
                 s.text.stylize("markdown.link",s.link_start)
                 for name in s.stack { s.text.stylize(name,s.link_start) }
                 link_suffix(mut s,address)
+            } else {
+                let start = s.link_start
+                attach_link(mut s,start,address)
             }
         }
         .Image { dest, safe, .. } => {
@@ -345,4 +355,15 @@ priv fn blocks_for(value: Markdown, console: rich.console.Console) -> Vec<Elemen
         }
     }
     move doc.roots
+}
+
+test "link destinations are independent of theme names" {
+    let names: Map<str,str> = Map.new()
+    names.insert("link https://example.org","red")
+    let c = rich.console.Console.new(theme: .Some(rich.theme.Theme.new(names)?))
+    for source in ["[site](https://example.org)","<https://example.org>","![alt](https://example.org)"] {
+        let text = Markdown.new(source).__rich_console__(c,c.options())?
+        let offset = if source.starts_with("!") { 2 } else { 0 }
+        assert text.get_style_at_offset(c,offset)?.link == "https://example.org"
+    }
 }

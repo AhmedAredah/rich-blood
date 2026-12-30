@@ -96,5 +96,5 @@ test "styled rule title preserves literal brackets and spans" {
     let rule = Rule.from_text(rich.text.Text.new("[a]","bold"))?
     let line = rule.__rich_console__(c,c.options())?
     assert line.plain == "─── [a] ───"
-    assert line.get_style_at_offset(c,5).attributes.lookup("bold") == .Some(true)
+    assert line.get_style_at_offset(c,5)?.attributes.lookup("bold") == .Some(true)
 }

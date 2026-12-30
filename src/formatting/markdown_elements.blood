@@ -124,7 +124,7 @@ impl rich.console.ConsoleRenderable for ImageItem {
             for part in value.destination.split("/") { if !part.is_empty() { title.plain = part.clone() } }
         }
         let target = if value.link.is_empty() { value.destination.clone() } else { value.link.clone() }
-        if value.hyperlinks && !target.is_empty() { title.stylize("link $target",0,.None) }
+        if value.hyperlinks && !target.is_empty() { title.stylize(rich.style.Style.new(link: target.clone())) }
         let text = rich.text.Text { plain: "🌆 ", end: "" }
         text.append_text(title)
         text.append(" ","")

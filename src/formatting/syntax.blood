@@ -417,7 +417,7 @@ impl rich.console.ConsoleRenderable for Syntax {
             let n = i+first+value.start_line
             let line = lines.lines[i].clone()
             let parts = if soft { rich.containers.Lines { lines: [line.clone()] } }
-                else { line.wrap(console,width,"","fold",value.tab_size,.Some(!value.word_wrap || (options.no_wrap ?? false))) }
+                else { line.wrap(console,width,"","fold",value.tab_size,.Some(!value.word_wrap || (options.no_wrap ?? false)))? }
             for j in 0..parts.len() {
                 let row = rich.text.Text.new()
                 if pad.3 > 0 { row.append(std.text.repeat(" ",pad.3),text.style) }
@@ -517,7 +517,7 @@ test "background override covers highlighted tokens and padding" {
     let output = code.__rich_console__(c,c.options())?
     let red = rich.style.Style.parse("on red")?.bgcolor
     for line in output.split("\n")?.lines {
-        for offset in 0..line.len() { assert line.get_style_at_offset(c,offset).bgcolor == red }
+        for offset in 0..line.len() { assert line.get_style_at_offset(c,offset)?.bgcolor == red }
     }
     let ansi = c.format(output)
     assert ansi.contains("\x1b[41m") && !ansi.contains("48;2;39;40;34")

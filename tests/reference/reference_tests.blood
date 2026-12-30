@@ -2308,7 +2308,7 @@ test "reference explicit color swatch and constructor representation" {
     assert swatch.plain == "<color 'red' (standard)⬤ >"
     assert swatch.spans[0].start == 23
     assert swatch.spans[0].end == 24
-    assert swatch.get_style_at_offset(c,23).__str__() == "red"
+    assert swatch.get_style_at_offset(c,23)?.__str__() == "red"
     assert c.format(swatch) == "<color 'red' (standard)\x1b[31m⬤\x1b[0m >"
     assert rich.color.Color.from_rgb(10.9f64,20.2f64,30.7f64).name == "#0a141e"
     assert rich.color.Color.from_rgb(16u8,32i64,48.25f64).name == "#102030"
@@ -2353,7 +2353,7 @@ test "reference typed styles survive justification and segment transformations" 
     let words = rich.text.Text.new("a b")
     words.stylize(ink)
     let justified = rich.containers.Lines.new([words.clone(),rich.text.Text.new("c")])
-    justified.justify(c,5,"full")
+    justified.justify(c,5,"full")?
     let original = rich.segment.Segment.new("ab",.Some(ink.clone()))
     let parts = original.split_cells(1)?
     let empty = rich.segment.Segment.new("a",.Some(rich.style.Style.null()))
@@ -2361,9 +2361,9 @@ test "reference typed styles survive justification and segment transformations" 
     let linked = rich.segment.Segment.new(bell.text,.Some(ink.update_link("url")),.Some(bell.control))
     assert rich.text.Span.new(0,1,rich.style.Style.null()).__repr__() == "Span(0, 1, Style())"
     assert justified.lines[0].plain == "a   b"
-    assert rich.repr.auto("Style",justified.lines[0].get_style_at_offset(c,1)) == "Style(color=Color('rgb(1, 2, 3)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=1, green=2, blue=3)), meta={'x': '7'})"
-    assert rich.repr.auto("Style",justified.lines[0].get_style_at_offset(c,2)) == "Style(color=Color('rgb(1, 2, 3)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=1, green=2, blue=3)), meta={'x': '7'})"
-    assert rich.repr.auto("Style",justified.lines[0].get_style_at_offset(c,3)) == "Style(color=Color('rgb(1, 2, 3)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=1, green=2, blue=3)), meta={'x': '7'})"
+    assert rich.repr.auto("Style",justified.lines[0].get_style_at_offset(c,1)?) == "Style(color=Color('rgb(1, 2, 3)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=1, green=2, blue=3)), meta={'x': '7'})"
+    assert rich.repr.auto("Style",justified.lines[0].get_style_at_offset(c,2)?) == "Style(color=Color('rgb(1, 2, 3)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=1, green=2, blue=3)), meta={'x': '7'})"
+    assert rich.repr.auto("Style",justified.lines[0].get_style_at_offset(c,3)?) == "Style(color=Color('rgb(1, 2, 3)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=1, green=2, blue=3)), meta={'x': '7'})"
     assert rich.repr.auto("Segment",parts.0) == "Segment('a', Style(color=Color('rgb(1, 2, 3)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=1, green=2, blue=3)), meta={'x': '7'}))"
     assert rich.repr.auto("Segment",parts.1) == "Segment('b', Style(color=Color('rgb(1, 2, 3)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=1, green=2, blue=3)), meta={'x': '7'}))"
     assert rich.repr.auto("Segment",rich.segment.Segment.strip_links([empty.clone()])[0]) == "Segment('a')"
@@ -2913,7 +2913,8 @@ test "reference span precedence and theme names that are also colors" {
     provide { std.sys.Host } {
         c.begin_capture()
         c.print(rich.text.Text.new("x","bold"),style: "red")?
-        assert c.end_capture() == "\x1b[1;32mx\x1b[0m\n"
+        c.print(rich.text.Text.new("x","repr.number red"),style: "italic")?
+        assert c.end_capture() == "\x1b[1;32mx\x1b[0m\n\x1b[3mx\x1b[0m\n"
     }
     provide { std.sys.Host } {
         let themed = rich.console.Console.new(force_terminal: .Some(true),color_system: "standard",style: "blue")
@@ -4382,7 +4383,7 @@ test "reference syntax custom styles span newlines and clamp columns" {
     ink.meta.insert("tag","source")
     syntax.stylize_range(ink,(1,0),(2,2))
     let typed = syntax.highlight(syntax.code)
-    let layer = typed.get_style_at_offset(rich.console.Console.new(),2)
+    let layer = typed.get_style_at_offset(rich.console.Console.new(),2)?
     assert layer.meta.lookup("tag") == .Some("source")
 }
 
@@ -4623,7 +4624,7 @@ test "reference tab stops preserve styling across wide characters and lines" {
 test "reference styled line breaking 0" {
     let c = rich.console.Console.new()
     let text = rich.text.Text.from_markup("[bold]abc def[/] gh")?
-    let rows0 = text.wrap(c,4,"","fold")
+    let rows0 = text.wrap(c,4,"","fold")?
     assert rows0.len() == 3
     assert rows0.lines[0].plain == "abc "
     assert rows0.lines[0].spans.len() == 1
@@ -4637,7 +4638,7 @@ test "reference styled line breaking 0" {
     assert rows0.lines[1].spans[0].style == "bold"
     assert rows0.lines[2].plain == "gh"
     assert rows0.lines[2].spans.len() == 0
-    let rows1 = text.wrap(c,5,"","ellipsis")
+    let rows1 = text.wrap(c,5,"","ellipsis")?
     assert rows1.len() == 3
     assert rows1.lines[0].plain == "abc "
     assert rows1.lines[0].spans.len() == 1
@@ -4651,7 +4652,7 @@ test "reference styled line breaking 0" {
     assert rows1.lines[1].spans[0].style == "bold"
     assert rows1.lines[2].plain == "gh"
     assert rows1.lines[2].spans.len() == 0
-    let rows2 = text.wrap(c,6,"","crop")
+    let rows2 = text.wrap(c,6,"","crop")?
     assert rows2.len() == 2
     assert rows2.lines[0].plain == "abc "
     assert rows2.lines[0].spans.len() == 1
@@ -4668,7 +4669,7 @@ test "reference styled line breaking 0" {
 test "reference styled line breaking 1" {
     let c = rich.console.Console.new()
     let text = rich.text.Text.from_markup("a[green]Ｗ🙂[/] x")?
-    let rows0 = text.wrap(c,4,"","fold")
+    let rows0 = text.wrap(c,4,"","fold")?
     assert rows0.len() == 2
     assert rows0.lines[0].plain == "aＷ"
     assert rows0.lines[0].spans.len() == 1
@@ -4680,7 +4681,7 @@ test "reference styled line breaking 1" {
     assert rows0.lines[1].spans[0].start == 0
     assert rows0.lines[1].spans[0].end == 1
     assert rows0.lines[1].spans[0].style == "green"
-    let rows1 = text.wrap(c,5,"","ellipsis")
+    let rows1 = text.wrap(c,5,"","ellipsis")?
     assert rows1.len() == 2
     assert rows1.lines[0].plain == "aＷ …"
     assert rows1.lines[0].spans.len() == 1
@@ -4689,7 +4690,7 @@ test "reference styled line breaking 1" {
     assert rows1.lines[0].spans[0].style == "green"
     assert rows1.lines[1].plain == "x"
     assert rows1.lines[1].spans.len() == 0
-    let rows2 = text.wrap(c,6,"","crop")
+    let rows2 = text.wrap(c,6,"","crop")?
     assert rows2.len() == 2
     assert rows2.lines[0].plain == "aＷ🙂 "
     assert rows2.lines[0].spans.len() == 1
@@ -4703,7 +4704,7 @@ test "reference styled line breaking 1" {
 test "reference styled line breaking 2" {
     let c = rich.console.Console.new()
     let text = rich.text.Text.from_markup("[red]longword[/] and [blue]more[/]")?
-    let rows0 = text.wrap(c,4,"","fold")
+    let rows0 = text.wrap(c,4,"","fold")?
     assert rows0.len() == 4
     assert rows0.lines[0].plain == "long"
     assert rows0.lines[0].spans.len() == 1
@@ -4722,7 +4723,7 @@ test "reference styled line breaking 2" {
     assert rows0.lines[3].spans[0].start == 0
     assert rows0.lines[3].spans[0].end == 4
     assert rows0.lines[3].spans[0].style == "blue"
-    let rows1 = text.wrap(c,5,"","ellipsis")
+    let rows1 = text.wrap(c,5,"","ellipsis")?
     assert rows1.len() == 3
     assert rows1.lines[0].plain == "long…"
     assert rows1.lines[0].spans.len() == 1
@@ -4736,7 +4737,7 @@ test "reference styled line breaking 2" {
     assert rows1.lines[2].spans[0].start == 0
     assert rows1.lines[2].spans[0].end == 4
     assert rows1.lines[2].spans[0].style == "blue"
-    let rows2 = text.wrap(c,6,"","crop")
+    let rows2 = text.wrap(c,6,"","crop")?
     assert rows2.len() == 3
     assert rows2.lines[0].plain == "longwo"
     assert rows2.lines[0].spans.len() == 1
@@ -4755,7 +4756,7 @@ test "reference styled line breaking 2" {
 test "reference styled line breaking 3" {
     let c = rich.console.Console.new()
     let text = rich.text.Text.from_markup("ab\n\n[magenta]cd[/]\n")?
-    let rows0 = text.wrap(c,4,"","fold")
+    let rows0 = text.wrap(c,4,"","fold")?
     assert rows0.len() == 4
     assert rows0.lines[0].plain == "ab"
     assert rows0.lines[0].spans.len() == 0
@@ -4768,7 +4769,7 @@ test "reference styled line breaking 3" {
     assert rows0.lines[2].spans[0].style == "magenta"
     assert rows0.lines[3].plain == ""
     assert rows0.lines[3].spans.len() == 0
-    let rows1 = text.wrap(c,5,"","ellipsis")
+    let rows1 = text.wrap(c,5,"","ellipsis")?
     assert rows1.len() == 4
     assert rows1.lines[0].plain == "ab"
     assert rows1.lines[0].spans.len() == 0
@@ -4781,7 +4782,7 @@ test "reference styled line breaking 3" {
     assert rows1.lines[2].spans[0].style == "magenta"
     assert rows1.lines[3].plain == ""
     assert rows1.lines[3].spans.len() == 0
-    let rows2 = text.wrap(c,6,"","crop")
+    let rows2 = text.wrap(c,6,"","crop")?
     assert rows2.len() == 4
     assert rows2.lines[0].plain == "ab"
     assert rows2.lines[0].spans.len() == 0
@@ -4798,7 +4799,7 @@ test "reference styled line breaking 3" {
 
 test "reference word wrapping and overflow 0" {
     let text = rich.text.Text.new("foo bar baz","","","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),3,"","")
+    let rows = text.wrap(rich.console.Console.new(width: 20),3,"","")?
     assert rows.len() == 3
     assert rows.lines[0].plain == "foo"
     assert rows.lines[0].spans.len() == 0
@@ -4810,7 +4811,7 @@ test "reference word wrapping and overflow 0" {
 
 test "reference word wrapping and overflow 1" {
     let text = rich.text.Text.new("foo bar baz","","left","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")?
     assert rows.len() == 3
     assert rows.lines[0].plain == "foo "
     assert rows.lines[0].spans.len() == 0
@@ -4822,7 +4823,7 @@ test "reference word wrapping and overflow 1" {
 
 test "reference word wrapping and overflow 2" {
     let text = rich.text.Text.new("1234 12345678","","","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),7,"","")
+    let rows = text.wrap(rich.console.Console.new(width: 20),7,"","")?
     assert rows.len() == 3
     assert rows.lines[0].plain == "1234 "
     assert rows.lines[0].spans.len() == 0
@@ -4834,7 +4835,7 @@ test "reference word wrapping and overflow 2" {
 
 test "reference word wrapping and overflow 3" {
     let text = rich.text.Text.new("わさび","","","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")?
     assert rows.len() == 2
     assert rows.lines[0].plain == "わさ"
     assert rows.lines[0].spans.len() == 0
@@ -4844,7 +4845,7 @@ test "reference word wrapping and overflow 3" {
 
 test "reference word wrapping and overflow 4" {
     let text = rich.text.Text.new("わさび","","","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),3,"","")
+    let rows = text.wrap(rich.console.Console.new(width: 20),3,"","")?
     assert rows.len() == 3
     assert rows.lines[0].plain == "わ"
     assert rows.lines[0].spans.len() == 0
@@ -4856,7 +4857,7 @@ test "reference word wrapping and overflow 4" {
 
 test "reference word wrapping and overflow 5" {
     let text = rich.text.Text.new("123ありがとうございました","","","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),8,"","")
+    let rows = text.wrap(rich.console.Console.new(width: 20),8,"","")?
     assert rows.len() == 4
     assert rows.lines[0].plain == "123あり"
     assert rows.lines[0].spans.len() == 0
@@ -4870,7 +4871,7 @@ test "reference word wrapping and overflow 5" {
 
 test "reference word wrapping and overflow 6" {
     let text = rich.text.Text.new("abracadabra","","left","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")?
     assert rows.len() == 3
     assert rows.lines[0].plain == "abra"
     assert rows.lines[0].spans.len() == 0
@@ -4882,7 +4883,7 @@ test "reference word wrapping and overflow 6" {
 
 test "reference word wrapping and overflow 7" {
     let text = rich.text.Text.new("👩‍🔧👩‍🔧👩‍🔧👩‍🔧👩‍🔧","","left","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")?
     assert rows.len() == 3
     assert rows.lines[0].plain == "👩‍🔧👩‍🔧"
     assert rows.lines[0].spans.len() == 0
@@ -4894,7 +4895,7 @@ test "reference word wrapping and overflow 7" {
 
 test "reference word wrapping and overflow 8" {
     let text = rich.text.Text.new("Some more words","","","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","ellipsis")
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","ellipsis")?
     assert rows.len() == 3
     assert rows.lines[0].plain == "Some"
     assert rows.lines[0].spans.len() == 0
@@ -4906,7 +4907,7 @@ test "reference word wrapping and overflow 8" {
 
 test "reference word wrapping and overflow 9" {
     let text = rich.text.Text.new("bigwordbigwordbigwordbigwordbigwordbigwordbigwordbigwordbigwordbigword","","","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","ellipsis")
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","ellipsis")?
     assert rows.len() == 1
     assert rows.lines[0].plain == "big…"
     assert rows.lines[0].spans.len() == 0
@@ -4914,7 +4915,7 @@ test "reference word wrapping and overflow 9" {
 
 test "reference word wrapping and overflow 10" {
     let text = rich.text.Text.new("XX 12345678912","","","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")?
     assert rows.len() == 4
     assert rows.lines[0].plain == "XX "
     assert rows.lines[0].spans.len() == 0
@@ -4928,7 +4929,7 @@ test "reference word wrapping and overflow 10" {
 
 test "reference word wrapping and overflow 11" {
     let text = rich.text.Text.new("Hello, World...123","","","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),10,"","")
+    let rows = text.wrap(rich.console.Console.new(width: 20),10,"","")?
     assert rows.len() == 3
     assert rows.lines[0].plain == "Hello, "
     assert rows.lines[0].spans.len() == 0
@@ -4940,7 +4941,7 @@ test "reference word wrapping and overflow 11" {
 
 test "reference word wrapping and overflow 12" {
     let text = rich.text.Text.new("123 12345678 123 123","","","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),6,"","")
+    let rows = text.wrap(rich.console.Console.new(width: 20),6,"","")?
     assert rows.len() == 4
     assert rows.lines[0].plain == "123 "
     assert rows.lines[0].spans.len() == 0
@@ -4954,7 +4955,7 @@ test "reference word wrapping and overflow 12" {
 
 test "reference word wrapping and overflow 13" {
     let text = rich.text.Text.new("123456 12345678 123 123","","","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),6,"","")
+    let rows = text.wrap(rich.console.Console.new(width: 20),6,"","")?
     assert rows.len() == 4
     assert rows.lines[0].plain == "123456"
     assert rows.lines[0].spans.len() == 0
@@ -4968,7 +4969,7 @@ test "reference word wrapping and overflow 13" {
 
 test "reference word wrapping and overflow 14" {
     let text = rich.text.Text.new("123456    12345678 123 123","","","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),6,"","")
+    let rows = text.wrap(rich.console.Console.new(width: 20),6,"","")?
     assert rows.len() == 4
     assert rows.lines[0].plain == "123456"
     assert rows.lines[0].spans.len() == 0
@@ -4982,7 +4983,7 @@ test "reference word wrapping and overflow 14" {
 
 test "reference word wrapping and overflow 15" {
     let text = rich.text.Text.new("👩‍🔧👩‍🔧👩‍🔧👩‍🔧👩‍🔧👩‍🔧 👩‍🔧👩‍🔧👩‍🔧👩‍🔧","","","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),12,"","")
+    let rows = text.wrap(rich.console.Console.new(width: 20),12,"","")?
     assert rows.len() == 2
     assert rows.lines[0].plain == "👩‍🔧👩‍🔧👩‍🔧👩‍🔧👩‍🔧👩‍🔧"
     assert rows.lines[0].spans.len() == 0
@@ -4992,7 +4993,7 @@ test "reference word wrapping and overflow 15" {
 
 test "reference word wrapping and overflow 16" {
     let text = rich.text.Text.new("X 123456789","","left","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")?
     assert rows.len() == 4
     assert rows.lines[0].plain == "X   "
     assert rows.lines[0].spans.len() == 0
@@ -5006,7 +5007,7 @@ test "reference word wrapping and overflow 16" {
 
 test "reference word wrapping and overflow 17" {
     let text = rich.text.Text.new("   123  456 789   ","","","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")?
     assert rows.len() == 4
     assert rows.lines[0].plain == "   1"
     assert rows.lines[0].spans.len() == 0
@@ -5020,7 +5021,7 @@ test "reference word wrapping and overflow 17" {
 
 test "reference word wrapping and overflow 18" {
     let text = rich.text.Text.new("foo\tbar","","left","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")?
     assert rows.len() == 2
     assert rows.lines[0].plain == "foo "
     assert rows.lines[0].spans.len() == 0
@@ -5030,7 +5031,7 @@ test "reference word wrapping and overflow 18" {
 
 test "reference word wrapping and overflow 19" {
     let text = rich.text.Text.new("1234     ","","","ellipsis",.Some(true))
-    let rows = text.wrap(rich.console.Console.new(width: 20),5,"","")
+    let rows = text.wrap(rich.console.Console.new(width: 20),5,"","")?
     assert rows.len() == 1
     assert rows.lines[0].plain == "1234…"
     assert rows.lines[0].spans.len() == 0
@@ -5038,7 +5039,7 @@ test "reference word wrapping and overflow 19" {
 
 test "reference word wrapping and overflow 20" {
     let text = rich.text.Text.new("one two three","","","ignore",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),5,"","")
+    let rows = text.wrap(rich.console.Console.new(width: 20),5,"","")?
     assert rows.len() == 3
     assert rows.lines[0].plain == "one "
     assert rows.lines[0].spans.len() == 0
@@ -5050,7 +5051,7 @@ test "reference word wrapping and overflow 20" {
 
 test "reference word wrapping and overflow 21" {
     let text = rich.text.Text.new("one two three","","","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),5,"","ignore")
+    let rows = text.wrap(rich.console.Console.new(width: 20),5,"","ignore")?
     assert rows.len() == 1
     assert rows.lines[0].plain == "one two three"
     assert rows.lines[0].spans.len() == 0
@@ -5058,7 +5059,7 @@ test "reference word wrapping and overflow 21" {
 
 test "reference word wrapping and overflow 22" {
     let text = rich.text.Text.new("foo bar","","full","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),5,"","")
+    let rows = text.wrap(rich.console.Console.new(width: 20),5,"","")?
     assert rows.len() == 2
     assert rows.lines[0].plain == "foo"
     assert rows.lines[0].spans.len() == 0
@@ -5068,7 +5069,7 @@ test "reference word wrapping and overflow 22" {
 
 test "reference word wrapping and overflow 23" {
     let text = rich.text.Text.new("a Ｂ　x","","full","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")?
     assert rows.len() == 2
     assert rows.lines[0].plain == "a Ｂ"
     assert rows.lines[0].spans.len() == 0
@@ -5078,7 +5079,7 @@ test "reference word wrapping and overflow 23" {
 
 test "reference word wrapping and overflow 24" {
     let text = rich.text.Text.new("a b c d","","full","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")?
     assert rows.len() == 2
     assert rows.lines[0].plain == "a  b"
     assert rows.lines[0].spans.len() == 0
@@ -5088,7 +5089,7 @@ test "reference word wrapping and overflow 24" {
 
 test "reference word wrapping and overflow 25" {
     let text = rich.text.Text.new("a b c","","full","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")?
     assert rows.len() == 2
     assert rows.lines[0].plain == "a b"
     assert rows.lines[0].spans.len() == 0
@@ -5098,7 +5099,7 @@ test "reference word wrapping and overflow 25" {
 
 test "reference word wrapping and overflow 26" {
     let text = rich.text.Text.new("Ａ   Ｂ","","full","",.Some(false))
-    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")?
     assert rows.len() == 2
     assert rows.lines[0].plain == "Ａ  "
     assert rows.lines[0].spans.len() == 0
@@ -5463,7 +5464,7 @@ test "reference signed padding and single character validation" {
 
 test "reference line alignment honors explicit overflow" {
     let rows0 = rich.containers.Lines.new([rich.text.Text.from_markup("[bold]Ａ[/]ＢＣ")?,rich.text.Text.new("x ")])
-    rows0.justify(rich.console.Console.new(),3,"center","ignore")
+    rows0.justify(rich.console.Console.new(),3,"center","ignore")?
     assert rows0.lines[0].plain == "ＡＢＣ"
     assert rows0.lines[0].spans.len() == 1
     assert rows0.lines[0].spans[0].start == -2
@@ -5472,7 +5473,7 @@ test "reference line alignment honors explicit overflow" {
     assert rows0.lines[1].plain == " x "
     assert rows0.lines[1].spans.len() == 0
     let rows1 = rich.containers.Lines.new([rich.text.Text.from_markup("[bold]Ａ[/]ＢＣ")?,rich.text.Text.new("x ")])
-    rows1.justify(rich.console.Console.new(),3,"right","ignore")
+    rows1.justify(rich.console.Console.new(),3,"right","ignore")?
     assert rows1.lines[0].plain == "ＡＢＣ"
     assert rows1.lines[0].spans.len() == 1
     assert rows1.lines[0].spans[0].start == -3
@@ -6284,6 +6285,45 @@ test "reference metadata presence and identities" {
     assert layer6.clear_meta_and_links().meta.len() == 0
     assert (layer6.link_id() == rich.style.Style.new(link: "url").link_id()) == false
     assert (layer4.link_id() == rich.style.Style.from_meta(data).link_id()) == false
+}
+
+test "reference theme files and Unicode indentation" {
+    assert rich.theme.Theme.from_file("[styles]\n a=blue\n  bold","",false)?.config() == "[styles]\na = bold blue"
+    assert rich.theme.Theme.from_file("[DEFAULT]\ncolor = red\n[styles]\nColor : blue\nstrong = bold %(color)s","",false)?.config() == "[styles]\ncolor = blue\nstrong = bold blue"
+    assert rich.theme.Theme.from_file("[styles]\nURL = link https://example.org/a%%20b","",false)?.config() == "[styles]\nurl = link https://example.org/a%20b"
+    assert rich.theme.Theme.from_file("[styles]\n","",false)?.config() == "[styles]\n"
+    let definitions: Map<str,str> = Map.new()
+    definitions.insert("warning","red")
+    let full = rich.theme.Theme.new(definitions)?
+    let loaded = rich.theme.Theme.from_file(full.config())?
+    assert loaded.config() == full.config()
+    for key in full.styles.keys() { assert loaded.styles.get(key)?.__eq__(full.styles.get(key)?) }
+}
+
+test "reference theme fallback and context lookup" {
+    let theme = rich.theme.Theme.from_file("[styles]\naccent = bold blue","",false)?
+    let stack = rich.theme.ThemeStack.new(theme)
+    let c = rich.console.Console.new(theme: .Some(theme.clone()))
+    let red = rich.style.Style.parse("red")?
+    assert (stack.get("missing",.Some(red.clone())) ?? rich.style.Style.null()).__str__() == "red"
+    assert c.get_style("missing",.Name("accent"))?.__str__() == "bold blue"
+    assert c.get_style("missing",.Name("underline green"))?.__str__() == "underline green"
+    assert (stack.get("accent",.Some(red.clone())) ?? rich.style.Style.null()).__str__() == "bold blue"
+    assert c.get_style("accent",.Name("accent"))?.__str__() == "bold blue"
+    assert c.get_style("accent",.Name("underline green"))?.__str__() == "bold blue"
+    assert (try c.get_style("missing",.Name("unknown-style"))).is_err()
+    let text = rich.text.Text.new("ab","accent")
+    text.stylize("accent red",0,.Some(1))
+    assert (try rich.text.Text.new("x","missing").get_style_at_offset(c,0)).is_err()
+    let ctx = c.use_theme(rich.theme.Theme {},false)
+    ctx.__enter__()
+    assert text.get_style_at_offset(c,0)?.__str__() == "bold blue"
+    let rendered = text.render(c)?
+    assert rendered[0].resolve_style(c).__str__() == "bold blue"
+    assert rendered[1].resolve_style(c).__str__() == "bold blue"
+    assert (try rich.text.Text.new("a b cc","missing").wrap(c,4,"full")).is_err()
+    assert ctx.console.get_style("accent")?.__str__() == "bold blue"
+    ctx.__exit__()?
 }
 
 test "reference typed theme styles and links" {

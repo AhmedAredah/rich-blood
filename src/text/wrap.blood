@@ -125,7 +125,7 @@ pub fn Lines.pop(mut l: Lines, index: i64 = -1) -> rich.text.Text fails { NotFou
     l.lines.remove(i.to_u64())?
 }
 
-pub fn Lines.justify(mut l: Lines, console: rich.console.Console, width: u64, justify: str = "left", overflow: str = "fold") {
+pub fn Lines.justify(mut l: Lines, console: rich.console.Console, width: u64, justify: str = "left", overflow: str = "fold") fails { rich.errors.MissingStyle } {
     for i in 0..l.len() {
         if justify == "left" { l.lines[i].truncate(width,overflow,true) }
         else if justify == "center" || justify == "right" {
@@ -144,8 +144,8 @@ pub fn Lines.justify(mut l: Lines, console: rich.console.Console, width: u64, ju
             for j in 0..pieces.len() {
                 if j > 0 {
                     let extra: u64 = if j > gaps - spaces % gaps { 1 } else { 0 }
-                    let prev = pieces.lines[j-1].get_style_at_offset(console,-1)
-                    let next = pieces.lines[j].get_style_at_offset(console,0)
+                    let prev = pieces.lines[j-1].get_style_at_offset(console,-1)?
+                    let next = pieces.lines[j].get_style_at_offset(console,0)?
                     let gap = std.text.repeat(" ",spaces/gaps+extra)
                     if prev.__eq__(next) {
                         let space = rich.text.Text.new(gap)
@@ -307,7 +307,7 @@ pub fn Text.expand_tabs(mut t: Text, tab_size: u64 = 0) {
     t.spans = move result.spans
 }
 
-pub fn Text.wrap(t: Text, console: rich.console.Console, width: u64, justify: str = "", overflow: str = "", tab_size: u64 = 8, no_wrap: Option<bool> = .None) -> rich.containers.Lines {
+pub fn Text.wrap(t: Text, console: rich.console.Console, width: u64, justify: str = "", overflow: str = "", tab_size: u64 = 8, no_wrap: Option<bool> = .None) -> rich.containers.Lines fails { rich.errors.MissingStyle } {
     let out = rich.containers.Lines {}
     let mode = if overflow.is_empty() { if t.overflow.is_empty() { "fold" } else { t.overflow.clone() } } else { overflow.clone() }
     let align = if justify.is_empty() { t.justify.clone() } else { justify.clone() }
@@ -323,7 +323,7 @@ pub fn Text.wrap(t: Text, console: rich.console.Console, width: u64, justify: st
             for i in 0..wrapped.len() { wrapped.lines[i].rstrip_end(width) }
             wrapped
         }
-        parts.justify(console,width,align,mode)
+        parts.justify(console,width,align,mode)?
         for i in 0..parts.len() { parts.lines[i].truncate(width,mode,false) }
         out.extend(parts.lines)
     }
@@ -333,7 +333,7 @@ pub fn Text.wrap(t: Text, console: rich.console.Console, width: u64, justify: st
 test "wrap styles across line breaks and preserve blank lines" {
     let c = rich.console.Console.new()
     let t = Text.from_markup("[red]Hello world[/]\n")?
-    let lines = t.wrap(c,5,"","fold",8,.Some(false))
+    let lines = t.wrap(c,5,"","fold",8,.Some(false))?
     assert lines.len() == 3
     assert lines.lines[0].plain == "Hello"
     assert lines.lines[1].plain == "world"

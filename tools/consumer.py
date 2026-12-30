@@ -144,7 +144,12 @@ with tempfile.TemporaryDirectory(prefix="rich-consumer-") as directory:
         encoding="utf-8",
         newline="\n",
     )
-    source_checks = []
+    full_theme = Theme({"warning": "red"})
+    (workspace / "full.ini").write_text(full_theme.config, encoding="utf-8")
+    source_checks = [
+        '    let full = rich.theme.Theme.read("full.ini")?',
+        f"    assert full.config() == {json.dumps(full_theme.config)}",
+    ]
     for index, encoding in enumerate(
         (
             "utf-8-sig",

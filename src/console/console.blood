@@ -302,7 +302,7 @@ priv fn run_segment(style: rich.style.Style) -> rich.segment.Segment {
 
 pub fn _render_runs(c: Console, text: rich.text.Text) -> Vec<rich.segment.Segment> fails { rich.text.InvalidSpan, rich.text.UnstyledInterval } {
     let result: Vec<rich.segment.Segment> = []
-    let base = rich.console._resolve_layers(c,text.style)
+    let base = c.get_style(text.style) ?? rich.style.Style.null()
     let length = text.len()
     // Layer zero is the base style. Equal aliases share a layer identity.
     let resolved: Vec<rich.style.Style> = [base.clone()]
@@ -417,7 +417,7 @@ priv fn layout_segments(c: Console, text: rich.text.Text, end: str, keep_empty: 
     if text.spans.is_empty() {
         if text.style.is_empty() && (keep_empty || !text.plain.is_empty()) { runs.push(rich.segment.Segment { text: text.plain.clone() }) }
         else if !text.plain.is_empty() {
-            let segment = run_segment(rich.console._resolve_layers(c,text.style))
+            let segment = run_segment(c.get_style(text.style) ?? rich.style.Style.null())
             segment.text = text.plain.clone()
             runs.push(move segment)
         }
@@ -668,7 +668,7 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
         rendered.end = ""
     }
     if outer.__bool__() {
-        rich.style._overlay(mut outer,rich.console._resolve_layers(c,rendered.style))
+        rich.style._overlay(mut outer,c.get_style(rendered.style) ?? rich.style.Style.null())
         rendered.style = ""
         rendered.stylize_before(outer)
     }

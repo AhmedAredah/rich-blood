@@ -53,7 +53,8 @@ pub struct ThemeContext { pub console: Console, pub theme: rich.theme.Theme, pub
 pub fn Console.use_theme(c: Console, theme: rich.theme.Theme, inherit: bool = true) -> ThemeContext {
     ThemeContext { console: c.clone(), theme: theme.clone(), inherit }
 }
-pub fn ThemeContext.__enter__(mut ctx: ThemeContext) -> view ThemeContext from { ctx } { ctx.console.push_theme(ctx.theme,ctx.inherit); ctx }
+// Rich stores inherit on the context but enters with push_theme’s default.
+pub fn ThemeContext.__enter__(mut ctx: ThemeContext) -> view ThemeContext from { ctx } { ctx.console.push_theme(ctx.theme); ctx }
 pub fn ThemeContext.__exit__(mut ctx: ThemeContext, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) fails { rich.theme.ThemeStackError } { ctx.console.pop_theme()? }
 
 pub struct ScreenContext { priv changed: bool = false, pub console: Console, pub hide_cursor: bool = true, pub style: str = "" }

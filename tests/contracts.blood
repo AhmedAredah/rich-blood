@@ -54,8 +54,8 @@ test "console defaults and explicit overrides" {
     let text = rich.text.Text.new("a\tb")
     assert text.__rich_console__(c,c.options())?.plain == "a   b"
     let nowrap = rich.text.Text { plain: "abcdefgh", no_wrap: .Some(true) }
-    assert nowrap.wrap(c,3).len() == 1
-    assert nowrap.wrap(c,3,"","",8,.Some(false)).len() == 3
+    assert nowrap.wrap(c,3)?.len() == 1
+    assert nowrap.wrap(c,3,"","",8,.Some(false))?.len() == 3
     let panel = rich.panel.Panel.new("x")
     assert panel.__rich_console__(c,c.options())?.plain.starts_with("╭")
     panel.safe_box = .Some(true)
@@ -156,7 +156,7 @@ test "division retains empty terminal partitions" {
 test "full justification preserves matching styles and empty containers measure one" {
     let c = rich.console.Console.new()
     let lines = rich.containers.Lines.new([rich.text.Text.new("foo bar","b"),rich.text.Text.new("test","b")])
-    lines.justify(c,7,"full")
+    lines.justify(c,7,"full")?
     assert lines.lines[0].spans.len() == 3
     assert lines.lines[0].spans[1].style == "bold"
     let items: Vec<str> = []

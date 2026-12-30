@@ -44,14 +44,14 @@ pub trait ConsoleRenderable {
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text from {} fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle }
 }
 
-priv fn layout_text(text: rich.text.Text, console: Console, options: ConsoleOptions) -> rich.text.Text {
+priv fn layout_text(text: rich.text.Text, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MissingStyle } {
     if text.justify.is_empty() && options.justify.is_empty() && !text.plain.contains("\t") && !text.plain.contains("\n") && text.cell_len() <= options.max_width {
         return text.clone()
     }
     let justify = if text.justify.is_empty() { options.justify.clone() } else { text.justify.clone() }
     let overflow = if text.overflow.is_empty() { options.overflow.clone() } else { text.overflow.clone() }
     let no_wrap: Option<bool> = if text.no_wrap.is_some() { text.no_wrap } else { options.no_wrap }
-    let lines = text.wrap(console,options.max_width,justify,overflow,text.tab_size,no_wrap)
+    let lines = text.wrap(console,options.max_width,justify,overflow,text.tab_size,no_wrap)?
     let result = rich.text.Text.new("\n").join(lines.lines)
     result.end = text.end.clone()
     result
@@ -66,7 +66,7 @@ impl ConsoleRenderable for str {
         console.render_str(value,markup: options.markup,highlight: .Some(false))?.measure_content(console,options)
     }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        layout_text(console.render_str(value,markup: options.markup,highlight: options.highlight)?,console,options)
+        layout_text(console.render_str(value,markup: options.markup,highlight: options.highlight)?,console,options)?
     }
 }
 
@@ -76,7 +76,7 @@ impl ConsoleRenderable for rich.text.Text {
         value.measure_content(console,options)
     }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        layout_text(value,console,options)
+        layout_text(value,console,options)?
     }
 }
 
@@ -107,17 +107,17 @@ priv struct PrintGroup {
     output: rich.text.Text = rich.text.Text { end: "" }
     pending: Vec<rich.text.Text> = []
 }
-priv fn flush_text(mut group: PrintGroup, console: Console, options: ConsoleOptions) {
+priv fn flush_text(mut group: PrintGroup, console: Console, options: ConsoleOptions) fails { rich.errors.MissingStyle } {
     if group.pending.is_empty() { return }
     let joined = rich.text.Text.new(options.sep).join(group.pending)
-    group.output.append_text(layout_text(joined,console,options))
+    group.output.append_text(layout_text(joined,console,options)?)
     group.output.end = (options.cast_end ?? "\n").clone()
     group.pending.clear()
 }
 
 priv fn collect_object<T: ConsoleRenderable>(mut group: PrintGroup, item: T, console: Console, options: ConsoleOptions) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let item_text = item.print_item(console,options)?
-    if !item_text.1 { flush_text(mut group,console,options) }
+    if !item_text.1 { flush_text(mut group,console,options)? }
     if !group.output.end.is_empty() {
         group.output.plain.push(group.output.end)
         group.output.end = ""
@@ -149,7 +149,7 @@ impl<A: ConsoleRenderable, B: ConsoleRenderable> ConsoleRenderable for (A,B) {
         let group = PrintGroup {}
         collect_object(mut group,value.0,console,options)?
         collect_object(mut group,value.1,console,options)?
-        flush_text(mut group,console,options)
+        flush_text(mut group,console,options)?
         group.output
     }
 }
@@ -176,7 +176,7 @@ impl<A: ConsoleRenderable, B: ConsoleRenderable, C: ConsoleRenderable> ConsoleRe
         collect_object(mut group,value.0,console,options)?
         collect_object(mut group,value.1,console,options)?
         collect_object(mut group,value.2,console,options)?
-        flush_text(mut group,console,options)
+        flush_text(mut group,console,options)?
         group.output
     }
 }
@@ -206,7 +206,7 @@ impl<A: ConsoleRenderable, B: ConsoleRenderable, C: ConsoleRenderable, D: Consol
         collect_object(mut group,value.1,console,options)?
         collect_object(mut group,value.2,console,options)?
         collect_object(mut group,value.3,console,options)?
-        flush_text(mut group,console,options)
+        flush_text(mut group,console,options)?
         group.output
     }
 }
@@ -228,7 +228,7 @@ impl<T: ConsoleRenderable> ConsoleRenderable for Vec<T> {
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let group = PrintGroup {}
         for item in value { collect_object(mut group,item,console,options)? }
-        flush_text(mut group,console,options)
+        flush_text(mut group,console,options)?
         group.output
     }
 }
@@ -271,7 +271,7 @@ impl ConsoleRenderable for i64 {
     fn render_kind(value: Self) -> RenderKind { .Fallback }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let literal = rich.pretty.traverse(value).value_repr
-        layout_text(console.render_str(literal)?,console,options)
+        layout_text(console.render_str(literal)?,console,options)?
     }
 }
 
@@ -280,7 +280,7 @@ impl ConsoleRenderable for u64 {
     fn render_kind(value: Self) -> RenderKind { .Fallback }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let literal = rich.pretty.traverse(value).value_repr
-        layout_text(console.render_str(literal)?,console,options)
+        layout_text(console.render_str(literal)?,console,options)?
     }
 }
 
@@ -289,7 +289,7 @@ impl ConsoleRenderable for bool {
     fn render_kind(value: Self) -> RenderKind { .Fallback }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let literal = rich.pretty.traverse(value).value_repr
-        layout_text(console.render_str(literal)?,console,options)
+        layout_text(console.render_str(literal)?,console,options)?
     }
 }
 
@@ -298,7 +298,7 @@ impl ConsoleRenderable for f64 {
     fn render_kind(value: Self) -> RenderKind { .Fallback }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let literal = rich.pretty.traverse(value).value_repr
-        layout_text(console.render_str(literal)?,console,options)
+        layout_text(console.render_str(literal)?,console,options)?
     }
 }
 

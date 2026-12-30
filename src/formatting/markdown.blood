@@ -46,12 +46,11 @@ pub fn MarkdownContext.leave_style(mut context: MarkdownContext) -> rich.style.S
     context.current_style()
 }
 pub fn MarkdownContext.on_text(mut context: MarkdownContext, text: str, node_type: str) {
-    let style = std.text.join(context.style_stack," ")
     if (node_type == "fence" || node_type == "code_inline") && !context.inline_code_lexer.is_empty() {
         let syntax = rich.syntax.Syntax.new(text,context.inline_code_lexer,theme: context.inline_code_theme.clone())
         let code = syntax.highlight(text)
         code.rstrip()
-        code.stylize_before(style)
+        code.stylize_before(context.current_style())
         dispatch_text(mut context,code)
     } else { dispatch_text(mut context,text) }
 }
@@ -67,20 +66,20 @@ pub struct ListElement { pub new_line: bool = true, pub list_type: str, pub list
 pub struct Link { pub new_line: bool = true, pub style: rich.style.Style = rich.style.Style.null(), pub style_name: str = "none", pub text: rich.text.Text, pub href: str }
 pub struct ImageItem { pub style: rich.style.Style = rich.style.Style.null(), pub style_name: str = "none", pub new_line: bool = false, pub link: str = "", pub hyperlinks: bool = true, pub text: rich.text.Text, pub destination: str }
 
-priv fn formatted(text: rich.text.Text, console: rich.console.Console, width: u64, justify: str) -> rich.text.Text {
-    let lines = text.wrap(console,width,justify,"fold",4,.Some(false))
+priv fn formatted(text: rich.text.Text, console: rich.console.Console, width: u64, justify: str) -> rich.text.Text fails { rich.errors.MissingStyle } {
+    let lines = text.wrap(console,width,justify,"fold",4,.Some(false))?
     rich.text.Text.new("\n").join(lines.lines)
 }
 impl rich.console.ConsoleRenderable for Paragraph {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        formatted(value.text,console,options.max_width,value.justify)
+        formatted(value.text,console,options.max_width,value.justify)?
     }
 }
 impl rich.console.ConsoleRenderable for Heading {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let title = value.text.clone()
         title.stylize_before("markdown.${value.tag}")
-        formatted(title,console,options.max_width,if value.tag == "h1" { "center" } else { "left" })
+        formatted(title,console,options.max_width,if value.tag == "h1" { "center" } else { "left" })?
     }
 }
 impl rich.console.ConsoleRenderable for CodeBlock {

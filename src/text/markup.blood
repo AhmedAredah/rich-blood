@@ -180,8 +180,8 @@ pub const RE_HANDLER: str = "^([\\w.]*?)(\\(.*?\\))?$$"
 test "click handlers carry validated arguments and closing order determines precedence" {
     let c = rich.console.Console.new()
     let event = render("foo[@click=close('dialog', 3)]bar[/]baz")?
-    assert (event.get_style_at_offset(c,3).meta.lookup("@click") ?? "") == "('close', ('dialog', 3))"
-    assert event.get_style_at_offset(c,6).meta.is_empty()
+    assert (event.get_style_at_offset(c,3)?.meta.lookup("@click") ?? "") == "('close', ('dialog', 3))"
+    assert event.get_style_at_offset(c,6)?.meta.is_empty()
     assert event.plain == "foobarbaz"
     assert render("[@click=close]x[/]")?.spans[0].meta[0].value == "('close', ())"
     assert render("[@click=close()]x[/]")?.spans[0].meta[0].value == "('close', ())"
