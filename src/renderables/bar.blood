@@ -73,16 +73,27 @@ impl rich.console.ConsoleRenderable for Bar {
 }
 
 namespace rich.progress_bar
+pub struct ProgressStyles {
+    pub resolved_style: Option<rich.style.Style> = .None
+    pub resolved_complete_style: Option<rich.style.Style> = .None
+    pub resolved_finished_style: Option<rich.style.Style> = .None
+    pub resolved_pulse_style: Option<rich.style.Style> = .None
+}
+
 pub struct ProgressBar {
     pub total: Option<f64> = .Some(100.0)
     pub completed: f64 = 0.0
-    pub width: Option<u64> = .None
+    pub width: Option<i64> = .None
     pub pulse: bool = false
     pub style: str = "bar.back"
     pub complete_style: str = "bar.complete"
     pub finished_style: str = "bar.finished"
     pub pulse_style: str = "bar.pulse"
     pub animation_time: Option<f64> = .None
+    pub resolved_style: Option<rich.style.Style> = .None
+    pub resolved_complete_style: Option<rich.style.Style> = .None
+    pub resolved_finished_style: Option<rich.style.Style> = .None
+    pub resolved_pulse_style: Option<rich.style.Style> = .None
 }
 
 @derive(Copy)
@@ -102,68 +113,123 @@ pub fn ProgressBar.update(mut b: ProgressBar, completed: f64, total: Option<f64>
 
 impl rich.console.ConsoleRenderable for ProgressBar {
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        if value.width is .Some(w) { return rich.measure.Measurement { minimum: w.to_i64(), maximum: w.to_i64() } }
+        if value.width is .Some(w) { return rich.measure.Measurement { minimum: w, maximum: w } }
         rich.measure.Measurement { minimum: 4, maximum: options.max_width.to_i64() }
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        let width = if value.width == .Some(0) { options.max_width } else { std.num.min(value.width ?? options.max_width,options.max_width) }
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let limit = options.max_width.to_i64()
+        let width = if value.width == .Some(0) { limit } else { std.num.min(value.width ?? limit,limit) }
         let ascii = options.legacy_windows || options.ascii_only()
-        let bar = if ascii { "-" } else { "━" }
-        let result = rich.text.Text { end: "" }
-        if value.pulse || value.total.is_none() {
-            let time = value.animation_time ?? (std.perf.now_ns().to_f64()/1000000000.0)
-            let phase = ((time*15.0).to_i64()%20+20)%20
-            let front = console.get_style(value.pulse_style) ?? (rich.style.Style.parse("white") ?? rich.style.Style.null())
-            let back = console.get_style(value.style) ?? (rich.style.Style.parse("black") ?? rich.style.Style.null())
-            if console.no_color || (console.color_system != "standard" && console.color_system != "truecolor" && console.color_system != "eight_bit") {
-                for i in 0..width {
-                    let bright = (i+20-phase.to_u64())%20 < 10
-                    result.plain.push(if !bright && console.no_color { " " } else { bar })
-                    result.spans.push(rich.text.Span.new(i.to_i64(),i.to_i64()+1,if bright { front } else { back }))
-                }
-                return result
-            }
-            // Rounding differs between the two halves of the cosine cycle.
-            let fade: Vec<f64> = [
-                1.0,0.9755282581475768,0.9045084971874737,0.7938926261462366,0.6545084971874737,
-                0.5,0.34549150281252633,0.2061073738537635,0.09549150281252633,0.024471741852423234,
-                0.0,0.024471741852423234,0.09549150281252622,0.20610737385376338,0.3454915028125262,
-                0.4999999999999999,0.6545084971874736,0.7938926261462365,0.9045084971874737,0.9755282581475768,
-            ]
-            let theme = rich.terminal_theme.DEFAULT_TERMINAL_THEME()
-            let fg = (front.color.clone() ?? rich.color.Color.from_rgb(255u8,0u8,255u8)).get_truecolor(theme,true) ?? theme.foreground_color
-            let bg = (back.color.clone() ?? rich.color.Color.from_rgb(0u8,0u8,0u8)).get_truecolor(theme,true) ?? theme.background_color
-            for i in 0..width {
-                let pos = (i+20-phase.to_u64())%20
-                result._append_str(bar,rich.color.blend_rgb(fg,bg,fade[pos]).hex())
-            }
-            return result
-        }
+        if value.pulse || value.total.is_none() { return value._render_pulse(console,width,ascii)? }
         let total = value.total ?? 0.0
-        let done = value.completed >= total
-        let halves = if done || total <= 0.0 { width*2 } else if value.completed < 0.0 { 0 } else { ((width*2).to_f64()*value.completed/total).to_u64() }
-        let style = if done { value.finished_style.clone() } else { value.complete_style.clone() }
-        let _ = console.get_style(value.style)?
-        let _ = console.get_style(style)?
-        result._append_str(std.text.repeat(bar,halves/2),style)
-        if halves%2 != 0 { result._append_str(if ascii { " " } else { "╸" },style) }
-        let remaining = width - (halves+1)/2
-        if !console.no_color && !console.color_system.is_empty() && remaining > 0 {
-            if halves%2 == 0 && halves > 0 { result._append_str(if ascii { " " } else { "╺" },value.style); remaining -= 1 }
-            result._append_str(std.text.repeat(bar,remaining),value.style)
+        let completed = std.num.min(total,if value.completed > 0.0 { value.completed } else { 0.0 })
+        let count = width
+        let half: i64 = 0
+        if total != 0.0 {
+            let raw = width.to_f64()*2.0*completed/total
+            if !raw.is_finite() {
+                let message = if raw != raw { "cannot convert float NaN to integer" } else { "cannot convert float infinity to integer" }
+                fail rich.errors.NotRenderableError { message }
+            }
+            // A very negative width may fit in cells but exceed i64 in half cells.
+            if raw <= std.i64.MIN.to_f64() {
+                count = if raw/2.0 <= std.i64.MIN.to_f64() { std.i64.MIN } else { (raw/2.0).to_i64() }
+            } else {
+                let halves = raw.to_i64()
+                half = (halves%2+2)%2
+                count = (halves-half)/2
+            }
+        }
+        let back = value.resolved_style.clone() ?? console.get_style(value.style)?
+        let front = if value.completed >= total {
+            value.resolved_finished_style.clone() ?? console.get_style(value.finished_style)?
+        } else { value.resolved_complete_style.clone() ?? console.get_style(value.complete_style)? }
+        let bar = if ascii { "-" } else { "━" }
+        let result: Vec<rich.segment.Segment> = []
+        if count != 0 { result.push(rich.segment.Segment.new(std.text.repeat(bar,std.num.max(0,count).to_u64()),.Some(front.clone()))) }
+        if half != 0 { result.push(rich.segment.Segment.new(if ascii { " " } else { "╸" },.Some(front.clone()))) }
+        let remaining = width-count-half
+        if !console.no_color && !console.color_system.is_empty() && remaining != 0 {
+            if half == 0 && count != 0 {
+                result.push(rich.segment.Segment.new(if ascii { " " } else { "╺" },.Some(back.clone())))
+                remaining -= 1
+            }
+            if remaining != 0 { result.push(rich.segment.Segment.new(std.text.repeat(bar,std.num.max(0,remaining).to_u64()),.Some(back.clone()))) }
         }
         result
     }
+    fn print_frame(value: Self, mut console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.console.PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        .Segments(value.render_segments(console,options)?)
+    }
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        rich.text.from_segments(value.render_segments(console,options)?)
+    }
+}
+
+pub fn ProgressBar._get_pulse_segments(value: ProgressBar, fore_style: rich.style.Style, back_style: rich.style.Style, color_system: str, no_color: bool, ascii: bool = false) -> Vec<rich.segment.Segment> {
+    pulse_window(fore_style,back_style,color_system,no_color,ascii,0,PULSE_SIZE)
+}
+
+priv fn pulse_window(fore_style: rich.style.Style, back_style: rich.style.Style, color_system: str, no_color: bool, ascii: bool, offset: u64, length: u64) -> Vec<rich.segment.Segment> {
+    let bar = if ascii { "-" } else { "━" }
+    let segments: Vec<rich.segment.Segment> = []
+    if no_color || (color_system != "standard" && color_system != "truecolor" && color_system != "eight_bit") {
+        let front = rich.segment.Segment.new(bar,.Some(fore_style.clone()))
+        let back = rich.segment.Segment.new(if no_color { " " } else { bar },.Some(back_style.clone()))
+        for i in 0..length { segments.push(if (offset+i)%PULSE_SIZE < PULSE_SIZE/2 { front.clone() } else { back.clone() }) }
+        return segments
+    }
+    // Rounding differs between the two halves of the cosine cycle.
+    let fade: Vec<f64> = [
+        1.0,0.9755282581475768,0.9045084971874737,0.7938926261462366,0.6545084971874737,
+        0.5,0.34549150281252633,0.2061073738537635,0.09549150281252633,0.024471741852423234,
+        0.0,0.024471741852423234,0.09549150281252622,0.20610737385376338,0.3454915028125262,
+        0.4999999999999999,0.6545084971874736,0.7938926261462365,0.9045084971874737,0.9755282581475768,
+    ]
+    let theme = rich.terminal_theme.DEFAULT_TERMINAL_THEME()
+    let fg = (fore_style.color.clone() ?? rich.color.Color.from_rgb(255u8,0u8,255u8)).get_truecolor(theme,true) ?? theme.foreground_color
+    let bg = (back_style.color.clone() ?? rich.color.Color.from_rgb(0u8,0u8,0u8)).get_truecolor(theme,true) ?? theme.background_color
+    for i in 0..length {
+        let fraction = fade[(offset+i)%PULSE_SIZE]
+        let color = rich.color.Color.from_triplet(rich.color.blend_rgb(fg,bg,fraction))
+        segments.push(rich.segment.Segment.new(bar,.Some(rich.style.Style.from_color(.Some(color)))))
+    }
+    segments
+}
+
+pub fn ProgressBar._render_pulse(value: ProgressBar, console: rich.console.Console, width: i64, ascii: bool = false) -> Vec<rich.segment.Segment> fails { rich.errors.MissingStyle } {
+    let front = value.resolved_pulse_style.clone() ?? console.get_style(value.pulse_style,.Name("white"))?
+    let back = value.resolved_style.clone() ?? console.get_style(value.style,.Name("black"))?
+    let time = value.animation_time ?? (std.perf.now_ns().to_f64()/1000000000.0)
+    let size = PULSE_SIZE.to_i64()
+    let offset = (((-time*15.0).to_i64()%size+size)%size)
+    // A negative slice stop is relative to the end of Rich's repeated cycle.
+    let length = width
+    if width < 0 {
+        let repeated = std.num.max(0,width/size+2)*size
+        length = if offset+width < 0 { std.num.max(0,repeated+width) } else { 0 }
+    }
+    if length == 0 { return [] }
+    let visible = length.to_u64()
+    let result = pulse_window(front,back,console.color_system,console.no_color,ascii,offset.to_u64(),std.num.min(PULSE_SIZE,visible))
+    if visible > PULSE_SIZE {
+        for i in PULSE_SIZE..visible {
+            let next = result[i%PULSE_SIZE].clone()
+            result.push(move next)
+        }
+    }
+    result
 }
 
 namespace rich.progress_bar
 pub const PULSE_SIZE: u64 = 20
-pub fn ProgressBar.new(total: Option<f64> = .Some(100.0), completed: f64 = 0.0, width: Option<u64> = .None, pulse: bool = false, style: str = "bar.back", complete_style: str = "bar.complete", finished_style: str = "bar.finished", pulse_style: str = "bar.pulse", animation_time: Option<f64> = .None) -> ProgressBar {
-    ProgressBar { total, completed, width, pulse, style: style.clone(), complete_style: complete_style.clone(), finished_style: finished_style.clone(), pulse_style: pulse_style.clone(), animation_time }
+pub fn ProgressBar.new(total: Option<f64> = .Some(100.0), completed: f64 = 0.0, width: Option<i64> = .None, pulse: bool = false, style: str = "bar.back", complete_style: str = "bar.complete", finished_style: str = "bar.finished", pulse_style: str = "bar.pulse", animation_time: Option<f64> = .None, options: ProgressStyles = ProgressStyles {}) -> ProgressBar {
+    ProgressBar { total, completed, width, pulse, style: style.clone(), complete_style: complete_style.clone(), finished_style: finished_style.clone(), pulse_style: pulse_style.clone(), animation_time, resolved_style: options.resolved_style.clone(), resolved_complete_style: options.resolved_complete_style.clone(), resolved_finished_style: options.resolved_finished_style.clone(), resolved_pulse_style: options.resolved_pulse_style.clone() }
 }
 pub fn ProgressBar.__repr__(bar: ProgressBar) -> str {
-    let total = if bar.total is .Some(n) { "$n" } else { "None" }
-    "<Bar ${bar.completed} of $total>"
+    let total = if bar.total is .Some(n) { rich.pretty.float_repr(n) } else { "None" }
+    let completed = if bar.completed.to_bits() == 0 { "0" } else { rich.pretty.float_repr(bar.completed) }
+    "<Bar $completed of $total>"
 }
 
 namespace rich.bar

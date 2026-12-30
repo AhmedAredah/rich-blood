@@ -106,7 +106,11 @@ pub struct BarColumn {
     priv cache_id: u64 = std.sync.next_unique_id()
     priv cache: Map<u64,(f64,rich.progress_bar.ProgressBar)> = Map.new()
     pub table_column: Option<rich.table.Column> = .None
-    pub bar_width: Option<u64> = .Some(40)
+    pub bar_width: Option<i64> = .Some(40)
+    pub resolved_style: Option<rich.style.Style> = .None
+    pub resolved_complete_style: Option<rich.style.Style> = .None
+    pub resolved_finished_style: Option<rich.style.Style> = .None
+    pub resolved_pulse_style: Option<rich.style.Style> = .None
     pub style: str = "bar.back"
     pub complete_style: str = "bar.complete"
     pub finished_style: str = "bar.finished"
@@ -128,7 +132,9 @@ pub fn SpinnerColumn.render(mut c: SpinnerColumn, task: Task) -> rich.text.Text 
     c.spinner._render_text(task.get_time())
 }
 pub fn BarColumn.render(c: BarColumn, task: Task) -> rich.progress_bar.ProgressBar {
-    rich.progress_bar.ProgressBar { total: task.total, completed: task.completed, width: c.bar_width, pulse: !task.started(), style: c.style.clone(), complete_style: c.complete_style.clone(), finished_style: c.finished_style.clone(), pulse_style: c.pulse_style.clone() }
+    let total: Option<f64> = if task.total is .Some(n) { .Some(if n > 0.0 { n } else { 0.0 }) } else { .None }
+    let width: Option<i64> = if c.bar_width is .Some(n) { .Some(std.num.max(1,n)) } else { .None }
+    rich.progress_bar.ProgressBar { total, completed: if task.completed > 0.0 { task.completed } else { 0.0 }, width, pulse: !task.started(), animation_time: .Some(task.get_time()), style: c.style.clone(), complete_style: c.complete_style.clone(), finished_style: c.finished_style.clone(), pulse_style: c.pulse_style.clone(), resolved_style: c.resolved_style.clone(), resolved_complete_style: c.resolved_complete_style.clone(), resolved_finished_style: c.resolved_finished_style.clone(), resolved_pulse_style: c.resolved_pulse_style.clone() }
 }
 
 priv fn duration(seconds: Option<f64>, compact: bool) -> str {
@@ -555,8 +561,8 @@ pub fn SpinnerColumn.new(spinner_name: str = "dots", style: str = "progress.spin
 pub fn TextColumn.new(text_format: str, style: str = "none", justify: str = "left", markup: bool = true, highlighter: Option<fn(mut rich.text.Text) -> ()> = .None, table_column: Option<rich.table.Column> = .None) -> TextColumn {
     TextColumn { text_format: text_format.clone(), style: style.clone(), justify: justify.clone(), markup, highlighter: highlighter, table_column: table_column.clone() }
 }
-pub fn BarColumn.new(bar_width: Option<u64> = .Some(40), style: str = "bar.back", complete_style: str = "bar.complete", finished_style: str = "bar.finished", pulse_style: str = "bar.pulse", table_column: Option<rich.table.Column> = .None) -> BarColumn {
-    BarColumn { bar_width, style: style.clone(), complete_style: complete_style.clone(), finished_style: finished_style.clone(), pulse_style: pulse_style.clone(), table_column: table_column.clone() }
+pub fn BarColumn.new(bar_width: Option<i64> = .Some(40), style: str = "bar.back", complete_style: str = "bar.complete", finished_style: str = "bar.finished", pulse_style: str = "bar.pulse", table_column: Option<rich.table.Column> = .None, options: rich.progress_bar.ProgressStyles = rich.progress_bar.ProgressStyles {}) -> BarColumn {
+    BarColumn { bar_width, style: style.clone(), complete_style: complete_style.clone(), finished_style: finished_style.clone(), pulse_style: pulse_style.clone(), table_column: table_column.clone(), resolved_style: options.resolved_style.clone(), resolved_complete_style: options.resolved_complete_style.clone(), resolved_finished_style: options.resolved_finished_style.clone(), resolved_pulse_style: options.resolved_pulse_style.clone() }
 }
 pub fn TaskProgressColumn.new(text_format: str = "[progress.percentage]{task.percentage:>3.0f}%", text_format_no_percentage: str = "", style: str = "none", justify: str = "left", markup: bool = true, highlighter: Option<fn(mut rich.text.Text) -> ()> = .None, table_column: Option<rich.table.Column> = .None, show_speed: bool = false) -> TaskProgressColumn {
     TaskProgressColumn { text_format: text_format.clone(), text_format_no_percentage: text_format_no_percentage.clone(), style: style.clone(), justify: justify.clone(), markup, highlighter: highlighter, table_column: table_column.clone(), show_speed }

@@ -1291,7 +1291,7 @@ for markup in (":heart:", "[red]:heart:[/]"):
         Text.from_markup(markup, emoji_variant="text").plain,
     )
 end()
-from rich.progress import Task, TextColumn
+from rich.progress import BarColumn, Task, TextColumn
 
 group("task attributes and format specifications")
 task = Task(
@@ -2208,6 +2208,153 @@ with themed.capture() as captured:
     themed.print(Text("x", "red"), style="green")
 eq("    themed.end_capture()", captured.get())
 lines.append("    }")
+end()
+
+group("progress bar signed widths and exact segment styles")
+progress_console = Console(
+    width=8, force_terminal=True, color_system="standard", no_color=False
+)
+lines.append(
+    '    let c = rich.console.Console.new(width: 8,force_terminal: .Some(true),color_system: "standard",no_color: .Some(false))'
+)
+for i, (width, total, done) in enumerate(
+    [
+        (-3, 100, 50),
+        (-2, 100, 50),
+        (0, 100, 50),
+        (4, 0, -1),
+        (4, -10, -20),
+        (5, 10, 3),
+        (6, 10, 12),
+        (12, 10, 0),
+    ]
+):
+    progress_bar = ProgressBar(float(total), float(done), width)
+    lines.extend(
+        [
+            f"    let b{i} = rich.progress_bar.ProgressBar.new(.Some({total}.0),{done}.0,.Some({width}))",
+            f"    let rows{i}: Vec<Vec<rich.segment.Segment>> = [c.render(b{i})?]",
+        ]
+    )
+    eq(
+        f"b{i}.__rich_measure__(c,c.options())?.maximum",
+        progress_bar.__rich_measure__(
+            progress_console, progress_console.options
+        ).maximum,
+    )
+    eq(f"c.measure(b{i})?.minimum", progress_console.measure(progress_bar).minimum)
+    check_segment_rows(f"rows{i}", [list(progress_console.render(progress_bar))])
+eq("rich.progress_bar.ProgressBar.new().__repr__()", repr(ProgressBar()))
+eq(
+    "rich.progress_bar.ProgressBar.new(.None,1.5).__repr__()",
+    repr(ProgressBar(None, 1.5)),
+)
+eq(
+    "rich.progress_bar.ProgressBar.new(.None,-0.0).__repr__()",
+    repr(ProgressBar(None, -0.0)),
+)
+for i, total in enumerate([0.0, 100.0]):
+    extreme = ProgressBar(total, 100.0, -(2**63))
+    lines.append(
+        f"    let edge{i}: Vec<Vec<rich.segment.Segment>> = [c.render(rich.progress_bar.ProgressBar.new(.Some({total}),100.0,.Some(std.i64.MIN)))?]"
+    )
+    check_segment_rows(f"edge{i}", [list(progress_console.render(extreme))])
+end()
+
+group("progress pulse slices and theme fallbacks")
+pulse_console = Console(
+    width=8,
+    theme=Theme({"#000000": "green", "white": "red", "black": "blue"}),
+    force_terminal=True,
+    color_system="truecolor",
+    no_color=False,
+)
+lines.extend(
+    [
+        "    let aliases: Map<str,str> = Map.new()",
+        '    aliases.insert("#000000","green")',
+        '    aliases.insert("white","red")',
+        '    aliases.insert("black","blue")',
+        '    let c = rich.console.Console.new(width: 8,theme: .Some(rich.theme.Theme.new(aliases)?),force_terminal: .Some(true),color_system: "truecolor",no_color: .Some(false))',
+    ]
+)
+for i, (width, time, back, front) in enumerate(
+    [
+        (-1, 0.0, "bold", "italic"),
+        (-2, 0.5, "bold", "italic"),
+        (-21, 0.0, "red", "blue"),
+        (5, 0.0, "bold", "italic"),
+        (7, -0.5, "missing.back", "missing.pulse"),
+    ]
+):
+    progress_bar = ProgressBar(
+        width=width, pulse=True, style=back, pulse_style=front, animation_time=time
+    )
+    lines.extend(
+        [
+            f'    let b{i} = rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.Some({width}),true,"{back}","bar.complete","bar.finished","{front}",.Some({time}))',
+            f"    let rows{i}: Vec<Vec<rich.segment.Segment>> = [c.render(b{i})?]",
+        ]
+    )
+    check_segment_rows(f"rows{i}", [list(pulse_console.render(progress_bar))])
+end()
+
+lines.append("priv fn bar_clock() -> f64 { 2.5 }")
+group("bar columns clamp task data and use the task clock")
+column_console = Console(
+    width=6, force_terminal=True, color_system="standard", no_color=False
+)
+lines.extend(
+    [
+        '    let c = rich.console.Console.new(width: 6,force_terminal: .Some(true),color_system: "standard",no_color: .Some(false))',
+        '    let red = rich.style.Style.parse("red")?',
+        '    let blue = rich.style.Style.parse("blue")?',
+        '    let green = rich.style.Style.parse("green")?',
+        '    let yellow = rich.style.Style.parse("yellow")?',
+    ]
+)
+for i, (width, total, done, started) in enumerate(
+    [(-1, -5, -1, False), (0, 10, 10, True), (None, None, 1, True), (5, 10, 4, True)]
+):
+    col = BarColumn(
+        width,
+        Style.parse("red"),
+        Style.parse("blue"),
+        Style.parse("green"),
+        Style.parse("yellow"),
+    )
+    task = Task(1, "task", total, done, lambda: 2.5)
+    if started:
+        task.start_time = 1.0
+    result_bar = col.render(task)
+    native_width = ".None" if width is None else f".Some({width})"
+    native_total = ".None" if total is None else f".Some({total}.0)"
+    lines.extend(
+        [
+            f'    let col{i} = rich.progress.BarColumn.new({native_width},"bad.back","bad.complete","bad.finished","bad.pulse",.None,resolved_style: .Some(red.clone()),resolved_complete_style: .Some(blue.clone()),resolved_finished_style: .Some(green.clone()),resolved_pulse_style: .Some(yellow.clone()))',
+            f'    let task{i} = rich.progress.Task.new(rich.progress.TaskID {{ value: 1 }},"task",{native_total},{done}.0,bar_clock)',
+        ]
+    )
+    if started:
+        lines.append(f"    task{i}.start_time = .Some(1.0)")
+    lines.extend(
+        [
+            f"    let result{i} = col{i}.render(task{i})",
+            f"    let rows{i}: Vec<Vec<rich.segment.Segment>> = [c.render(result{i})?]",
+        ]
+    )
+    eq(f"result{i}.pulse", result_bar.pulse)
+    eq(
+        f"(result{i}.width ?? -1)",
+        result_bar.width if result_bar.width is not None else -1,
+    )
+    eq(
+        f"(result{i}.total ?? -1.0)",
+        float(result_bar.total) if result_bar.total is not None else -1.0,
+    )
+    eq(f"result{i}.completed", float(result_bar.completed))
+    eq(f"(result{i}.animation_time ?? -1.0)", result_bar.animation_time)
+    check_segment_rows(f"rows{i}", [list(column_console.render(result_bar))])
 end()
 
 group("block bars preserve signed widths and segment boundaries")

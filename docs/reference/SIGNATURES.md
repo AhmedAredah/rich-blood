@@ -2,12 +2,12 @@
 
 This comparison includes inherited Rich callables. It maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. An omitted-default prompt overload requires an optional default in Blood and the same remaining parameter names in order. For positional __call__ arguments, supply .None before an explicit stream. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.
 
-- Different count — 45
+- Different count — 47
 - Field access — 30
 - No function — 4
 - Overload covered by optional default — 5
 - Positional default before stream — 5
-- Same names — 717
+- Same names — 715
 - Same names with labeled options — 51
 
 | Callable | Python parameters | Blood parameters | Review |
@@ -69,6 +69,7 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.progress.open` | `file`, `mode`, `buffering`, `encoding`, `errors`, `newline`, `total`, `description`, `auto_refresh`, `console`, `transient`, `get_time`, `refresh_per_second`, `style`, `complete_style`, `finished_style`, `pulse_style`, `disable` | `file`, `mode`, `buffering`, `encoding`, `errors`, `newline`, `total`, `description`, `auto_refresh`, `console`, `transient`, `get_time`, `refresh_per_second`, `style`, `complete_style`, `finished_style`, `pulse_style`, `disable` | Same names with labeled options |
 | `rich.progress.open` | `file`, `mode`, `buffering`, `encoding`, `errors`, `newline`, `total`, `description`, `auto_refresh`, `console`, `transient`, `get_time`, `refresh_per_second`, `style`, `complete_style`, `finished_style`, `pulse_style`, `disable` | `file`, `mode`, `buffering`, `encoding`, `errors`, `newline`, `total`, `description`, `auto_refresh`, `console`, `transient`, `get_time`, `refresh_per_second`, `style`, `complete_style`, `finished_style`, `pulse_style`, `disable` | Same names with labeled options |
 | `rich.progress.open` | `file`, `mode`, `buffering`, `encoding`, `errors`, `newline`, `total`, `description`, `auto_refresh`, `console`, `transient`, `get_time`, `refresh_per_second`, `style`, `complete_style`, `finished_style`, `pulse_style`, `disable` | `file`, `mode`, `buffering`, `encoding`, `errors`, `newline`, `total`, `description`, `auto_refresh`, `console`, `transient`, `get_time`, `refresh_per_second`, `style`, `complete_style`, `finished_style`, `pulse_style`, `disable` | Same names with labeled options |
+| `rich.progress.BarColumn.__init__` | `bar_width`, `style`, `complete_style`, `finished_style`, `pulse_style`, `table_column` | `bar_width`, `style`, `complete_style`, `finished_style`, `pulse_style`, `table_column`, `resolved_style`, `resolved_complete_style`, `resolved_finished_style`, `resolved_pulse_style` | Different count |
 | `rich.progress.Task.__init__` | `id`, `description`, `total`, `completed`, `_get_time`, `finished_time`, `visible`, `fields`, `finished_speed`, `_lock` | `id`, `description`, `total`, `completed`, `_get_time`, `finished_time`, `visible`, `fields`, `finished_speed` | Different count |
 | `rich.progress.Progress.__init__` | `columns`, `console`, `auto_refresh`, `refresh_per_second`, `speed_estimate_period`, `transient`, `redirect_stdout`, `redirect_stderr`, `get_time`, `disable`, `expand` | `columns`, `console`, `auto_refresh`, `refresh_per_second`, `speed_estimate_period`, `transient`, `redirect_stdout`, `redirect_stderr`, `get_time`, `disable`, `expand` | Same names with labeled options |
 | `rich.progress.Progress.console` | — | — | Field access |
@@ -78,6 +79,7 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.progress.Progress.open` | `file`, `mode`, `buffering`, `encoding`, `errors`, `newline`, `total`, `task_id`, `description` | `file`, `mode`, `buffering`, `encoding`, `errors`, `newline`, `total`, `task_id`, `description` | Same names with labeled options |
 | `rich.progress.Progress.update` | `task_id`, `total`, `completed`, `advance`, `description`, `visible`, `refresh`, `fields` | `task_id`, `total`, `completed`, `advance`, `description`, `visible`, `refresh`, `fields` | Same names with labeled options |
 | `rich.progress.Progress.reset` | `task_id`, `start`, `total`, `completed`, `visible`, `description`, `fields` | `task_id`, `start`, `total`, `completed`, `visible`, `description`, `fields` | Same names with labeled options |
+| `rich.progress_bar.ProgressBar.__init__` | `total`, `completed`, `width`, `pulse`, `style`, `complete_style`, `finished_style`, `pulse_style`, `animation_time` | `total`, `completed`, `width`, `pulse`, `style`, `complete_style`, `finished_style`, `pulse_style`, `animation_time`, `resolved_style`, `resolved_complete_style`, `resolved_finished_style`, `resolved_pulse_style` | Different count |
 | `rich.prompt.PromptBase.__init__` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices` | Same names with labeled options |
 | `rich.prompt.PromptBase.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Same names with labeled options |
 | `rich.prompt.PromptBase.ask` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `stream` | `prompt`, `console`, `password`, `choices`, `case_sensitive`, `show_default`, `show_choices`, `default`, `stream` | Overload covered by optional default |

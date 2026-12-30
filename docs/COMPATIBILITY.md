@@ -278,7 +278,9 @@ The [default comparison](reference/DEFAULTS.md) counts overloads separately. Rev
 
 ## Native representations
 
-`ProgressBar.percentage_completed()?` raises a checked `rich.progress_bar.ZeroDivisionError` for a zero total. Rendering the same bar succeeds. Use `animation_time` to select a fixed pulse frame. Without it, the pulse uses monotonic time independently of the console clock.
+`ProgressBar.percentage_completed()?` raises a checked `rich.progress_bar.ZeroDivisionError` for a zero total. Rendering the same bar succeeds. Use `animation_time` to select a fixed pulse frame. Without it, the pulse uses monotonic time independently of the console clock. A `BarColumn` supplies the task clock, clamps a numeric width to at least one cell and treats negative totals and completed counts as zero. A standalone `ProgressBar` keeps its signed width, including zero for automatic rendering.
+
+Both constructors accept resolved styles through the trailing `ProgressStyles` options record. Blood requires concrete types for parameters with defaults. Use `resolved_style`, `resolved_complete_style`, `resolved_finished_style` or `resolved_pulse_style` with `.Some(style)` to override the corresponding name. Supply earlier positional arguments first. The same fields can be set directly on either object.
 
 Use `.Some(layer)` for the optional `Style` inputs of `Console.render_lines`, `Segment.apply_style`, `Segment.adjust_line_length`, `Segment.split_and_crop_lines` and `Segment.set_shape`. The three vertical alignment methods take a required `Style` directly. On padding, `.None` leaves the segment unstyled and `.Some(rich.style.Style.null())` stores an explicit empty style. A linked style used as padding retains its ID. Applying it as a base creates a fresh ID for each styled segment.
 

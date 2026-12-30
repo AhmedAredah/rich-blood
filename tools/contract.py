@@ -56,6 +56,18 @@ REQUIRED = {
     ("rich.traceback.Traceback.__init__", "trace"),
 }
 EXTRA = {
+    "rich.progress_bar.ProgressBar.__init__": {
+        "resolved_style",
+        "resolved_complete_style",
+        "resolved_finished_style",
+        "resolved_pulse_style",
+    },
+    "rich.progress.BarColumn.__init__": {
+        "resolved_style",
+        "resolved_complete_style",
+        "resolved_finished_style",
+        "resolved_pulse_style",
+    },
     "rich.bar.Bar.__init__": {"resolved_color", "resolved_bgcolor"},
     "rich.align.Align.__init__": {"resolved_style"},
     "rich.align.Align.left": {"resolved_style"},

@@ -4070,6 +4070,231 @@ test "reference span precedence and theme names that are also colors" {
     }
 }
 
+test "reference progress bar signed widths and exact segment styles" {
+    let c = rich.console.Console.new(width: 8,force_terminal: .Some(true),color_system: "standard",no_color: .Some(false))
+    let b0 = rich.progress_bar.ProgressBar.new(.Some(100.0),50.0,.Some(-3))
+    let rows0: Vec<Vec<rich.segment.Segment>> = [c.render(b0)?]
+    assert b0.__rich_measure__(c,c.options())?.maximum == -3
+    assert c.measure(b0)?.minimum == 0
+    assert rows0.len() == 1
+    assert rows0[0].len() == 3
+    assert rich.repr.auto("Segment",rows0[0][0]) == "Segment('', Style(color=Color('rgb(249,38,114)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=249, green=38, blue=114))))"
+    assert rich.repr.auto("Segment",rows0[0][1]) == "Segment('╸', Style(color=Color('rgb(249,38,114)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=249, green=38, blue=114))))"
+    assert rich.repr.auto("Segment",rows0[0][2]) == "Segment('', Style(color=Color('grey23', ColorType.EIGHT_BIT, number=237)))"
+    let b1 = rich.progress_bar.ProgressBar.new(.Some(100.0),50.0,.Some(-2))
+    let rows1: Vec<Vec<rich.segment.Segment>> = [c.render(b1)?]
+    assert b1.__rich_measure__(c,c.options())?.maximum == -2
+    assert c.measure(b1)?.minimum == 0
+    assert rows1.len() == 1
+    assert rows1[0].len() == 3
+    assert rich.repr.auto("Segment",rows1[0][0]) == "Segment('', Style(color=Color('rgb(249,38,114)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=249, green=38, blue=114))))"
+    assert rich.repr.auto("Segment",rows1[0][1]) == "Segment('╺', Style(color=Color('grey23', ColorType.EIGHT_BIT, number=237)))"
+    assert rich.repr.auto("Segment",rows1[0][2]) == "Segment('', Style(color=Color('grey23', ColorType.EIGHT_BIT, number=237)))"
+    let b2 = rich.progress_bar.ProgressBar.new(.Some(100.0),50.0,.Some(0))
+    let rows2: Vec<Vec<rich.segment.Segment>> = [c.render(b2)?]
+    assert b2.__rich_measure__(c,c.options())?.maximum == 0
+    assert c.measure(b2)?.minimum == 0
+    assert rows2.len() == 1
+    assert rows2[0].len() == 3
+    assert rich.repr.auto("Segment",rows2[0][0]) == "Segment('━━━━', Style(color=Color('rgb(249,38,114)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=249, green=38, blue=114))))"
+    assert rich.repr.auto("Segment",rows2[0][1]) == "Segment('╺', Style(color=Color('grey23', ColorType.EIGHT_BIT, number=237)))"
+    assert rich.repr.auto("Segment",rows2[0][2]) == "Segment('━━━', Style(color=Color('grey23', ColorType.EIGHT_BIT, number=237)))"
+    let b3 = rich.progress_bar.ProgressBar.new(.Some(0.0),-1.0,.Some(4))
+    let rows3: Vec<Vec<rich.segment.Segment>> = [c.render(b3)?]
+    assert b3.__rich_measure__(c,c.options())?.maximum == 4
+    assert c.measure(b3)?.minimum == 4
+    assert rows3.len() == 1
+    assert rows3[0].len() == 1
+    assert rich.repr.auto("Segment",rows3[0][0]) == "Segment('━━━━', Style(color=Color('rgb(249,38,114)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=249, green=38, blue=114))))"
+    let b4 = rich.progress_bar.ProgressBar.new(.Some(-10.0),-20.0,.Some(4))
+    let rows4: Vec<Vec<rich.segment.Segment>> = [c.render(b4)?]
+    assert b4.__rich_measure__(c,c.options())?.maximum == 4
+    assert c.measure(b4)?.minimum == 4
+    assert rows4.len() == 1
+    assert rows4[0].len() == 1
+    assert rich.repr.auto("Segment",rows4[0][0]) == "Segment('━━━━', Style(color=Color('rgb(249,38,114)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=249, green=38, blue=114))))"
+    let b5 = rich.progress_bar.ProgressBar.new(.Some(10.0),3.0,.Some(5))
+    let rows5: Vec<Vec<rich.segment.Segment>> = [c.render(b5)?]
+    assert b5.__rich_measure__(c,c.options())?.maximum == 5
+    assert c.measure(b5)?.minimum == 5
+    assert rows5.len() == 1
+    assert rows5[0].len() == 3
+    assert rich.repr.auto("Segment",rows5[0][0]) == "Segment('━', Style(color=Color('rgb(249,38,114)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=249, green=38, blue=114))))"
+    assert rich.repr.auto("Segment",rows5[0][1]) == "Segment('╸', Style(color=Color('rgb(249,38,114)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=249, green=38, blue=114))))"
+    assert rich.repr.auto("Segment",rows5[0][2]) == "Segment('━━━', Style(color=Color('grey23', ColorType.EIGHT_BIT, number=237)))"
+    let b6 = rich.progress_bar.ProgressBar.new(.Some(10.0),12.0,.Some(6))
+    let rows6: Vec<Vec<rich.segment.Segment>> = [c.render(b6)?]
+    assert b6.__rich_measure__(c,c.options())?.maximum == 6
+    assert c.measure(b6)?.minimum == 6
+    assert rows6.len() == 1
+    assert rows6[0].len() == 1
+    assert rich.repr.auto("Segment",rows6[0][0]) == "Segment('━━━━━━', Style(color=Color('rgb(114,156,31)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=114, green=156, blue=31))))"
+    let b7 = rich.progress_bar.ProgressBar.new(.Some(10.0),0.0,.Some(12))
+    let rows7: Vec<Vec<rich.segment.Segment>> = [c.render(b7)?]
+    assert b7.__rich_measure__(c,c.options())?.maximum == 12
+    assert c.measure(b7)?.minimum == 8
+    assert rows7.len() == 1
+    assert rows7[0].len() == 1
+    assert rich.repr.auto("Segment",rows7[0][0]) == "Segment('━━━━━━━━', Style(color=Color('grey23', ColorType.EIGHT_BIT, number=237)))"
+    assert rich.progress_bar.ProgressBar.new().__repr__() == "<Bar 0 of 100.0>"
+    assert rich.progress_bar.ProgressBar.new(.None,1.5).__repr__() == "<Bar 1.5 of None>"
+    assert rich.progress_bar.ProgressBar.new(.None,-0.0).__repr__() == "<Bar -0.0 of None>"
+    let edge0: Vec<Vec<rich.segment.Segment>> = [c.render(rich.progress_bar.ProgressBar.new(.Some(0.0),100.0,.Some(std.i64.MIN)))?]
+    assert edge0.len() == 1
+    assert edge0[0].len() == 1
+    assert rich.repr.auto("Segment",edge0[0][0]) == "Segment('', Style(color=Color('rgb(114,156,31)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=114, green=156, blue=31))))"
+    let edge1: Vec<Vec<rich.segment.Segment>> = [c.render(rich.progress_bar.ProgressBar.new(.Some(100.0),100.0,.Some(std.i64.MIN)))?]
+    assert edge1.len() == 1
+    assert edge1[0].len() == 1
+    assert rich.repr.auto("Segment",edge1[0][0]) == "Segment('', Style(color=Color('rgb(114,156,31)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=114, green=156, blue=31))))"
+}
+
+test "reference progress pulse slices and theme fallbacks" {
+    let aliases: Map<str,str> = Map.new()
+    aliases.insert("#000000","green")
+    aliases.insert("white","red")
+    aliases.insert("black","blue")
+    let c = rich.console.Console.new(width: 8,theme: .Some(rich.theme.Theme.new(aliases)?),force_terminal: .Some(true),color_system: "truecolor",no_color: .Some(false))
+    let b0 = rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.Some(-1),true,"bold","bar.complete","bar.finished","italic",.Some(0.0))
+    let rows0: Vec<Vec<rich.segment.Segment>> = [c.render(b0)?]
+    assert rows0.len() == 1
+    assert rows0[0].len() == 39
+    assert rich.repr.auto("Segment",rows0[0][0]) == "Segment('━', Style(color=Color('#000000', ColorType.TRUECOLOR, triplet=ColorTriplet(red=0, green=0, blue=0))))"
+    assert rich.repr.auto("Segment",rows0[0][1]) == "Segment('━', Style(color=Color('#060006', ColorType.TRUECOLOR, triplet=ColorTriplet(red=6, green=0, blue=6))))"
+    assert rich.repr.auto("Segment",rows0[0][2]) == "Segment('━', Style(color=Color('#180018', ColorType.TRUECOLOR, triplet=ColorTriplet(red=24, green=0, blue=24))))"
+    assert rich.repr.auto("Segment",rows0[0][3]) == "Segment('━', Style(color=Color('#340034', ColorType.TRUECOLOR, triplet=ColorTriplet(red=52, green=0, blue=52))))"
+    assert rich.repr.auto("Segment",rows0[0][4]) == "Segment('━', Style(color=Color('#580058', ColorType.TRUECOLOR, triplet=ColorTriplet(red=88, green=0, blue=88))))"
+    assert rich.repr.auto("Segment",rows0[0][5]) == "Segment('━', Style(color=Color('#7f007f', ColorType.TRUECOLOR, triplet=ColorTriplet(red=127, green=0, blue=127))))"
+    assert rich.repr.auto("Segment",rows0[0][6]) == "Segment('━', Style(color=Color('#a600a6', ColorType.TRUECOLOR, triplet=ColorTriplet(red=166, green=0, blue=166))))"
+    assert rich.repr.auto("Segment",rows0[0][7]) == "Segment('━', Style(color=Color('#ca00ca', ColorType.TRUECOLOR, triplet=ColorTriplet(red=202, green=0, blue=202))))"
+    assert rich.repr.auto("Segment",rows0[0][8]) == "Segment('━', Style(color=Color('#e600e6', ColorType.TRUECOLOR, triplet=ColorTriplet(red=230, green=0, blue=230))))"
+    assert rich.repr.auto("Segment",rows0[0][9]) == "Segment('━', Style(color=Color('#f800f8', ColorType.TRUECOLOR, triplet=ColorTriplet(red=248, green=0, blue=248))))"
+    assert rich.repr.auto("Segment",rows0[0][10]) == "Segment('━', Style(color=Color('#ff00ff', ColorType.TRUECOLOR, triplet=ColorTriplet(red=255, green=0, blue=255))))"
+    assert rich.repr.auto("Segment",rows0[0][11]) == "Segment('━', Style(color=Color('#f800f8', ColorType.TRUECOLOR, triplet=ColorTriplet(red=248, green=0, blue=248))))"
+    assert rich.repr.auto("Segment",rows0[0][12]) == "Segment('━', Style(color=Color('#e600e6', ColorType.TRUECOLOR, triplet=ColorTriplet(red=230, green=0, blue=230))))"
+    assert rich.repr.auto("Segment",rows0[0][13]) == "Segment('━', Style(color=Color('#ca00ca', ColorType.TRUECOLOR, triplet=ColorTriplet(red=202, green=0, blue=202))))"
+    assert rich.repr.auto("Segment",rows0[0][14]) == "Segment('━', Style(color=Color('#a600a6', ColorType.TRUECOLOR, triplet=ColorTriplet(red=166, green=0, blue=166))))"
+    assert rich.repr.auto("Segment",rows0[0][15]) == "Segment('━', Style(color=Color('#7f007f', ColorType.TRUECOLOR, triplet=ColorTriplet(red=127, green=0, blue=127))))"
+    assert rich.repr.auto("Segment",rows0[0][16]) == "Segment('━', Style(color=Color('#580058', ColorType.TRUECOLOR, triplet=ColorTriplet(red=88, green=0, blue=88))))"
+    assert rich.repr.auto("Segment",rows0[0][17]) == "Segment('━', Style(color=Color('#340034', ColorType.TRUECOLOR, triplet=ColorTriplet(red=52, green=0, blue=52))))"
+    assert rich.repr.auto("Segment",rows0[0][18]) == "Segment('━', Style(color=Color('#180018', ColorType.TRUECOLOR, triplet=ColorTriplet(red=24, green=0, blue=24))))"
+    assert rich.repr.auto("Segment",rows0[0][19]) == "Segment('━', Style(color=Color('#060006', ColorType.TRUECOLOR, triplet=ColorTriplet(red=6, green=0, blue=6))))"
+    assert rich.repr.auto("Segment",rows0[0][20]) == "Segment('━', Style(color=Color('#000000', ColorType.TRUECOLOR, triplet=ColorTriplet(red=0, green=0, blue=0))))"
+    assert rich.repr.auto("Segment",rows0[0][21]) == "Segment('━', Style(color=Color('#060006', ColorType.TRUECOLOR, triplet=ColorTriplet(red=6, green=0, blue=6))))"
+    assert rich.repr.auto("Segment",rows0[0][22]) == "Segment('━', Style(color=Color('#180018', ColorType.TRUECOLOR, triplet=ColorTriplet(red=24, green=0, blue=24))))"
+    assert rich.repr.auto("Segment",rows0[0][23]) == "Segment('━', Style(color=Color('#340034', ColorType.TRUECOLOR, triplet=ColorTriplet(red=52, green=0, blue=52))))"
+    assert rich.repr.auto("Segment",rows0[0][24]) == "Segment('━', Style(color=Color('#580058', ColorType.TRUECOLOR, triplet=ColorTriplet(red=88, green=0, blue=88))))"
+    assert rich.repr.auto("Segment",rows0[0][25]) == "Segment('━', Style(color=Color('#7f007f', ColorType.TRUECOLOR, triplet=ColorTriplet(red=127, green=0, blue=127))))"
+    assert rich.repr.auto("Segment",rows0[0][26]) == "Segment('━', Style(color=Color('#a600a6', ColorType.TRUECOLOR, triplet=ColorTriplet(red=166, green=0, blue=166))))"
+    assert rich.repr.auto("Segment",rows0[0][27]) == "Segment('━', Style(color=Color('#ca00ca', ColorType.TRUECOLOR, triplet=ColorTriplet(red=202, green=0, blue=202))))"
+    assert rich.repr.auto("Segment",rows0[0][28]) == "Segment('━', Style(color=Color('#e600e6', ColorType.TRUECOLOR, triplet=ColorTriplet(red=230, green=0, blue=230))))"
+    assert rich.repr.auto("Segment",rows0[0][29]) == "Segment('━', Style(color=Color('#f800f8', ColorType.TRUECOLOR, triplet=ColorTriplet(red=248, green=0, blue=248))))"
+    assert rich.repr.auto("Segment",rows0[0][30]) == "Segment('━', Style(color=Color('#ff00ff', ColorType.TRUECOLOR, triplet=ColorTriplet(red=255, green=0, blue=255))))"
+    assert rich.repr.auto("Segment",rows0[0][31]) == "Segment('━', Style(color=Color('#f800f8', ColorType.TRUECOLOR, triplet=ColorTriplet(red=248, green=0, blue=248))))"
+    assert rich.repr.auto("Segment",rows0[0][32]) == "Segment('━', Style(color=Color('#e600e6', ColorType.TRUECOLOR, triplet=ColorTriplet(red=230, green=0, blue=230))))"
+    assert rich.repr.auto("Segment",rows0[0][33]) == "Segment('━', Style(color=Color('#ca00ca', ColorType.TRUECOLOR, triplet=ColorTriplet(red=202, green=0, blue=202))))"
+    assert rich.repr.auto("Segment",rows0[0][34]) == "Segment('━', Style(color=Color('#a600a6', ColorType.TRUECOLOR, triplet=ColorTriplet(red=166, green=0, blue=166))))"
+    assert rich.repr.auto("Segment",rows0[0][35]) == "Segment('━', Style(color=Color('#7f007f', ColorType.TRUECOLOR, triplet=ColorTriplet(red=127, green=0, blue=127))))"
+    assert rich.repr.auto("Segment",rows0[0][36]) == "Segment('━', Style(color=Color('#580058', ColorType.TRUECOLOR, triplet=ColorTriplet(red=88, green=0, blue=88))))"
+    assert rich.repr.auto("Segment",rows0[0][37]) == "Segment('━', Style(color=Color('#340034', ColorType.TRUECOLOR, triplet=ColorTriplet(red=52, green=0, blue=52))))"
+    assert rich.repr.auto("Segment",rows0[0][38]) == "Segment('━', Style(color=Color('#180018', ColorType.TRUECOLOR, triplet=ColorTriplet(red=24, green=0, blue=24))))"
+    let b1 = rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.Some(-2),true,"bold","bar.complete","bar.finished","italic",.Some(0.5))
+    let rows1: Vec<Vec<rich.segment.Segment>> = [c.render(b1)?]
+    assert rows1.len() == 1
+    assert rows1[0].len() == 0
+    let b2 = rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.Some(-21),true,"red","bar.complete","bar.finished","blue",.Some(0.0))
+    let rows2: Vec<Vec<rich.segment.Segment>> = [c.render(b2)?]
+    assert rows2.len() == 1
+    assert rows2[0].len() == 0
+    let b3 = rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.Some(5),true,"bold","bar.complete","bar.finished","italic",.Some(0.0))
+    let rows3: Vec<Vec<rich.segment.Segment>> = [c.render(b3)?]
+    assert rows3.len() == 1
+    assert rows3[0].len() == 5
+    assert rich.repr.auto("Segment",rows3[0][0]) == "Segment('━', Style(color=Color('#000000', ColorType.TRUECOLOR, triplet=ColorTriplet(red=0, green=0, blue=0))))"
+    assert rich.repr.auto("Segment",rows3[0][1]) == "Segment('━', Style(color=Color('#060006', ColorType.TRUECOLOR, triplet=ColorTriplet(red=6, green=0, blue=6))))"
+    assert rich.repr.auto("Segment",rows3[0][2]) == "Segment('━', Style(color=Color('#180018', ColorType.TRUECOLOR, triplet=ColorTriplet(red=24, green=0, blue=24))))"
+    assert rich.repr.auto("Segment",rows3[0][3]) == "Segment('━', Style(color=Color('#340034', ColorType.TRUECOLOR, triplet=ColorTriplet(red=52, green=0, blue=52))))"
+    assert rich.repr.auto("Segment",rows3[0][4]) == "Segment('━', Style(color=Color('#580058', ColorType.TRUECOLOR, triplet=ColorTriplet(red=88, green=0, blue=88))))"
+    let b4 = rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.Some(7),true,"missing.back","bar.complete","bar.finished","missing.pulse",.Some(-0.5))
+    let rows4: Vec<Vec<rich.segment.Segment>> = [c.render(b4)?]
+    assert rows4.len() == 1
+    assert rows4[0].len() == 7
+    assert rich.repr.auto("Segment",rows4[0][0]) == "Segment('━', Style(color=Color('#65001a', ColorType.TRUECOLOR, triplet=ColorTriplet(red=101, green=0, blue=26))))"
+    assert rich.repr.auto("Segment",rows4[0][1]) == "Segment('━', Style(color=Color('#73000c', ColorType.TRUECOLOR, triplet=ColorTriplet(red=115, green=0, blue=12))))"
+    assert rich.repr.auto("Segment",rows4[0][2]) == "Segment('━', Style(color=Color('#7c0003', ColorType.TRUECOLOR, triplet=ColorTriplet(red=124, green=0, blue=3))))"
+    assert rich.repr.auto("Segment",rows4[0][3]) == "Segment('━', Style(color=Color('#800000', ColorType.TRUECOLOR, triplet=ColorTriplet(red=128, green=0, blue=0))))"
+    assert rich.repr.auto("Segment",rows4[0][4]) == "Segment('━', Style(color=Color('#7c0003', ColorType.TRUECOLOR, triplet=ColorTriplet(red=124, green=0, blue=3))))"
+    assert rich.repr.auto("Segment",rows4[0][5]) == "Segment('━', Style(color=Color('#73000c', ColorType.TRUECOLOR, triplet=ColorTriplet(red=115, green=0, blue=12))))"
+    assert rich.repr.auto("Segment",rows4[0][6]) == "Segment('━', Style(color=Color('#65001a', ColorType.TRUECOLOR, triplet=ColorTriplet(red=101, green=0, blue=26))))"
+}
+priv fn bar_clock() -> f64 { 2.5 }
+
+test "reference bar columns clamp task data and use the task clock" {
+    let c = rich.console.Console.new(width: 6,force_terminal: .Some(true),color_system: "standard",no_color: .Some(false))
+    let red = rich.style.Style.parse("red")?
+    let blue = rich.style.Style.parse("blue")?
+    let green = rich.style.Style.parse("green")?
+    let yellow = rich.style.Style.parse("yellow")?
+    let col0 = rich.progress.BarColumn.new(.Some(-1),"bad.back","bad.complete","bad.finished","bad.pulse",.None,resolved_style: .Some(red.clone()),resolved_complete_style: .Some(blue.clone()),resolved_finished_style: .Some(green.clone()),resolved_pulse_style: .Some(yellow.clone()))
+    let task0 = rich.progress.Task.new(rich.progress.TaskID { value: 1 },"task",.Some(-5.0),-1.0,bar_clock)
+    let result0 = col0.render(task0)
+    let rows0: Vec<Vec<rich.segment.Segment>> = [c.render(result0)?]
+    assert result0.pulse == true
+    assert (result0.width ?? -1) == 1
+    assert (result0.total ?? -1.0) == 0.0
+    assert result0.completed == 0.0
+    assert (result0.animation_time ?? -1.0) == 2.5
+    assert rows0.len() == 1
+    assert rows0[0].len() == 1
+    assert rich.repr.auto("Segment",rows0[0][0]) == "Segment('━', Style(color=Color('#801a00', ColorType.TRUECOLOR, triplet=ColorTriplet(red=128, green=26, blue=0))))"
+    let col1 = rich.progress.BarColumn.new(.Some(0),"bad.back","bad.complete","bad.finished","bad.pulse",.None,resolved_style: .Some(red.clone()),resolved_complete_style: .Some(blue.clone()),resolved_finished_style: .Some(green.clone()),resolved_pulse_style: .Some(yellow.clone()))
+    let task1 = rich.progress.Task.new(rich.progress.TaskID { value: 1 },"task",.Some(10.0),10.0,bar_clock)
+    task1.start_time = .Some(1.0)
+    let result1 = col1.render(task1)
+    let rows1: Vec<Vec<rich.segment.Segment>> = [c.render(result1)?]
+    assert result1.pulse == false
+    assert (result1.width ?? -1) == 1
+    assert (result1.total ?? -1.0) == 10.0
+    assert result1.completed == 10.0
+    assert (result1.animation_time ?? -1.0) == 2.5
+    assert rows1.len() == 1
+    assert rows1[0].len() == 1
+    assert rich.repr.auto("Segment",rows1[0][0]) == "Segment('━', Style(color=Color('green', ColorType.STANDARD, number=2)))"
+    let col2 = rich.progress.BarColumn.new(.None,"bad.back","bad.complete","bad.finished","bad.pulse",.None,resolved_style: .Some(red.clone()),resolved_complete_style: .Some(blue.clone()),resolved_finished_style: .Some(green.clone()),resolved_pulse_style: .Some(yellow.clone()))
+    let task2 = rich.progress.Task.new(rich.progress.TaskID { value: 1 },"task",.None,1.0,bar_clock)
+    task2.start_time = .Some(1.0)
+    let result2 = col2.render(task2)
+    let rows2: Vec<Vec<rich.segment.Segment>> = [c.render(result2)?]
+    assert result2.pulse == false
+    assert (result2.width ?? -1) == -1
+    assert (result2.total ?? -1.0) == -1.0
+    assert result2.completed == 1.0
+    assert (result2.animation_time ?? -1.0) == 2.5
+    assert rows2.len() == 1
+    assert rows2[0].len() == 6
+    assert rich.repr.auto("Segment",rows2[0][0]) == "Segment('━', Style(color=Color('#801a00', ColorType.TRUECOLOR, triplet=ColorTriplet(red=128, green=26, blue=0))))"
+    assert rich.repr.auto("Segment",rows2[0][1]) == "Segment('━', Style(color=Color('#802c00', ColorType.TRUECOLOR, triplet=ColorTriplet(red=128, green=44, blue=0))))"
+    assert rich.repr.auto("Segment",rows2[0][2]) == "Segment('━', Style(color=Color('#804000', ColorType.TRUECOLOR, triplet=ColorTriplet(red=128, green=64, blue=0))))"
+    assert rich.repr.auto("Segment",rows2[0][3]) == "Segment('━', Style(color=Color('#805300', ColorType.TRUECOLOR, triplet=ColorTriplet(red=128, green=83, blue=0))))"
+    assert rich.repr.auto("Segment",rows2[0][4]) == "Segment('━', Style(color=Color('#806500', ColorType.TRUECOLOR, triplet=ColorTriplet(red=128, green=101, blue=0))))"
+    assert rich.repr.auto("Segment",rows2[0][5]) == "Segment('━', Style(color=Color('#807300', ColorType.TRUECOLOR, triplet=ColorTriplet(red=128, green=115, blue=0))))"
+    let col3 = rich.progress.BarColumn.new(.Some(5),"bad.back","bad.complete","bad.finished","bad.pulse",.None,resolved_style: .Some(red.clone()),resolved_complete_style: .Some(blue.clone()),resolved_finished_style: .Some(green.clone()),resolved_pulse_style: .Some(yellow.clone()))
+    let task3 = rich.progress.Task.new(rich.progress.TaskID { value: 1 },"task",.Some(10.0),4.0,bar_clock)
+    task3.start_time = .Some(1.0)
+    let result3 = col3.render(task3)
+    let rows3: Vec<Vec<rich.segment.Segment>> = [c.render(result3)?]
+    assert result3.pulse == false
+    assert (result3.width ?? -1) == 5
+    assert (result3.total ?? -1.0) == 10.0
+    assert result3.completed == 4.0
+    assert (result3.animation_time ?? -1.0) == 2.5
+    assert rows3.len() == 1
+    assert rows3[0].len() == 3
+    assert rich.repr.auto("Segment",rows3[0][0]) == "Segment('━━', Style(color=Color('blue', ColorType.STANDARD, number=4)))"
+    assert rich.repr.auto("Segment",rows3[0][1]) == "Segment('╺', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",rows3[0][2]) == "Segment('━━', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+}
+
 test "reference block bars preserve signed widths and segment boundaries" {
     let aliases: Map<str,str> = Map.new()
     aliases.insert("red on blue","green")
