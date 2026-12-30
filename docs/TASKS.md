@@ -25,7 +25,7 @@
 - [ ] Verify all runtime edge cases in the [interface mapping](COMPATIBILITY.md) against the pinned Python implementation.
 - [x] Compare notebook MIME output and verify publication through a local IPython kernel.
 - [x] Cross-compile all ten Kernel32 bindings to Windows objects.
-- [ ] Run the Windows adapter on a native Windows console.
+- [x] Run all ten Kernel32 bindings in an [isolated Windows console](https://github.com/AhmedAredah/rich-blood/actions/runs/52792109135).
 - [x] Compare Python default arguments to native declarations and report required arguments, expressions and differing literal values.
 - [x] Review the remaining default values, including optional object arguments and the difference between unset and empty values.
 - [x] Resolve inherited Rich members and check concrete methods, including defaults provided by Blood traits.
@@ -44,7 +44,7 @@
 - The external consumer compares ten file encodings through both Syntax and Theme, including explicit byte orders, mixed line endings and non-BMP characters. Five malformed inputs must fail. Reader tests cover the five accepted open modes, mixed buffered reads, exact line hints for files and byte vectors, display ownership, iteration, failed seeks, signature handling, invalid input policies and progress in bytes.
 - The cell audit checks interval endpoints that are valid Unicode scalars, verifies every widening selector and compares all parameterized grapheme spans from the pinned tests. The benchmark validates split positions for ASCII, box drawing, Greek, mixed scripts and emoji.
 - Segment tests use the pinned split positions, check both cell lengths at every boundary of mixed-width samples, and compare repeated cuts, control sequences, combining marks, joined emoji and row padding.
-- Simulated Windows tests cover control dispatch, legacy stderr, virtual terminal stdout, redirected handles and explicit color suppression. The cross-compilation probe checks mode selection and Kernel32 imports. The adapter tool includes a read-only probe for an attached Windows terminal.
+- Simulated Windows tests cover control dispatch, legacy stderr, virtual terminal stdout, redirected handles and explicit color suppression. The cross-compilation probe checks mode selection and Kernel32 imports. The native Windows probe verifies changes to attributes, cursor position and visibility in a separate console. The attached terminal probe is read-only.
 - Event metadata comparisons use the pinned markup parser for valid and malformed tags. They include nested tuples, equal dictionary keys, raw and byte strings, Unicode escapes, radix integers and complex numbers.
 - Custom format comparisons cover numeric task attributes, missing fields, markup boundaries, escaped braces, nested widths, SVG geometry and string indexing. Logging tests verify that numeric line and level fields retain their types.
 - Native worker tests cover redraws during idle work, manual refreshes, frame selection, queued updates, cursor restoration, invalid rates and denied thread creation.

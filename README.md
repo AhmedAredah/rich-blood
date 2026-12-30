@@ -32,6 +32,6 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.Marku
 
 ## Compatibility
 
-See the [API mapping](docs/COMPATIBILITY.md) for differences from Python Rich. Full behavioral parity and native Windows console support remain unverified.
+See the [API mapping](docs/COMPATIBILITY.md) for differences from Python Rich. Full behavioral parity remains under review.
 
 [Development and testing](docs/DEVELOPMENT.md) · [Module coverage](docs/MODULES.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES)

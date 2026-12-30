@@ -1,0 +1,52 @@
+name: Windows console
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/windows-console.yml
+      - adapters/win32/**
+      - src/console/**
+      - src/integrations/windows.blood
+      - src/style/**
+      - src/text/segment.blood
+      - tools/project.py
+      - tools/windows_adapter.py
+      - package.blood
+      - package.lock
+
+permissions:
+  contents: read
+
+jobs:
+  console:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      BLOOD_CPU: x86-64
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install Blood 0.0.26
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'blood.zip'
+          $root = Join-Path $env:RUNNER_TEMP 'blood'
+          Invoke-WebRequest 'https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-windows-x86_64.zip' -OutFile $zip
+          $expected = '99ce754484151e748bb0a02d67c5e2889c25ba56f1b1a805a28bc4d96d3f3cbb'
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw 'Unexpected Blood archive digest' }
+          Expand-Archive $zip $root
+          "$root\bin" >> $env:GITHUB_PATH
+          "BLOOD_STD_STORE=$root\share\blood\std-store" >> $env:GITHUB_ENV
+      - name: Exercise the adapter in a new console
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
+          $env:PATH = "$env:ProgramFiles\LLVM\bin;$env:PATH"
+          blood pkg fetch
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tools/windows_adapter.py --native
