@@ -4070,6 +4070,132 @@ test "reference span precedence and theme names that are also colors" {
     }
 }
 
+test "reference signed columns, uneven rows and nested groups" {
+    let c = rich.console.Console.new(width: 8)
+    let cols0 = rich.columns.Columns.new(["a","bb","cc"],padding: [-1],width: .None,column_first: false,right_to_left: false)
+    assert rich.text.from_segments(c.render(cols0)?).plain == "abcc\n"
+    let cols1 = rich.columns.Columns.new(["a","bb","cc"],padding: [0, -1],width: .Some(3),column_first: false,right_to_left: false)
+    assert rich.text.from_segments(c.render(cols1)?).plain == "a bbcc  \n"
+    let cols2 = rich.columns.Columns.new(["a","bb","cc"],padding: [0, 1],width: .Some(-2),column_first: false,right_to_left: false)
+    assert rich.text.from_segments(c.render(cols2)?).plain == "\n"
+    let cols3 = rich.columns.Columns.new(["a","bb","cc"],padding: [0, 1],width: .Some(0),column_first: false,right_to_left: false)
+    assert rich.text.from_segments(c.render(cols3)?).plain == "        \n"
+    let cols4 = rich.columns.Columns.new(["a","bb","cc"],padding: [0, 2],width: .Some(-1),column_first: false,right_to_left: false)
+    assert rich.text.from_segments(c.render(cols4)?).plain == "       \n"
+    let cols5 = rich.columns.Columns.new(["a","bb","cc"],padding: [0, -1, 0, 2],width: .None,column_first: true,right_to_left: true)
+    assert rich.text.from_segments(c.render(cols5)?).plain == "c   a \n    bb\n"
+    let cols6 = rich.columns.Columns.new(["a","bb","cc"],padding: [0, 1],width: .Some(3),column_first: true,right_to_left: true)
+    assert rich.text.from_segments(c.render(cols6)?).plain == "cc  a  \n    bb \n"
+    let cols7 = rich.columns.Columns.new(["a","bb","cc"],padding: [0, 1],width: .Some(3),column_first: false,right_to_left: true)
+    assert rich.text.from_segments(c.render(cols7)?).plain == "bb  a  \n    cc \n"
+    let cols8 = rich.columns.Columns.new(["a","bb","cc"],padding: [-1, 1],width: .None,column_first: false,right_to_left: false)
+    assert rich.text.from_segments(c.render(cols8)?).plain == "a bb cc\n"
+    let nested = rich.columns.Columns.from_renderables([rich.columns.Columns.new(["a","b"])])
+    assert rich.text.from_segments(c.render(nested)?).plain == "a b     \n"
+}
+
+test "reference column measurement defers validation and rendering preserves error order" {
+    let c = rich.console.Console.new(width: 8)
+    let invalid = rich.columns.Columns.new(["[/]"],padding: [1,2,3])
+    assert c.measure(invalid)?.minimum == 0
+    assert c.measure(invalid)?.maximum == 8
+    let item0 = rich.columns.Columns.new(["a"],width: .Some(-1),column_first: false,align: "bad")
+    let error0 = try { let _ = c.render(item0)?; "" } catch { rich.errors.NotRenderableError { message } => message.clone(), _ => ? }
+    assert error0 == "division by zero"
+    let item1 = rich.columns.Columns.new(["a"],width: .Some(-2),column_first: true,align: "bad")
+    let error1 = try { let _ = c.render(item1)?; "" } catch { rich.errors.NotRenderableError { message } => message.clone(), _ => ? }
+    assert error1 == "list assignment index out of range"
+    let item2 = rich.columns.Columns.new(["a"],width: .Some(-2),column_first: false,align: "bad")
+    let error2 = try { let _ = c.render(item2)?; "" } catch { rich.errors.NotRenderableError { message } => message.clone(), _ => ? }
+    assert error2 == "invalid value for align, expected \"left\", \"center\", or \"right\" (not 'bad')"
+    let item3 = rich.columns.Columns.new(["a", "a"],width: .Some(-2),column_first: true,align: "bad")
+    let error3 = try { let _ = c.render(item3)?; "" } catch { rich.errors.NotRenderableError { message } => message.clone(), _ => ? }
+    assert error3 == "list index out of range"
+}
+
+test "reference signed grid padding and fixed widths" {
+    let c = rich.console.Console.new(width: 8)
+    let grid0 = rich.table.Table.grid([],[0, -1])
+    grid0.add_row(["ab","cd"])
+    assert grid0.__rich_measure__(c,c.options())?.minimum == 3
+    assert grid0.__rich_measure__(c,c.options())?.maximum == 3
+    assert rich.text.from_segments(c.render(grid0)?).plain == "acd\n"
+    let grid1 = rich.table.Table.grid([],[0, -1, 0, 2])
+    grid1.add_row(["ab","cd"])
+    assert grid1.__rich_measure__(c,c.options())?.minimum == 6
+    assert grid1.__rich_measure__(c,c.options())?.maximum == 6
+    assert rich.text.from_segments(c.render(grid1)?).plain == "a   cd\n"
+    let grid2 = rich.table.Table.grid([],[-1, 1])
+    grid2.add_row(["ab","cd"])
+    assert grid2.__rich_measure__(c,c.options())?.minimum == 5
+    assert grid2.__rich_measure__(c,c.options())?.maximum == 5
+    assert rich.text.from_segments(c.render(grid2)?).plain == "ab cd\n"
+    let grid3 = rich.table.Table.grid([],[0, 2, 0, -1])
+    grid3.add_row(["ab","cd"])
+    assert grid3.__rich_measure__(c,c.options())?.minimum == 6
+    assert grid3.__rich_measure__(c,c.options())?.maximum == 6
+    assert rich.text.from_segments(c.render(grid3)?).plain == "ab  cd\n"
+    let fixed0 = rich.table.Table.grid()
+    fixed0.add_column("",width: .Some(-3))
+    fixed0.add_row(["abc"])
+    assert c.measure(fixed0)?.maximum == 0
+    assert rich.text.from_segments(c.render(fixed0)?).plain == "\n"
+    let fixed1 = rich.table.Table.grid()
+    fixed1.add_column("",width: .Some(0))
+    fixed1.add_row(["abc"])
+    assert c.measure(fixed1)?.maximum == 0
+    assert rich.text.from_segments(c.render(fixed1)?).plain == "…\n"
+    let fixed2 = rich.table.Table.grid()
+    fixed2.add_column("",width: .Some(1))
+    fixed2.add_row(["abc"])
+    assert c.measure(fixed2)?.maximum == 1
+    assert rich.text.from_segments(c.render(fixed2)?).plain == "…\n"
+}
+
+test "reference mixed signed column constraints and expansion" {
+    let c = rich.console.Console.new(width: 8)
+    let mixed0 = rich.table.Table.grid([],[0],true,false,true)
+    mixed0.add_column("",width: .Some(-1))
+    mixed0.add_column("")
+    mixed0.add_row(["a","abcdef"])
+    assert mixed0.__rich_measure__(c,c.options())?.minimum == 5
+    assert mixed0.__rich_measure__(c,c.options())?.maximum == 5
+    assert rich.text.from_segments(c.render(mixed0)?).plain == "abcdef   \n"
+    let mixed1 = rich.table.Table.grid([],[0],true,false,false)
+    mixed1.add_column("",width: .Some(-1))
+    mixed1.add_column("")
+    mixed1.add_row(["a","abcdef"])
+    assert mixed1.__rich_measure__(c,c.options())?.minimum == 4
+    assert mixed1.__rich_measure__(c,c.options())?.maximum == 4
+    assert rich.text.from_segments(c.render(mixed1)?).plain == "abcdef\n"
+    let mixed2 = rich.table.Table.grid([],[0],true,false,false)
+    mixed2.add_column("",min_width: .Some(-1))
+    mixed2.add_column("")
+    mixed2.add_row(["a","abcdef"])
+    assert mixed2.__rich_measure__(c,c.options())?.minimum == 7
+    assert mixed2.__rich_measure__(c,c.options())?.maximum == 7
+    assert rich.text.from_segments(c.render(mixed2)?).plain == "aabcdef\n"
+    let mixed3 = rich.table.Table.grid([],[0],true,false,false)
+    mixed3.add_column("",max_width: .Some(-1))
+    mixed3.add_column("")
+    mixed3.add_row(["a","abcdef"])
+    assert mixed3.__rich_measure__(c,c.options())?.minimum == 4
+    assert mixed3.__rich_measure__(c,c.options())?.maximum == 4
+    assert rich.text.from_segments(c.render(mixed3)?).plain == "abcdef\n"
+    let expanded = rich.columns.Columns.new(["a","bb","cc"],padding: [0,2],width: .Some(-1),expand: true)
+    assert rich.text.from_segments(c.render(expanded)?).plain == "         \n"
+}
+
+test "reference negative table padding applies after measuring raw and styled content" {
+    let c = rich.console.Console.new(width: 8)
+    let padded0 = rich.table.Table.grid([],[0,-2])
+    padded0.add_row(["abcdefghij","x"])
+    assert rich.text.from_segments(c.render(padded0)?).plain == "abcdefx\n"
+    let padded1 = rich.table.Table.grid([],[0,-2])
+    padded1.add_row([rich.text.Text.new("abcdefghij"),rich.text.Text.new("x")])
+    assert rich.text.from_segments(c.render(padded1)?).plain == "abcdefx\n"
+}
+
 test "reference tree labels, guide links and style overrides" {
     let c = rich.console.Console.new(width: 9)
     let tree = rich.tree.Tree.new("r",resolved_style: .Some(rich.style.Style.new(link: "label")),resolved_guide_style: .Some(rich.style.Style.new(bold: .Some(true),link: "guide")))

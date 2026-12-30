@@ -19,6 +19,7 @@ pub enum Cell {
     Syntax(rich.syntax.Syntax),
     Markdown(rich.markdown.Markdown),
     Tree(rich.tree.Tree),
+    Columns(std.Box<rich.columns.Columns>),
     Layout(std.Box<rich.layout.Layout>),
     Rule(rich.rule.Rule),
     Bar(rich.progress_bar.ProgressBar),
@@ -126,6 +127,7 @@ impl rich.console.ConsoleRenderable for Cell {
             .Syntax(item) => item.__rich_measure__(console,options)?
             .Markdown(item) => item.__rich_measure__(console,options)?
             .Tree(item) => item.__rich_measure__(console,options)?
+            .Columns(item) => item.view().__rich_measure__(console,options)?
             .Layout(item) => item.view().__rich_measure__(console,options)?
             .Aligned(item) => item.view().__rich_measure__(console,options)?
             .Group(item) => item.view().__rich_measure__(console,options)?
@@ -144,6 +146,7 @@ impl rich.console.ConsoleRenderable for Cell {
     fn has_controls(value: Self) -> bool {
         match value {
             .Renderables(items) => items.has_controls()
+            .Columns(item) => item.view().has_controls()
             .Layout(item) => item.view().has_controls()
             .Segments(items) => items.has_controls()
             .SegmentLines(items) => items.has_controls()
@@ -179,6 +182,7 @@ impl rich.console.ConsoleRenderable for Cell {
             .Syntax(item) => item._render_nested(console,options,mut frames)?
             .Markdown(item) => item._render_nested(console,options,mut frames)?
             .Tree(item) => item._render_nested(console,options,mut frames)?
+            .Columns(item) => item.view()._render_nested(console,options,mut frames)?
             .Layout(item) => item.view()._render_nested(console,options,mut frames)?
             .Aligned(item) => item.view()._render_nested(console,options,mut frames)?
             .Group(item) => item.view()._render_nested(console,options,mut frames)?
@@ -211,6 +215,7 @@ impl rich.console.ConsoleRenderable for Cell {
             .Syntax(item) => item.__rich_console__(console,options)?
             .Markdown(item) => item.__rich_console__(console,options)?
             .Tree(item) => item.__rich_console__(console,options)?
+            .Columns(item) => item.view().__rich_console__(console,options)?
             .Layout(item) => item.view().__rich_console__(console,options)?
             .Aligned(item) => item.view().__rich_console__(console,options)?
             .Group(item) => item.view().__rich_console__(console,options)?
@@ -240,9 +245,9 @@ pub struct Column {
     pub justify: str = "left"
     pub vertical: str = "top"
     pub overflow: str = "ellipsis"
-    pub width: Option<u64> = .None
-    pub min_width: Option<u64> = .None
-    pub max_width: Option<u64> = .None
+    pub width: Option<i64> = .None
+    pub min_width: Option<i64> = .None
+    pub max_width: Option<i64> = .None
     pub ratio: Option<u64> = .None
     pub no_wrap: bool = false
     pub highlight: bool = false
@@ -274,10 +279,10 @@ pub struct Table {
     pub styled_title: Option<rich.text.Text> = .None
     pub styled_caption: Option<rich.text.Text> = .None
     pub width: Option<i64> = .None
-    pub min_width: Option<u64> = .None
+    pub min_width: Option<i64> = .None
     pub safe_box: Option<bool> = .None
     pub box: Option<rich.box.Box> = .Some(rich.box.HEAVY_HEAD())
-    pub padding: Vec<u64> = [0,1]
+    pub padding: Vec<i64> = [0,1]
     pub collapse_padding: bool = false
     pub pad_edge: bool = true
     pub expand: bool = false
@@ -302,10 +307,10 @@ pub struct TableOptions {
     pub title: str = ""
     pub caption: str = ""
     pub width: Option<i64> = .None
-    pub min_width: Option<u64> = .None
+    pub min_width: Option<i64> = .None
     pub box: Option<rich.box.Box> = .Some(rich.box.HEAVY_HEAD())
     pub safe_box: Option<bool> = .None
-    pub padding: Vec<u64> = [0,1]
+    pub padding: Vec<i64> = [0,1]
     pub collapse_padding: bool = false
     pub pad_edge: bool = true
     pub expand: bool = false
@@ -370,7 +375,7 @@ pub fn Table.from_columns(headers: Vec<Column>, settings: TableOptions = TableOp
     table
 }
 
-pub fn Table.grid(headers: Vec<str> = [], padding: Vec<u64> = [0], collapse_padding: bool = true, pad_edge: bool = false, expand: bool = false) -> Table {
+pub fn Table.grid(headers: Vec<str> = [], padding: Vec<i64> = [0], collapse_padding: bool = true, pad_edge: bool = false, expand: bool = false) -> Table {
     let t = Table { padding: padding.clone(), box: .None, show_header: false, show_edge: false, collapse_padding, pad_edge, expand }
     for header in headers { t.add_column(header) }
     t
@@ -385,9 +390,9 @@ pub struct AddColumnOptions {
     pub justify: str = "left"
     pub vertical: str = "top"
     pub overflow: str = "ellipsis"
-    pub width: Option<u64> = .None
-    pub min_width: Option<u64> = .None
-    pub max_width: Option<u64> = .None
+    pub width: Option<i64> = .None
+    pub min_width: Option<i64> = .None
+    pub max_width: Option<i64> = .None
     pub ratio: Option<u64> = .None
     pub no_wrap: bool = false
     pub styled_header: Option<rich.text.Text> = .None
@@ -408,9 +413,9 @@ pub struct ColumnOptions {
     pub justify: str = "left"
     pub vertical: str = "top"
     pub overflow: str = "ellipsis"
-    pub width: Option<u64> = .None
-    pub min_width: Option<u64> = .None
-    pub max_width: Option<u64> = .None
+    pub width: Option<i64> = .None
+    pub min_width: Option<i64> = .None
+    pub max_width: Option<i64> = .None
     pub ratio: Option<u64> = .None
     pub no_wrap: bool = false
     pub highlight: Option<bool> = .Some(false)
@@ -493,9 +498,9 @@ pub fn Table.get_row_style(t: Table, console: rich.console.Console, index: i64) 
     row_style(t,console,position.to_u64(),index)?
 }
 
-priv fn margins(t: Table, index: u64, p: (u64,u64,u64,u64)) -> (u64,u64) {
-    let left: u64 = if index == 0 && !t.pad_edge { 0 } else if index > 0 && t.collapse_padding { p.3 - std.num.min(p.1,p.3) } else { p.3 }
-    let right: u64 = if index + 1 == t.columns.len() && !t.pad_edge { 0 } else { p.1 }
+priv fn margins(t: Table, index: u64, p: (i64,i64,i64,i64)) -> (i64,i64) {
+    let left: i64 = if index == 0 && !t.pad_edge { 0 } else if index > 0 && t.collapse_padding { std.num.max(0,p.3.saturating_sub(p.1)) } else { p.3 }
+    let right: i64 = if index + 1 == t.columns.len() && !t.pad_edge { 0 } else { p.1 }
     (left,right)
 }
 
@@ -508,9 +513,9 @@ priv fn footer_text(col: Column, console: rich.console.Console) -> rich.text.Tex
     if col.styled_footer is .Some(text) { return text.clone() }
     console.render_str(col.footer,highlight: .Some(col.highlight))?
 }
-priv fn sizing_padding(t: Table, index: u64) -> u64 fails { rich.errors.NotRenderableError } {
+priv fn sizing_padding(t: Table, index: u64) -> i64 fails { rich.errors.NotRenderableError } {
     let pad = margins(t,index,rich.padding._render_dimensions(t.padding)?)
-    if t.collapse_padding { pad.1 } else { pad.0 + pad.1 }
+    if t.collapse_padding { std.num.max(pad.1,0i64.saturating_sub(pad.1)) } else { pad.0.saturating_add(pad.1) }
 }
 
 priv fn measure_column(t: Table, console: rich.console.Console, index: u64, limit: u64) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
@@ -518,11 +523,11 @@ priv fn measure_column(t: Table, console: rich.console.Console, index: u64, limi
     let col = t.columns[index]
     let padding = sizing_padding(t,index)?
     if col.width is .Some(width) {
-        let fixed = std.num.min(limit,width+padding).to_i64()
+        let fixed = std.num.min(limit.to_i64(),width.saturating_add(padding))
         return rich.measure.Measurement.new(fixed,fixed)
     }
     let pad = margins(t,index,rich.padding._render_dimensions(t.padding)?)
-    let space = pad.0 + pad.1
+    let space = pad.0.saturating_add(pad.1)
     let options = console.options().update_width(limit)
     let low: i64 = 0
     let high: i64 = 0
@@ -530,27 +535,27 @@ priv fn measure_column(t: Table, console: rich.console.Console, index: u64, limi
     if t.show_header { count += 1 }
     if t.show_footer { count += 1 }
     for j in 0..count {
-        if space >= limit { break }
+        if space >= limit.to_i64() { break }
         let m = if j < col.cells.len() {
             if col.renderables.get_view(j) is .Some(cell) {
-                cell.__rich_measure__(console,options)?
+                rich.measure.Measurement.get(console,options,cell)?
             } else {
                 console.render_str(col.cells[j],highlight: .Some(col.highlight))?.measure_content(console,options)
             }
         } else if t.show_header && j == col.cells.len() {
             header_text(col,console)?.measure_content(console,options)
         } else { footer_text(col,console)?.measure_content(console,options) }
-        low = std.num.max(low,m.minimum)
-        high = std.num.max(high,m.maximum)
+        low = std.num.max(low,std.num.min(limit.to_i64(),m.minimum))
+        high = std.num.max(high,std.num.min(limit.to_i64(),m.maximum))
     }
     let result = if count == 0 { rich.measure.Measurement.new(1,limit.to_i64()) }
-        else { rich.measure.Measurement.new(low+space.to_i64(),high+space.to_i64()).with_maximum(limit.to_i64()) }
-    if col.min_width is .Some(width) { result = result.with_minimum((width+padding).to_i64()) }
-    if col.max_width is .Some(width) { result = result.with_maximum((width+padding).to_i64()) }
+        else { rich.measure.Measurement.new(low.saturating_add(space),high.saturating_add(space)).normalize().with_maximum(limit.to_i64()) }
+    if col.min_width is .Some(width) { result = result.with_minimum(width.saturating_add(padding)) }
+    if col.max_width is .Some(width) { result = result.with_maximum(width.saturating_add(padding)) }
     result
 }
 
-priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> Vec<u64> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> Vec<i64> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if t.show_header && !t.header_style.is_empty() { let _ = console.get_style(t.header_style)? }
     if t.show_footer && !t.footer_style.is_empty() { let _ = console.get_style(t.footer_style)? }
     for col in t.columns {
@@ -558,17 +563,17 @@ priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> V
         if !col.style.is_empty() { let _ = console.get_style(col.style)? }
         if t.show_footer && !col.footer_style.is_empty() { let _ = console.get_style(col.footer_style)? }
     }
-    let widths: Vec<u64> = []
+    let widths: Vec<i64> = []
     let edges: u64 = if t.show_edge { 2 } else { 0 }
-    let extra: u64 = if t.box.is_some() { edges + t.columns.len() - 1 } else { 0 }
-    let target = std.num.max(0,t.width ?? max_width.to_i64()).to_u64()
+    let extra = if t.box.is_some() { (edges + t.columns.len()).to_i64() - 1 } else { 0i64 }
+    let target = std.num.max(0,t.width ?? max_width.to_i64())
     let total = extra
     let fixed = extra
     for i in 0..t.columns.len() {
-        let measured = measure_column(t,console,i,target-std.num.min(target,extra))?
-        if t.columns[i].ratio.is_none() { fixed += measured.maximum.to_u64() }
-        let width = std.num.max(1,measured.maximum.to_u64())
-        total += width
+        let measured = measure_column(t,console,i,std.num.max(0,target-extra).to_u64())?
+        if t.columns[i].ratio.is_none() { fixed = fixed.saturating_add(measured.maximum) }
+        let width = if measured.maximum == 0 { 1i64 } else { measured.maximum }
+        total = total.saturating_add(width)
         widths.push(width)
     }
     if t.expand || t.width.is_some() {
@@ -581,24 +586,24 @@ priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> V
                 if ratio > 0 { active = true }
                 let pad = sizing_padding(t,i)?
                 ratios.push(ratio.to_i64())
-                minimums.push((std.num.max(1,t.columns[i].width ?? 1)+pad).to_i64())
+                let base = t.columns[i].width ?? 0
+                minimums.push((if base == 0 { 1i64 } else { base }).saturating_add(pad))
                 flexible.push(i)
             }
         }
         if active {
-            let shares = rich._ratio.ratio_distribute(target.to_i64()-fixed.to_i64(),ratios,.Some(minimums)) ?? Vec.filled(flexible.len(),1)
+            let shares = rich._ratio.ratio_distribute(target.saturating_sub(fixed),ratios,.Some(minimums)) ?? Vec.filled(flexible.len(),1)
             for i in 0..flexible.len() {
-                let share = std.num.max(0,shares[i]).to_u64()
-                widths[flexible[i]] = share
+                widths[flexible[i]] = shares[i]
             }
             total = extra
-            for width in widths { total += width }
+            for width in widths { total = total.saturating_add(width) }
         }
     }
     let collapsed = total > target
     while total > target && total > extra {
-        let largest: u64 = 0
-        let second: u64 = 0
+        let largest: i64 = 0
+        let second: i64 = 0
         for i in 0..widths.len() {
             if t.columns[i].no_wrap || t.columns[i].width.is_some() { continue }
             if widths[i] > largest { second = largest; largest = widths[i] }
@@ -607,35 +612,28 @@ priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> V
         let excess = total-target
         let ratios: Vec<i64> = []
         let maximums: Vec<i64> = []
-        let values: Vec<i64> = []
         for i in 0..widths.len() {
             let wrap = !t.columns[i].no_wrap && t.columns[i].width.is_none()
             let shrink = largest == 0 || (wrap && widths[i] == largest)
             ratios.push(if shrink { 1 } else { 0 })
-            maximums.push(if largest == 0 { widths[i].to_i64() } else { std.num.min(excess,largest-second).to_i64() })
-            values.push(widths[i].to_i64())
+            maximums.push(if largest == 0 { widths[i] } else { std.num.min(excess,largest-second) })
         }
-        let reduced = rich._ratio.ratio_reduce(excess.to_i64(),ratios,maximums,values)
+        widths = rich._ratio.ratio_reduce(excess,ratios,maximums,widths)
         let before = total
         total = extra
-        for i in 0..widths.len() {
-            widths[i] = std.num.max(0,reduced[i]).to_u64()
-            total += widths[i]
-        }
+        for width in widths { total = total.saturating_add(width) }
         // A final even reduction runs once, even if a short column hits zero.
         if largest == 0 || before == total { break }
     }
     if collapsed {
         for i in 0..widths.len() {
-            widths[i] = measure_column(t,console,i,widths[i])?.maximum.to_u64()
+            widths[i] = measure_column(t,console,i,std.num.max(0,widths[i]).to_u64())?.maximum
         }
     }
     let minimum = std.num.min(target,t.min_width ?? (if t.expand || t.width.is_some() { target } else { 0 }))
     if minimum > total {
-        let weights: Vec<i64> = []
-        for i in 0..widths.len() { weights.push(std.num.max(1,widths[i].to_i64())) }
-        let shares = rich._ratio.ratio_distribute((minimum - total).to_i64(), weights, .None) ?? Vec.filled(weights.len(),0)
-        for i in 0..widths.len() { widths[i] = widths[i] + shares[i].to_u64() }
+        let shares = rich._ratio.ratio_distribute(minimum.saturating_sub(total),widths) ?? Vec.filled(widths.len(),0)
+        for i in 0..widths.len() { widths[i] = widths[i].saturating_add(shares[i]) }
     }
     widths
 }
@@ -643,14 +641,13 @@ priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> V
 pub fn Table._cell_width(t: Table, console: rich.console.Console, index: u64) -> u64 fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let widths = widths_for(t,console,console.width)?
     let padding = margins(t,index,rich.padding._render_dimensions(t.padding)?)
-    widths[index]-std.num.min(widths[index],padding.0+padding.1)
+    std.num.max(0,widths[index].saturating_sub(padding.0).saturating_sub(padding.1)).to_u64()
 }
 
-priv fn cell_lines<T: rich.console.ConsoleRenderable>(console: rich.console.Console, item: T, options: rich.console.ConsoleOptions, pad: (u64,u64,u64,u64), style: rich.style.Style, mut frames: rich.console.LayoutFrames) -> Vec<Vec<rich.segment.Segment>> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+priv fn cell_lines<T: rich.console.ConsoleRenderable>(console: rich.console.Console, item: T, options: rich.console.ConsoleOptions, pad: (i64,i64,i64,i64), style: rich.style.Style, mut frames: rich.console.LayoutFrames) -> Vec<Vec<rich.segment.Segment>> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if options.max_width == 0 { return [] }
-    let segments = if pad.0 > 0 || pad.1 > 0 || pad.2 > 0 || pad.3 > 0 {
-        let sides = (pad.0.to_i64(),pad.1.to_i64(),pad.2.to_i64(),pad.3.to_i64())
-        rich.padding._padded_segments(console,item,options,options.max_width.to_i64(),sides,console.get_style("none")?,mut frames)?
+    let segments = if pad.0 != 0 || pad.1 != 0 || pad.2 != 0 || pad.3 != 0 {
+        rich.padding._padded_segments(console,item,options,options.max_width.to_i64(),pad,console.get_style("none")?,mut frames)?
     } else { rich.console._nested_segments(console,item,options,mut frames)? }
     let lines = rich.console._padded_lines(console,move segments,options,.None)
     if style.__bool__() {
@@ -673,7 +670,7 @@ priv fn emit_row(t: Table, border: Option<rich.box.Box>, border_style: rich.styl
     let height: u64 = 1
     let p = rich.padding._render_dimensions(t.padding)?
     let top = if !t.pad_edge && first { 0 } else { p.0 }
-    let bottom = if !t.pad_edge && last { 0 } else if t.collapse_padding && !last { p.0 - std.num.min(p.0,p.2) } else { p.2 }
+    let bottom = if !t.pad_edge && last { 0 } else if t.collapse_padding && !last { std.num.max(0,p.0.saturating_sub(p.2)) } else { p.2 }
     for i in 0..widths.len() {
         let col = t.columns[i]
         let sides = margins(t,i,p)
@@ -750,19 +747,18 @@ impl rich.console.ConsoleRenderable for Table {
         if (value.width ?? 0) < 0 { return rich.measure.Measurement.new(0,0) }
         let edges: u64 = if value.show_edge { 2 } else { 0 }
         let extra = if value.box.is_none() { 0 } else { std.num.max(1,edges + value.columns.len())-1 }
-        let limit: u64 = 0
+        let limit: i64 = 0
         if !value.columns.is_empty() {
-            for width in widths_for(value,console,options.max_width)? { limit += width }
+            for width in widths_for(value,console,options.max_width)? { limit = limit.saturating_add(width) }
         }
-        let low = extra
-        let high = extra
+        let low = extra.to_i64()
+        let high = extra.to_i64()
         for i in 0..value.columns.len() {
-            let measured = measure_column(value,console,i,limit)?
-            low += measured.minimum.to_u64()
-            high += measured.maximum.to_u64()
+            let measured = measure_column(value,console,i,std.num.max(0,limit).to_u64())?
+            low = low.saturating_add(measured.minimum)
+            high = high.saturating_add(measured.maximum)
         }
-        let minimum = value.min_width ?? 0
-        rich.measure.Measurement { minimum: std.num.max(minimum,low).to_i64(), maximum: std.num.max(minimum.to_i64(),value.width ?? high.to_i64()) }
+        rich.measure.Measurement.new(low,value.width ?? high).clamp(value.min_width)
     }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let frames = rich.console.LayoutFrames.new()
@@ -778,10 +774,15 @@ impl rich.console.ConsoleRenderable for Table {
             let selected = box.substitute(options,value.safe_box ?? console.safe_box)
             if value.show_header { .Some(move selected) } else { .Some(selected.get_plain_headed_box()) }
         } else { .None }
-        let widths = widths_for(value,console,options.max_width)?
-        let width: u64 = if border.is_none() { 0 } else { widths.len()-1 + if value.show_edge { 2 } else { 0 } }
-        for w in widths { width += w }
-        let child = options.update_width(width).reset_height()
+        // Rich sums signed column widths before constraining individual renderers.
+        let sizes = widths_for(value,console,options.max_width)?
+        let widths: Vec<u64> = []
+        let width: i64 = if border.is_none() { 0 } else { sizes.len().to_i64()-1 + if value.show_edge { 2 } else { 0 } }
+        for w in sizes {
+            width = width.saturating_add(w)
+            widths.push(std.num.max(0,w).to_u64())
+        }
+        let child = options.update_width(std.num.max(0,width).to_u64()).reset_height()
         child.highlight = .Some(value.highlight)
         let result: Vec<rich.segment.Segment> = []
         emit_label(mut result,console,child,value.title,value.styled_title,value.title_justify,value.title_style)?

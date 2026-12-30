@@ -2,8 +2,8 @@ namespace rich.columns
 pub struct Columns {
     pub renderables: Vec<str> = []
     pub content: Map<u64,rich.table.Cell> = Map.new()
-    pub padding: Vec<u64> = [0,1]
-    pub width: Option<u64> = .None
+    pub padding: Vec<i64> = [0,1]
+    pub width: Option<i64> = .None
     pub expand: bool = false
     pub equal: bool = false
     pub column_first: bool = false
@@ -14,8 +14,8 @@ pub struct Columns {
 }
 
 pub struct ColumnsOptions {
-    pub padding: Vec<u64> = [0,1]
-    pub width: Option<u64> = .None
+    pub padding: Vec<i64> = [0,1]
+    pub width: Option<i64> = .None
     pub expand: bool = false
     pub equal: bool = false
     pub column_first: bool = false
@@ -62,7 +62,15 @@ priv fn position(n: u64, count: u64, row: u64, col: u64, down: bool) -> u64 {
     col * size + std.num.min(remainder,col) + row
 }
 
+impl rich.table.CellContent for Columns {
+    fn as_cell(value: Self) -> rich.table.Cell { .Columns(std.Box.new(value.clone())) }
+}
+
 impl rich.console.ConsoleRenderable for Columns {
+    fn has_controls(value: Self) -> bool {
+        for item in value.content.values_view() { if item.has_controls() { return true } }
+        false
+    }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let text = rich.text.from_segments(value.render_segments(console,options)?)
         if text.plain.ends_with("\n") { text.remove_suffix("\n"); text.end = "\n" }
@@ -83,8 +91,8 @@ impl rich.console.ConsoleRenderable for Columns {
         let patterns = if value.content.len() < n { console.column_matchers() } else { [] }
         let largest: u64 = 0
         for i in 0..n {
-            if value.content.lookup(i) is .Some(item) {
-                items.push(item.clone())
+            if value.content.get_view(i) is .Some(item) {
+                items.push(item.to_owned())
             } else {
                 let text = console.render_str(value.renderables[i],highlight: if patterns.is_empty() { .None } else { .Some(false) })?
                 if !patterns.is_empty() {
@@ -107,23 +115,31 @@ impl rich.console.ConsoleRenderable for Columns {
         }
         let count = n
         if value.width is .Some(w) {
-            if (w == 0 && gap == 0) || w > options.max_width || gap > options.max_width-w {
+            let stride = w.saturating_add(gap)
+            if stride == 0 || stride > options.max_width.to_i64() {
                 fail rich.errors.NotRenderableError { message: "division by zero" }
             }
-            count = options.max_width / (w+gap)
+            if stride < 0 {
+                if value.column_first {
+                    // One item yields a single empty row. Larger inputs yield no rows.
+                    let message = if n == 1 { "list assignment index out of range" } else { "list index out of range" }
+                    fail rich.errors.NotRenderableError { message }
+                }
+                count = 0
+            } else { count = options.max_width / stride.to_u64() }
         }
         else {
             while count > 1 {
                 let measured: Vec<u64> = Vec.filled(count,0)
-                let needed: u64 = 0
+                let needed: i64 = 0
                 let next_count = count
                 for k in 0..n {
                     let col = k % count
                     let i = position(n,count,k / count,col,value.column_first)
-                    if k > 0 && k < count { needed += gap }
+                    if k > 0 && k < count { needed = needed.saturating_add(gap) }
                     let w = if value.equal { largest } else { widths[i] }
-                    if w > measured[col] { needed += w - measured[col]; measured[col] = w }
-                    if needed > options.max_width { next_count = std.num.max(1,std.num.min(k,count-1)); break }
+                    if w > measured[col] { needed = needed.saturating_add((w - measured[col]).to_i64()); measured[col] = w }
+                    if needed > options.max_width.to_i64() { next_count = std.num.max(1,std.num.min(k,count-1)); break }
                 }
                 if next_count == count { break }
                 count = next_count
@@ -133,6 +149,8 @@ impl rich.console.ConsoleRenderable for Columns {
             let name = rich.pretty.pretty_repr(value.align)
             fail rich.errors.NotRenderableError { message: "invalid value for align, expected \"left\", \"center\", or \"right\" (not $name)" }
         }
+        // A negative stride produces no rows in Rich's row-major range.
+        if count == 0 { return [rich.segment.Segment.line()] }
         let table = rich.table.Table.grid([],value.padding)
         table.title = value.title.clone()
         table.styled_title = value.styled_title.clone()

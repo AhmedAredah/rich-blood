@@ -2209,6 +2209,180 @@ eq("    themed.end_capture()", captured.get())
 lines.append("    }")
 end()
 
+group("signed columns, uneven rows and nested groups")
+cols_console = Console(width=8)
+lines.append("    let c = rich.console.Console.new(width: 8)")
+for i, (pad, width, down, rtl) in enumerate(
+    [
+        ((-1,), None, False, False),
+        ((0, -1), 3, False, False),
+        ((0, 1), -2, False, False),
+        ((0, 1), 0, False, False),
+        ((0, 2), -1, False, False),
+        ((0, -1, 0, 2), None, True, True),
+        ((0, 1), 3, True, True),
+        ((0, 1), 3, False, True),
+        ((-1, 1), None, False, False),
+    ]
+):
+    obj = Columns(
+        ["a", "bb", "cc"],
+        padding=pad[0] if len(pad) == 1 else pad,
+        width=width,
+        column_first=down,
+        right_to_left=rtl,
+    )
+    fixed = ".None" if width is None else f".Some({width})"
+    lines.append(
+        f'    let cols{i} = rich.columns.Columns.new(["a","bb","cc"],padding: {list(pad)},width: {fixed},column_first: {q(down)},right_to_left: {q(rtl)})'
+    )
+    eq(
+        f"rich.text.from_segments(c.render(cols{i})?).plain",
+        "".join(s.text for s in cols_console.render(obj)),
+    )
+nested_cols = Columns([Columns(["a", "b"])])
+lines.append(
+    '    let nested = rich.columns.Columns.from_renderables([rich.columns.Columns.new(["a","b"])])'
+)
+eq(
+    "rich.text.from_segments(c.render(nested)?).plain",
+    "".join(s.text for s in cols_console.render(nested_cols)),
+)
+end()
+
+group("column measurement defers validation and rendering preserves error order")
+lines.extend(
+    [
+        "    let c = rich.console.Console.new(width: 8)",
+        '    let invalid = rich.columns.Columns.new(["[/]"],padding: [1,2,3])',
+    ]
+)
+bad_columns = Columns(["[/]"], padding=(1, 2, 3))
+eq("c.measure(invalid)?.minimum", cols_console.measure(bad_columns).minimum)
+eq("c.measure(invalid)?.maximum", cols_console.measure(bad_columns).maximum)
+for i, (width, down, align, count) in enumerate(
+    [
+        (-1, False, "bad", 1),
+        (-2, True, "bad", 1),
+        (-2, False, "bad", 1),
+        (-2, True, "bad", 2),
+    ]
+):
+    values = ["a"] * count
+    try:
+        list(
+            cols_console.render(
+                Columns(values, width=width, column_first=down, align=align)
+            )
+        )
+    except (IndexError, ZeroDivisionError, ValueError) as error:
+        message = str(error)
+    else:
+        raise AssertionError("Expected a column layout error")
+    lines.extend(
+        [
+            f"    let item{i} = rich.columns.Columns.new({q(values)},width: .Some({width}),column_first: {q(down)},align: {q(align)})",
+            f'    let error{i} = try {{ let _ = c.render(item{i})?; "" }} catch {{ rich.errors.NotRenderableError {{ message }} => message.clone(), _ => ? }}',
+        ]
+    )
+    eq(f"error{i}", message)
+end()
+
+group("signed grid padding and fixed widths")
+lines.append("    let c = rich.console.Console.new(width: 8)")
+for i, pad in enumerate([(0, -1), (0, -1, 0, 2), (-1, 1), (0, 2, 0, -1)]):
+    grid = Table.grid(padding=pad)
+    grid.add_row("ab", "cd")
+    lines.extend(
+        [
+            f"    let grid{i} = rich.table.Table.grid([],{list(pad)})",
+            f'    grid{i}.add_row(["ab","cd"])',
+        ]
+    )
+    direct = grid.__rich_measure__(cols_console, cols_console.options)
+    eq(f"grid{i}.__rich_measure__(c,c.options())?.minimum", direct.minimum)
+    eq(f"grid{i}.__rich_measure__(c,c.options())?.maximum", direct.maximum)
+    eq(
+        f"rich.text.from_segments(c.render(grid{i})?).plain",
+        "".join(s.text for s in cols_console.render(grid)),
+    )
+for i, width in enumerate([-3, 0, 1]):
+    grid = Table.grid()
+    grid.add_column(width=width)
+    grid.add_row("abc")
+    lines.extend(
+        [
+            f"    let fixed{i} = rich.table.Table.grid()",
+            f'    fixed{i}.add_column("",width: .Some({width}))',
+            f'    fixed{i}.add_row(["abc"])',
+        ]
+    )
+    eq(f"c.measure(fixed{i})?.maximum", cols_console.measure(grid).maximum)
+    eq(
+        f"rich.text.from_segments(c.render(fixed{i})?).plain",
+        "".join(s.text for s in cols_console.render(grid)),
+    )
+end()
+
+group("mixed signed column constraints and expansion")
+lines.append("    let c = rich.console.Console.new(width: 8)")
+for i, (field, expand) in enumerate(
+    [("width", True), ("width", False), ("min_width", False), ("max_width", False)]
+):
+    grid = Table.grid(expand=expand)
+    grid.add_column(**{field: -1})
+    grid.add_column()
+    grid.add_row("a", "abcdef")
+    lines.extend(
+        [
+            f"    let mixed{i} = rich.table.Table.grid([],[0],true,false,{q(expand)})",
+            f'    mixed{i}.add_column("",{field}: .Some(-1))',
+            f'    mixed{i}.add_column("")',
+            f'    mixed{i}.add_row(["a","abcdef"])',
+        ]
+    )
+    direct = grid.__rich_measure__(cols_console, cols_console.options)
+    eq(f"mixed{i}.__rich_measure__(c,c.options())?.minimum", direct.minimum)
+    eq(f"mixed{i}.__rich_measure__(c,c.options())?.maximum", direct.maximum)
+    eq(
+        f"rich.text.from_segments(c.render(mixed{i})?).plain",
+        "".join(s.text for s in cols_console.render(grid)),
+    )
+expanded_cols = Columns(["a", "bb", "cc"], padding=(0, 2), width=-1, expand=True)
+lines.append(
+    '    let expanded = rich.columns.Columns.new(["a","bb","cc"],padding: [0,2],width: .Some(-1),expand: true)'
+)
+eq(
+    "rich.text.from_segments(c.render(expanded)?).plain",
+    "".join(s.text for s in cols_console.render(expanded_cols)),
+)
+end()
+
+group("negative table padding applies after measuring raw and styled content")
+lines.append("    let c = rich.console.Console.new(width: 8)")
+for i, (content, body) in enumerate(
+    [
+        ("abcdefghij", '["abcdefghij","x"]'),
+        (
+            Text("abcdefghij"),
+            '[rich.text.Text.new("abcdefghij"),rich.text.Text.new("x")]',
+        ),
+    ]
+):
+    grid = Table.grid(padding=(0, -2))
+    grid.add_row(content, "x")
+    lines.extend(
+        [
+            f"    let padded{i} = rich.table.Table.grid([],[0,-2])",
+            f"    padded{i}.add_row({body})",
+        ]
+    )
+    eq(
+        f"rich.text.from_segments(c.render(padded{i})?).plain",
+        "".join(s.text for s in cols_console.render(grid)),
+    )
+end()
+
 group("tree labels, guide links and style overrides")
 tree_console = Console(width=9)
 tree_obj = Tree(

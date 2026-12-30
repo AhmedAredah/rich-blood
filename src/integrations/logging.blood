@@ -291,11 +291,11 @@ pub struct LogRender {
     pub show_path: bool = true
     pub time_format: str = "[%x %X]"
     pub omit_repeated_times: bool = true
-    pub level_width: Option<u64> = .Some(8)
+    pub level_width: Option<i64> = .Some(8)
     pub time_formatter: Option<fn(std.time.DateTime) -> rich.text.Text> = .None
     priv last_time: Option<rich.text.Text> = .None
 }
-pub fn LogRender.new(show_time: bool = true, show_level: bool = false, show_path: bool = true, time_format: str = "[%x %X]", omit_repeated_times: bool = true, level_width: Option<u64> = .Some(8)) -> LogRender {
+pub fn LogRender.new(show_time: bool = true, show_level: bool = false, show_path: bool = true, time_format: str = "[%x %X]", omit_repeated_times: bool = true, level_width: Option<i64> = .Some(8)) -> LogRender {
     LogRender { show_time, show_level, show_path, time_format: time_format.clone(), omit_repeated_times, level_width }
 }
 pub fn LogRender.previous(mut log: LogRender, time: Option<str>) {
@@ -312,7 +312,7 @@ pub fn _timestamp(mut previous: Option<rich.text.Text>, shown: rich.text.Text, o
     previous = .Some(shown.clone())
     shown.clone()
 }
-pub fn _grid(time: Option<rich.text.Text>, level: Option<rich.text.Text>, level_width: Option<u64>, move messages: Vec<rich.table.Cell>, path: str, line_no: u64, link_path: str) -> rich.table.Table {
+pub fn _grid(time: Option<rich.text.Text>, level: Option<rich.text.Text>, level_width: Option<i64>, move messages: Vec<rich.table.Cell>, path: str, line_no: u64, link_path: str) -> rich.table.Table {
     let table = rich.table.Table.grid([],[0,1])
     table.expand = true
     if time is .Some(stamp) {

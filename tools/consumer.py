@@ -14,6 +14,7 @@ from project import pinned_reference
 reference = pinned_reference()
 sys.path.insert(0, str(reference))
 from rich.align import Align
+from rich.columns import Columns
 from rich.console import Console
 from rich.containers import Lines
 from rich.padding import Padding
@@ -71,6 +72,7 @@ console.print(
 branch = Tree("build", style=active, guide_style=Style(bold=True))
 branch.add("test", style=Style(italic=True))
 console.print(branch)
+console.print(Columns([Columns(["a", "b"], padding=(0, -1))]))
 console.rule(Text("ready", "italic"), style=active)
 console.out("[literal] :rocket:", style=active)
 console.print("go", style=active)
@@ -425,6 +427,8 @@ pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.align.InvalidAlig
     let branch = rich.tree.Tree.new("build",resolved_style: .Some(action.clone()),resolved_guide_style: .Some(rich.style.Style.new(bold: .Some(true))))
     let _ = branch.add("test",resolved_style: .Some(rich.style.Style.new(italic: .Some(true))))
     console.print(branch)?
+    let inner_columns = rich.columns.Columns.new(["a","b"],padding: [0,-1])
+    console.print(rich.columns.Columns.from_renderables([inner_columns]))?
     console.rule("",styled_title: .Some(rich.text.Text.new("ready","italic")),resolved_style: .Some(action.clone()))?
     console.out("[literal] :rocket:",resolved_style: .Some(action.clone()))?
     console.print("go",resolved_style: .Some(action.clone()))?
