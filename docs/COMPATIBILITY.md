@@ -135,7 +135,14 @@ let parts: Vec<rich.text.Part> = [
 let message = rich.text.Text.assemble(parts)?
 ```
 
-Use a resolved pair in `Text.assemble` or `append_tokens` for a style object. The optional style argument to `Text.append` takes a string because Blood cannot infer a generic parameter from an omitted default.
+`Text.append`, `Text.styled` and `Text.with_indent_guides` keep the optional string argument in its original position. Blood cannot infer a generic style type when the argument is omitted. These methods therefore accept a trailing `resolved_style: Option<rich.style.Style>`. Pass `.Some(layer)` to use a style object in place of the string. This preserves the style’s metadata and link identity, including on blank guide lines. `.Some(Style.null())` explicitly disables styling.
+
+```blood
+let action = rich.style.Style.new(bold: .Some(true),link: "https://example.com")
+let label = rich.text.Text.styled("run","","","",.Some(action.clone()))
+let _ = label.append(" task","",.Some(action.clone()))?
+let guided = label.with_indent_guides(.Some(2),"│","",.Some(action))?
+```
 
 When a crop leaves a negative stored length, Rich raises `ValueError` wherever an edit calls Python’s `len()`. Blood reports `rich.text.TextValueError` with the same message. Appending a nonempty string in this state adds the sanitized characters before raising the error. The stored length stays negative. A join validates its separator only between items and only if the separator has visible text. When collecting print arguments, the console maps the same failure to `rich.errors.NotRenderableError` because the render protocol has a fixed error set. The console parses markup in each consecutive run of strings and text before checking lengths. A control or panel ends the run. Collection finishes before panels render. Direct rendering and rendering a child of `Group` skip this collection step.
 

@@ -3166,6 +3166,122 @@ lines.append(
 )
 end()
 
+group("syntax guide backgrounds override comment backgrounds")
+guide_console = Console(width=14, color_system="truecolor", force_terminal=True)
+lines.append(
+    '    let c = rich.console.Console.new(width: 14,color_system: "truecolor",force_terminal: .Some(true))'
+)
+for i, (theme, numbered) in enumerate(
+    (theme, numbered)
+    for theme in ("native", "monokai", "ansi_dark")
+    for numbered in (False, True)
+):
+    source = Syntax(
+        "    a",
+        "python",
+        theme=theme,
+        indent_guides=True,
+        background_color="blue",
+        line_numbers=numbered,
+    )
+    guide = next(run for run in guide_console.render(source) if "│" in run.text)
+    lines.extend(
+        [
+            f'    let code{i} = rich.syntax.Syntax.new("    a","python",theme: {q(theme)},indent_guides: true,background_color: "blue",line_numbers: {q(numbered)})',
+            f"    let rendered{i} = c.render(code{i})?",
+            f"    let seen{i} = false",
+            f"    for run in rendered{i} {{",
+            '        if run.text.contains("│") {',
+            f"            seen{i} = true",
+        ]
+    )
+    eq("        run.text", guide.text)
+    eq("        run.resolve_style(c).__str__()", str(guide.style))
+    lines.extend(["        }", "    }", f"    assert seen{i}"])
+end()
+
+group("resolved styles retain metadata and link identity in indentation guides")
+lines.extend(
+    [
+        "    let fields: Map<str,str> = Map.new()",
+        '    fields.insert("id","7")',
+        "    let c = rich.console.Console.new()",
+    ]
+)
+for i, (layer, expr) in enumerate(
+    [
+        (Style.null(), "rich.style.Style.null()"),
+        (Style.from_meta({"id": "7"}), "rich.style.Style.from_meta(fields)"),
+        (
+            Style(bold=True, link="url", meta={"id": "7"}),
+            'rich.style.Style.new(bold: .Some(true),link: "url",meta: .Some(fields))',
+        ),
+        (Style.parse("red"), 'rich.style.Style.parse("red")?'),
+    ]
+):
+    source = Text("  a\n\n    b\n")
+    result = source.with_indent_guides(2, style=layer)
+    lines.extend(
+        [
+            f"    let layer{i} = {expr}",
+            f"    let source{i} = rich.text.Text.new({q(source.plain)})",
+            f'    let guides{i} = source{i}.with_indent_guides(.Some(2),"│","",.Some(layer{i}.clone()))?',
+        ]
+    )
+    eq(f"guides{i}.__repr__()", repr(result))
+    eq(f"guides{i}.markup()", result.markup)
+    eq(f"source{i}.__repr__()", repr(source))
+    for j, span in enumerate(result.spans):
+        assert span.style is layer
+        actual = f"guides{i}.spans[{j}].resolve_style(c)"
+        if layer.link:
+            lines.append(f"    assert {actual}.link_id() == layer{i}.link_id()")
+        lines.append(f"    assert {actual}.__eq__(layer{i})")
+end()
+
+group("resolved append and styled strings distinguish empty and sanitized text")
+action = Style(bold=True, link="url", meta={"id": "7"})
+lines.extend(
+    [
+        "    let fields: Map<str,str> = Map.new()",
+        '    fields.insert("id","7")',
+        '    let action = rich.style.Style.new(bold: .Some(true),link: "url",meta: .Some(fields))',
+    ]
+)
+for i, content in enumerate(["", "\x07", "Ａ\x07🎨", "é"]):
+    target = Text("x")
+    target.append(content, action)
+    styled = Text.styled(content, action, justify="right", overflow="fold")
+    lines.extend(
+        [
+            f'    let target{i} = rich.text.Text.new("x")',
+            f'    let _ = target{i}.append({q(content)},"",.Some(action.clone()))?',
+            f'    let styled{i} = rich.text.Text.styled({q(content)},"","right","fold",.Some(action.clone()))',
+        ]
+    )
+    eq(f"target{i}.__repr__()", repr(target))
+    eq(f"styled{i}.__repr__()", repr(styled))
+    eq(f"styled{i}.justify", styled.justify)
+    eq(f"styled{i}.overflow", styled.overflow)
+for i, content in enumerate(["", "x"]):
+    target = Text("a")
+    error = ""
+    try:
+        target.append(Text(content), Style.null())
+    except ValueError as exc:
+        error = str(exc)
+    lines.extend(
+        [
+            f'    let receiver{i} = rich.text.Text.new("a")',
+            f'    let reason{i} = try {{ let _ = receiver{i}.append(rich.text.Text.new({q(content)}),"",.Some(rich.style.Style.null()))?; "" }} catch {{',
+            "        rich.text.TextValueError { message } => message.clone(),",
+            "    }",
+        ]
+    )
+    eq(f"reason{i}", error)
+    eq(f"receiver{i}.__repr__()", repr(target))
+end()
+
 group("indent guides preserve signed sizes, metadata and explicit tab stops")
 for i, (plain, size, tabs) in enumerate(
     [

@@ -5528,6 +5528,168 @@ test "reference indent guides replace blank lines and use scalar offsets" {
     assert zero
 }
 
+test "reference syntax guide backgrounds override comment backgrounds" {
+    let c = rich.console.Console.new(width: 14,color_system: "truecolor",force_terminal: .Some(true))
+    let code0 = rich.syntax.Syntax.new("    a","python",theme: "native",indent_guides: true,background_color: "blue",line_numbers: false)
+    let rendered0 = c.render(code0)?
+    let seen0 = false
+    for run in rendered0 {
+        if run.text.contains("│") {
+            seen0 = true
+            assert run.text == "│   "
+            assert run.resolve_style(c).__str__() == "not bold dim italic not underline #ababab on blue"
+        }
+    }
+    assert seen0
+    let code1 = rich.syntax.Syntax.new("    a","python",theme: "native",indent_guides: true,background_color: "blue",line_numbers: true)
+    let rendered1 = c.render(code1)?
+    let seen1 = false
+    for run in rendered1 {
+        if run.text.contains("│") {
+            seen1 = true
+            assert run.text == "│   "
+            assert run.resolve_style(c).__str__() == "not bold dim not italic not underline #ababab on blue"
+        }
+    }
+    assert seen1
+    let code2 = rich.syntax.Syntax.new("    a","python",theme: "monokai",indent_guides: true,background_color: "blue",line_numbers: false)
+    let rendered2 = c.render(code2)?
+    let seen2 = false
+    for run in rendered2 {
+        if run.text.contains("│") {
+            seen2 = true
+            assert run.text == "│   "
+            assert run.resolve_style(c).__str__() == "not bold dim not italic not underline #959077 on blue"
+        }
+    }
+    assert seen2
+    let code3 = rich.syntax.Syntax.new("    a","python",theme: "monokai",indent_guides: true,background_color: "blue",line_numbers: true)
+    let rendered3 = c.render(code3)?
+    let seen3 = false
+    for run in rendered3 {
+        if run.text.contains("│") {
+            seen3 = true
+            assert run.text == "│   "
+            assert run.resolve_style(c).__str__() == "not bold dim not italic not underline #959077 on blue"
+        }
+    }
+    assert seen3
+    let code4 = rich.syntax.Syntax.new("    a","python",theme: "ansi_dark",indent_guides: true,background_color: "blue",line_numbers: false)
+    let rendered4 = c.render(code4)?
+    let seen4 = false
+    for run in rendered4 {
+        if run.text.contains("│") {
+            seen4 = true
+            assert run.text == "│   "
+            assert run.resolve_style(c).__str__() == "dim on blue"
+        }
+    }
+    assert seen4
+    let code5 = rich.syntax.Syntax.new("    a","python",theme: "ansi_dark",indent_guides: true,background_color: "blue",line_numbers: true)
+    let rendered5 = c.render(code5)?
+    let seen5 = false
+    for run in rendered5 {
+        if run.text.contains("│") {
+            seen5 = true
+            assert run.text == "│   "
+            assert run.resolve_style(c).__str__() == "dim not italic on blue"
+        }
+    }
+    assert seen5
+}
+
+test "reference resolved styles retain metadata and link identity in indentation guides" {
+    let fields: Map<str,str> = Map.new()
+    fields.insert("id","7")
+    let c = rich.console.Console.new()
+    let layer0 = rich.style.Style.null()
+    let source0 = rich.text.Text.new("  a\n\n    b\n")
+    let guides0 = source0.with_indent_guides(.Some(2),"│","",.Some(layer0.clone()))?
+    assert guides0.__repr__() == "<text '│ a\\n│ │ \\n│ │ b\\n' [] ''>"
+    assert guides0.markup() == "│ a\n│ │ \n│ │ b\n"
+    assert source0.__repr__() == "<text '  a\\n\\n    b\\n' [] ''>"
+    let layer1 = rich.style.Style.from_meta(fields)
+    let source1 = rich.text.Text.new("  a\n\n    b\n")
+    let guides1 = source1.with_indent_guides(.Some(2),"│","",.Some(layer1.clone()))?
+    assert guides1.__repr__() == "<text '│ a\\n│ │ \\n│ │ b\\n' [Span(0, 2, Style(meta={'id': '7'})), Span(4, 8, Style(meta={'id': '7'})), Span(9, 13, Style(meta={'id': '7'})), Span(15, 15, Style(meta={'id': '7'}))] ''>"
+    assert guides1.markup() == "[none]│ [/none]a\n[none]│ │ [/none]\n[none]│ │ [/none]b\n[none][/none]"
+    assert source1.__repr__() == "<text '  a\\n\\n    b\\n' [] ''>"
+    assert guides1.spans[0].resolve_style(c).__eq__(layer1)
+    assert guides1.spans[1].resolve_style(c).__eq__(layer1)
+    assert guides1.spans[2].resolve_style(c).__eq__(layer1)
+    assert guides1.spans[3].resolve_style(c).__eq__(layer1)
+    let layer2 = rich.style.Style.new(bold: .Some(true),link: "url",meta: .Some(fields))
+    let source2 = rich.text.Text.new("  a\n\n    b\n")
+    let guides2 = source2.with_indent_guides(.Some(2),"│","",.Some(layer2.clone()))?
+    assert guides2.__repr__() == "<text '│ a\\n│ │ \\n│ │ b\\n' [Span(0, 2, Style(bold=True, link='url', meta={'id': '7'})), Span(4, 8, Style(bold=True, link='url', meta={'id': '7'})), Span(9, 13, Style(bold=True, link='url', meta={'id': '7'})), Span(15, 15, Style(bold=True, link='url', meta={'id': '7'}))] ''>"
+    assert guides2.markup() == "[bold link url]│ [/bold link url]a\n[bold link url]│ │ [/bold link url]\n[bold link url]│ │ [/bold link url]b\n[bold link url][/bold link url]"
+    assert source2.__repr__() == "<text '  a\\n\\n    b\\n' [] ''>"
+    assert guides2.spans[0].resolve_style(c).link_id() == layer2.link_id()
+    assert guides2.spans[0].resolve_style(c).__eq__(layer2)
+    assert guides2.spans[1].resolve_style(c).link_id() == layer2.link_id()
+    assert guides2.spans[1].resolve_style(c).__eq__(layer2)
+    assert guides2.spans[2].resolve_style(c).link_id() == layer2.link_id()
+    assert guides2.spans[2].resolve_style(c).__eq__(layer2)
+    assert guides2.spans[3].resolve_style(c).link_id() == layer2.link_id()
+    assert guides2.spans[3].resolve_style(c).__eq__(layer2)
+    let layer3 = rich.style.Style.parse("red")?
+    let source3 = rich.text.Text.new("  a\n\n    b\n")
+    let guides3 = source3.with_indent_guides(.Some(2),"│","",.Some(layer3.clone()))?
+    assert guides3.__repr__() == "<text '│ a\\n│ │ \\n│ │ b\\n' [Span(0, 2, Style(color=Color('red', ColorType.STANDARD, number=1))), Span(4, 8, Style(color=Color('red', ColorType.STANDARD, number=1))), Span(9, 13, Style(color=Color('red', ColorType.STANDARD, number=1))), Span(15, 15, Style(color=Color('red', ColorType.STANDARD, number=1)))] ''>"
+    assert guides3.markup() == "[red]│ [/red]a\n[red]│ │ [/red]\n[red]│ │ [/red]b\n[red][/red]"
+    assert source3.__repr__() == "<text '  a\\n\\n    b\\n' [] ''>"
+    assert guides3.spans[0].resolve_style(c).__eq__(layer3)
+    assert guides3.spans[1].resolve_style(c).__eq__(layer3)
+    assert guides3.spans[2].resolve_style(c).__eq__(layer3)
+    assert guides3.spans[3].resolve_style(c).__eq__(layer3)
+}
+
+test "reference resolved append and styled strings distinguish empty and sanitized text" {
+    let fields: Map<str,str> = Map.new()
+    fields.insert("id","7")
+    let action = rich.style.Style.new(bold: .Some(true),link: "url",meta: .Some(fields))
+    let target0 = rich.text.Text.new("x")
+    let _ = target0.append("","",.Some(action.clone()))?
+    let styled0 = rich.text.Text.styled("","","right","fold",.Some(action.clone()))
+    assert target0.__repr__() == "<text 'x' [] ''>"
+    assert styled0.__repr__() == "<text '' [] ''>"
+    assert styled0.justify == "right"
+    assert styled0.overflow == "fold"
+    let target1 = rich.text.Text.new("x")
+    let _ = target1.append("\x07","",.Some(action.clone()))?
+    let styled1 = rich.text.Text.styled("\x07","","right","fold",.Some(action.clone()))
+    assert target1.__repr__() == "<text 'x' [Span(1, 1, Style(bold=True, link='url', meta={'id': '7'}))] ''>"
+    assert styled1.__repr__() == "<text '' [] ''>"
+    assert styled1.justify == "right"
+    assert styled1.overflow == "fold"
+    let target2 = rich.text.Text.new("x")
+    let _ = target2.append("Ａ\x07🎨","",.Some(action.clone()))?
+    let styled2 = rich.text.Text.styled("Ａ\x07🎨","","right","fold",.Some(action.clone()))
+    assert target2.__repr__() == "<text 'xＡ🎨' [Span(1, 3, Style(bold=True, link='url', meta={'id': '7'}))] ''>"
+    assert styled2.__repr__() == "<text 'Ａ🎨' [Span(0, 2, Style(bold=True, link='url', meta={'id': '7'}))] ''>"
+    assert styled2.justify == "right"
+    assert styled2.overflow == "fold"
+    let target3 = rich.text.Text.new("x")
+    let _ = target3.append("é","",.Some(action.clone()))?
+    let styled3 = rich.text.Text.styled("é","","right","fold",.Some(action.clone()))
+    assert target3.__repr__() == "<text 'xé' [Span(1, 3, Style(bold=True, link='url', meta={'id': '7'}))] ''>"
+    assert styled3.__repr__() == "<text 'é' [Span(0, 2, Style(bold=True, link='url', meta={'id': '7'}))] ''>"
+    assert styled3.justify == "right"
+    assert styled3.overflow == "fold"
+    let receiver0 = rich.text.Text.new("a")
+    let reason0 = try { let _ = receiver0.append(rich.text.Text.new(""),"",.Some(rich.style.Style.null()))?; "" } catch {
+        rich.text.TextValueError { message } => message.clone(),
+    }
+    assert reason0 == ""
+    assert receiver0.__repr__() == "<text 'a' [] ''>"
+    let receiver1 = rich.text.Text.new("a")
+    let reason1 = try { let _ = receiver1.append(rich.text.Text.new("x"),"",.Some(rich.style.Style.null()))?; "" } catch {
+        rich.text.TextValueError { message } => message.clone(),
+    }
+    assert reason1 == "style must not be set when appending Text instance"
+    assert receiver1.__repr__() == "<text 'a' [] ''>"
+}
+
 test "reference indent guides preserve signed sizes, metadata and explicit tab stops" {
     let input0 = rich.text.Text.new("    x\n\n  y","blue","","",.None,"!")
     input0.stylize("red",0,.Some(2))?

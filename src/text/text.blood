@@ -162,7 +162,7 @@ test "style objects preserve metadata, explicit negation and precedence" {
 }
 
 pub trait TextPart {
-    fn append_part(value: Self, mut target: Text, style: str) fails { TextValueError }
+    fn append_part(value: Self, mut target: Text, style: str, resolved_style: Option<rich.style.Style>) fails { TextValueError }
 }
 
 // A NUL is outside the style grammar. Distinguish omission from an explicit
@@ -179,7 +179,7 @@ pub fn Text._append_str(mut t: Text, text: str, style: str = "") -> view Text fr
     t
 }
 impl TextPart for str {
-    fn append_part(text: Self, mut t: Text, style: str) fails { TextValueError } {
+    fn append_part(text: Self, mut t: Text, style: str, resolved_style: Option<rich.style.Style>) fails { TextValueError } {
         if text.is_empty() { return }
         if t._length_adjustment < 0 && t.__len__() < 0 {
             // Rich appends the sanitized string before consulting len(self).
@@ -188,20 +188,23 @@ impl TextPart for str {
             t.plain.push(clean)
             fail TextValueError {}
         }
-        if style == OMITTED_STYLE { let _ = t._append_str(text) }
+        if resolved_style is .Some(layer) {
+            let start = t.__len__()
+            let _ = _append_token(mut t,text,layer,start)
+        } else if style == OMITTED_STYLE { let _ = t._append_str(text) }
         else { let _ = t._append_str(text,style) }
     }
 }
 impl TextPart for Text {
-    fn append_part(value: Self, mut target: Text, style: str) fails { TextValueError } {
+    fn append_part(value: Self, mut target: Text, style: str, resolved_style: Option<rich.style.Style>) fails { TextValueError } {
         check_length(value)?
         if !value.__bool__() { return }
-        if style != OMITTED_STYLE { fail TextValueError { message: "style must not be set when appending Text instance" } }
+        if style != OMITTED_STYLE || resolved_style.is_some() { fail TextValueError { message: "style must not be set when appending Text instance" } }
         let _ = target._append_text(value)
     }
 }
-pub fn Text.append<P: TextPart>(mut t: Text, text: P, style: str = OMITTED_STYLE) -> view Text from { t } fails { TextValueError } {
-    text.append_part(mut t,style)?
+pub fn Text.append<P: TextPart>(mut t: Text, text: P, style: str = OMITTED_STYLE, resolved_style: Option<rich.style.Style> = .None) -> view Text from { t } fails { TextValueError } {
+    text.append_part(mut t,style,resolved_style)?
     t
 }
 
@@ -378,9 +381,10 @@ test "Text offsets count codepoints while alignment counts terminal cells" {
 pub const DEFAULT_JUSTIFY: str = "default"
 pub const DEFAULT_OVERFLOW: str = "fold"
 
-pub fn Text.styled(text: str, style: str = "", justify: str = "", overflow: str = "") -> Text {
+pub fn Text.styled(text: str, style: str = "", justify: str = "", overflow: str = "", resolved_style: Option<rich.style.Style> = .None) -> Text {
     let t = Text.new(text,"",justify,overflow)
-    t._stylize(style,0,.None)
+    if resolved_style is .Some(layer) { t._stylize(layer) }
+    else { t._stylize(style) }
     t
 }
 
@@ -570,7 +574,22 @@ pub fn Text.detect_indentation(t: Text) -> u64 {
 
 @derive(Copy)
 pub struct ZeroDivisionError {}
-pub fn Text.with_indent_guides(t: Text, indent_size: Option<i64> = .None, character: str = "│", style: str = "dim green") -> Text fails { ZeroDivisionError, NotFound } {
+pub fn Text.with_indent_guides(t: Text, indent_size: Option<i64> = .None, character: str = "│", style: str = "dim green", resolved_style: Option<rich.style.Style> = .None) -> Text fails { ZeroDivisionError, NotFound } {
+    if resolved_style is .Some(layer) { return guide_lines(t,indent_size,character,layer)? }
+    guide_lines(t,indent_size,character,style)?
+}
+
+// Rich creates blank rows with a base style. Joining the rows emits that
+// style even for an empty row, where stylize would skip the zero-length span.
+priv fn guide_blank<S: SpanStyle>(indent: str, style: S) -> Text {
+    let row = Text.new(indent)
+    let layer = style.styled_span(0,row.len())
+    let .Some(span) = move layer else { return row }
+    row.spans.push(move span)
+    row
+}
+
+priv fn guide_lines<S: SpanStyle>(t: Text, indent_size: Option<i64>, character: str, style: S) -> Text fails { ZeroDivisionError, NotFound } {
     let size = indent_size ?? t.detect_indentation().to_i64()
     let divided = if t.plain.contains("\t") {
         let expanded = t.duplicate()
@@ -599,7 +618,7 @@ pub fn Text.with_indent_guides(t: Text, indent_size: Option<i64> = .None, charac
             }
             indent.push(std.text.repeat(" ",n%width))
         }
-        for j in (i-pending)..i { lines.lines[j] = Text.new(indent,style) }
+        for j in (i-pending)..i { lines.lines[j] = guide_blank(indent,style) }
         pending = 0
         if indent.is_empty() { continue }
         let length = std.text.char_count(indent)
@@ -612,12 +631,12 @@ pub fn Text.with_indent_guides(t: Text, indent_size: Option<i64> = .None, charac
         lines.lines[i]._stylize(style,0,.Some(length.to_i64()))
     }
     let count = lines.len()
-    for j in (count-pending)..count { lines.lines[j] = Text.new("",style) }
+    for j in (count-pending)..count { lines.lines[j] = guide_blank("",style) }
     t.blank_copy("\n")._join(lines.lines)
 }
 
-pub fn Text._render_guides(t: Text, size: i64, style: str) -> Text fails { rich.errors.NotRenderableError } {
-    try { t.with_indent_guides(.Some(size),"│",style)? } catch {
+pub fn Text._render_guides<S: SpanStyle>(t: Text, size: i64, style: S) -> Text fails { rich.errors.NotRenderableError } {
+    try { guide_lines(t,.Some(size),"│",style)? } catch {
         ZeroDivisionError { .. } => fail rich.errors.NotRenderableError { message: "division by zero" },
         NotFound { .. } => fail rich.errors.NotRenderableError { message: "list index out of range" },
     }

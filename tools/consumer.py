@@ -48,6 +48,10 @@ console.print(edited)
 active = Style(bold=True, link="url", meta={"event": "open"})
 console.print(Text.assemble(("Ａ", active), ("B", Style.null())))
 console.print(Text.assemble("start ", edited, ("!", active)))
+label = Text.styled("run", active)
+label.append(" task", active)
+console.print(label)
+console.print(Text("  build\n\n    test\n").with_indent_guides(2, style=active))
 try:
     edited.append(Text("rejected"), style="")
 except ValueError as exc:
@@ -369,8 +373,16 @@ pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.text.ZeroDivision
     assert typed_text.spans.len() == 1
     assert typed_text.spans[0].resolve_style(console).link_id() == action.link_id()
     console.print(typed_text)?
-    let mixed: Vec<rich.text.Part> = [.Plain("start "),.Rich(edited.clone()),.Resolved("!",action)]
+    let mixed: Vec<rich.text.Part> = [.Plain("start "),.Rich(edited.clone()),.Resolved("!",action.clone())]
     console.print(rich.text.Text.assemble(mixed)?)?
+    let label = rich.text.Text.styled("run","","","",.Some(action.clone()))
+    let _ = label.append(" task","",.Some(action.clone()))?
+    assert label.spans[0].resolve_style(console).link_id() == action.link_id()
+    assert label.spans[1].resolve_style(console).meta.lookup("event") == .Some("open")
+    console.print(label)?
+    let guided = rich.text.Text.new("  build\\n\\n    test\\n").with_indent_guides(.Some(2),"│","",.Some(action.clone()))?
+    assert guided.spans[1].resolve_style(console).link_id() == action.link_id()
+    console.print(guided)?
     let error = try { let _ = edited.append(rich.text.Text.new("rejected"),"")?; "" } catch {
         rich.text.TextValueError { message } => message.clone(),
     }

@@ -58,7 +58,7 @@
 - Progress bar comparisons cover fractional cells, zero totals, fixed pulse frames and missing styles across standard, 256-color, truecolor and Windows palettes.
 - Text assembly comparisons cover mixed strings, styled pairs, nested text, resolved links, metadata and offsets after cropping. Markup comparisons check span ordering and escaping at boundaries inside and outside the visible text.
 - Text editing comparisons check signed cropping, padding, ellipses, span boundaries and stored lengths before and after subsequent edits. They cover combining characters, fullwidth letters, emoji sequences and stripped control characters.
-- Indentation checks cover signed guide sizes, blank lines, tab defaults, out-of-range spans, Pretty and Syntax failures, and the distinct treatment of zero during direct expansion and console rendering.
+- Indentation checks cover resolved style identity and metadata on blank and nonblank rows, signed guide sizes, tab defaults, out-of-range spans, Pretty and Syntax failures, and the distinct treatment of zero during direct expansion and console rendering.
 - Text partition tests compare scalar slices, descending and repeated cuts, multicharacter separators, trailing blanks, invalid span endpoints and fitting cropped text to signed widths.
 - Line container comparisons cover integer indexing, bounded and reverse slices, extreme steps, insertion, deletion, reverse replacement and failed assignments. Rendering tests compare individual segment boundaries and captured output for custom line endings, empty rows and adjacent equal styles.
 - Segment representation tests check style objects and terminal control tuples against Python, including enum names, values, numeric parameters and window titles.

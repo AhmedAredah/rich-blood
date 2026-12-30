@@ -2,12 +2,12 @@
 
 This comparison includes inherited Rich callables. It maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. An omitted-default prompt overload requires an optional default in Blood and the same remaining parameter names in order. For positional __call__ arguments, supply .None before an explicit stream. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.
 
-- Different count — 19
+- Different count — 22
 - Field access — 30
 - No function — 4
 - Overload covered by optional default — 5
 - Positional default before stream — 5
-- Same names — 730
+- Same names — 727
 - Same names with labeled options — 64
 
 | Callable | Python parameters | Blood parameters | Review |
@@ -129,10 +129,13 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.table.Table.padding` | `padding` | — | Field access |
 | `rich.table.Table.add_column` | `header`, `footer`, `header_style`, `highlight`, `footer_style`, `style`, `justify`, `vertical`, `overflow`, `width`, `min_width`, `max_width`, `ratio`, `no_wrap` | `header`, `footer`, `header_style`, `highlight`, `footer_style`, `style`, `justify`, `vertical`, `overflow`, `width`, `min_width`, `max_width`, `ratio`, `no_wrap`, `styled_header`, `styled_footer` | Different count |
 | `rich.table.Table.add_row` | `renderables`, `style`, `end_section` | `renderables`, `style`, `end_section` | Same names with labeled options |
+| `rich.text.Text.styled` | `text`, `style`, `justify`, `overflow` | `text`, `style`, `justify`, `overflow`, `resolved_style` | Different count |
 | `rich.text.Text.plain` | — | — | Field access |
 | `rich.text.Text.spans` | — | — | Field access |
 | `rich.text.Text.spans` | `spans` | — | Field access |
 | `rich.text.Text.copy` | — | — | No function |
+| `rich.text.Text.append` | `text`, `style` | `text`, `style`, `resolved_style` | Different count |
+| `rich.text.Text.with_indent_guides` | `indent_size`, `character`, `style` | `indent_size`, `character`, `style`, `resolved_style` | Different count |
 | `rich.traceback.install` | `console`, `width`, `code_width`, `extra_lines`, `theme`, `word_wrap`, `show_locals`, `locals_max_length`, `locals_max_string`, `locals_max_depth`, `locals_hide_dunder`, `locals_hide_sunder`, `locals_overflow`, `indent_guides`, `suppress`, `max_frames` | `console`, `width`, `code_width`, `extra_lines`, `theme`, `word_wrap`, `show_locals`, `locals_max_length`, `locals_max_string`, `locals_max_depth`, `locals_hide_dunder`, `locals_hide_sunder`, `locals_overflow`, `indent_guides`, `suppress`, `max_frames` | Same names with labeled options |
 | `rich.traceback.Traceback.__init__` | `trace`, `width`, `code_width`, `extra_lines`, `theme`, `word_wrap`, `show_locals`, `locals_max_length`, `locals_max_string`, `locals_max_depth`, `locals_hide_dunder`, `locals_hide_sunder`, `locals_overlow`, `indent_guides`, `suppress`, `max_frames` | `trace`, `width`, `code_width`, `extra_lines`, `theme`, `word_wrap`, `show_locals`, `locals_max_length`, `locals_max_string`, `locals_max_depth`, `locals_hide_dunder`, `locals_hide_sunder`, `locals_overlow`, `indent_guides`, `suppress`, `max_frames` | Same names with labeled options |
 | `rich.traceback.Traceback.from_exception` | `exc_type`, `exc_value`, `traceback`, `width`, `code_width`, `extra_lines`, `theme`, `word_wrap`, `show_locals`, `locals_max_length`, `locals_max_string`, `locals_max_depth`, `locals_hide_dunder`, `locals_hide_sunder`, `locals_overflow`, `indent_guides`, `suppress`, `max_frames` | `exc_type`, `exc_value`, `traceback`, `width`, `code_width`, `extra_lines`, `theme`, `word_wrap`, `show_locals`, `locals_max_length`, `locals_max_string`, `locals_max_depth`, `locals_hide_dunder`, `locals_hide_sunder`, `locals_overflow`, `indent_guides`, `suppress`, `max_frames` | Same names with labeled options |

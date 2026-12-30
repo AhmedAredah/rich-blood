@@ -388,11 +388,15 @@ impl rich.console.ConsoleRenderable for Syntax {
             if first < stop { for i in first..stop { selected.push(lines.lines[i].clone()) } }
             lines.lines = move selected
         }
+        let base = rich.style.Style.parse(text.style) ?? rich.style.Style.null()
         if value.indent_guides && !options.ascii_only() && !past_end {
             let comment = theme.get_style_for_token(.Comment)
             let upright = if value.line_numbers || value.word_wrap || value.line_range is .Some(_) { " not italic" } else { "" }
             let selected = rich.text.Text.new("\n")._join(lines.lines)
-            let guided = selected._render_guides(value.tab_size,"$comment dim$upright")?
+            let ink = rich.style.Style.parse("$comment dim$upright") ?? rich.style.Style.new(dim: .Some(true))
+            let guide_style = base.__add__(ink)
+            if !value.background_color.is_empty() { rich.style._overlay(mut guide_style,base) }
+            let guided = selected._render_guides(value.tab_size,guide_style)?
             lines = rich._wrap.split_text(guided,"\n",allow_blank: true)
         }
         let inks = if value.line_numbers { gutter_styles(theme,console,text.style) } else { ("","") }
@@ -406,7 +410,6 @@ impl rich.console.ConsoleRenderable for Syntax {
         let visible_width = std.num.min(width,available)
         let padded = pad.0+pad.1+pad.2+pad.3 > 0
         let soft = uncropped && !padded && options.overflow == "ignore"
-        let base = rich.style.Style.parse(text.style) ?? rich.style.Style.null()
         let fill = !base.transparent_background()
         let result: Vec<rich.text.Text> = []
         let blank = rich.text.Text.new(std.text.repeat(" ",options.max_width),text.style)
