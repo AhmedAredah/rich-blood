@@ -3,11 +3,11 @@
 This comparison includes inherited Rich callables. It maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. An omitted-default prompt overload requires an optional default in Blood and the same remaining parameter names in order. For positional __call__ arguments, supply .None before an explicit stream. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.
 
 - Different count — 19
-- Field access — 31
+- Field access — 30
 - No function — 4
 - Overload covered by optional default — 5
 - Positional default before stream — 5
-- Same names — 729
+- Same names — 730
 - Same names with labeled options — 64
 
 | Callable | Python parameters | Blood parameters | Review |
@@ -47,7 +47,6 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.json.JSON.from_data` | `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | Same names with labeled options |
 | `rich.layout.Layout.__init__` | `renderable`, `name`, `size`, `minimum_size`, `ratio`, `visible` | `renderable`, `name`, `size`, `minimum_size`, `ratio`, `visible` | Same names with labeled options |
 | `rich.layout.Layout.renderable` | — | — | Field access |
-| `rich.layout.Layout.children` | — | — | Field access |
 | `rich.layout.Layout.map` | — | — | Field access |
 | `rich.live.Live.__init__` | `renderable`, `console`, `screen`, `auto_refresh`, `refresh_per_second`, `transient`, `redirect_stdout`, `redirect_stderr`, `vertical_overflow`, `get_renderable` | `renderable`, `console`, `screen`, `auto_refresh`, `refresh_per_second`, `transient`, `redirect_stdout`, `redirect_stderr`, `vertical_overflow`, `get_renderable` | Same names with labeled options |
 | `rich.live.Live.is_started` | — | — | Field access |

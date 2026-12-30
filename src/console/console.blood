@@ -87,6 +87,7 @@ pub struct Console {
     pub quiet: bool = false
     pub no_color: bool = false
     priv themes: rich.theme.ThemeStack = rich.theme.ThemeStack._builtin()
+    priv layout_frames: Vec<rich.layout.RenderMap> = []
     priv last_log_time: Option<str> = .None
     priv capture_depth: u64 = 0
     priv recorded_segments: Vec<rich.segment.Segment> = []
@@ -568,7 +569,7 @@ priv fn crop_output(c: Console, mut text: rich.text.Text, width: u64) {
     }
 }
 
-priv fn print_content<T: ConsoleRenderable>(objects: T, c: Console, options: ConsoleOptions, align: bool) -> Option<rich.text.Text> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+priv fn print_content<T: ConsoleRenderable>(objects: T, mut c: Console, options: ConsoleOptions, align: bool) -> Option<PrintFrame> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if options.max_width == 0 {
         if objects.render_kind() is .String { let _ = objects.__rich_measure__(c,options)? }
         if objects.is_sequence() || !objects.conversion_type().is_empty() { let _ = objects.__rich_console__(c,options.update_width(1))? }
@@ -577,9 +578,22 @@ priv fn print_content<T: ConsoleRenderable>(objects: T, c: Console, options: Con
     if align && !(objects.render_kind() is .Fallback) {
         let width = c.measure(objects,.Some(options.clone()))?.maximum.to_u64()
         if width == 0 { return .None }
-        return .Some(objects.__rich_console__(c,options.update_width(width).reset_height())?)
+        return .Some(objects.print_frame(mut c,options.update_width(width).reset_height())?)
     }
-    .Some(objects.__rich_console__(c,options)?)
+    .Some(objects.print_frame(mut c,options)?)
+}
+
+// Python splitlines treats a terminal separator as part of the current line.
+priv fn multiline_output(value: str) -> bool {
+    let separator = false
+    let cr = false
+    for cp in value.chars() {
+        if cr && cp == 10 { cr = false; continue }
+        if separator { return true }
+        cr = cp == 13
+        separator = (cp >= 10 && cp <= 13) || (cp >= 28 && cp <= 30) || cp == 133 || cp == 8232 || cp == 8233
+    }
+    false
 }
 
 priv fn print_control_segments(mut c: Console, segments: Vec<rich.segment.Segment>, options: ConsoleOptions, crop: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
@@ -635,18 +649,11 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
     let previous_time = c.animation_time
     defer { c.animation_time = previous_time }
     if options.max_width > 0 { objects.prepare_frame(mut c) }
-    if objects.has_controls() {
-        let segments = if align {
-            let width = c.measure(objects,.Some(options.clone()))?.maximum.to_u64()
-            let child = options.update_width(width).reset_height()
-            let parts = c.render(objects,.Some(move child))?
-            rich.align.align_segments(c,parts,options,config.justify,rich.align.AlignOptions {})?
-        } else { objects.render_segments(c,options)? }
-        if outer.__bool__() { rich.segment._apply_resolved(c,mut segments,outer,rich.style.Style.null()) }
-        print_control_segments(mut c,segments,options,config.crop && !soft_wrap)?
-        return
-    }
-    let output_text = if config.emoji.is_some() || config.markup.is_some() || config.highlight.is_some() {
+    // Control groups receive print options through their child renderers.
+    // Keep the console defaults intact for nested strings.
+    let output_frame = if objects.has_controls() {
+        print_content(objects,mut c,options,align)?
+    } else if config.emoji.is_some() || config.markup.is_some() || config.highlight.is_some() {
         let emoji = c.emoji
         let markup = c.markup
         let highlight = c.highlight
@@ -658,9 +665,23 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
         c.emoji = config.emoji ?? emoji
         c.markup = config.markup ?? markup
         c.highlight = config.highlight ?? highlight
-        print_content(objects,c,options,align)?
-    } else { print_content(objects,c,options,align)? }
-    let rendered = match move output_text { .None => return, .Some(text) => move text }
+        print_content(objects,mut c,options,align)?
+    } else { print_content(objects,mut c,options,align)? }
+    let frame = match move output_frame { .None => return, .Some(item) => move item }
+    let rendered = match move frame {
+        .Text(text) => move text
+        .Controls(parts) => {
+            let segments = if align { rich.align.align_segments(c,parts,options,config.justify,rich.align.AlignOptions {})? } else { move parts }
+            if outer.__bool__() { rich.segment._apply_resolved(c,mut segments,outer,rich.style.Style.null()) }
+            if config.new_line_start {
+                let output = ""
+                for part in segments { output.push(part.text) }
+                if multiline_output(output) { c.line(1)? }
+            }
+            print_control_segments(mut c,segments,options,config.crop && !soft_wrap)?
+            return
+        }
+    }
     if objects.uses_print_end() { rendered.end = config.end.clone() }
     if align {
         let aligned = rich.align.align_segments(c,layout_segments(c,rendered,rendered.end)?,options,config.justify,rich.align.AlignOptions {})?
@@ -674,8 +695,7 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
     }
     if config.new_line_start {
         let output = "${rendered.plain}${rendered.end}"
-        let body = output.strip_suffix("\n") ?? output.clone()
-        if body.contains("\n") { c.line(1)? }
+        if multiline_output(output) { c.line(1)? }
     }
     if config.crop && !soft_wrap { crop_output(c,mut rendered,c.width) }
     if c.hooks.is_empty() { print_layout(mut c,rendered)?; return }
@@ -798,6 +818,7 @@ pub struct ConsoleSnapshot {
     priv emoji_variant: str
     priv log_time: bool
     priv log_path: bool
+    priv layout_frames: Vec<rich.layout.RenderMap>
     priv last_log_time: Option<str>
     priv log_time_format: str
     priv safe_box: bool
@@ -841,6 +862,7 @@ pub fn Console.snapshot(c: Console) -> ConsoleSnapshot {
         emoji_variant: c.settings.emoji_variant.clone(),
         log_time: c.settings.log_time,
         log_path: c.settings.log_path,
+        layout_frames: c.layout_frames.clone(),
         last_log_time: c.last_log_time.clone(),
         log_time_format: c.settings.log_time_format.clone(),
         safe_box: c.safe_box,
@@ -884,6 +906,7 @@ pub fn ConsoleSnapshot.restore(state: ConsoleSnapshot) -> Console {
     c.settings.emoji_variant = state.emoji_variant.clone()
     c.settings.log_time = state.log_time
     c.settings.log_path = state.log_path
+    c.layout_frames = state.layout_frames.clone()
     c.last_log_time = state.last_log_time.clone()
     c.settings.log_time_format = state.log_time_format.clone()
     c.safe_box = state.safe_box
@@ -1057,4 +1080,16 @@ test "environment dimensions accept decimal digits without a sign" {
     env.insert("JUPYTER_COLUMNS","90")
     let notebook = Console.new(_environ: env.clone(),force_jupyter: true,legacy_windows: true)
     assert notebook.width == 89
+}
+
+test "new line start counts embedded and unterminated lines with controls" {
+    provide { std.sys.Stdio.Capture } {
+        let c = Console.new(width: 8,force_terminal: .Some(true))
+        let cursor = rich.control.Control.move_to(2,1)
+        let items = rich.segment.Segments.new([cursor.segment(),rich.segment.Segment.new("a\nb")])
+        c.begin_capture()
+        c.print(items,new_line_start: true)?
+        assert c.end_capture() == "\n\x1b[2;3Ha\nb"
+        assert !multiline_output("only\r\n") && multiline_output("one\r\ntwo")
+    }
 }

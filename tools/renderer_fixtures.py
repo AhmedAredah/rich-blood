@@ -847,6 +847,55 @@ for application_mode in (False, True):
 
 from rich.layout import Layout
 
+console = Console(
+    file=io.StringIO(),
+    width=8,
+    height=2,
+    force_terminal=True,
+    highlight=False,
+    color_system="standard",
+    _environ={},
+)
+layout = Layout()
+layout.split_row(Layout("A", name="a"), Layout("B", name="b"))
+parts = list(console.render(layout))
+with console.capture():
+    console.print(layout)
+with console.screen(), console.capture() as capture:
+    layout["a"].visible = False
+    layout.refresh_screen(console, "a")
+    layout["a"].split_row("X", "Y")
+    layout.refresh_screen(console, "a")
+lines.extend(
+    [
+        "",
+        'test "reference layout segments and refresh of a hidden subtree" {',
+        "    provide { std.sys.Stdio.Capture } {",
+        '        let c = rich.console.Console.new(width: 8,height: 2,force_terminal: .Some(true),highlight: false,color_system: "standard")',
+        "        let root = rich.layout.Layout.new()",
+        '        root.split_row([rich.layout.Layout.new("A",name: "a"),rich.layout.Layout.new("B",name: "b")])',
+        "        let parts = c.render(root)?",
+        f"        assert parts.len() == {len(parts)}",
+        *[
+            f"        assert parts[{i}].text == {quote(part.text)}"
+            for i, part in enumerate(parts)
+        ],
+        "        c.print(root)?",
+        "        assert root.displayed_map(c).entries.len() == 2",
+        "        assert c.set_alt_screen(true)?",
+        "        c.begin_capture()",
+        '        assert root.with_named("a",{ mut child: rich.layout.Layout => child.visible = false })',
+        f"        assert root.children().len() == {len(layout.children)}",
+        f"        assert root.children()[0].name == {quote(layout.children[0].name)}",
+        '        root.refresh_screen(mut c,"a")?',
+        '        assert root.with_named("a",{ mut child: rich.layout.Layout => child.split_row(["X","Y"]) })',
+        '        root.refresh_screen(mut c,"a")?',
+        f"        assert c.end_capture() == {quote(capture.get())}",
+        "    }",
+        "}",
+    ]
+)
+
 console = Console(width=20, height=2, color_system=None)
 layout = Layout()
 layout.split_row("[red]x[/]", "[b]y[/]")
@@ -929,7 +978,9 @@ lines.extend(
         '        let c = rich.console.Console.new(width: 20,height: 5,force_terminal: .Some(true),color_system: "standard")',
         "        let layout = rich.layout.Layout.new()",
         '        layout.split_row([rich.layout.Layout.new("",name: "foo"),rich.layout.Layout.new("",name: "bar")])',
-        "        layout.map = layout.render(c,c.options())?",
+        "        c.begin_capture()",
+        "        c.print(layout)?",
+        "        let _ = c.end_capture()",
         "        assert c.set_alt_screen(true)?",
         "        c.begin_capture()",
         '        layout.refresh_screen(mut c,"foo")?',
@@ -961,7 +1012,7 @@ for name, width, height, ansi in [
             'let layout = rich.layout.Layout.new("",name: "root")',
             'layout.split_column([rich.layout.Layout.new("",name: "top"),rich.layout.Layout.new("",name: "bottom")])',
             'assert layout.update_named("top",rich.panel.Panel.new("foo"))',
-            'layout.children[1].split_row([rich.layout.Layout.new("",name: "left"),rich.layout.Layout.new("",name: "right")])',
+            'assert layout.with_named("bottom",{ mut bottom: rich.layout.Layout => bottom.split_row([rich.layout.Layout.new("",name: "left"),rich.layout.Layout.new("",name: "right")]) })',
             'assert layout.update_named("left","foobar")',
         ]
     elif name == "empty update":
@@ -973,7 +1024,7 @@ for name, width, height, ansi in [
         setup.extend(
             [
                 'layout.split([rich.layout.Layout.new("foo",size: .Some(2)),rich.layout.Layout.new("bar",name: "bar")])?',
-                'layout.children[1].split_row([rich.layout.Layout.new(),rich.layout.Layout.new("",visible: false)])',
+                'assert layout.with_named("bar",{ mut bar: rich.layout.Layout => bar.split_row([rich.layout.Layout.new(),rich.layout.Layout.new("",visible: false)]) })',
             ]
         )
     elif name == "raw split":
@@ -1028,7 +1079,7 @@ for name, width, height, renderable, setup in [
         5,
         Layout(name="main"),
         [
-            'let item = rich.layout.Layout { name: "main" }',
+            'let item = rich.layout.Layout.new("",name: "main")',
         ],
     ),
 ]:

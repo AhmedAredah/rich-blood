@@ -1392,6 +1392,35 @@ test "reference screen application mode True" {
     }
 }
 
+test "reference layout segments and refresh of a hidden subtree" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 8,height: 2,force_terminal: .Some(true),highlight: false,color_system: "standard")
+        let root = rich.layout.Layout.new()
+        root.split_row([rich.layout.Layout.new("A",name: "a"),rich.layout.Layout.new("B",name: "b")])
+        let parts = c.render(root)?
+        assert parts.len() == 8
+        assert parts[0].text == "A"
+        assert parts[1].text == "   "
+        assert parts[2].text == "B"
+        assert parts[3].text == "   "
+        assert parts[4].text == "\n"
+        assert parts[5].text == "    "
+        assert parts[6].text == "    "
+        assert parts[7].text == "\n"
+        c.print(root)?
+        assert root.displayed_map(c).entries.len() == 2
+        assert c.set_alt_screen(true)?
+        c.begin_capture()
+        assert root.with_named("a",{ mut child: rich.layout.Layout => child.visible = false })
+        assert root.children().len() == 1
+        assert root.children()[0].name == "b"
+        root.refresh_screen(mut c,"a")?
+        assert root.with_named("a",{ mut child: rich.layout.Layout => child.split_row(["X","Y"]) })
+        root.refresh_screen(mut c,"a")?
+        assert c.end_capture() == "\x1b[1;1HA   \x1b[2;1H    \x1b[1;1HX Y \x1b[2;1H    "
+    }
+}
+
 test "reference layout preserves markup overrides in all leaves" {
     let c = rich.console.Console.new(width: 20,height: 2)
     let layout = rich.layout.Layout.new()
@@ -1425,7 +1454,9 @@ test "reference refreshing a narrow placeholder" {
         let c = rich.console.Console.new(width: 20,height: 5,force_terminal: .Some(true),color_system: "standard")
         let layout = rich.layout.Layout.new()
         layout.split_row([rich.layout.Layout.new("",name: "foo"),rich.layout.Layout.new("",name: "bar")])
-        layout.map = layout.render(c,c.options())?
+        c.begin_capture()
+        c.print(layout)?
+        let _ = c.end_capture()
         assert c.set_alt_screen(true)?
         c.begin_capture()
         layout.refresh_screen(mut c,"foo")?
@@ -1439,7 +1470,7 @@ test "reference layout nested render" {
         let layout = rich.layout.Layout.new("",name: "root")
         layout.split_column([rich.layout.Layout.new("",name: "top"),rich.layout.Layout.new("",name: "bottom")])
         assert layout.update_named("top",rich.panel.Panel.new("foo"))
-        layout.children[1].split_row([rich.layout.Layout.new("",name: "left"),rich.layout.Layout.new("",name: "right")])
+        assert layout.with_named("bottom",{ mut bottom: rich.layout.Layout => bottom.split_row([rich.layout.Layout.new("",name: "left"),rich.layout.Layout.new("",name: "right")]) })
         assert layout.update_named("left","foobar")
         c.begin_capture()
         c.print(layout)?
@@ -1493,7 +1524,7 @@ test "reference layout tree" {
         let c = rich.console.Console.new(width: 60,height: 10,force_terminal: .Some(true),color_system: "standard")
         let layout = rich.layout.Layout.new("",name: "foo")
         layout.split([rich.layout.Layout.new("foo",size: .Some(2)),rich.layout.Layout.new("bar",name: "bar")])?
-        layout.children[1].split_row([rich.layout.Layout.new(),rich.layout.Layout.new("",visible: false)])
+        assert layout.with_named("bar",{ mut bar: rich.layout.Layout => bar.split_row([rich.layout.Layout.new(),rich.layout.Layout.new("",visible: false)]) })
         c.begin_capture()
         c.print(layout.tree())?
         assert c.end_capture() == "\x1b[34m⬍\x1b[0m \x1b[1;35mLayout\x1b[0m\x1b[1m(\x1b[0m\x1b[33mname\x1b[0m=\x1b[32m'foo'\x1b[0m\x1b[1m)\x1b[0m\n\x1b[34m├── \x1b[0m\x1b[34m⬍\x1b[0m \x1b[1;35mLayout\x1b[0m\x1b[1m(\x1b[0m\x1b[33msize\x1b[0m=\x1b[1;36m2\x1b[0m\x1b[1m)\x1b[0m\n\x1b[34m└── \x1b[0m\x1b[31m⬌\x1b[0m \x1b[1;35mLayout\x1b[0m\x1b[1m(\x1b[0m\x1b[33mname\x1b[0m=\x1b[32m'bar'\x1b[0m\x1b[1m)\x1b[0m\n\x1b[34m    \x1b[0m\x1b[31m├── \x1b[0m\x1b[34m⬍\x1b[0m \x1b[1;35mLayout\x1b[0m\x1b[1m(\x1b[0m\x1b[1m)\x1b[0m\n\x1b[34m    \x1b[0m\x1b[31m└── \x1b[0m\x1b[34m⬍\x1b[0m \x1b[1;2;35mLayout\x1b[0m\x1b[1;2m(\x1b[0m\x1b[1;2m)\x1b[0m\n"
@@ -1526,7 +1557,7 @@ test "reference inherited tree styles" {
 test "reference layout placeholder" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(width: 30, height: 5, highlight: false)
-        let item = rich.layout.Layout { name: "main" }
+        let item = rich.layout.Layout.new("",name: "main")
         c.begin_capture()
         c.print(item)?
         assert c.end_capture() == "╭───── 'main' (30 x 5) ──────╮\n│                            │\n│    Layout(name='main')     │\n│                            │\n╰────────────────────────────╯\n"

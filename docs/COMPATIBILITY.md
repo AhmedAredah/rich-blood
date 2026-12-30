@@ -153,7 +153,11 @@ let found = layout.with_named("body", { mut body: rich.layout.Layout =>
 })?
 ```
 
-The split methods accept slices of layouts, strings or other values implementing `rich.table.CellContent`. Use a vector of `rich.table.Cell` for mixed types. A missing or empty constructor label produces a size placeholder. Use `layout.update("")` to clear the area. Use `Layout.from_renderable(value)` for typed content. `Layout.render` returns a map for the supplied dimensions. Ordinary rendering borrows the layout and cannot assign the map back to its field.
+The split methods accept slices of layouts, strings or other values implementing `rich.table.CellContent`. Use a vector of `rich.table.Cell` for mixed types. A missing or empty constructor label produces a size placeholder. Use `layout.update("")` to clear the area. Use `Layout.from_renderable(value)` for typed content. `Layout.render` returns a map for the supplied dimensions. Use `layout.children()` to inspect visible children and `layout.with_child(index, body)` to edit a visible child by position. Named lookups also find hidden nodes.
+
+Blood borrows the layout during rendering. A direct `console.print(layout)` saves the frame on that console. Use `layout.displayed_map(console)` to inspect it. The first `layout.refresh_screen(mut console, name)` transfers the frame to `layout.map`. Refresh uses the displayed rectangle even if a child has since been hidden or split. A replacement node with the same name has no displayed rectangle and raises `NotFound`.
+
+The console retains up to 16 distinct pending roots to bound memory use. Printing through another renderable or calling the read-only `console.render(layout)` does not populate this cache. To retain a frame explicitly, assign `layout.map = layout.render(console, options)?` using the displayed dimensions.
 
 `Tree.new` and `Tree.add` take strings or values implementing `rich.table.CellContent`. `Tree.add` returns the child index for use with `tree.children[index]`. Use `tree.add("branch", style: .Some("on blue"))` for an explicit child style. Omitting the style inherits the parent field. An explicit empty string keeps the field empty. Pass `highlight: .None` to inherit the parent’s setting. Rich uses the root’s highlighting policy to render the entire tree.
 

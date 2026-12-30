@@ -3,6 +3,8 @@ namespace rich.console
 @derive(Copy)
 pub enum RenderKind { Protocol, String, Fallback }
 
+pub enum PrintFrame { Text(rich.text.Text), Controls(Vec<rich.segment.Segment>) }
+
 /// The native equivalent of Rich's renderable protocol.
 @deriver(rich.console.derive_renderable, uses: [rich.console.cast_text, rich.console.cast_measure, rich.console.cast_segments, rich.console.repeated, rich.console.fallback, rich.protocol.rich_cast, rich.console.cast_item, rich.console.cast_validate])
 pub trait ConsoleRenderable {
@@ -16,6 +18,11 @@ pub trait ConsoleRenderable {
     fn group_has_controls(value: Self) -> bool { value.has_controls() }
     fn uses_print_end(value: Self) -> bool { !(value.render_kind() is .Protocol) }
     fn prepare_frame(value: Self, mut console: Console) {}
+    // Direct prints may save frame state on the owning console.
+    fn print_frame(value: Self, mut console: Console, options: ConsoleOptions) -> PrintFrame from {} fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        if value.has_controls() { return .Controls(value.render_segments(console,options)?) }
+        .Text(value.__rich_console__(console,options)?)
+    }
     fn background_frames(value: Self, console: Console) -> rich.live.Frames from {} fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         rich.live.Frames { items: [value.__rich_console__(console,console.options())?] }
     }

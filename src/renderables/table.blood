@@ -3,6 +3,8 @@ namespace rich.table
 /// Mixed rows use a tagged cell. Uniform rows accept a vector of the underlying type.
 pub enum Cell {
     Raw(str),
+    Segments(rich.segment.Segments),
+    SegmentLines(rich.segment.SegmentLines),
     Renderables(rich.containers.Renderables<Cell>),
     Traceback(std.Box<rich.traceback.Traceback>),
     Aligned(std.Box<rich.align.Align<Cell>>),
@@ -35,6 +37,8 @@ impl<T: CellContent> CellContent for rich.containers.Renderables<T> {
         .Renderables(rich.containers.Renderables<Cell> { renderables: items })
     }
 }
+impl CellContent for rich.segment.Segments { fn as_cell(value: Self) -> Cell { .Segments(value.clone()) } }
+impl CellContent for rich.segment.SegmentLines { fn as_cell(value: Self) -> Cell { .SegmentLines(value.clone()) } }
 impl CellContent for Table { fn as_cell(value: Self) -> Cell { .Grid(value.clone()) } }
 impl CellContent for rich.panel.Panel<str> { fn as_cell(value: Self) -> Cell { .Panel(value.clone()) } }
 impl CellContent for rich.panel.Panel<rich.text.Text> { fn as_cell(value: Self) -> Cell { .TextPanel(value.clone()) } }
@@ -62,6 +66,8 @@ impl rich.console.ConsoleRenderable for Cell {
         match value {
             .Renderables(items) => items.__rich_measure__(console,options)?
             .Traceback(item) => item.view().__rich_measure__(console,options)?
+            .Segments(item) => item.__rich_measure__(console,options)?
+            .SegmentLines(item) => item.__rich_measure__(console,options)?
             .Raw(item) => item.__rich_measure__(console,options)?
             .Text(item) => item.__rich_measure__(console,options)?
             .Grid(item) => item.__rich_measure__(console,options)?
@@ -90,6 +96,8 @@ impl rich.console.ConsoleRenderable for Cell {
                 body
             }
             .Traceback(item) => item.view().__rich_console__(console,options)?
+            .Segments(item) => item.__rich_console__(console,options)?
+            .SegmentLines(item) => item.__rich_console__(console,options)?
             .Raw(item) => item.__rich_console__(console,options)?
             .Text(item) => item.__rich_console__(console,options)?
             .Grid(item) => item.__rich_console__(console,options)?
