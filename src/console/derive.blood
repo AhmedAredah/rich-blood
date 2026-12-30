@@ -24,6 +24,18 @@ pub fn derive_renderable(schema: std.meta.Schema) -> std.meta.DerivePlan {
         }
         outputs.push(std.meta.ImplFn { name: methods[i].clone(), overflow: .Default, body })
     }
+    let frames: Vec<str> = ["print_frame","print_member"]
+    for i in 0..frames.len() {
+        let convert = schema.uses[8+i]
+        let body = quote {
+            if $seen($options,$name) {
+                $convert($cycle($value,$name),mut $console,$options,$name)?
+            } else {
+                $convert($cast($value),mut $console,$options,$name)?
+            }
+        }
+        outputs.push(std.meta.ImplFn { name: frames[i].clone(), overflow: .Default, body })
+    }
     outputs.push(std.meta.ImplFn { name: "conversion_type", overflow: .Default, body: name })
     std.meta.emit(b,outputs)
 }
@@ -78,4 +90,15 @@ pub fn cast_measure<R: ConsoleRenderable>(inner: R, console: Console, options: C
 pub fn cast_segments<R: ConsoleRenderable>(inner: R, console: Console, options: ConsoleOptions, name: str) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if repeated(options,name) || inner.render_kind() is .Fallback { fail rich.errors.NotRenderableError { message: "Unable to render the result of $name.__rich__" } }
     inner.render_segments(console,next_cast(inner,options,name))?
+}
+
+pub fn cast_frame<R: ConsoleRenderable>(inner: R, mut console: Console, options: ConsoleOptions, name: str) -> PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    if inner.uses_print_end() || inner.render_kind() is .Fallback || repeated(options,name) {
+        return .Text(cast_text(inner,console,options,name)?)
+    }
+    inner.print_frame(mut console,next_cast(inner,options,name))?
+}
+
+pub fn cast_member<R: ConsoleRenderable>(inner: R, mut console: Console, options: ConsoleOptions, name: str) -> (PrintFrame,bool) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    inner.print_member(mut console,next_cast(inner,options,name))?
 }

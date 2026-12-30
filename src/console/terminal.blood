@@ -74,35 +74,6 @@ pub fn Console.update_screen<T: ConsoleRenderable>(mut c: Console, renderable: T
     c.update_screen_lines(lines,area.x.to_u64(),area.y.to_u64())?
 }
 
-pub struct Group<T> { pub renderables: Vec<T>, pub fit: bool = true }
-impl<T: ConsoleRenderable> ConsoleRenderable for Group<T> {
-    fn prepare_frame(value: Self, mut console: rich.console.Console) { value.renderables.prepare_frame(mut console) }
-    fn has_controls(value: Self) -> bool { value.renderables.group_has_controls() }
-    fn render_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        let result: Vec<rich.segment.Segment> = []
-        for item in value.renderables {
-            if options.max_width == 0 { break }
-            for s in console.render(item,.Some(options.clone()))? { result.push(s.clone()) }
-        }
-        result
-    }
-    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        if value.fit { return rich.measure.measure_renderables(console,options,value.renderables)? }
-        let width = options.max_width.to_i64()
-        rich.measure.Measurement { minimum: width, maximum: width }
-    }
-    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        let out = rich.text.Text { end: "" }
-        for item in value.renderables {
-            _require_renderable(item)?
-            let text = item.__rich_console__(console,options)?
-            out.append_text(text)
-            out.append(text.end,"")
-        }
-        out
-    }
-}
-
 namespace rich.screen
 pub struct Screen<T> { pub renderable: T, pub style: str = "", pub application_mode: bool = false }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Screen<T> {

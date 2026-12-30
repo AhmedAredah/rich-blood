@@ -283,7 +283,7 @@ impl rich.console.ConsoleRenderable for Layout {
         let segments = frame_segments(map,frame_height(console,options))
         console._save_layout(move map)
         let controls = for part in segments { if !part.control.is_empty() { break true } } else { false }
-        if controls { .Controls(move segments) } else { .Text(segments_text(segments)) }
+        if controls { .Segments(move segments) } else { .Text(segments_text(segments)) }
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let map = value.render(console,options)?

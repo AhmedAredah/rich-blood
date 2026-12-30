@@ -596,23 +596,44 @@ priv fn multiline_output(value: str) -> bool {
     false
 }
 
-priv fn print_control_segments(mut c: Console, segments: Vec<rich.segment.Segment>, options: ConsoleOptions, crop: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
-    if c.quiet || options.max_width == 0 { return }
-    let remaining = options.max_width
-    for item in segments {
-        if !item.control.is_empty() {
-            c.control(rich.control.Control { text: item.text.clone(), codes: item.control.clone() })?
-            continue
-        }
-        let parts = rich.segment.Segment.split_lines_terminator([item.clone()])
-        for pair in parts {
-            let line = if crop { rich.segment.Segment.adjust_line_length(pair.0,remaining,"",false) } else { pair.0.clone() }
-            let text = rich.text.from_segments(line)
-            if pair.1 { text.end = "\n"; remaining = options.max_width }
-            else { remaining -= std.num.min(remaining,rich.segment.Segment.get_line_length(line)) }
-            c.print_text(text)?
+priv fn contains_controls(parts: Vec<rich.segment.Segment>) -> bool {
+    for part in parts { if !part.control.is_empty() { return true } }
+    false
+}
+
+priv fn print_segments(mut c: Console, move segments: Vec<rich.segment.Segment>, crop: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if c.quiet || segments.is_empty() { return }
+    let lines = if crop { rich.segment.Segment.split_and_crop_lines(segments,c.width,"",false,true) }
+        else { let raw: Vec<Vec<rich.segment.Segment>> = [move segments]; move raw }
+    let output = ""
+    let recording = c.record && c.capture_depth == 0
+    let terminal = c.is_terminal() && !c.is_dumb_terminal() && !(c.legacy_windows && c.color_system.is_empty())
+    for line in move lines {
+        for part in move line {
+            if !part.control.is_empty() {
+                if terminal { output.push(part.text) }
+            } else if c.color_system.is_empty() {
+                output.push(part.text)
+            } else {
+                let style = part.resolve_style(c)
+                if c.no_color { style = style.without_color() }
+                output.push(style.render(part.text,c.color_system,c.legacy_windows))
+            }
+            if recording { record_segment(mut c,move part) }
         }
     }
+    emit(mut c,output)?
+}
+
+priv fn emit_frame(mut c: Console, move segments: Vec<rich.segment.Segment>, options: ConsoleOptions, config: PrintOptions, outer: rich.style.Style, align: bool, soft_wrap: bool) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MissingStyle } {
+    if align { segments = rich.align.align_segments(c,segments,options,config.justify,rich.align.AlignOptions {})? }
+    if outer.__bool__() { rich.segment._apply_resolved(c,mut segments,outer,rich.style.Style.null()) }
+    if config.new_line_start {
+        let output = ""
+        for part in segments { output.push(part.text) }
+        if multiline_output(output) { c.line(1)? }
+    }
+    print_segments(mut c,move segments,config.crop && !soft_wrap)?
 }
 
 pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: PrintOptions = PrintOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
@@ -643,7 +664,7 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
             if checked is .Ok(style) { outer = style.__add__(outer) }
         }
     }
-    let align = config.justify == "left" || config.justify == "center" || config.justify == "right"
+    let align = !objects.is_sequence() && (config.justify == "left" || config.justify == "center" || config.justify == "right")
     options.markup = config.markup
     options.highlight = config.highlight
     let previous_time = c.animation_time
@@ -670,17 +691,18 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
     let frame = match move output_frame { .None => return, .Some(item) => move item }
     let rendered = match move frame {
         .Text(text) => move text
-        .Controls(parts) => {
-            let segments = if align { rich.align.align_segments(c,parts,options,config.justify,rich.align.AlignOptions {})? } else { move parts }
-            if outer.__bool__() { rich.segment._apply_resolved(c,mut segments,outer,rich.style.Style.null()) }
-            if config.new_line_start {
-                let output = ""
-                for part in segments { output.push(part.text) }
-                if multiline_output(output) { c.line(1)? }
+        .Segments(parts) => {
+            if c.hooks.is_empty() || contains_controls(parts) {
+                emit_frame(mut c,move parts,options,config,outer,align,soft_wrap)?
+                return
             }
-            print_control_segments(mut c,segments,options,config.crop && !soft_wrap)?
-            return
+            rich.text.from_segments(parts)
         }
+    }
+    if outer.__bool__() && objects.uses_print_end() && c.hooks.is_empty() {
+        let segments = layout_segments(c,rendered,config.end)?
+        emit_frame(mut c,move segments,options,config,outer,align,soft_wrap)?
+        return
     }
     if objects.uses_print_end() { rendered.end = config.end.clone() }
     if align {

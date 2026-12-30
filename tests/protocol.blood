@@ -206,3 +206,33 @@ test "converted alignment and vectors of standalone renderables" {
         assert bad
     }
 }
+
+@derive(Copy, rich.console.ConsoleRenderable)
+priv struct Audible {}
+impl rich.console.RichCast<rich.segment.Segments> for Audible {
+    fn __rich__(value: Self) -> rich.segment.Segments {
+        rich.segment.Segments.new([rich.segment.Segment.new("x"),rich.control.Control.bell().segment()])
+    }
+}
+
+@derive(rich.console.ConsoleRenderable)
+priv struct WrappedLayout { item: rich.layout.Layout }
+impl rich.console.RichCast<rich.layout.Layout> for WrappedLayout {
+    fn __rich__(value: Self) -> rich.layout.Layout { value.item.clone() }
+}
+
+test "converted block arguments retain controls and layout frames" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 8,height: 1,force_terminal: .Some(true),highlight: false)
+        c.begin_capture()
+        c.print(Audible {})?
+        c.print(("a",Audible {},"b"),end: "!")?
+        assert c.end_capture() == "x\x07a!x\x07b!"
+        let root = rich.layout.Layout.new("x",name: "body")
+        c.print(("before",WrappedLayout { item: root.clone() }))?
+        assert root.displayed_map(c).entries.len() == 1
+        c.width = 5
+        c.print(WrappedLayout { item: root.clone() })?
+        assert root.displayed_map(c).entries[0].1.r#region.width == 5
+    }
+}

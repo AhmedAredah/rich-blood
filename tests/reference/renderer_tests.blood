@@ -1523,6 +1523,186 @@ test "reference screen children empty" {
     }
 }
 
+test "reference joined tabs and print width overrides" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 20,highlight: false)
+        c.begin_capture()
+        c.print(("a","\tb"),width: 20,end: "\n")?
+        assert c.end_capture() == "a       b\n"
+        c.begin_capture()
+        c.print(("a",rich.text.Text.new("\tb")),width: 20,end: "\n")?
+        assert c.end_capture() == "a       b\n"
+        c.begin_capture()
+        c.print(("a","b"),width: 3,end: "!")?
+        assert c.end_capture() == "a b!"
+        c.begin_capture()
+        c.print(("a","b"),width: 2,end: "!")?
+        assert c.end_capture() == "a \nb!"
+    }
+}
+
+test "reference mixed print terminal True alignment None style plain" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 10,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        let bell = rich.control.Control.bell()
+        let segments = rich.segment.Segments.new([rich.segment.Segment.new("x"),bell.segment()])
+        let children: Vec<rich.text.Text> = [rich.text.Text.new("a","","","",.None,"!"),rich.text.Text.new("b","","","",.None,"?")]
+        c.begin_capture()
+        c.print(("a","b",bell.clone(),"c"),sep: "|",end: "!",justify: "",style: "")?
+        assert c.end_capture() == "a|b!\x07c!"
+        c.begin_capture()
+        c.print(("a",segments,"b"),sep: "|",end: "!",justify: "",style: "")?
+        assert c.end_capture() == "a!x\x07b!"
+        c.begin_capture()
+        c.print(("a",rich.panel.Panel.fit("x"),"b"),sep: "|",end: "!",justify: "",style: "")?
+        assert c.end_capture() == "a!╭───╮\n│ x │\n╰───╯\nb!"
+        c.begin_capture()
+        c.print(("a","b"),sep: "|",end: "!",justify: "",style: "")?
+        assert c.end_capture() == "a|b!"
+        c.begin_capture()
+        c.print(rich.console.Group.new(children),sep: "|",end: "!",justify: "",style: "")?
+        assert c.end_capture() == "a!b?"
+        c.begin_capture()
+        c.print("a",sep: "|",end: "!",justify: "",style: "")?
+        assert c.end_capture() == "a!"
+    }
+}
+
+test "reference mixed print terminal False alignment None style plain" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 10,force_terminal: .Some(false),color_system: "",highlight: false)
+        let bell = rich.control.Control.bell()
+        let segments = rich.segment.Segments.new([rich.segment.Segment.new("x"),bell.segment()])
+        let children: Vec<rich.text.Text> = [rich.text.Text.new("a","","","",.None,"!"),rich.text.Text.new("b","","","",.None,"?")]
+        c.begin_capture()
+        c.print(("a","b",bell.clone(),"c"),sep: "|",end: "!",justify: "",style: "")?
+        assert c.end_capture() == "a|b!c!"
+        c.begin_capture()
+        c.print(("a",segments,"b"),sep: "|",end: "!",justify: "",style: "")?
+        assert c.end_capture() == "a!xb!"
+        c.begin_capture()
+        c.print(("a",rich.panel.Panel.fit("x"),"b"),sep: "|",end: "!",justify: "",style: "")?
+        assert c.end_capture() == "a!╭───╮\n│ x │\n╰───╯\nb!"
+        c.begin_capture()
+        c.print(("a","b"),sep: "|",end: "!",justify: "",style: "")?
+        assert c.end_capture() == "a|b!"
+        c.begin_capture()
+        c.print(rich.console.Group.new(children),sep: "|",end: "!",justify: "",style: "")?
+        assert c.end_capture() == "a!b?"
+        c.begin_capture()
+        c.print("a",sep: "|",end: "!",justify: "",style: "")?
+        assert c.end_capture() == "a!"
+    }
+}
+
+test "reference mixed print terminal True alignment right style plain" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 10,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        let bell = rich.control.Control.bell()
+        let segments = rich.segment.Segments.new([rich.segment.Segment.new("x"),bell.segment()])
+        let children: Vec<rich.text.Text> = [rich.text.Text.new("a","","","",.None,"!"),rich.text.Text.new("b","","","",.None,"?")]
+        c.begin_capture()
+        c.print(("a","b",bell.clone(),"c"),sep: "|",end: "!",justify: "right",style: "")?
+        assert c.end_capture() == "      a|b!\n          \x07\n        c!\n"
+        c.begin_capture()
+        c.print(("a",segments,"b"),sep: "|",end: "!",justify: "right",style: "")?
+        assert c.end_capture() == "        a!\n         x\x07\n        b!\n"
+        c.begin_capture()
+        c.print(("a",rich.panel.Panel.fit("x"),"b"),sep: "|",end: "!",justify: "right",style: "")?
+        assert c.end_capture() == "        a!\n     ╭───╮\n     │ x │\n     ╰───╯\n        b!\n"
+        c.begin_capture()
+        c.print(("a","b"),sep: "|",end: "!",justify: "right",style: "")?
+        assert c.end_capture() == "      a|b!\n"
+        c.begin_capture()
+        c.print(rich.console.Group.new(children),sep: "|",end: "!",justify: "right",style: "")?
+        assert c.end_capture() == "      a!b?\n"
+        c.begin_capture()
+        c.print("a",sep: "|",end: "!",justify: "right",style: "")?
+        assert c.end_capture() == "        a!\n"
+    }
+}
+
+test "reference mixed print terminal True alignment center style plain" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 10,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        let bell = rich.control.Control.bell()
+        let segments = rich.segment.Segments.new([rich.segment.Segment.new("x"),bell.segment()])
+        let children: Vec<rich.text.Text> = [rich.text.Text.new("a","","","",.None,"!"),rich.text.Text.new("b","","","",.None,"?")]
+        c.begin_capture()
+        c.print(("a","b",bell.clone(),"c"),sep: "|",end: "!",justify: "center",style: "")?
+        assert c.end_capture() == "   a|b!   \n     \x07     \n    c!    \n"
+        c.begin_capture()
+        c.print(("a",segments,"b"),sep: "|",end: "!",justify: "center",style: "")?
+        assert c.end_capture() == "    a!    \n    x\x07     \n    b!    \n"
+        c.begin_capture()
+        c.print(("a",rich.panel.Panel.fit("x"),"b"),sep: "|",end: "!",justify: "center",style: "")?
+        assert c.end_capture() == "    a!    \n  ╭───╮   \n  │ x │   \n  ╰───╯   \n    b!    \n"
+        c.begin_capture()
+        c.print(("a","b"),sep: "|",end: "!",justify: "center",style: "")?
+        assert c.end_capture() == "   a|b!   \n"
+        c.begin_capture()
+        c.print(rich.console.Group.new(children),sep: "|",end: "!",justify: "center",style: "")?
+        assert c.end_capture() == "   a!b?   \n"
+        c.begin_capture()
+        c.print("a",sep: "|",end: "!",justify: "center",style: "")?
+        assert c.end_capture() == "    a!    \n"
+    }
+}
+
+test "reference mixed print terminal True alignment None style red" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 10,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        let bell = rich.control.Control.bell()
+        let segments = rich.segment.Segments.new([rich.segment.Segment.new("x"),bell.segment()])
+        let children: Vec<rich.text.Text> = [rich.text.Text.new("a","","","",.None,"!"),rich.text.Text.new("b","","","",.None,"?")]
+        c.begin_capture()
+        c.print(("a","b",bell.clone(),"c"),sep: "|",end: "!",justify: "",style: "red")?
+        assert c.end_capture() == "\x1b[31ma|b\x1b[0m\x1b[31m!\x1b[0m\x07\x1b[31mc\x1b[0m\x1b[31m!\x1b[0m"
+        c.begin_capture()
+        c.print(("a",segments,"b"),sep: "|",end: "!",justify: "",style: "red")?
+        assert c.end_capture() == "\x1b[31ma\x1b[0m\x1b[31m!\x1b[0m\x1b[31mx\x1b[0m\x07\x1b[31mb\x1b[0m\x1b[31m!\x1b[0m"
+        c.begin_capture()
+        c.print(("a",rich.panel.Panel.fit("x"),"b"),sep: "|",end: "!",justify: "",style: "red")?
+        assert c.end_capture() == "\x1b[31ma\x1b[0m\x1b[31m!\x1b[0m\x1b[31m╭───╮\x1b[0m\n\x1b[31m│\x1b[0m\x1b[31m \x1b[0m\x1b[31mx\x1b[0m\x1b[31m \x1b[0m\x1b[31m│\x1b[0m\n\x1b[31m╰───╯\x1b[0m\n\x1b[31mb\x1b[0m\x1b[31m!\x1b[0m"
+        c.begin_capture()
+        c.print(("a","b"),sep: "|",end: "!",justify: "",style: "red")?
+        assert c.end_capture() == "\x1b[31ma|b\x1b[0m\x1b[31m!\x1b[0m"
+        c.begin_capture()
+        c.print(rich.console.Group.new(children),sep: "|",end: "!",justify: "",style: "red")?
+        assert c.end_capture() == "\x1b[31ma\x1b[0m\x1b[31m!\x1b[0m\x1b[31mb\x1b[0m\x1b[31m?\x1b[0m"
+        c.begin_capture()
+        c.print("a",sep: "|",end: "!",justify: "",style: "red")?
+        assert c.end_capture() == "\x1b[31ma\x1b[0m\x1b[31m!\x1b[0m"
+    }
+}
+
+test "reference mixed print terminal True alignment right style red" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 10,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        let bell = rich.control.Control.bell()
+        let segments = rich.segment.Segments.new([rich.segment.Segment.new("x"),bell.segment()])
+        let children: Vec<rich.text.Text> = [rich.text.Text.new("a","","","",.None,"!"),rich.text.Text.new("b","","","",.None,"?")]
+        c.begin_capture()
+        c.print(("a","b",bell.clone(),"c"),sep: "|",end: "!",justify: "right",style: "red")?
+        assert c.end_capture() == "\x1b[31m      \x1b[0m\x1b[31ma|b\x1b[0m\x1b[31m!\x1b[0m\n\x1b[31m          \x1b[0m\x07\n\x1b[31m        \x1b[0m\x1b[31mc\x1b[0m\x1b[31m!\x1b[0m\n"
+        c.begin_capture()
+        c.print(("a",segments,"b"),sep: "|",end: "!",justify: "right",style: "red")?
+        assert c.end_capture() == "\x1b[31m        \x1b[0m\x1b[31ma\x1b[0m\x1b[31m!\x1b[0m\n\x1b[31m         \x1b[0m\x1b[31mx\x1b[0m\x07\n\x1b[31m        \x1b[0m\x1b[31mb\x1b[0m\x1b[31m!\x1b[0m\n"
+        c.begin_capture()
+        c.print(("a",rich.panel.Panel.fit("x"),"b"),sep: "|",end: "!",justify: "right",style: "red")?
+        assert c.end_capture() == "\x1b[31m        \x1b[0m\x1b[31ma\x1b[0m\x1b[31m!\x1b[0m\n\x1b[31m     \x1b[0m\x1b[31m╭───╮\x1b[0m\n\x1b[31m     \x1b[0m\x1b[31m│\x1b[0m\x1b[31m \x1b[0m\x1b[31mx\x1b[0m\x1b[31m \x1b[0m\x1b[31m│\x1b[0m\n\x1b[31m     \x1b[0m\x1b[31m╰───╯\x1b[0m\n\x1b[31m        \x1b[0m\x1b[31mb\x1b[0m\x1b[31m!\x1b[0m\n"
+        c.begin_capture()
+        c.print(("a","b"),sep: "|",end: "!",justify: "right",style: "red")?
+        assert c.end_capture() == "\x1b[31m      \x1b[0m\x1b[31ma|b\x1b[0m\x1b[31m!\x1b[0m\n"
+        c.begin_capture()
+        c.print(rich.console.Group.new(children),sep: "|",end: "!",justify: "right",style: "red")?
+        assert c.end_capture() == "\x1b[31m      \x1b[0m\x1b[31ma\x1b[0m\x1b[31m!\x1b[0m\x1b[31mb\x1b[0m\x1b[31m?\x1b[0m\n"
+        c.begin_capture()
+        c.print("a",sep: "|",end: "!",justify: "right",style: "red")?
+        assert c.end_capture() == "\x1b[31m        \x1b[0m\x1b[31ma\x1b[0m\x1b[31m!\x1b[0m\n"
+    }
+}
+
 test "reference screen controls tuple True" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(width: 4,height: 2,color_system: "",highlight: false,force_terminal: .Some(true))

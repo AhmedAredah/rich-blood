@@ -892,7 +892,90 @@ for case, children, setup in [
         ]
     )
 
+console = Console(width=20, force_terminal=False, color_system=None, highlight=False)
+lines.extend(
+    [
+        "",
+        'test "reference joined tabs and print width overrides" {',
+        "    provide { std.sys.Stdio.Capture } {",
+        "        let c = rich.console.Console.new(width: 20,highlight: false)",
+    ]
+)
+for objects, expr, width, end in [
+    (("a", "\tb"), r'("a","\tb")', 20, "\n"),
+    (("a", Text("\tb")), r'("a",rich.text.Text.new("\tb"))', 20, "\n"),
+    (("a", "b"), '("a","b")', 3, "!"),
+    (("a", "b"), '("a","b")', 2, "!"),
+]:
+    with console.capture() as captured:
+        console.print(*objects, width=width, end=end)
+    lines.extend(
+        [
+            "        c.begin_capture()",
+            f"        c.print({expr},width: {width},end: {quote(end)})?",
+            f"        assert c.end_capture() == {quote(captured.get())}",
+        ]
+    )
+lines.extend(["    }", "}"])
+
+from rich.console import Group
 from rich.control import Control
+from rich.segment import Segment, Segments
+
+for terminal, alignment, style in [
+    (True, None, ""),
+    (False, None, ""),
+    (True, "right", ""),
+    (True, "center", ""),
+    (True, None, "red"),
+    (True, "right", "red"),
+]:
+    console = Console(
+        width=10,
+        force_terminal=terminal,
+        color_system="standard" if terminal else None,
+        no_color=False,
+        highlight=False,
+        _environ={},
+    )
+    lines.extend(
+        [
+            "",
+            f'test "reference mixed print terminal {terminal} alignment {alignment} style {style or "plain"}" {{',
+            "    provide { std.sys.Stdio.Capture } {",
+            f"        let c = rich.console.Console.new(width: 10,force_terminal: .Some({quote(terminal)}),color_system: {quote('standard' if terminal else '')},highlight: false)",
+            "        let bell = rich.control.Control.bell()",
+            '        let segments = rich.segment.Segments.new([rich.segment.Segment.new("x"),bell.segment()])',
+            '        let children: Vec<rich.text.Text> = [rich.text.Text.new("a","","","",.None,"!"),rich.text.Text.new("b","","","",.None,"?")]',
+        ]
+    )
+    for expr, objects in [
+        ('("a","b",bell.clone(),"c")', ("a", "b", Control.bell(), "c")),
+        (
+            '("a",segments,"b")',
+            ("a", Segments([Segment("x"), Control.bell().segment]), "b"),
+        ),
+        ('("a",rich.panel.Panel.fit("x"),"b")', ("a", Panel.fit("x"), "b")),
+        ('("a","b")', ("a", "b")),
+        (
+            "rich.console.Group.new(children)",
+            (Group(Text("a", end="!"), Text("b", end="?")),),
+        ),
+        ('"a"', ("a",)),
+    ]:
+        with console.capture() as capture:
+            console.print(
+                *objects, sep="|", end="!", justify=alignment, style=style or None
+            )
+        lines.extend(
+            [
+                "        c.begin_capture()",
+                f'        c.print({expr},sep: "|",end: "!",justify: {quote(alignment or "")},style: {quote(style)})?',
+                f"        assert c.end_capture() == {quote(capture.get())}",
+            ]
+        )
+    lines.extend(["    }", "}"])
+
 
 for terminal in (True, False):
     for case, children, setup in [

@@ -3,10 +3,10 @@ namespace rich.console
 @derive(Copy)
 pub enum RenderKind { Protocol, String, Fallback }
 
-pub enum PrintFrame { Text(rich.text.Text), Controls(Vec<rich.segment.Segment>) }
+pub enum PrintFrame { Text(rich.text.Text), Segments(Vec<rich.segment.Segment>) }
 
 /// The native equivalent of Rich's renderable protocol.
-@deriver(rich.console.derive_renderable, uses: [rich.console.cast_text, rich.console.cast_measure, rich.console.cast_segments, rich.console.repeated, rich.console.fallback, rich.protocol.rich_cast, rich.console.cast_item, rich.console.cast_validate])
+@deriver(rich.console.derive_renderable, uses: [rich.console.cast_text, rich.console.cast_measure, rich.console.cast_segments, rich.console.repeated, rich.console.fallback, rich.protocol.rich_cast, rich.console.cast_item, rich.console.cast_validate, rich.console.cast_frame, rich.console.cast_member])
 pub trait ConsoleRenderable {
     fn fallback_repr(value: Self) -> str from {} { "<object>" }
     fn conversion_type(value: Self) -> str from {} { "" }
@@ -20,8 +20,22 @@ pub trait ConsoleRenderable {
     fn prepare_frame(value: Self, mut console: Console) {}
     // Direct prints may save frame state on the owning console.
     fn print_frame(value: Self, mut console: Console, options: ConsoleOptions) -> PrintFrame from {} fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        if value.has_controls() { return .Controls(value.render_segments(console,options)?) }
+        if value.has_controls() { return .Segments(value.render_segments(console,options)?) }
         .Text(value.__rich_console__(console,options)?)
+    }
+    fn print_member(value: Self, mut console: Console, options: ConsoleOptions) -> (PrintFrame,bool) from {} fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        if value.uses_print_end() {
+            let pair = value.print_item(console,options)?
+            return (.Text(move pair.0),true)
+        }
+        let child = options.clone()
+        child.cast_end = .None
+        if aligned_print(options) {
+            let width = value.__rich_measure__(console,child)?.normalize().with_maximum(child.max_width.to_i64()).normalize().maximum.to_u64()
+            if width == 0 { return (.Text(rich.text.Text { end: "" }),false) }
+            child = child.update_width(width).reset_height()
+        }
+        (value.print_frame(mut console,child)?,false)
     }
     fn background_frames(value: Self, console: Console) -> rich.live.Frames from {} fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         rich.live.Frames { items: [value.__rich_console__(console,console.options())?] }
@@ -65,6 +79,9 @@ priv fn layout_text(text: rich.text.Text, console: Console, options: ConsoleOpti
 }
 
 impl ConsoleRenderable for str {
+    fn print_item(value: Self, console: Console, options: ConsoleOptions) -> (rich.text.Text,bool) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        (console.render_str(value,markup: options.markup,highlight: options.highlight)?,true)
+    }
     fn validate_print(value: Self, console: Console, options: ConsoleOptions) fails { rich.errors.MarkupError } {
         let _ = console.render_str(value,markup: options.markup,highlight: .Some(false))?
     }
@@ -78,6 +95,9 @@ impl ConsoleRenderable for str {
 }
 
 impl ConsoleRenderable for rich.text.Text {
+    fn print_item(value: Self, console: Console, options: ConsoleOptions) -> (rich.text.Text,bool) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        (value.clone(),true)
+    }
     fn uses_print_end(value: Self) -> bool { true }
     fn __rich_measure__(value: Self, console: Console, options: ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         value.measure_content(console,options)
@@ -136,6 +156,98 @@ priv fn collect_object<T: ConsoleRenderable>(mut group: PrintGroup, item: T, con
     }
 }
 
+// A print may interleave joined text, stateful renderables and terminal commands.
+priv struct PrintedItems {
+    pending: Vec<rich.text.Text> = []
+    parts: Vec<rich.segment.Segment> = []
+}
+
+priv fn aligned_print(options: ConsoleOptions) -> bool {
+    options.justify == "left" || options.justify == "center" || options.justify == "right"
+}
+
+priv fn append_frame(mut items: PrintedItems, move frame: PrintFrame, console: Console, options: ConsoleOptions, align: bool) fails { rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    let parts = match move frame {
+        .Text(text) => layout_segments(console,text,text.end)?
+        .Segments(segments) => move segments
+    }
+    if align {
+        parts = rich.align.align_segments(console,parts,options,options.justify,rich.align.AlignOptions {})?
+    }
+    for part in move parts { items.parts.push(move part) }
+}
+
+priv fn flush_pending(mut items: PrintedItems, console: Console, options: ConsoleOptions) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    if items.pending.is_empty() { return }
+    let joined = rich.text.Text.new(options.sep).join(items.pending)
+    items.pending.clear()
+    let align = aligned_print(options)
+    let child = options.clone()
+    if align {
+        let width = console.measure(joined,.Some(options.clone()))?.maximum.to_u64()
+        if width == 0 { return }
+        child = options.update_width(width).reset_height()
+    }
+    let text = layout_text(joined,console,child)?
+    text.end = (options.cast_end ?? "\n").clone()
+    append_frame(mut items,.Text(move text),console,options,align)?
+}
+
+priv fn print_object<T: ConsoleRenderable>(mut items: PrintedItems, item: T, mut console: Console, options: ConsoleOptions) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    let member = item.print_member(mut console,options)?
+    match move member {
+        (.Text(text),true) => items.pending.push(move text)
+        (frame,_) => {
+            flush_pending(mut items,console,options)?
+            append_frame(mut items,move frame,console,options,aligned_print(options))?
+        }
+    }
+}
+
+priv fn finish_items(move items: PrintedItems) -> PrintFrame {
+    if items.parts.is_empty() { return .Text(rich.text.Text { end: "" }) }
+    .Segments(move items.parts)
+}
+
+pub struct Group<T> { pub renderables: Vec<T>, pub fit: bool = true }
+impl<T: ConsoleRenderable> ConsoleRenderable for Group<T> {
+    fn prepare_frame(value: Self, mut console: rich.console.Console) { value.renderables.prepare_frame(mut console) }
+    fn has_controls(value: Self) -> bool { value.renderables.group_has_controls() }
+    fn print_frame(value: Self, mut console: Console, options: ConsoleOptions) -> PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let items = PrintedItems {}
+        for item in value.renderables {
+            _require_renderable(item)?
+            let frame = item.print_frame(mut console,options)?
+            append_frame(mut items,move frame,console,options,false)?
+        }
+        finish_items(move items)
+    }
+    fn render_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let result: Vec<rich.segment.Segment> = []
+        for item in value.renderables {
+            if options.max_width == 0 { break }
+            let parts = console.render(item,.Some(options.clone()))?
+            for part in move parts { result.push(move part) }
+        }
+        result
+    }
+    fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        if value.fit { return rich.measure.measure_renderables(console,options,value.renderables)? }
+        let width = options.max_width.to_i64()
+        rich.measure.Measurement { minimum: width, maximum: width }
+    }
+    fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let out = rich.text.Text { end: "" }
+        for item in value.renderables {
+            _require_renderable(item)?
+            let text = item.__rich_console__(console,options)?
+            out.append_text(text)
+            out.append(text.end,"")
+        }
+        out
+    }
+}
+
 impl<A: ConsoleRenderable, B: ConsoleRenderable> ConsoleRenderable for (A,B) {
     fn prepare_frame(value: Self, mut console: Console) { value.0.prepare_frame(mut console); value.1.prepare_frame(mut console) }
     fn group_has_controls(value: Self) -> bool { value.0.has_controls() || value.1.has_controls() }
@@ -152,6 +264,13 @@ impl<A: ConsoleRenderable, B: ConsoleRenderable> ConsoleRenderable for (A,B) {
     fn is_sequence(value: Self) -> bool { true }
     fn render_kind(value: Self) -> RenderKind { .Fallback }
     fn uses_print_end(value: Self) -> bool { false }
+    fn print_frame(value: Self, mut console: Console, options: ConsoleOptions) -> PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let items = PrintedItems {}
+        print_object(mut items,value.0,mut console,options)?
+        print_object(mut items,value.1,mut console,options)?
+        flush_pending(mut items,console,options)?
+        finish_items(move items)
+    }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let group = PrintGroup {}
         collect_object(mut group,value.0,console,options)?
@@ -178,6 +297,14 @@ impl<A: ConsoleRenderable, B: ConsoleRenderable, C: ConsoleRenderable> ConsoleRe
     fn is_sequence(value: Self) -> bool { true }
     fn render_kind(value: Self) -> RenderKind { .Fallback }
     fn uses_print_end(value: Self) -> bool { false }
+    fn print_frame(value: Self, mut console: Console, options: ConsoleOptions) -> PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let items = PrintedItems {}
+        print_object(mut items,value.0,mut console,options)?
+        print_object(mut items,value.1,mut console,options)?
+        print_object(mut items,value.2,mut console,options)?
+        flush_pending(mut items,console,options)?
+        finish_items(move items)
+    }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let group = PrintGroup {}
         collect_object(mut group,value.0,console,options)?
@@ -207,6 +334,15 @@ impl<A: ConsoleRenderable, B: ConsoleRenderable, C: ConsoleRenderable, D: Consol
     fn is_sequence(value: Self) -> bool { true }
     fn render_kind(value: Self) -> RenderKind { .Fallback }
     fn uses_print_end(value: Self) -> bool { false }
+    fn print_frame(value: Self, mut console: Console, options: ConsoleOptions) -> PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let items = PrintedItems {}
+        print_object(mut items,value.0,mut console,options)?
+        print_object(mut items,value.1,mut console,options)?
+        print_object(mut items,value.2,mut console,options)?
+        print_object(mut items,value.3,mut console,options)?
+        flush_pending(mut items,console,options)?
+        finish_items(move items)
+    }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let group = PrintGroup {}
         collect_object(mut group,value.0,console,options)?
@@ -232,6 +368,12 @@ impl<T: ConsoleRenderable> ConsoleRenderable for Vec<T> {
     fn is_sequence(value: Self) -> bool { true }
     fn uses_print_end(value: Self) -> bool { value.is_empty() }
     fn render_kind(value: Self) -> RenderKind { .Fallback }
+    fn print_frame(value: Self, mut console: Console, options: ConsoleOptions) -> PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let items = PrintedItems {}
+        for item in value { print_object(mut items,item,mut console,options)? }
+        flush_pending(mut items,console,options)?
+        finish_items(move items)
+    }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let group = PrintGroup {}
         for item in value { collect_object(mut group,item,console,options)? }
@@ -377,5 +519,38 @@ test "mixed print preserves control endings and boundaries after conversion" {
         c.begin_capture()
         c.log(("a",1i64),sep: "|",end: "!")?
         assert c.end_capture() == "a|1           \n"
+    }
+}
+
+test "mixed print records control codes independently from adjacent text" {
+    provide { std.sys.Stdio.Capture } {
+        let c = Console.new(width: 10,record: true,force_terminal: .Some(true),highlight: false)
+        let bell = rich.control.Control.bell()
+        let parts = rich.segment.Segments.new([rich.segment.Segment.new("x"),bell.segment()])
+        c.print(("a",parts,"b"),end: "!")?
+        assert c.export_text(false,false)? == "a!xb!"
+        assert c.export_text(true,true)? == "a!x\x07b!"
+    }
+}
+
+test "layouts in tuples vectors and groups retain their latest frame" {
+    provide { std.sys.Stdio.Capture } {
+        let c = Console.new(width: 8,height: 1,force_terminal: .Some(true),highlight: false)
+        let layout = rich.layout.Layout.new("x",name: "main")
+        let _ = c.render(layout)?
+        assert layout.displayed_map(c).entries.is_empty()
+        c.print((layout.clone(),"tail"))?
+        assert layout.displayed_map(c).entries[0].1.r#region.width == 8
+        let batch: Vec<rich.layout.Layout> = [layout.clone()]
+        c.width = 6
+        c.print(batch)?
+        assert layout.displayed_map(c).entries[0].1.r#region.width == 6
+        c.width = 4
+        c.print(Group.new(batch))?
+        assert layout.displayed_map(c).entries[0].1.r#region.width == 4
+        assert c.set_alt_screen(true)?
+        c.begin_capture()
+        layout.refresh_screen(mut c,"main")?
+        assert c.end_capture() == "\x1b[1;1Hx   "
     }
 }
