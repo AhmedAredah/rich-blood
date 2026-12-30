@@ -71,15 +71,41 @@ pub trait ConsoleRenderable {
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text from {} fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle }
 }
 
-priv fn layout_text(text: rich.text.Text, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MissingStyle, rich.errors.NotRenderableError } {
-    if text.justify.is_empty() && options.justify.is_empty() && !text.plain.contains("\t") && !text.plain.contains("\n") && text.cell_len() <= options.max_width {
-        return text.clone()
+// A single top-level Text goes through the same separator join as multiple
+// inline arguments. Nested renderables keep their own layout settings.
+priv fn collected_text<T: ConsoleRenderable>(value: T, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    let item = value.print_item(console,options)?
+    let text = move item.0
+    text.justify = ""
+    text.overflow = ""
+    text.no_wrap = .None
+    text.tab_size = .None
+    if !text.style.is_empty() {
+        let end = text.__len__()
+        let base = std.mem.take(mut text.style)
+        if (try text.spans.insert(0,rich.text.Span { start: 0, end, style: move base })).is_err() {
+            fail rich.errors.NotRenderableError { message: "list index out of range" }
+        }
     }
+    if fits_line(text,options) { return move text }
+    wrap_text(text,console,options)?
+}
+
+priv fn fits_line(text: rich.text.Text, options: ConsoleOptions) -> bool {
+    text.justify.is_empty() && options.justify.is_empty() && !text.plain.contains("\t") && !text.plain.contains("\n") && text.cell_len() <= options.max_width
+}
+
+priv fn layout_text(text: rich.text.Text, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MissingStyle, rich.errors.NotRenderableError } {
+    if fits_line(text,options) { return text.clone() }
+    wrap_text(text,console,options)?
+}
+
+priv fn wrap_text(text: rich.text.Text, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MissingStyle, rich.errors.NotRenderableError } {
     let justify = if text.justify.is_empty() { options.justify.clone() } else { text.justify.clone() }
     let overflow = if text.overflow.is_empty() { options.overflow.clone() } else { text.overflow.clone() }
     let no_wrap: Option<bool> = if text.no_wrap.is_some() { text.no_wrap } else { options.no_wrap }
-    let tab_size = if text.tab_size == 0 { console.tab_size } else { text.tab_size }
-    let lines = try { text.wrap(console,options.max_width,justify,overflow,tab_size.to_i64(),no_wrap)? } catch {
+    let tab_size = text.tab_size ?? console.tab_size
+    let lines = try { text.wrap(console,options.max_width,justify,overflow,if tab_size == 0 { 8 } else { tab_size },no_wrap)? } catch {
         NotFound { .. } => fail rich.errors.NotRenderableError { message: "list index out of range" },
         rich.text.ZeroDivisionError { .. } => fail rich.errors.NotRenderableError { message: "division by zero" },
         _ => ?,

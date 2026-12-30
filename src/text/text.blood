@@ -50,12 +50,12 @@ pub struct Text {
     pub overflow: str = ""
     pub no_wrap: Option<bool> = .None
     pub end: str = "\n"
-    pub tab_size: u64 = 0
+    pub tab_size: Option<i64> = .None
     pub spans: Vec<Span> = []
 }
 
-pub fn Text.new(text: str = "", style: str = "", justify: str = "", overflow: str = "", no_wrap: Option<bool> = .None, end: str = "\n", tab_size: u64 = 0, spans: Vec<Span> = []) -> Text {
-    Text { plain: rich.control.strip_control_codes(text), style: style.clone(), justify: justify.clone(), overflow: overflow.clone(), no_wrap, end: end.clone(), tab_size, spans: spans.clone() }
+pub fn Text.new(text: str = "", style: str = "", justify: str = "", overflow: str = "", no_wrap: Option<bool> = .None, end: str = "\n", tab_size: i64 = std.i64.MAX, spans: Vec<Span> = []) -> Text {
+    Text { plain: rich.control.strip_control_codes(text), style: style.clone(), justify: justify.clone(), overflow: overflow.clone(), no_wrap, end: end.clone(), tab_size: if tab_size == std.i64.MAX { .None } else { .Some(tab_size) }, spans: spans.clone() }
 }
 pub fn Text.len(t: Text) -> i64 { std.text.char_count(t.plain).to_i64() }
 pub fn Text.cell_len(t: Text) -> u64 { rich.cells.cell_len(t.plain, "auto") }
@@ -422,7 +422,7 @@ impl AssemblyPart for Part {
     }
 }
 
-pub fn Text.assemble<P: AssemblyPart>(parts: Vec<P>, style: str = "", justify: str = "", overflow: str = "", no_wrap: Option<bool> = .None, end: str = "\n", tab_size: u64 = 8, meta: Map<str,str> = Map.new()) -> Text fails { TextValueError } {
+pub fn Text.assemble<P: AssemblyPart>(parts: Vec<P>, style: str = "", justify: str = "", overflow: str = "", no_wrap: Option<bool> = .None, end: str = "\n", tab_size: i64 = 8, meta: Map<str,str> = Map.new()) -> Text fails { TextValueError } {
     let result = Text.new("",style,justify,overflow,no_wrap,end,tab_size)
     let offset: i64 = 0
     for part in parts { offset = part.assemble_into(mut result,offset)? }
@@ -548,56 +548,79 @@ pub fn Text.markup(t: Text) -> str {
 
 pub fn Text.detect_indentation(t: Text) -> u64 {
     let gcd: u64 = 0
-    for line in t.plain.split("\n") {
-        let n: u64 = 0
-        while n < line.len() && line.byte(n) == 32 { n += 1 }
-        if n%2 != 0 { continue }
-        while n > 0 {
-            let remainder = gcd%n
-            gcd = n
-            n = remainder
+    let start: u64 = 0
+    while start < t.plain.len() {
+        let stop = start
+        while stop < t.plain.len() && t.plain.byte(stop) == 32 { stop += 1 }
+        let n = stop-start
+        if n%2 == 0 {
+            while n > 0 {
+                let remainder = gcd%n
+                gcd = n
+                n = remainder
+            }
+            // Only even indentation widths participate in the GCD.
+            if gcd == 2 { return 2 }
         }
+        let .Ok(next) = try t.plain.find_from("\n",stop) else { break }
+        start = next+1
     }
     std.num.max(1,gcd)
 }
 
 @derive(Copy)
 pub struct ZeroDivisionError {}
-pub fn Text.with_indent_guides(t: Text, indent_size: Option<u64> = .None, character: str = "│", style: str = "dim green") -> Text fails { ZeroDivisionError } {
-    let size = indent_size ?? t.detect_indentation()
-    let result = t.clone()
-    result._expand_tabs(t.tab_size)
-    let lines = rich._wrap.split_text(result,"\n",allow_blank: true)
-    let unit = character.clone()
-    unit.push(std.text.repeat(" ",std.num.max(1,size)-1))
+pub fn Text.with_indent_guides(t: Text, indent_size: Option<i64> = .None, character: str = "│", style: str = "dim green") -> Text fails { ZeroDivisionError, NotFound } {
+    let size = indent_size ?? t.detect_indentation().to_i64()
+    let divided = if t.plain.contains("\t") {
+        let expanded = t.duplicate()
+        expanded.expand_tabs()?
+        _split_ranges(expanded,"\n",allow_blank: true)
+    } else { _split_ranges(t,"\n",allow_blank: true) }
+    if !divided.1 { fail NotFound {} }
+    let lines = move divided.0
     let pending: u64 = 0
+    let unit = ""
     for i in 0..lines.len() {
-        let plain = lines.lines[i].plain.clone()
         let n: u64 = 0
-        while n < plain.len() && plain.byte(n) == 32 { n += 1 }
-        if n == plain.len() { pending += 1; continue }
+        while n < lines.lines[i].plain.len() && lines.lines[i].plain.byte(n) == 32 { n += 1 }
+        if n == lines.lines[i].plain.len() { pending += 1; continue }
         if size == 0 { fail ZeroDivisionError {} }
-        let indent = std.text.repeat(unit,n/size)
-        indent.push(std.text.repeat(" ",n%size))
-        let length = std.text.char_count(indent)
-        let cut = n
-        if length != n {
-            cut = plain.len()
-            let position: u64 = 0
-            for item in std.text.char_indices(plain) {
-                if position == length { cut = item.0; break }
-                position += 1
+        // A negative divisor gives nonpositive repeat counts in Python.
+        let indent = ""
+        if size > 0 {
+            let width = size.to_u64()
+            if n >= width {
+                if unit.is_empty() {
+                    unit = character.clone()
+                    unit.push(std.text.repeat(" ",width-1))
+                }
+                indent = std.text.repeat(unit,n/width)
             }
+            indent.push(std.text.repeat(" ",n%width))
         }
         for j in (i-pending)..i { lines.lines[j] = Text.new(indent,style) }
-        let tail = plain[cut..plain.len()].clone()
-        lines.lines[i].set_plain("$indent$tail")
-        lines.lines[i]._stylize(style,0,.Some(length.to_i64()))
         pending = 0
+        if indent.is_empty() { continue }
+        let length = std.text.char_count(indent)
+        if n >= size.to_u64() {
+            let cut = if length == n { n } else { advance_bytes(lines.lines[i].plain,0,length) }
+            let stop = lines.lines[i].plain.len()
+            indent.push(lines.lines[i].plain[cut..stop])
+            lines.lines[i].set_plain(indent)
+        }
+        lines.lines[i]._stylize(style,0,.Some(length.to_i64()))
     }
     let count = lines.len()
     for j in (count-pending)..count { lines.lines[j] = Text.new("",style) }
     t.blank_copy("\n")._join(lines.lines)
+}
+
+pub fn Text._render_guides(t: Text, size: i64, style: str) -> Text fails { rich.errors.NotRenderableError } {
+    try { t.with_indent_guides(.Some(size),"│",style)? } catch {
+        ZeroDivisionError { .. } => fail rich.errors.NotRenderableError { message: "division by zero" },
+        NotFound { .. } => fail rich.errors.NotRenderableError { message: "list index out of range" },
+    }
 }
 
 test "markup reconstruction and indentation guides" {

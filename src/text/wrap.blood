@@ -372,14 +372,20 @@ priv fn tab_bounds(t: Text, tab_size: i64) fails { NotFound, ZeroDivisionError }
 }
 
 pub fn Text.expand_tabs(mut t: Text, tab_size: i64 = std.i64.MAX) fails { NotFound, ZeroDivisionError } {
-    tab_bounds(t,tab_size)?
-    let size = if tab_size == std.i64.MAX { t.tab_size } else { std.num.max(1,tab_size).to_u64() }
-    t._expand_tabs(size)
+    let size = if tab_size == std.i64.MAX { t.tab_size ?? 8 } else { tab_size }
+    tab_bounds(t,size)?
+    t._expand_tabs(std.num.max(1,size).to_u64())
 }
 
-pub fn Text._expand_tabs(mut t: Text, tab_size: u64 = 0) {
+pub fn Text._render_expand_tabs(mut t: Text) fails { rich.errors.NotRenderableError } {
+    try { t.expand_tabs()? } catch {
+        ZeroDivisionError { .. } => fail rich.errors.NotRenderableError { message: "division by zero" },
+        NotFound { .. } => fail rich.errors.NotRenderableError { message: "list index out of range" },
+    }
+}
+
+priv fn Text._expand_tabs(mut t: Text, size: u64) {
     if !t.plain.contains("\t") { return }
-    let size = if tab_size > 0 { tab_size } else if t.tab_size > 0 { t.tab_size } else { 8 }
     let result = Text {}
     let offset: i64 = 0
     let rows = rich._wrap.split_text(t,"\n",include_separator: true)
@@ -424,7 +430,7 @@ priv fn wrap_lines(t: Text, console: rich.console.Console, width: u64, justify: 
     let rows = _split_ranges(t,"\n",allow_blank: true)
     if checked && !rows.1 { return (move out,false) }
     for line in move rows.0.lines {
-        line._expand_tabs(if tab_size == 0 { console.tab_size } else { tab_size })
+        line._expand_tabs(tab_size)
         if overflow == "ignore" { out.lines.push(move line); continue }
         let parts = if no_wrap ?? (t.no_wrap ?? false) {
             rich.containers.Lines { lines: [move line] }

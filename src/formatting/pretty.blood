@@ -125,9 +125,9 @@ priv fn format_node(n: Node, width: u64, indent: u64, padding: u64, suffix_width
     out.push(n.close_brace)
 }
 
-pub fn Node.render(n: Node, max_width: u64 = 80, indent_size: u64 = 4, expand_all: bool = false) -> str {
+pub fn Node.render(n: Node, max_width: u64 = 80, indent_size: i64 = 4, expand_all: bool = false) -> str {
     let result = ""
-    format_node(n,max_width,indent_size,0,0,expand_all,mut result)
+    format_node(n,max_width,std.num.max(0,indent_size).to_u64(),0,0,expand_all,mut result)
     result
 }
 
@@ -142,7 +142,7 @@ pub trait Represent {
         let node = value.to_node()
         node.is_object || node.is_namedtuple || !node.open_brace.is_empty() || !node.empty.is_empty()
     }
-    fn render_repr(value: Self, width: u64, indent: u64, length: Option<u64>, string: Option<u64>, depth: Option<u64>, expand: bool) -> str from {} {
+    fn render_repr(value: Self, width: u64, indent: i64, length: Option<u64>, string: Option<u64>, depth: Option<u64>, expand: bool) -> str from {} {
         value.bounded_node(length,string,depth).render(width,indent,expand)
     }
 }
@@ -150,7 +150,7 @@ impl Represent for Node {
     fn to_node(value: Self) -> Node { value.clone() }
     fn nested_node(value: Self) -> Node { describe_node(value) }
     fn expandable(value: Self) -> bool { true }
-    fn render_repr(value: Self, width: u64, indent: u64, length: Option<u64>, string: Option<u64>, depth: Option<u64>, expand: bool) -> str {
+    fn render_repr(value: Self, width: u64, indent: i64, length: Option<u64>, string: Option<u64>, depth: Option<u64>, expand: bool) -> str {
         value.render(width,indent,expand)
     }
 }
@@ -319,13 +319,13 @@ pub fn prepare_node<T: Represent>(value: T, max_length: Option<u64>, max_string:
     if std.mem.same_type<T,Node>() { return value.to_node() }
     traverse(value,max_length,max_string,max_depth)
 }
-pub fn pretty_repr<T: Represent>(_object: T, max_width: u64 = 80, indent_size: u64 = 4, max_length: Option<u64> = .None, max_string: Option<u64> = .None, max_depth: Option<u64> = .None, expand_all: bool = false) -> str {
+pub fn pretty_repr<T: Represent>(_object: T, max_width: u64 = 80, indent_size: i64 = 4, max_length: Option<u64> = .None, max_string: Option<u64> = .None, max_depth: Option<u64> = .None, expand_all: bool = false) -> str {
     _object.render_repr(max_width,indent_size,max_length,max_string,max_depth,expand_all)
 }
 pub struct Pretty<T> {
     pub object: T
     pub highlighter: Option<fn(mut rich.text.Text) -> ()> = .None
-    pub indent_size: u64 = 4
+    pub indent_size: i64 = 4
     pub justify: str = ""
     pub overflow: str = ""
     pub no_wrap: bool = false
@@ -339,7 +339,7 @@ pub struct Pretty<T> {
 }
 pub struct PrettyOptions {
     pub highlighter: Option<fn(mut rich.text.Text) -> ()> = .None
-    pub indent_size: u64 = 4
+    pub indent_size: i64 = 4
     pub justify: str = ""
     pub overflow: str = ""
     pub no_wrap: bool = false
@@ -386,8 +386,7 @@ impl<T: Represent> rich.console.ConsoleRenderable for Pretty<T> {
         } else if value.highlighter is .Some(highlight) { highlight(mut result) }
         else { rich.highlighter.highlight_repr(mut result) }
         if value.indent_guides && !options.ascii_only() {
-            let .Ok(guided) = (try result.with_indent_guides(.Some(value.indent_size),"│","repr.indent")) else { fail rich.errors.NotRenderableError { message: "indent size must be positive" } }
-            result = move guided
+            result = result._render_guides(value.indent_size,"repr.indent")?
         }
         if value.insert_line && result.plain.contains("\n") {
             let output = rich.text.Text.new("\n")

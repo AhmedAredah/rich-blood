@@ -17,7 +17,7 @@ from rich import box, cells, filesize
 from rich._ratio import ratio_reduce, ratio_resolve
 from rich.ansi import SGR_STYLE_MAP, AnsiDecoder
 from rich.color import Color, ColorParseError, ColorSystem, ColorType
-from rich.console import Console
+from rich.console import Console, Group
 from rich.control import Control, escape_control_codes, strip_control_codes
 from rich.emoji import Emoji
 from rich.errors import MarkupError
@@ -3162,8 +3162,165 @@ for i, (markup, size, character) in enumerate(
     check_text(expected, f"guided{i}")
     eq(f"source{i}.plain", source.plain)
 lines.append(
-    '    assert (try rich.text.Text.new("x").with_indent_guides(.Some(0))).is_err()'
+    '    let zero = try { let _ = rich.text.Text.new("x").with_indent_guides(.Some(0))?; false } catch { rich.text.ZeroDivisionError { .. } => true, _ => ? }\n    assert zero'
 )
+end()
+
+group("indent guides preserve signed sizes, metadata and explicit tab stops")
+for i, (plain, size, tabs) in enumerate(
+    [
+        ("    x\n\n  y", -2, None),
+        ("\n  Ａ\n  \n", -1, 4),
+        ("\tfirst\n\t\tsecond", 2, 4),
+        ("a\tb\n\tＡ", 2, -2),
+        ("\t\n\t\n", None, 2),
+        ("  x\n\n\n    y", 3, 0),
+        ("  x\n  y", 256, None),
+    ]
+):
+    text = Text(plain, "blue", tab_size=tabs, end="!")
+    text.stylize("red", 0, 2)
+    output = text.with_indent_guides(size)
+    arg = ".None" if size is None else f".Some({size})"
+    tab_arg = "" if tabs is None else f",{tabs}"
+    lines.extend(
+        [
+            f'    let input{i} = rich.text.Text.new({q(plain)},"blue","","",.None,"!"{tab_arg})',
+            f'    input{i}.stylize("red",0,.Some(2))?',
+            f"    let guides{i} = input{i}.with_indent_guides({arg})?",
+        ]
+    )
+    eq(f"guides{i}.__repr__()", repr(output))
+    eq(f"guides{i}.end", output.end)
+    eq(f"input{i}.__repr__()", repr(text))
+    tab_value = ".None" if output.tab_size is None else f".Some({output.tab_size})"
+    lines.append(f"    assert guides{i}.tab_size == {tab_value}")
+end()
+
+group("invalid guide spans precede indentation errors")
+for i, (plain, tabs, size) in enumerate(
+    [("a\nb", 4, 0), ("a\tb", 4, 2), ("abc", 4, 2), ("a\tb", 0, 2), ("abc", 4, 0)]
+):
+    text = Text(plain, tab_size=tabs)
+    if tabs:
+        text.spans.append(Span(0, 9, "bold"))
+    try:
+        text.with_indent_guides(size)
+        reason = ""
+    except (IndexError, ZeroDivisionError) as exc:
+        reason = type(exc).__name__
+    lines.append(
+        f'    let item{i} = rich.text.Text.new({q(plain)},"","","",.None,"\\n",{tabs})'
+    )
+    if tabs:
+        lines.append(f'    item{i}.spans.push(rich.text.Span.new(0,9,"bold"))')
+    lines.extend(
+        [
+            f'    let why{i} = try {{ let _ = item{i}.with_indent_guides(.Some({size}))?; "" }} catch {{',
+            '        NotFound { .. } => "IndexError",',
+            '        rich.text.ZeroDivisionError { .. } => "ZeroDivisionError",',
+            "    }",
+        ]
+    )
+    eq(f"why{i}", reason)
+    eq(f"item{i}.__repr__()", repr(text))
+end()
+
+group("console applies tab defaults at render time")
+tab_console = Console(tab_size=4, highlight=False)
+lines.append("    let c = rich.console.Console.new(tab_size: 4,highlight: false)")
+for i, size in enumerate([None, 0, -2, 3]):
+    text = Text("a\tb", tab_size=size)
+    constructor = (
+        'c.render_str("a\\tb")?'
+        if size is None
+        else f'rich.text.Text.new("a\\tb","","","",.None,"\\n",{size})'
+    )
+    lines.append(f"    let tab{i} = {constructor}")
+    expected_size = ".None" if size is None else f".Some({size})"
+    lines.append(f"    assert tab{i}.tab_size == {expected_size}")
+    runs = list(tab_console.render(text))
+    lines.append(f"    let runs{i} = c.render(tab{i})?")
+    eq(f"runs{i}.len()", len(runs))
+    for j, segment in enumerate(runs):
+        eq(f"runs{i}[{j}].text", segment.text)
+end()
+
+group("indentation errors propagate through pretty and syntax rendering")
+lines.append("    let c = rich.console.Console.new()")
+lines.append("    let numbers: Vec<i64> = [1,2]")
+for i, (source, expr) in enumerate(
+    [
+        (
+            Pretty([1, 2], indent_guides=True, indent_size=0),
+            "rich.pretty.Pretty.new(numbers,indent_guides: true,indent_size: 0)",
+        ),
+        (
+            Syntax(" x", "text", theme="ansi_dark", indent_guides=True, tab_size=0),
+            'rich.syntax.Syntax.new(" x","text",theme: "ansi_dark",indent_guides: true,tab_size: 0)',
+        ),
+    ]
+):
+    try:
+        list(Console().render(source))
+    except ZeroDivisionError as error:
+        message = str(error)
+    else:
+        raise AssertionError("Expected division by zero")
+    lines.extend(
+        [
+            f'    let error{i} = try {{ let _ = c.render({expr})?; "" }} catch {{',
+            "        rich.errors.NotRenderableError { message } => message.clone(),",
+            "        _ => ?,",
+            "    }",
+        ]
+    )
+    eq(f"error{i}", message)
+end()
+
+group("print collects text before wrapping while groups preserve its layout")
+
+c = Console(width=6, tab_size=4, highlight=False)
+lines.extend(
+    [
+        "    provide { std.sys.Stdio.Capture } {",
+        "        let c = rich.console.Console.new(width: 6,tab_size: 4,highlight: false)",
+    ]
+)
+for i, (text, native) in enumerate(
+    [
+        (
+            Text("a\tb", tab_size=0),
+            'rich.text.Text.new("a\\tb","","","",.None,"\\n",0)',
+        ),
+        (
+            Text("a\tb", tab_size=2),
+            'rich.text.Text.new("a\\tb","","","",.None,"\\n",2)',
+        ),
+        (
+            Text("abcdefgh", overflow="ellipsis", no_wrap=True),
+            'rich.text.Text.new("abcdefgh","","","ellipsis",.Some(true))',
+        ),
+        (Text("abc", justify="right"), 'rich.text.Text.new("abc","","right")'),
+        (Text("a\nb", end="!"), 'rich.text.Text.new("a\\nb","","","",.None,"!")'),
+    ]
+):
+    lines.extend(
+        [
+            f"        let direct{i} = {native}",
+            f"        let members{i}: Vec<rich.text.Text> = [direct{i}.clone()]",
+        ]
+    )
+    for item, arg in (
+        (text, f"direct{i}"),
+        (Group(text), f"rich.console.Group.new(members{i})"),
+    ):
+        with c.capture() as output:
+            c.print(item)
+        lines.append("        c.begin_capture()")
+        lines.append(f"        c.print({arg})?")
+        eq("    c.end_capture()", output.get())
+lines.append("    }")
 end()
 
 group("styled empty text in joins and appends")
@@ -3556,7 +3713,8 @@ for i, offsets in enumerate(([], [2], [0, 2, 2, 6])):
         target = f"rows{i}.lines[{j}]"
         for field in ("plain", "style", "justify", "overflow", "end"):
             eq(f"{target}.{field}", getattr(value, field))
-        eq(f"{target}.tab_size", value.tab_size or 0)
+        tab = ".None" if value.tab_size is None else f".Some({value.tab_size})"
+        lines.append(f"    assert {target}.tab_size == {tab}")
         lines.append(
             f"    assert {target}.no_wrap is "
             + (".None" if value.no_wrap is None else ".Some(true)")
@@ -3749,7 +3907,6 @@ for index, (kind, label, source, config) in enumerate(
     )
     end()
 
-from rich.console import Group
 from rich.live import Live
 
 for mode in (

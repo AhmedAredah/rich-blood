@@ -130,7 +130,7 @@ pub fn AnsiDecoder.decode(mut decoder: AnsiDecoder, terminal_text: str) -> Vec<r
 }
 
 namespace rich.text
-pub fn Text.from_ansi(text: str, style: str = "", justify: str = "", overflow: str = "", no_wrap: Option<bool> = .None, end: str = "\n", tab_size: u64 = 8) -> Text {
+pub fn Text.from_ansi(text: str, style: str = "", justify: str = "", overflow: str = "", no_wrap: Option<bool> = .None, end: str = "\n", tab_size: i64 = 8) -> Text {
     let decoder = rich.ansi.AnsiDecoder.new()
     Text.new("\n",style,justify,overflow,no_wrap,end,tab_size)._join(decoder.decode(text))
 }

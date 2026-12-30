@@ -93,10 +93,10 @@ pub fn Panel.fit<T: std.Clone>(renderable: T, options: FitOptions = FitOptions {
     }
 }
 
-priv fn heading(markup: str, styled: Option<rich.text.Text>) -> rich.text.Text fails { rich.errors.MarkupError } {
+priv fn heading(markup: str, styled: Option<rich.text.Text>) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
     let text = styled.clone() ?? rich.text.Text.from_markup(markup)?
     text.plain = text.plain.replace("\n"," ")
-    text._expand_tabs()
+    text._render_expand_tabs()?
     if !text.plain.is_empty() || (styled.is_none() && !markup.is_empty()) { rich.text.pad_edges(mut text,1,1) }
     text
 }

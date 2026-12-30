@@ -5524,7 +5524,191 @@ test "reference indent guides replace blank lines and use scalar offsets" {
     assert guided7.spans[2].end == 27
     assert guided7.spans[2].style == "dim green"
     assert source7.plain == "   odd\n      six\n          ten"
-    assert (try rich.text.Text.new("x").with_indent_guides(.Some(0))).is_err()
+    let zero = try { let _ = rich.text.Text.new("x").with_indent_guides(.Some(0))?; false } catch { rich.text.ZeroDivisionError { .. } => true, _ => ? }
+    assert zero
+}
+
+test "reference indent guides preserve signed sizes, metadata and explicit tab stops" {
+    let input0 = rich.text.Text.new("    x\n\n  y","blue","","",.None,"!")
+    input0.stylize("red",0,.Some(2))?
+    let guides0 = input0.with_indent_guides(.Some(-2))?
+    assert guides0.__repr__() == "<text '    x\\n\\n  y' [Span(0, 5, 'blue'), Span(0, 2, 'red'), Span(5, 6, 'blue'), Span(6, 6, 'dim green'), Span(6, 7, 'blue'), Span(7, 10, 'blue')] 'blue'>"
+    assert guides0.end == "!"
+    assert input0.__repr__() == "<text '    x\\n\\n  y' [Span(0, 2, 'red')] 'blue'>"
+    assert guides0.tab_size == .None
+    let input1 = rich.text.Text.new("\n  Ａ\n  \n","blue","","",.None,"!",4)
+    input1.stylize("red",0,.Some(2))?
+    let guides1 = input1.with_indent_guides(.Some(-1))?
+    assert guides1.__repr__() == "<text '\\n  Ａ\\n\\n' [Span(0, 0, 'dim green'), Span(0, 1, 'blue'), Span(1, 4, 'blue'), Span(1, 2, 'red'), Span(4, 5, 'blue'), Span(5, 5, 'dim green'), Span(5, 6, 'blue'), Span(6, 6, 'dim green')] 'blue'>"
+    assert guides1.end == "!"
+    assert input1.__repr__() == "<text '\\n  Ａ\\n  \\n' [Span(0, 2, 'red')] 'blue'>"
+    assert guides1.tab_size == .Some(4)
+    let input2 = rich.text.Text.new("\tfirst\n\t\tsecond","blue","","",.None,"!",4)
+    input2.stylize("red",0,.Some(2))?
+    let guides2 = input2.with_indent_guides(.Some(2))?
+    assert guides2.__repr__() == "<text '│ │ first\\n│ │ │ │ second' [Span(0, 9, 'blue'), Span(0, 4, 'blue'), Span(0, 4, 'red'), Span(4, 9, 'blue'), Span(4, 5, 'red'), Span(0, 4, 'dim green'), Span(9, 10, 'blue'), Span(10, 24, 'blue'), Span(10, 14, 'blue'), Span(14, 18, 'blue'), Span(18, 24, 'blue'), Span(10, 18, 'dim green')] 'blue'>"
+    assert guides2.end == "!"
+    assert input2.__repr__() == "<text '\\tfirst\\n\\t\\tsecond' [Span(0, 2, 'red')] 'blue'>"
+    assert guides2.tab_size == .Some(4)
+    let input3 = rich.text.Text.new("a\tb\n\tＡ","blue","","",.None,"!",-2)
+    input3.stylize("red",0,.Some(2))?
+    let guides3 = input3.with_indent_guides(.Some(2))?
+    assert guides3.__repr__() == "<text 'a b\\n Ａ' [Span(0, 3, 'blue'), Span(0, 2, 'blue'), Span(0, 2, 'red'), Span(2, 3, 'blue'), Span(3, 4, 'blue'), Span(4, 6, 'blue'), Span(4, 5, 'blue'), Span(5, 6, 'blue'), Span(4, 5, 'dim green')] 'blue'>"
+    assert guides3.end == "!"
+    assert input3.__repr__() == "<text 'a\\tb\\n\\tＡ' [Span(0, 2, 'red')] 'blue'>"
+    assert guides3.tab_size == .Some(-2)
+    let input4 = rich.text.Text.new("\t\n\t\n","blue","","",.None,"!",2)
+    input4.stylize("red",0,.Some(2))?
+    let guides4 = input4.with_indent_guides(.None)?
+    assert guides4.__repr__() == "<text '\\n\\n' [Span(0, 0, 'dim green'), Span(0, 1, 'blue'), Span(1, 1, 'dim green'), Span(1, 2, 'blue'), Span(2, 2, 'dim green')] 'blue'>"
+    assert guides4.end == "!"
+    assert input4.__repr__() == "<text '\\t\\n\\t\\n' [Span(0, 2, 'red')] 'blue'>"
+    assert guides4.tab_size == .Some(2)
+    let input5 = rich.text.Text.new("  x\n\n\n    y","blue","","",.None,"!",0)
+    input5.stylize("red",0,.Some(2))?
+    let guides5 = input5.with_indent_guides(.Some(3))?
+    assert guides5.__repr__() == "<text '  x\\n│   \\n│   \\n│   y' [Span(0, 3, 'blue'), Span(0, 2, 'red'), Span(0, 2, 'dim green'), Span(3, 4, 'blue'), Span(4, 8, 'dim green'), Span(8, 9, 'blue'), Span(9, 13, 'dim green'), Span(13, 14, 'blue'), Span(14, 19, 'blue'), Span(14, 18, 'dim green')] 'blue'>"
+    assert guides5.end == "!"
+    assert input5.__repr__() == "<text '  x\\n\\n\\n    y' [Span(0, 2, 'red')] 'blue'>"
+    assert guides5.tab_size == .Some(0)
+    let input6 = rich.text.Text.new("  x\n  y","blue","","",.None,"!")
+    input6.stylize("red",0,.Some(2))?
+    let guides6 = input6.with_indent_guides(.Some(256))?
+    assert guides6.__repr__() == "<text '  x\\n  y' [Span(0, 3, 'blue'), Span(0, 2, 'red'), Span(0, 2, 'dim green'), Span(3, 4, 'blue'), Span(4, 7, 'blue'), Span(4, 6, 'dim green')] 'blue'>"
+    assert guides6.end == "!"
+    assert input6.__repr__() == "<text '  x\\n  y' [Span(0, 2, 'red')] 'blue'>"
+    assert guides6.tab_size == .None
+}
+
+test "reference invalid guide spans precede indentation errors" {
+    let item0 = rich.text.Text.new("a\nb","","","",.None,"\n",4)
+    item0.spans.push(rich.text.Span.new(0,9,"bold"))
+    let why0 = try { let _ = item0.with_indent_guides(.Some(0))?; "" } catch {
+        NotFound { .. } => "IndexError",
+        rich.text.ZeroDivisionError { .. } => "ZeroDivisionError",
+    }
+    assert why0 == "IndexError"
+    assert item0.__repr__() == "<text 'a\\nb' [Span(0, 9, 'bold')] ''>"
+    let item1 = rich.text.Text.new("a\tb","","","",.None,"\n",4)
+    item1.spans.push(rich.text.Span.new(0,9,"bold"))
+    let why1 = try { let _ = item1.with_indent_guides(.Some(2))?; "" } catch {
+        NotFound { .. } => "IndexError",
+        rich.text.ZeroDivisionError { .. } => "ZeroDivisionError",
+    }
+    assert why1 == "IndexError"
+    assert item1.__repr__() == "<text 'a\\tb' [Span(0, 9, 'bold')] ''>"
+    let item2 = rich.text.Text.new("abc","","","",.None,"\n",4)
+    item2.spans.push(rich.text.Span.new(0,9,"bold"))
+    let why2 = try { let _ = item2.with_indent_guides(.Some(2))?; "" } catch {
+        NotFound { .. } => "IndexError",
+        rich.text.ZeroDivisionError { .. } => "ZeroDivisionError",
+    }
+    assert why2 == ""
+    assert item2.__repr__() == "<text 'abc' [Span(0, 9, 'bold')] ''>"
+    let item3 = rich.text.Text.new("a\tb","","","",.None,"\n",0)
+    let why3 = try { let _ = item3.with_indent_guides(.Some(2))?; "" } catch {
+        NotFound { .. } => "IndexError",
+        rich.text.ZeroDivisionError { .. } => "ZeroDivisionError",
+    }
+    assert why3 == "ZeroDivisionError"
+    assert item3.__repr__() == "<text 'a\\tb' [] ''>"
+    let item4 = rich.text.Text.new("abc","","","",.None,"\n",4)
+    item4.spans.push(rich.text.Span.new(0,9,"bold"))
+    let why4 = try { let _ = item4.with_indent_guides(.Some(0))?; "" } catch {
+        NotFound { .. } => "IndexError",
+        rich.text.ZeroDivisionError { .. } => "ZeroDivisionError",
+    }
+    assert why4 == "ZeroDivisionError"
+    assert item4.__repr__() == "<text 'abc' [Span(0, 9, 'bold')] ''>"
+}
+
+test "reference console applies tab defaults at render time" {
+    let c = rich.console.Console.new(tab_size: 4,highlight: false)
+    let tab0 = c.render_str("a\tb")?
+    assert tab0.tab_size == .None
+    let runs0 = c.render(tab0)?
+    assert runs0.len() == 2
+    assert runs0[0].text == "a   b"
+    assert runs0[1].text == "\n"
+    let tab1 = rich.text.Text.new("a\tb","","","",.None,"\n",0)
+    assert tab1.tab_size == .Some(0)
+    let runs1 = c.render(tab1)?
+    assert runs1.len() == 2
+    assert runs1[0].text == "a       b"
+    assert runs1[1].text == "\n"
+    let tab2 = rich.text.Text.new("a\tb","","","",.None,"\n",-2)
+    assert tab2.tab_size == .Some(-2)
+    let runs2 = c.render(tab2)?
+    assert runs2.len() == 2
+    assert runs2[0].text == "a b"
+    assert runs2[1].text == "\n"
+    let tab3 = rich.text.Text.new("a\tb","","","",.None,"\n",3)
+    assert tab3.tab_size == .Some(3)
+    let runs3 = c.render(tab3)?
+    assert runs3.len() == 2
+    assert runs3[0].text == "a  b"
+    assert runs3[1].text == "\n"
+}
+
+test "reference indentation errors propagate through pretty and syntax rendering" {
+    let c = rich.console.Console.new()
+    let numbers: Vec<i64> = [1,2]
+    let error0 = try { let _ = c.render(rich.pretty.Pretty.new(numbers,indent_guides: true,indent_size: 0))?; "" } catch {
+        rich.errors.NotRenderableError { message } => message.clone(),
+        _ => ?,
+    }
+    assert error0 == "division by zero"
+    let error1 = try { let _ = c.render(rich.syntax.Syntax.new(" x","text",theme: "ansi_dark",indent_guides: true,tab_size: 0))?; "" } catch {
+        rich.errors.NotRenderableError { message } => message.clone(),
+        _ => ?,
+    }
+    assert error1 == "division by zero"
+}
+
+test "reference print collects text before wrapping while groups preserve its layout" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 6,tab_size: 4,highlight: false)
+        let direct0 = rich.text.Text.new("a\tb","","","",.None,"\n",0)
+        let members0: Vec<rich.text.Text> = [direct0.clone()]
+        c.begin_capture()
+        c.print(direct0)?
+        assert c.end_capture() == "a   b\n"
+        c.begin_capture()
+        c.print(rich.console.Group.new(members0))?
+        assert c.end_capture() == "a     \nb\n"
+        let direct1 = rich.text.Text.new("a\tb","","","",.None,"\n",2)
+        let members1: Vec<rich.text.Text> = [direct1.clone()]
+        c.begin_capture()
+        c.print(direct1)?
+        assert c.end_capture() == "a   b\n"
+        c.begin_capture()
+        c.print(rich.console.Group.new(members1))?
+        assert c.end_capture() == "a b\n"
+        let direct2 = rich.text.Text.new("abcdefgh","","","ellipsis",.Some(true))
+        let members2: Vec<rich.text.Text> = [direct2.clone()]
+        c.begin_capture()
+        c.print(direct2)?
+        assert c.end_capture() == "abcdef\ngh\n"
+        c.begin_capture()
+        c.print(rich.console.Group.new(members2))?
+        assert c.end_capture() == "abcde…\n"
+        let direct3 = rich.text.Text.new("abc","","right")
+        let members3: Vec<rich.text.Text> = [direct3.clone()]
+        c.begin_capture()
+        c.print(direct3)?
+        assert c.end_capture() == "abc\n"
+        c.begin_capture()
+        c.print(rich.console.Group.new(members3))?
+        assert c.end_capture() == "   abc\n"
+        let direct4 = rich.text.Text.new("a\nb","","","",.None,"!")
+        let members4: Vec<rich.text.Text> = [direct4.clone()]
+        c.begin_capture()
+        c.print(direct4)?
+        assert c.end_capture() == "a\nb\n"
+        c.begin_capture()
+        c.print(rich.console.Group.new(members4))?
+        assert c.end_capture() == "a\nb!"
+    }
 }
 
 test "reference styled empty text in joins and appends" {
@@ -6848,7 +7032,7 @@ test "reference line partitioning preserves only shared style and layout" {
     assert rows0.lines[0].justify == "right"
     assert rows0.lines[0].overflow == "fold"
     assert rows0.lines[0].end == "!"
-    assert rows0.lines[0].tab_size == 3
+    assert rows0.lines[0].tab_size == .Some(3)
     assert rows0.lines[0].no_wrap is .Some(true)
     let rows1 = text.divide([2])?
     assert rows1.lines[0].plain == "ab"
@@ -6856,14 +7040,14 @@ test "reference line partitioning preserves only shared style and layout" {
     assert rows1.lines[0].justify == "right"
     assert rows1.lines[0].overflow == "fold"
     assert rows1.lines[0].end == "\n"
-    assert rows1.lines[0].tab_size == 0
+    assert rows1.lines[0].tab_size == .None
     assert rows1.lines[0].no_wrap is .None
     assert rows1.lines[1].plain == "cdef"
     assert rows1.lines[1].style == "red"
     assert rows1.lines[1].justify == "right"
     assert rows1.lines[1].overflow == "fold"
     assert rows1.lines[1].end == "\n"
-    assert rows1.lines[1].tab_size == 0
+    assert rows1.lines[1].tab_size == .None
     assert rows1.lines[1].no_wrap is .None
     let rows2 = text.divide([0, 2, 2, 6])?
     assert rows2.lines[0].plain == ""
@@ -6871,35 +7055,35 @@ test "reference line partitioning preserves only shared style and layout" {
     assert rows2.lines[0].justify == "right"
     assert rows2.lines[0].overflow == "fold"
     assert rows2.lines[0].end == "\n"
-    assert rows2.lines[0].tab_size == 0
+    assert rows2.lines[0].tab_size == .None
     assert rows2.lines[0].no_wrap is .None
     assert rows2.lines[1].plain == "ab"
     assert rows2.lines[1].style == "red"
     assert rows2.lines[1].justify == "right"
     assert rows2.lines[1].overflow == "fold"
     assert rows2.lines[1].end == "\n"
-    assert rows2.lines[1].tab_size == 0
+    assert rows2.lines[1].tab_size == .None
     assert rows2.lines[1].no_wrap is .None
     assert rows2.lines[2].plain == ""
     assert rows2.lines[2].style == "red"
     assert rows2.lines[2].justify == "right"
     assert rows2.lines[2].overflow == "fold"
     assert rows2.lines[2].end == "\n"
-    assert rows2.lines[2].tab_size == 0
+    assert rows2.lines[2].tab_size == .None
     assert rows2.lines[2].no_wrap is .None
     assert rows2.lines[3].plain == "cdef"
     assert rows2.lines[3].style == "red"
     assert rows2.lines[3].justify == "right"
     assert rows2.lines[3].overflow == "fold"
     assert rows2.lines[3].end == "\n"
-    assert rows2.lines[3].tab_size == 0
+    assert rows2.lines[3].tab_size == .None
     assert rows2.lines[3].no_wrap is .None
     assert rows2.lines[4].plain == ""
     assert rows2.lines[4].style == "red"
     assert rows2.lines[4].justify == "right"
     assert rows2.lines[4].overflow == "fold"
     assert rows2.lines[4].end == "\n"
-    assert rows2.lines[4].tab_size == 0
+    assert rows2.lines[4].tab_size == .None
     assert rows2.lines[4].no_wrap is .None
 }
 

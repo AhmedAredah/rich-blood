@@ -59,6 +59,10 @@ console.print(parts.split("::", allow_blank=True))
 console.print(parts.divide([1, 2]))
 console.print(parts.fit(3))
 console.print(parts[1:4])
+console.print(Pretty([1, 2], expand_all=True, indent_guides=True, indent_size=-2))
+console.print(Syntax("\tx\n  y", "text", theme="ansi_dark", tab_size=-2, indent_guides=True))
+console.print(Syntax("  ", "text", theme="ansi_dark", tab_size=0, indent_guides=True))
+console.print(Text("\tx\n\t\ty", tab_size=4).with_indent_guides(2))
 rows = Lines([Text("one"), Text("two"), Text("three")])
 rows[1:2] = [Text("middle"), Text("extra")]
 console.print(rows[-1])
@@ -324,7 +328,7 @@ impl rich.repr.RichReprResult for Aviary {
         [rich.repr.Argument.new(value.bird),rich.repr.Argument.new("green","label",.Some("green"))]
     }
 }
-pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.text.EmptySeparator, rich.text.InvalidSlice, rich.text.TextValueError, rich.text.ZeroSliceStep, rich.containers.SliceSizeMismatch, NotFound, std.sys.IoError, rich.errors.UnknownEncoding, rich.errors.StyleSyntaxError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.text.ZeroDivisionError, rich.text.EmptySeparator, rich.text.InvalidSlice, rich.text.TextValueError, rich.text.ZeroSliceStep, rich.containers.SliceSizeMismatch, NotFound, std.sys.IoError, rich.errors.UnknownEncoding, rich.errors.StyleSyntaxError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let console = rich.console.Console.new(width: 28, highlight: false)
     console.print("[bold]Welcome[/] :rocket:")?
     console.print(rich.panel.Panel.fit("Hello, Ｗorld! 🌍"))?
@@ -376,6 +380,12 @@ pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.text.EmptySeparat
     console.print(partitioned.divide([1,2])?)?
     console.print(partitioned.fit(3)?)?
     console.print(partitioned.__getitem__(rich.text.Slice { start: .Some(1),stop: .Some(4) })?)?
+    let integers: Vec<i64> = [1,2]
+    console.print(rich.pretty.Pretty.new(integers,expand_all: true,indent_guides: true,indent_size: -2))?
+    console.print(rich.syntax.Syntax.new("\\tx\\n  y","text",theme: "ansi_dark",tab_size: -2,indent_guides: true))?
+    console.print(rich.syntax.Syntax.new("  ","text",theme: "ansi_dark",tab_size: 0,indent_guides: true))?
+    let indented = rich.text.Text.new("\\tx\\n\\t\\ty","","","",.None,"\\n",4)
+    console.print(indented.with_indent_guides(.Some(2))?)?
     let rows = rich.containers.Lines.new([rich.text.Text.new("one"),rich.text.Text.new("two"),rich.text.Text.new("three")])
     let replacement: Vec<rich.text.Text> = [rich.text.Text.new("middle"),rich.text.Text.new("extra")]
     let _ = rows.__setitem__(rich.text.Slice { start: .Some(1),stop: .Some(2) },replacement)?

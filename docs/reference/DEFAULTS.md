@@ -2,8 +2,8 @@
 
 Each Python default is compared with the Blood parameter or its labeled option. Overloads are counted separately. Matching literals have identical types and values after unwrapping an optional value. Expressions and alternative representations such as an empty style string for None need manual review. A required Blood argument can also indicate an overload or a typed context parameter.
 
-- Different literal — 176
-- Expression — 89
+- Different literal — 175
+- Expression — 90
 - Matching literal — 818
 - No named parameter — 3
 - Required in Blood — 3
@@ -235,7 +235,7 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.table.Table.add_row` | `style` | `None` | `""` | `Different literal` |
 | `rich.text.Text.__init__` | `justify` | `None` | `""` | `Different literal` |
 | `rich.text.Text.__init__` | `overflow` | `None` | `""` | `Different literal` |
-| `rich.text.Text.__init__` | `tab_size` | `None` | `0` | `Different literal` |
+| `rich.text.Text.__init__` | `tab_size` | `None` | `std.i64.MAX` | `Expression` |
 | `rich.text.Text.__init__` | `spans` | `None` | `[]` | `Different literal` |
 | `rich.text.Text.from_markup` | `emoji_variant` | `None` | `""` | `Different literal` |
 | `rich.text.Text.from_markup` | `justify` | `None` | `""` | `Different literal` |

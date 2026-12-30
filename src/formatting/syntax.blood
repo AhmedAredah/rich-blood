@@ -15,7 +15,7 @@ pub struct Syntax {
     pub line_range: Option<(Option<u64>,Option<u64>)> = .None
     pub highlight_lines: Vec<u64> = []
     pub code_width: Option<u64> = .None
-    pub tab_size: u64 = 4
+    pub tab_size: i64 = 4
     pub word_wrap: bool = false
     pub background_color: str = ""
     pub indent_guides: bool = false
@@ -31,7 +31,7 @@ pub struct SyntaxOptions {
     pub line_range: Option<(Option<u64>,Option<u64>)> = .None
     pub highlight_lines: Vec<u64> = []
     pub code_width: Option<u64> = .None
-    pub tab_size: u64 = 4
+    pub tab_size: i64 = 4
     pub word_wrap: bool = false
     pub background_color: str = ""
     pub indent_guides: bool = false
@@ -67,7 +67,7 @@ pub struct PathOptions {
     pub start_line: u64 = 1
     pub highlight_lines: Vec<u64> = []
     pub code_width: Option<u64> = .None
-    pub tab_size: u64 = 4
+    pub tab_size: i64 = 4
     pub word_wrap: bool = false
     pub background_color: str = ""
     pub indent_guides: bool = false
@@ -186,7 +186,7 @@ pub fn Syntax.highlight(s: Syntax, code: str, line_range: Option<(Option<u64>,Op
     let text = highlight_code(s,code,line_range,Syntax.get_theme(s.theme),false)
     let base = rich.style.Style.parse(text.style) ?? rich.style.Style.null()
     text.justify = if base.transparent_background() { "default" } else { "left" }
-    text.tab_size = s.tab_size
+    text.tab_size = .Some(s.tab_size)
     text.no_wrap = .Some(!s.word_wrap)
     text
 }
@@ -251,7 +251,7 @@ priv fn highlight_code(s: Syntax, code: str, line_range: Option<(Option<u64>,Opt
             if indentation(line) == line.len() { line = "" }
             else if indent > 0 { line = line[indent..line.len()].clone() }
         }
-        if line.contains("\t") && (rendering || s.tab_size > 0) { line = expand_code_tabs(line,s.tab_size) }
+        if line.contains("\t") && (rendering || s.tab_size > 0) { line = expand_code_tabs(line,std.num.max(0,s.tab_size).to_u64()) }
         let row = rich.text.Text.new(line)
         let tokens: Vec<syntax.Span> = []
         if !(language is .Plain) { syntax.lex_line(mut lexer,row.plain,mut tokens) }
@@ -392,7 +392,7 @@ impl rich.console.ConsoleRenderable for Syntax {
             let comment = theme.get_style_for_token(.Comment)
             let upright = if value.line_numbers || value.word_wrap || value.line_range is .Some(_) { " not italic" } else { "" }
             let selected = rich.text.Text.new("\n")._join(lines.lines)
-            let .Ok(guided) = try selected.with_indent_guides(.Some(value.tab_size),"│","$comment dim$upright") else { fail rich.errors.NotRenderableError { message: "indent size must be positive" } }
+            let guided = selected._render_guides(value.tab_size,"$comment dim$upright")?
             lines = rich._wrap.split_text(guided,"\n",allow_blank: true)
         }
         let inks = if value.line_numbers { gutter_styles(theme,console,text.style) } else { ("","") }
@@ -417,7 +417,7 @@ impl rich.console.ConsoleRenderable for Syntax {
             let n = i+first+value.start_line
             let line = lines.lines[i].clone()
             let parts = if soft { rich.containers.Lines { lines: [line.clone()] } }
-                else { line._wrap(console,width,"","fold",value.tab_size,.Some(!value.word_wrap || (options.no_wrap ?? false)))? }
+                else { line._wrap(console,width,"","fold",std.num.max(1,value.tab_size).to_u64(),.Some(!value.word_wrap || (options.no_wrap ?? false)))? }
             for j in 0..parts.len() {
                 let row = rich.text.Text.new()
                 if pad.3 > 0 { row._append_str(std.text.repeat(" ",pad.3),text.style) }
@@ -453,7 +453,7 @@ test "syntax lexer and token offsets" {
     let s = Syntax.new("x = 42","python")
     let text = s.highlight(s.code)
     assert text.plain == "x = 42\n"
-    assert text.no_wrap == .Some(true) && text.justify == "left" && text.tab_size == 4
+    assert text.no_wrap == .Some(true) && text.justify == "left" && text.tab_size == .Some(4)
     assert !text.spans.is_empty()
     assert Syntax.guess_lexer("app.html","<%= @foo %>") == "rhtml"
     assert Syntax.guess_lexer("app.html","{{something|filter:3}}") == "html+django"
