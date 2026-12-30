@@ -170,7 +170,7 @@ pub fn Progress.refresh(mut p: Progress) needs { std.sys.Stdio } fails { std.sys
             last_render_height: p.live.last_render_height,
             vertical_overflow: p.live.vertical_overflow.clone()
         }
-        p.live.last_render_height = rich.live_render.write_frame(mut p.console,render)?
+        p.live.last_render_height = rich.live_render.write_frame(mut p.console,move render)?
     }
 }
 pub fn Progress.finished(p: Progress) -> bool {

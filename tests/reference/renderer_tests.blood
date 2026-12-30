@@ -1761,6 +1761,134 @@ test "reference screen application mode True" {
     }
 }
 
+test "reference live ellipsis in 9 by 2 with child height None" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 9,height: 2,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        let live = rich.live_render.LiveRender.new(rich.text.Text.new("abcdef\nghi\njkl"),"red","ellipsis")
+        let parts = c.render(live,.Some(c.options().update_width(4)))?
+        assert rich.text.from_segments(parts).plain == "abcd\n   ...   "
+        c.begin_capture()
+        c.print(live)?
+        assert c.end_capture() == "\x1b[31mabcdef\x1b[0m\n\x1b[1;31m   ...   \x1b[0m"
+        let _ = live.render(c)?
+        assert live.last_render_height == 2
+        assert live.position_cursor().text == "\r\x1b[2K\x1b[1A\x1b[2K"
+        assert live.restore_cursor().text == "\r\x1b[1A\x1b[2K\x1b[1A\x1b[2K"
+    }
+}
+
+test "reference live visible in 9 by 2 with child height None" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 9,height: 2,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        let live = rich.live_render.LiveRender.new(rich.text.Text.new("abcdef\nghi\njkl"),"red","visible")
+        let parts = c.render(live,.Some(c.options().update_width(4)))?
+        assert rich.text.from_segments(parts).plain == "abcd\nef\nghi\njkl"
+        c.begin_capture()
+        c.print(live)?
+        assert c.end_capture() == "\x1b[31mabcdef\x1b[0m\n\x1b[31mghi\x1b[0m\n\x1b[31mjkl\x1b[0m"
+        let _ = live.render(c)?
+        assert live.last_render_height == 3
+        assert live.position_cursor().text == "\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K"
+        assert live.restore_cursor().text == "\r\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K"
+    }
+}
+
+test "reference live crop in 9 by 2 with child height None" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 9,height: 2,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        let live = rich.live_render.LiveRender.new(rich.text.Text.new("abcdef\nghi\njkl"),"red","crop")
+        let parts = c.render(live,.Some(c.options().update_width(4)))?
+        assert rich.text.from_segments(parts).plain == "abcd\nef"
+        c.begin_capture()
+        c.print(live)?
+        assert c.end_capture() == "\x1b[31mabcdef\x1b[0m\n\x1b[31mghi\x1b[0m"
+        let _ = live.render(c)?
+        assert live.last_render_height == 2
+        assert live.position_cursor().text == "\r\x1b[2K\x1b[1A\x1b[2K"
+        assert live.restore_cursor().text == "\r\x1b[1A\x1b[2K\x1b[1A\x1b[2K"
+    }
+}
+
+test "reference live ellipsis in 2 by 1 with child height None" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 2,height: 1,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        let live = rich.live_render.LiveRender.new(rich.text.Text.new("abcdef\nghi\njkl"),"red","ellipsis")
+        let parts = c.render(live,.Some(c.options().update_width(2)))?
+        assert rich.text.from_segments(parts).plain == ".."
+        c.begin_capture()
+        c.print(live)?
+        assert c.end_capture() == "\x1b[1;31m..\x1b[0m"
+        let _ = live.render(c)?
+        assert live.last_render_height == 1
+        assert live.position_cursor().text == "\r\x1b[2K"
+        assert live.restore_cursor().text == "\r\x1b[1A\x1b[2K"
+    }
+}
+
+test "reference live ellipsis in 1 by 1 with child height None" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 1,height: 1,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        let live = rich.live_render.LiveRender.new(rich.text.Text.new("abcdef\nghi\njkl"),"red","ellipsis")
+        let parts = c.render(live,.Some(c.options().update_width(1)))?
+        assert rich.text.from_segments(parts).plain == "."
+        c.begin_capture()
+        c.print(live)?
+        assert c.end_capture() == "\x1b[1;31m.\x1b[0m"
+        let _ = live.render(c)?
+        assert live.last_render_height == 1
+        assert live.position_cursor().text == "\r\x1b[2K"
+        assert live.restore_cursor().text == "\r\x1b[1A\x1b[2K"
+    }
+}
+
+test "reference live ellipsis in 9 by 4 with child height 2" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 9,height: 4,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        let live = rich.live_render.LiveRender.new(rich.text.Text.new("abcdef\nghi\njkl"),"red","ellipsis")
+        let parts = c.render(live,.Some(c.options().update_width(4).update_height(2)))?
+        assert rich.text.from_segments(parts).plain == "abcd\nef"
+        c.begin_capture()
+        c.print(live)?
+        assert c.end_capture() == "\x1b[31mabcdef\x1b[0m\n\x1b[31mghi\x1b[0m\n\x1b[31mjkl\x1b[0m"
+        let _ = live.render(c)?
+        assert live.last_render_height == 3
+        assert live.position_cursor().text == "\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K"
+        assert live.restore_cursor().text == "\r\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K"
+    }
+}
+
+test "reference live crop in 9 by 4 with child height 5" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 9,height: 4,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        let live = rich.live_render.LiveRender.new(rich.text.Text.new("abcdef\nghi\njkl"),"red","crop")
+        let parts = c.render(live,.Some(c.options().update_width(4).update_height(5)))?
+        assert rich.text.from_segments(parts).plain == "abcd\nef\nghi\njkl"
+        c.begin_capture()
+        c.print(live)?
+        assert c.end_capture() == "\x1b[31mabcdef\x1b[0m\n\x1b[31mghi\x1b[0m\n\x1b[31mjkl\x1b[0m"
+        let _ = live.render(c)?
+        assert live.last_render_height == 3
+        assert live.position_cursor().text == "\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K"
+        assert live.restore_cursor().text == "\r\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K"
+    }
+}
+
+test "reference live visible in 7 by 4 with child height 6" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 7,height: 4,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        let live = rich.live_render.LiveRender.new(rich.text.Text.new("abcdef\nghi\njkl"),"red","visible")
+        let parts = c.render(live,.Some(c.options().update_width(5).update_height(6)))?
+        assert rich.text.from_segments(parts).plain == "abcde\nf\nghi\njkl\n     \n     "
+        c.begin_capture()
+        c.print(live)?
+        assert c.end_capture() == "\x1b[31mabcdef\x1b[0m\n\x1b[31mghi\x1b[0m\n\x1b[31mjkl\x1b[0m"
+        let _ = live.render(c)?
+        assert live.last_render_height == 3
+        assert live.position_cursor().text == "\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K"
+        assert live.restore_cursor().text == "\r\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K"
+    }
+}
+
 test "reference layout segments and refresh of a hidden subtree" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 8,height: 2,force_terminal: .Some(true),highlight: false,color_system: "standard")
@@ -2704,6 +2832,29 @@ test "reference screen layout display and refresh" {
         let root = rich.layout.Layout.new()
         root.split_row([rich.layout.Layout.new("A",name: "left",size: .Some(3)),rich.layout.Layout.new("B",name: "right")])
         let item = rich.screen.Screen.new(root)
+        let _ = c.render(item)?
+        assert root.displayed_map(c).entries.is_empty()
+        c.begin_capture()
+        c.print(item)?
+        assert c.end_capture() == "A  B          \n              \n              \n              \n              "
+        let displayed = root.displayed_map(c)
+        assert displayed.entries.len() == 2
+        let area = displayed.entries[1].1.r#region
+        assert area.x == 3 && area.y == 0 && area.width == 11 && area.height == 5
+        assert root.update_named("right","Z")
+        assert c.set_alt_screen(true)?
+        c.begin_capture()
+        root.refresh_screen(mut c,"right")?
+        assert c.end_capture() == "\x1b[1;4HZ          \x1b[2;4H           \x1b[3;4H           \x1b[4;4H           \x1b[5;4H           "
+    }
+}
+
+test "reference live layout display and refresh" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 14,height: 5,force_terminal: .Some(true),highlight: false,color_system: "")
+        let root = rich.layout.Layout.new()
+        root.split_row([rich.layout.Layout.new("A",name: "left",size: .Some(3)),rich.layout.Layout.new("B",name: "right")])
+        let item = rich.live_render.LiveRender.new(root)
         let _ = c.render(item)?
         assert root.displayed_map(c).entries.is_empty()
         c.begin_capture()

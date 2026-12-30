@@ -55,55 +55,102 @@ pub fn Console.push_live(mut c: Console) -> bool {
     c.live_stack.len() == 1
 }
 pub fn Console.has_painted_frame(c: Console) -> bool { c.painted_frame.is_some() }
-pub fn Console.painted_live_frame(c: Console) -> Option<rich.text.Text> { c.painted_frame.clone() }
-pub fn Console.remember_live_frame(mut c: Console, frame: rich.text.Text, height: u64) {
-    if c.live_stack.is_empty() { return }
-    c.painted_frame = .Some(frame.clone())
-    c.displayed_height = height
-}
+pub fn Console.painted_live_frame(c: Console) -> Option<Vec<rich.segment.Segment>> { c.painted_frame.clone() }
 pub fn Console.live_height(c: Console) -> u64 { c.displayed_height }
 pub fn Console.has_live_frame(c: Console) -> bool {
     !c.live_stack.is_empty() && c.live_stack[0].is_some()
 }
-pub struct LiveFrame { pub text: rich.text.Text, pub height: u64, pub overflow: str }
-pub fn Console.stage_frame(mut c: Console, frame: rich.text.Text, height: u64, overflow: str) {
-    if c.live_stack.is_empty() { return }
-    c.live_stack[c.live_stack.len()-1] = .Some(LiveFrame { text: frame.clone(), height, overflow: overflow.clone() })
+pub struct LiveFrame {
+    pub lines: Vec<(Vec<rich.segment.Segment>,bool)>
+    pub overflow: str
+    pub layouts: LayoutFrames
+}
+pub fn Console.stage_frame(mut c: Console, move frame: LiveFrame) {
+    if !c.live_stack.is_empty() { c.live_stack[c.live_stack.len()-1] = .Some(move frame) }
 }
 
-// Rich groups nested displays before applying the outer overflow policy.
-pub fn Console.combined_frame(c: Console) -> LiveFrame {
-    let text = rich.text.Text { end: "" }
-    let height: u64 = 0
+// Rich groups child segments before wrapping. A row without a terminator
+// continues into the next display, even when it ends with a control.
+priv fn append_live_rows(mut rows: Vec<Vec<rich.segment.Segment>>, lines: Vec<(Vec<rich.segment.Segment>,bool)>, terminated: bool, limit: u64) -> bool {
+    let next = terminated
+    for line in lines {
+        if next {
+            if rows.len() >= limit { break }
+            rows.push([])
+        }
+        rows[rows.len()-1].append_cloned(line.0)
+        next = line.1
+    }
+    next
+}
+
+pub fn Console.combined_frame(c: Console) -> Vec<Vec<rich.segment.Segment>> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    let rows: Vec<Vec<rich.segment.Segment>> = []
     let overflow = "ellipsis"
+    let terminated = true
     for i in 0..c.live_stack.len() {
         if c.live_stack[i] is .Some(frame) {
             if i == 0 { overflow = frame.overflow.clone() }
-            if frame.height == 0 { continue }
-            if height != 0 { text.append("\n") }
-            text.append_text(frame.text)
-            height += frame.height
+            // Ellipsis needs one extra row to distinguish exact fit from overflow.
+            let limit = if c.is_alt_screen() || overflow == "crop" { c.height }
+                else if overflow == "ellipsis" && c.height != 0 && c.height != std.u64.MAX { c.height+1 }
+                else { std.u64.MAX }
+            terminated = append_live_rows(mut rows,frame.lines,terminated,limit)
         }
     }
-    if height > c.height && overflow != "visible" && !c.is_alt_screen() {
-        let rows = rich._wrap.split_text(text,"\n",allow_blank: true)
-        rows.lines.truncate(c.height)
-        if overflow == "ellipsis" && c.height != 0 {
-            let dots = rich.text.Text.new("...","live.ellipsis")
-            rich._wrap.align_text(mut dots,"center",c.width)
-            rows.lines[c.height-1] = move dots
-        }
-        text = rich.text.Text.new("\n").join(rows.lines)
-        text.end = ""
-        height = c.height
-    }
-    LiveFrame { text, height, overflow }
+    shape_live(c,move rows,overflow)?
 }
 
-pub fn Console.live_frame(mut c: Console, frame: rich.text.Text, height: u64, overflow: str) -> LiveFrame {
-    c.stage_frame(frame,height,overflow)
-    if c.live_stack.len() <= 1 { return LiveFrame { text: frame.clone(), height, overflow: overflow.clone() } }
-    c.combined_frame()
+priv fn shape_live(c: Console, move rows: Vec<Vec<rich.segment.Segment>>, overflow: str) -> Vec<Vec<rich.segment.Segment>> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    let screen = c.is_alt_screen()
+    if screen { rows.truncate(std.num.min(rows.len(),c.height)) }
+    for i in 0..rows.len() {
+        let width = rich.segment.Segment.get_line_length(rows[i])
+        if width > c.width { rows[i] = rich.segment.Segment.adjust_line_length(rows[i],c.width,"",false) }
+        else if screen && width < c.width { rows[i].push(rich.segment.Segment { text: std.text.repeat(" ",c.width-width) }) }
+    }
+    if screen {
+        while rows.len() < c.height { rows.push([rich.segment.Segment { text: std.text.repeat(" ",c.width) }]) }
+    } else {
+        rich.live_render._limit_lines(mut rows,c,c.height,overflow)?
+    }
+    rows
+}
+
+pub fn Console._compose_live(mut c: Console, move lines: Vec<(Vec<rich.segment.Segment>,bool)>, overflow: str) -> Vec<Vec<rich.segment.Segment>> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    if c.live_stack.is_empty() {
+        let rows: Vec<Vec<rich.segment.Segment>> = []
+        for line in move lines { rows.push(move line.0) }
+        return shape_live(c,move rows,overflow)?
+    }
+    c.stage_frame(LiveFrame { lines: move lines, overflow: overflow.clone(), layouts: LayoutFrames.new() })
+    c.combined_frame()?
+}
+
+pub fn Console._write_live(mut c: Console, move parts: Vec<rich.segment.Segment>) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    print_segments(mut c,move parts,false)?
+}
+
+pub fn Console._paint_live(mut c: Console, move rows: Vec<Vec<rich.segment.Segment>>) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let height = rows.len()
+    let parts = rich.live_render._join_lines(move rows)
+    if c.live_stack.is_empty() { c._write_live(move parts)?; return }
+    if c.record && c.capture_depth == 0 { c._write_live(parts.clone())? }
+    else if !c.quiet && !parts.is_empty() {
+        let output = ""
+        let terminal = segment_terminal(c)
+        for part in parts { append_output(c,mut output,part,terminal) }
+        emit(mut c,output)?
+    }
+    c.painted_frame = .Some(move parts)
+    c.displayed_height = height
+    for i in 0..c.live_stack.len() {
+        let slot = std.mem.replace(mut c.live_stack[i],.None)
+        let .Some(frame) = move slot else { continue }
+        let layouts = std.mem.replace(mut frame.layouts,LayoutFrames.new())
+        LayoutFrames._publish(move layouts,mut c)
+        c.live_stack[i] = .Some(move frame)
+    }
 }
 pub fn Console.nested_live(c: Console) -> bool { c.live_stack.len() > 1 }
 pub fn Console.clear_live(mut c: Console) fails { NotFound } {

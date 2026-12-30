@@ -79,7 +79,7 @@ Use `read_text()?` to decode the remaining bytes. Blood requires a fixed return 
 
 ## Live output and context managers
 
-`Live.new` accepts a typed `get_renderable` callback. `Live.update` checks the refresh interval, and a caller running an event loop can call `Live.tick()` while idle. Send standard output or error through `Live.write` to apply the configured stream redirection. Native process-wide output streams are unchanged.
+`Live.new` accepts a typed `get_renderable` callback. `Live.update` checks the refresh interval, and a caller running an event loop can call `Live.tick()` while idle. Send standard output or error through `Live.write` to apply the configured stream redirection. Native process-wide output streams are unchanged. Nested displays share the outer overflow policy. A child that emits no trailing newline shares its last row with the next display. Use `console.render(live_render)` for segments including control codes. The mutable `live_render.render(console)` helper returns styled text and updates cursor height.
 
 For automatic redraws during idle work, call `Live.background()` or `Status.background()` instead of entering the display. Blood requires a dedicated thread handle to be consumed exactly once. A cloneable `Live` cannot own that handle, so a linear `rich.live.Background` session owns the worker and serializes its terminal output. Use a native build with `std.sys.Threads` and a stateless `std.sys.Stdio` provider.
 
@@ -157,7 +157,7 @@ The split methods accept slices of layouts, strings or other values implementing
 
 Blood borrows the layout during rendering. Printing a layout or passing it to `console.update_screen` saves its frame on the console. Nested layouts keep the dimensions supplied by their parent. Their refresh coordinates start at the layout’s own origin, as in Rich. Use `layout.displayed_map(console)` to inspect it. The first `layout.refresh_screen(mut console, name)` transfers the frame to `layout.map`. Refresh uses the displayed rectangle even if a child has since been hidden or split. A replacement node with the same name has no displayed rectangle and raises `NotFound`.
 
-The console retains up to 16 distinct pending roots to bound memory use. The cache includes layouts inside panels, tables, trees, groups, screens, columns and alignment wrappers. Measurement and the read-only `console.render(layout)` leave the cache unchanged. To retain a frame explicitly, assign `layout.map = layout.render(console, options)?` using the displayed dimensions.
+The console retains up to 16 distinct pending roots to bound memory use. The cache includes layouts inside panels, tables, trees, groups, screens, live displays, columns and alignment wrappers. Measurement and the read-only `console.render(layout)` leave the cache unchanged. To retain a frame explicitly, assign `layout.map = layout.render(console, options)?` using the displayed dimensions.
 
 `Tree.new` and `Tree.add` take strings or values implementing `rich.table.CellContent`. `Tree.add` returns the child index for use with `tree.children[index]`. Use `tree.add("branch", style: .Some("on blue"))` for an explicit child style. Omitting the style inherits the parent field. An explicit empty string keeps the field empty. Pass `highlight: .None` to inherit the parent’s setting. Rich uses the root’s highlighting policy to render the entire tree.
 

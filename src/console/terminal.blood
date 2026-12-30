@@ -109,7 +109,8 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Scree
         let result: Vec<rich.segment.Segment> = []
         for i in 0..lines.len() {
             if i > 0 { result.push(rich.segment.Segment { text: if value.application_mode { "\n\r" } else { "\n" } }) }
-            for s in lines[i] { result.push(s.clone()) }
+            let row = std.mem.replace(mut lines[i],[])
+            for part in move row { result.push(move part) }
         }
         result
     }
@@ -146,21 +147,41 @@ pub fn LiveRender.restore_cursor<T>(live: LiveRender<T>) -> rich.control.Control
     cursor_control(live.last_render_height,true,live.has_rendered)
 }
 
-pub fn LiveRender.render<T: rich.console.ConsoleRenderable>(mut live: LiveRender<T>, console: rich.console.Console) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    let lines = console.render_lines(live.renderable,.Some(console.options()),live.style,false,false)?
-    let text = rich.text.Text { end: "" }
-    let limit = if live.vertical_overflow == "visible" { lines.len() } else { std.num.min(lines.len(),console.height) }
-    for i in 0..limit {
-        if i > 0 { text.plain.push("\n") }
-        if i+1 == limit && limit < lines.len() && live.vertical_overflow == "ellipsis" {
-            let dots = rich.text.Text.new("...")
-            rich._wrap.align_text(mut dots,"center",console.width)
-            text.append(dots.plain,"live.ellipsis")
-        } else { let _ = text.append_text(rich.text.from_segments(lines[i])) }
+pub fn _live_lines<T: rich.console.ConsoleRenderable>(live: LiveRender<T>, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<Vec<rich.segment.Segment>> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    if !live.style.is_empty() { let _ = console.get_style(live.style)? }
+    rich.console._nested_lines(console,live.renderable,options,live.style,false,mut frames)?
+}
+
+// Rich wraps at the supplied width but limits overflow to the physical screen.
+pub fn _limit_lines(mut lines: Vec<Vec<rich.segment.Segment>>, console: rich.console.Console, height: u64, overflow: str) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    if lines.len() <= height { return }
+    if overflow == "crop" { lines.truncate(height) }
+    else if overflow == "ellipsis" {
+        let keep = if height == 0 { lines.len()-1 } else { height-1 }
+        lines.truncate(keep)
+        let dots = rich.text.Text.new("...","live.ellipsis","center","crop",.None,"")
+        lines.push(console.render(dots)?)
     }
+}
+
+pub fn _join_lines(move lines: Vec<Vec<rich.segment.Segment>>) -> Vec<rich.segment.Segment> {
+    let result: Vec<rich.segment.Segment> = []
+    let first = true
+    for row in move lines {
+        if !first { result.push(rich.segment.Segment.line()) }
+        first = false
+        for part in move row { result.push(move part) }
+    }
+    result
+}
+
+pub fn LiveRender.render<T: rich.console.ConsoleRenderable>(mut live: LiveRender<T>, console: rich.console.Console) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    let frames = rich.console.LayoutFrames.new()
+    let lines = _live_lines(live,console,console.options(),mut frames)?
+    _limit_lines(mut lines,console,console.height,live.vertical_overflow)?
     live.has_rendered = true
-    live.last_render_height = limit
-    text
+    live.last_render_height = lines.len()
+    rich.text.from_segments(_join_lines(move lines))
 }
 
 test "live cursor positioning and vertical overflow" {
@@ -199,14 +220,23 @@ namespace rich.live_render
 pub fn LiveRender.new<T: std.Clone>(renderable: T, style: str = "", vertical_overflow: str = "ellipsis") -> LiveRender<T> {
     LiveRender<T> { renderable: renderable.clone(), style: style.clone(), vertical_overflow: vertical_overflow.clone() }
 }
-impl<T: rich.console.ConsoleRenderable + std.Clone> rich.console.ConsoleRenderable for LiveRender<T> {
+impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for LiveRender<T> {
     fn prepare_frame(value: Self, mut console: rich.console.Console) { value.renderable.prepare_frame(mut console) }
+    fn has_controls(value: Self) -> bool { value.renderable.has_controls() }
+    fn print_frame(value: Self, mut console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.console.PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        rich.console._print_nested(value,mut console,options)?
+    }
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let frames = rich.console.LayoutFrames.new()
+        value._render_nested(console,options,mut frames)?
+    }
+    fn _render_nested(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let lines = _live_lines(value,console,options,mut frames)?
+        _limit_lines(mut lines,console,options.size.height,value.vertical_overflow)?
+        _join_lines(move lines)
+    }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        let render = value.clone()
-        let target = console.clone()
-        target.width = options.max_width
-        target.height = options.max_height
-        render.render(target)?
+        rich.text.from_segments(value.render_segments(console,options)?)
     }
 }
 
@@ -230,5 +260,29 @@ test "print styles are applied beneath the renderable base style" {
         c.begin_capture()
         c.print(rich.text.Text.new("X","red"),style: "bold blue")?
         assert c.end_capture() == "\x1b[1;31mX\x1b[0m\n"
+    }
+}
+
+namespace rich.live_render
+test "live render retains control segments and validates the base style" {
+    let c = rich.console.Console.new(width: 8,height: 3)
+    let parts = c.render(LiveRender.new(rich.control.Control.bell()))?
+    assert parts.len() == 1 && parts[0].is_control()
+    let invalid = LiveRender.new("hello","missing.live.style")
+    let failed: Option<rich.text.Text> = try invalid.render(c)
+    assert failed.is_none() && !invalid.has_rendered
+}
+
+test "live refresh publishes the displayed layout dimensions" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 8,height: 3,force_terminal: .Some(true))
+        let root = rich.layout.Layout.new("hello",name: "body")
+        let live = rich.live.Live.new(root,console: c,auto_refresh: false)
+        live.start()?
+        assert root.displayed_map(live.console).entries.is_empty()
+        live.refresh()?
+        let area = root.displayed_map(live.console).entries[0].1.r#region
+        assert area.width == 8 && area.height == 3
+        live.stop()?
     }
 }

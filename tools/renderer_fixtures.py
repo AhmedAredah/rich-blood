@@ -1045,6 +1045,55 @@ for application_mode in (False, True):
         ]
     )
 
+from rich.live_render import LiveRender
+
+for width, height, wrap_width, child_height, overflow in [
+    (9, 2, 4, None, "ellipsis"),
+    (9, 2, 4, None, "visible"),
+    (9, 2, 4, None, "crop"),
+    (2, 1, 2, None, "ellipsis"),
+    (1, 1, 1, None, "ellipsis"),
+    (9, 4, 4, 2, "ellipsis"),
+    (9, 4, 4, 5, "crop"),
+    (7, 4, 5, 6, "visible"),
+]:
+    console = Console(
+        width=width,
+        height=height,
+        highlight=False,
+        force_terminal=True,
+        color_system="standard",
+        _environ={},
+    )
+    live = LiveRender(Text("abcdef\nghi\njkl"), style="red", vertical_overflow=overflow)
+    options = console.options.update(width=wrap_width, height=child_height)
+    expected = "".join(part.text for part in console.render(live, options))
+    with console.capture() as captured:
+        console.print(live)
+    opts = f"c.options().update_width({wrap_width})"
+    if child_height is not None:
+        opts += f".update_height({child_height})"
+    lines.extend(
+        [
+            "",
+            f'test "reference live {overflow} in {width} by {height} with child height {child_height}" {{',
+            "    provide { std.sys.Stdio.Capture } {",
+            f'        let c = rich.console.Console.new(width: {width},height: {height},force_terminal: .Some(true),color_system: "standard",highlight: false)',
+            f'        let live = rich.live_render.LiveRender.new(rich.text.Text.new("abcdef\\nghi\\njkl"),"red","{overflow}")',
+            f"        let parts = c.render(live,.Some({opts}))?",
+            f"        assert rich.text.from_segments(parts).plain == {quote(expected)}",
+            "        c.begin_capture()",
+            "        c.print(live)?",
+            f"        assert c.end_capture() == {quote(captured.get())}",
+            "        let _ = live.render(c)?",
+            f"        assert live.last_render_height == {live.last_render_height}",
+            f"        assert live.position_cursor().text == {quote(str(live.position_cursor()))}",
+            f"        assert live.restore_cursor().text == {quote(str(live.restore_cursor()))}",
+            "    }",
+            "}",
+        ]
+    )
+
 from rich.layout import Layout
 
 console = Console(
@@ -1711,6 +1760,7 @@ for case, wrap, expr in [
         'rich.styled.Styled.new(rich.padding.Padding.new(root,[0,2])?,"bold")',
     ),
     ("screen", lambda item: Screen(item), "rich.screen.Screen.new(root)"),
+    ("live", lambda item: LiveRender(item), "rich.live_render.LiveRender.new(root)"),
     ("tree", lambda item: Tree(item), "rich.tree.Tree.new(root)"),
     (
         "columns",

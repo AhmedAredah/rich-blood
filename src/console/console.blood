@@ -68,7 +68,7 @@ pub struct Console {
     priv buffer_index: u64 = 0
     priv live_stack: Vec<Option<LiveFrame>> = []
     priv displayed_height: u64 = 0
-    priv painted_frame: Option<rich.text.Text> = .None
+    priv painted_frame: Option<Vec<rich.segment.Segment>> = .None
     priv settings: ConsoleSettings = ConsoleSettings {}
     priv hooks: Vec<RenderHook> = []
     priv animation_time: Option<f64> = .None
@@ -601,24 +601,32 @@ priv fn contains_controls(parts: Vec<rich.segment.Segment>) -> bool {
     false
 }
 
+priv fn segment_terminal(c: Console) -> bool {
+    c.is_terminal() && !c.is_dumb_terminal() && !(c.legacy_windows && c.color_system.is_empty())
+}
+
+priv fn append_output(c: Console, mut output: str, part: rich.segment.Segment, terminal: bool) {
+    if !part.control.is_empty() {
+        if terminal { output.push(part.text) }
+    } else if c.color_system.is_empty() {
+        output.push(part.text)
+    } else {
+        let style = part.resolve_style(c)
+        if c.no_color { style = style.without_color() }
+        output.push(style.render(part.text,c.color_system,c.legacy_windows))
+    }
+}
+
 priv fn print_segments(mut c: Console, move segments: Vec<rich.segment.Segment>, crop: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
     if c.quiet || segments.is_empty() { return }
     let lines = if crop { rich.segment.Segment.split_and_crop_lines(segments,c.width,"",false,true) }
         else { let raw: Vec<Vec<rich.segment.Segment>> = [move segments]; move raw }
     let output = ""
     let recording = c.record && c.capture_depth == 0
-    let terminal = c.is_terminal() && !c.is_dumb_terminal() && !(c.legacy_windows && c.color_system.is_empty())
+    let terminal = segment_terminal(c)
     for line in move lines {
         for part in move line {
-            if !part.control.is_empty() {
-                if terminal { output.push(part.text) }
-            } else if c.color_system.is_empty() {
-                output.push(part.text)
-            } else {
-                let style = part.resolve_style(c)
-                if c.no_color { style = style.without_color() }
-                output.push(style.render(part.text,c.color_system,c.legacy_windows))
-            }
+            append_output(c,mut output,part,terminal)
             if recording { record_segment(mut c,move part) }
         }
     }
@@ -812,7 +820,7 @@ pub struct ConsoleSnapshot {
     priv buffer_index: u64
     priv live_stack: Vec<Option<LiveFrame>>
     priv displayed_height: u64
-    priv painted_frame: Option<rich.text.Text>
+    priv painted_frame: Option<Vec<rich.segment.Segment>>
     priv width: u64
     priv height: u64
     priv color_system: str
