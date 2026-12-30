@@ -1231,6 +1231,118 @@ for name, width, height, renderable, setup in [
 
 from rich.table import Table
 
+check(
+    "table annotations with zero rows and custom endings",
+    12,
+    [
+        (
+            'rich.table.Table.new(["A"],show_header: false,box: .None)',
+            Table("A", show_header=False, box=None),
+        ),
+        (
+            'rich.table.Table.new(["A"],show_header: false,box: .None,title: "T",caption: "C")',
+            Table("A", show_header=False, box=None, title="T", caption="C"),
+        ),
+        (
+            'rich.table.Table.new(["A"],title: "X",title_justify: "default")',
+            Table("A", title="X", title_justify="default"),
+        ),
+        (
+            'rich.table.Table.new(["A"],styled_title: .Some(rich.text.Text.new("X","","","",.None,"!")),styled_caption: .Some(rich.text.Text.new("C","","","",.None,"?")))',
+            Table("A", title=Text("X", end="!"), caption=Text("C", end="?")),
+        ),
+    ],
+)
+
+for alignment in ("left", "center", "right"):
+    markdown_source = "# Heading\n\nSecond block\n\n- Last block"
+    grid = Table.grid()
+    grid.add_column(width=16, justify=alignment)
+    grid.add_row(Markdown(markdown_source))
+    c = Console(width=16, highlight=False, color_system=None)
+    with c.capture() as captured:
+        c.print(grid)
+    lines.extend(
+        [
+            "",
+            f'test "reference Markdown block separators in a {alignment} justified column" {{',
+            "    provide { std.sys.Stdio.Capture } {",
+            "        let c = rich.console.Console.new(width: 16,highlight: false)",
+            "        let grid = rich.table.Table.grid()",
+            f'        grid.add_column("",width: .Some(16),justify: {quote(alignment)})',
+            f"        grid.add_row([rich.markdown.Markdown.new({quote(markdown_source)})])",
+            "        c.begin_capture()",
+            "        c.print(grid)?",
+            f"        assert c.end_capture() == {quote(captured.get())}",
+            "    }",
+            "}",
+        ]
+    )
+
+table_console = Console(width=10, highlight=False, color_system=None)
+for mode in ("fixed", "nowrap", "ratio"):
+    grid = Table.grid(expand=mode == "ratio")
+    lines.extend(
+        [
+            "",
+            f'test "reference table width allocation {mode}" {{',
+            "    let c = rich.console.Console.new(width: 10,highlight: false)",
+            f"    let grid = rich.table.Table.grid([],[0],true,false,{quote(mode == 'ratio')})",
+        ]
+    )
+    if mode == "ratio":
+        grid.add_column()
+        grid.add_column(ratio=1)
+        row = ["", "bar"]
+        lines.extend(
+            ['    grid.add_column("")', '    grid.add_column("",ratio: .Some(1))']
+        )
+    else:
+        for width in [10, 10, 1]:
+            grid.add_column(
+                width=width if mode == "fixed" else None, no_wrap=mode == "nowrap"
+            )
+            option = f"width: .Some({width})" if mode == "fixed" else "no_wrap: true"
+            lines.append(f'    grid.add_column("",{option})')
+        row = ["abcdefghij", "ABCDEFGHIJ", "Z"]
+    grid.add_row(*row)
+    lines.append(f"    grid.add_row({quote(row)})")
+    widths = grid._calculate_column_widths(table_console, table_console.options)
+    for i, width in enumerate(widths):
+        lines.append(f"    assert grid._cell_width(c,{i})? == {width}")
+    rendered = "".join(segment.text for segment in table_console.render(grid))
+    lines.extend(
+        [
+            f"    assert rich.text.from_segments(c.render(grid)?).plain == {quote(rendered)}",
+            "}",
+        ]
+    )
+
+for leading in (0, 2):
+    table = Table("A", leading=leading)
+    table.add_row("x")
+    if leading:
+        table.add_row("y")
+    segments = list(table_console.render(table))
+    lines.extend(
+        [
+            "",
+            f'test "reference table segment boundaries with leading {leading}" {{',
+            "    let c = rich.console.Console.new(width: 10,highlight: false)",
+            f'    let table = rich.table.Table.new(["A"],leading: {leading})',
+            '    table.add_row(["x"])',
+            *(['    table.add_row(["y"])'] if leading else []),
+            "    let parts = c.render(table)?",
+            f"    assert parts.len() == {len(segments)}",
+        ]
+    )
+    for i, segment in enumerate(segments):
+        lines.append(
+            f"    assert parts[{i}].text == {quote(segment.text)} && parts[{i}].styled == {quote(segment.style is not None)}"
+        )
+    lines.append("}")
+
+
 grid = Table.grid(padding=(1, 1, 1, 4), collapse_padding=True, pad_edge=True)
 grid.add_column(width=1)
 grid.add_row("A")

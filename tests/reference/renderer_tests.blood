@@ -1753,6 +1753,159 @@ test "reference layout placeholder" {
     }
 }
 
+test "reference table annotations with zero rows and custom endings" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 12
+        c.begin_capture()
+        c.print(rich.table.Table.new(["A"],show_header: false,box: .None))?
+        assert c.end_capture() == ""
+        c.begin_capture()
+        c.print(rich.table.Table.new(["A"],show_header: false,box: .None,title: "T",caption: "C"))?
+        assert c.end_capture() == "     T      \n     C      \n"
+        c.begin_capture()
+        c.print(rich.table.Table.new(["A"],title: "X",title_justify: "default"))?
+        assert c.end_capture() == "X\n┏━━━┓\n┃ A ┃\n┡━━━┩\n└───┘\n"
+        c.begin_capture()
+        c.print(rich.table.Table.new(["A"],styled_title: .Some(rich.text.Text.new("X","","","",.None,"!")),styled_caption: .Some(rich.text.Text.new("C","","","",.None,"?"))))?
+        assert c.end_capture() == "  X  !┏━━━┓\n┃ A ┃\n┡━━━┩\n└───┘\n  C  ?"
+    }
+}
+
+test "reference Markdown block separators in a left justified column" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 16,highlight: false)
+        let grid = rich.table.Table.grid()
+        grid.add_column("",width: .Some(16),justify: "left")
+        grid.add_row([rich.markdown.Markdown.new("# Heading\n\nSecond block\n\n- Last block")])
+        c.begin_capture()
+        c.print(grid)?
+        assert c.end_capture() == "    Heading     \n                \nSecond block    \n                \n • Last block   \n"
+    }
+}
+
+test "reference Markdown block separators in a center justified column" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 16,highlight: false)
+        let grid = rich.table.Table.grid()
+        grid.add_column("",width: .Some(16),justify: "center")
+        grid.add_row([rich.markdown.Markdown.new("# Heading\n\nSecond block\n\n- Last block")])
+        c.begin_capture()
+        c.print(grid)?
+        assert c.end_capture() == "    Heading     \n                \nSecond block    \n                \n • Last block   \n"
+    }
+}
+
+test "reference Markdown block separators in a right justified column" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 16,highlight: false)
+        let grid = rich.table.Table.grid()
+        grid.add_column("",width: .Some(16),justify: "right")
+        grid.add_row([rich.markdown.Markdown.new("# Heading\n\nSecond block\n\n- Last block")])
+        c.begin_capture()
+        c.print(grid)?
+        assert c.end_capture() == "    Heading     \n                \nSecond block    \n                \n • Last block   \n"
+    }
+}
+
+test "reference table width allocation fixed" {
+    let c = rich.console.Console.new(width: 10,highlight: false)
+    let grid = rich.table.Table.grid([],[0],true,false,false)
+    grid.add_column("",width: .Some(10))
+    grid.add_column("",width: .Some(10))
+    grid.add_column("",width: .Some(1))
+    grid.add_row(["abcdefghij", "ABCDEFGHIJ", "Z"])
+    assert grid._cell_width(c,0)? == 6
+    assert grid._cell_width(c,1)? == 6
+    assert grid._cell_width(c,2)? == 0
+    assert rich.text.from_segments(c.render(grid)?).plain == "abcde…ABCDE…\n"
+}
+
+test "reference table width allocation nowrap" {
+    let c = rich.console.Console.new(width: 10,highlight: false)
+    let grid = rich.table.Table.grid([],[0],true,false,false)
+    grid.add_column("",no_wrap: true)
+    grid.add_column("",no_wrap: true)
+    grid.add_column("",no_wrap: true)
+    grid.add_row(["abcdefghij", "ABCDEFGHIJ", "Z"])
+    assert grid._cell_width(c,0)? == 6
+    assert grid._cell_width(c,1)? == 6
+    assert grid._cell_width(c,2)? == 0
+    assert rich.text.from_segments(c.render(grid)?).plain == "abcde…ABCDE…\n"
+}
+
+test "reference table width allocation ratio" {
+    let c = rich.console.Console.new(width: 10,highlight: false)
+    let grid = rich.table.Table.grid([],[0],true,false,true)
+    grid.add_column("")
+    grid.add_column("",ratio: .Some(1))
+    grid.add_row(["", "bar"])
+    assert grid._cell_width(c,0)? == 0
+    assert grid._cell_width(c,1)? == 3
+    assert rich.text.from_segments(c.render(grid)?).plain == "bar\n"
+}
+
+test "reference table segment boundaries with leading 0" {
+    let c = rich.console.Console.new(width: 10,highlight: false)
+    let table = rich.table.Table.new(["A"],leading: 0)
+    table.add_row(["x"])
+    let parts = c.render(table)?
+    assert parts.len() == 18
+    assert parts[0].text == "┏━━━┓" && parts[0].styled == true
+    assert parts[1].text == "\n" && parts[1].styled == false
+    assert parts[2].text == "┃" && parts[2].styled == true
+    assert parts[3].text == " " && parts[3].styled == true
+    assert parts[4].text == "A" && parts[4].styled == true
+    assert parts[5].text == " " && parts[5].styled == true
+    assert parts[6].text == "┃" && parts[6].styled == true
+    assert parts[7].text == "\n" && parts[7].styled == false
+    assert parts[8].text == "┡━━━┩" && parts[8].styled == true
+    assert parts[9].text == "\n" && parts[9].styled == false
+    assert parts[10].text == "│" && parts[10].styled == true
+    assert parts[11].text == " " && parts[11].styled == true
+    assert parts[12].text == "x" && parts[12].styled == false
+    assert parts[13].text == " " && parts[13].styled == true
+    assert parts[14].text == "│" && parts[14].styled == true
+    assert parts[15].text == "\n" && parts[15].styled == false
+    assert parts[16].text == "└───┘" && parts[16].styled == true
+    assert parts[17].text == "\n" && parts[17].styled == false
+}
+
+test "reference table segment boundaries with leading 2" {
+    let c = rich.console.Console.new(width: 10,highlight: false)
+    let table = rich.table.Table.new(["A"],leading: 2)
+    table.add_row(["x"])
+    table.add_row(["y"])
+    let parts = c.render(table)?
+    assert parts.len() == 26
+    assert parts[0].text == "┏━━━┓" && parts[0].styled == true
+    assert parts[1].text == "\n" && parts[1].styled == false
+    assert parts[2].text == "┃" && parts[2].styled == true
+    assert parts[3].text == " " && parts[3].styled == true
+    assert parts[4].text == "A" && parts[4].styled == true
+    assert parts[5].text == " " && parts[5].styled == true
+    assert parts[6].text == "┃" && parts[6].styled == true
+    assert parts[7].text == "\n" && parts[7].styled == false
+    assert parts[8].text == "┡━━━┩" && parts[8].styled == true
+    assert parts[9].text == "\n" && parts[9].styled == false
+    assert parts[10].text == "│" && parts[10].styled == true
+    assert parts[11].text == " " && parts[11].styled == true
+    assert parts[12].text == "x" && parts[12].styled == false
+    assert parts[13].text == " " && parts[13].styled == true
+    assert parts[14].text == "│" && parts[14].styled == true
+    assert parts[15].text == "\n" && parts[15].styled == false
+    assert parts[16].text == "│   ││   │" && parts[16].styled == true
+    assert parts[17].text == "\n" && parts[17].styled == false
+    assert parts[18].text == "│" && parts[18].styled == true
+    assert parts[19].text == " " && parts[19].styled == true
+    assert parts[20].text == "y" && parts[20].styled == false
+    assert parts[21].text == " " && parts[21].styled == true
+    assert parts[22].text == "│" && parts[22].styled == true
+    assert parts[23].text == "\n" && parts[23].styled == false
+    assert parts[24].text == "└───┘" && parts[24].styled == true
+    assert parts[25].text == "\n" && parts[25].styled == false
+}
+
 test "reference fully padded column height" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 20,highlight: false)

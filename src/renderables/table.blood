@@ -88,6 +88,45 @@ impl rich.console.ConsoleRenderable for Cell {
             .Colors(item) => item.__rich_measure__(console,options)?
         }
     }
+    fn has_controls(value: Self) -> bool {
+        match value {
+            .Renderables(items) => items.has_controls()
+            .Layout(item) => item.view().has_controls()
+            .Segments(items) => items.has_controls()
+            .SegmentLines(items) => items.has_controls()
+            .Grid(table) => table.has_controls()
+            .TablePanel(panel) => panel.has_controls()
+            .Aligned(item) => item.view().has_controls()
+            .Constrained(item) => item.view().has_controls()
+            _ => false
+        }
+    }
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        match value {
+            .Renderables(items) => items.render_segments(console,options)?
+            .Traceback(item) => item.view().render_segments(console,options)?
+            .Segments(item) => item.render_segments(console,options)?
+            .SegmentLines(item) => item.render_segments(console,options)?
+            .Raw(item) => item.render_segments(console,options)?
+            .Text(item) => item.render_segments(console,options)?
+            .Grid(item) => item.render_segments(console,options)?
+            .Panel(item) => item.render_segments(console,options)?
+            .TextPanel(item) => item.render_segments(console,options)?
+            .TablePanel(item) => item.render_segments(console,options)?
+            .Syntax(item) => item.render_segments(console,options)?
+            .Markdown(item) => item.render_segments(console,options)?
+            .Tree(item) => item.render_segments(console,options)?
+            .Layout(item) => item.view().render_segments(console,options)?
+            .Aligned(item) => item.view().render_segments(console,options)?
+            .Constrained(item) => item.view().render_segments(console,options)?
+            .Rule(item) => item.render_segments(console,options)?
+            .Bar(item) => item.render_segments(console,options)?
+            .Emoji(item) => item.render_segments(console,options)?
+            .Json(item) => item.render_segments(console,options)?
+            .Pretty(item) => item.render_segments(console,options)?
+            .Colors(item) => item.render_segments(console,options)?
+        }
+    }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         match value {
             .Renderables(items) => {
@@ -424,7 +463,7 @@ priv fn measure_column(t: Table, console: rich.console.Console, index: u64, limi
     for j in 0..count {
         if space >= limit { break }
         let m = if j < col.cells.len() {
-            if col.renderables.lookup(j) is .Some(cell) {
+            if col.renderables.get_view(j) is .Some(cell) {
                 cell.__rich_measure__(console,options)?
             } else {
                 console.render_str(col.cells[j],highlight: .Some(col.highlight))?.measure_content(console,options)
@@ -455,14 +494,15 @@ priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> V
     let extra: u64 = if t.box.is_some() { edges + t.columns.len() - 1 } else { 0 }
     let target = std.num.max(0,t.width ?? max_width.to_i64()).to_u64()
     let total = extra
+    let fixed = extra
     for i in 0..t.columns.len() {
         let measured = measure_column(t,console,i,target-std.num.min(target,extra))?
+        if t.columns[i].ratio.is_none() { fixed += measured.maximum.to_u64() }
         let width = std.num.max(1,measured.maximum.to_u64())
         total += width
         widths.push(width)
     }
     if t.expand || t.width.is_some() {
-        let fixed = extra
         let ratios: Vec<i64> = []
         let minimums: Vec<i64> = []
         let flexible: Vec<u64> = []
@@ -474,16 +514,16 @@ priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> V
                 ratios.push(ratio.to_i64())
                 minimums.push((std.num.max(1,t.columns[i].width ?? 1)+pad).to_i64())
                 flexible.push(i)
-            } else { fixed += widths[i] }
+            }
         }
         if active {
             let shares = rich._ratio.ratio_distribute(target.to_i64()-fixed.to_i64(),ratios,.Some(minimums)) ?? Vec.filled(flexible.len(),1)
-            total = fixed
             for i in 0..flexible.len() {
                 let share = std.num.max(0,shares[i]).to_u64()
                 widths[flexible[i]] = share
-                total += share
             }
+            total = extra
+            for width in widths { total += width }
         }
     }
     let collapsed = total > target
@@ -513,7 +553,8 @@ priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> V
             widths[i] = std.num.max(0,reduced[i]).to_u64()
             total += widths[i]
         }
-        if before == total { break }
+        // A final even reduction runs once, even if a short column hits zero.
+        if largest == 0 || before == total { break }
     }
     if collapsed {
         for i in 0..widths.len() {
@@ -530,134 +571,110 @@ priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> V
     widths
 }
 
-priv fn border_line(text: str, style: rich.style.Style) -> rich.text.Text {
-    let line = rich.text.Text { plain: text.clone() }
-    if style.__bool__() { line.stylize(style) }
-    line
-}
-
 pub fn Table._cell_width(t: Table, console: rich.console.Console, index: u64) -> u64 fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let widths = widths_for(t,console,console.width)?
     let padding = margins(t,index,rich.padding._render_dimensions(t.padding)?)
     widths[index]-std.num.min(widths[index],padding.0+padding.1)
 }
 
-priv fn row_lines(t: Table, border: Option<rich.box.Box>, border_style: rich.style.Style, console: rich.console.Console, widths: Vec<u64>, row: u64, level: str) -> Vec<rich.text.Text> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+priv fn cell_lines<T: rich.console.ConsoleRenderable>(console: rich.console.Console, item: T, options: rich.console.ConsoleOptions, pad: (u64,u64,u64,u64), style: rich.style.Style) -> Vec<Vec<rich.segment.Segment>> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    if options.max_width == 0 { return [] }
+    let segments = if pad.0 > 0 || pad.1 > 0 || pad.2 > 0 || pad.3 > 0 {
+        rich.padding._padded_segments(console,item,options,pad,"none")?
+    } else { console.render(item,.Some(options.clone()))? }
+    let lines = rich.console._padded_lines(console,move segments,options,"")
+    if style.__bool__() {
+        for line in mut lines { rich.segment._apply_resolved(console,mut line,style,rich.style.Style.null()) }
+    }
+    lines
+}
+
+priv fn emit_row(t: Table, border: Option<rich.box.Box>, border_style: rich.style.Style, console: rich.console.Console, options: rich.console.ConsoleOptions, widths: Vec<u64>, column_styles: Vec<rich.style.Style>, row: u64, level: str, mut result: Vec<rich.segment.Segment>) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let first = level == "head" || (!t.show_header && (level == "row" && row == 0 || t.rows.is_empty()))
     let last = level == "foot" || (!t.show_footer && (level == "row" && row + 1 == t.rows.len() || t.rows.is_empty()))
     let layer = if level == "row" { row_style(t,console,row,row.to_i64())? } else { rich.style.Style.null() }
-    let mut_parts: Vec<str> = ["","","",""]
-    if border is .Some(b) { mut_parts = b.parts(if first { 1 } else if last { 6 } else { 3 }) }
-    let divider = if mut_parts[2].trim().is_empty() && layer.bgcolor.is_some() {
+    let parts: Vec<str> = if border is .Some(b) { b.parts(if first { 1 } else if last { 6 } else { 3 }) } else { Vec.filled(4,"") }
+    let divider = if parts[2].trim().is_empty() && layer.bgcolor.is_some() {
         layer.background_style().__add__(border_style)
     } else { border_style.clone() }
-    let columns: Vec<Vec<rich.text.Text>> = []
-    let height: u64 = 0
+    let columns: Vec<Vec<Vec<rich.segment.Segment>>> = []
+    let styles: Vec<rich.style.Style> = []
+    let verticals: Vec<str> = []
+    let height: u64 = 1
     let p = rich.padding._render_dimensions(t.padding)?
-    let pads: Vec<(u64,u64)> = []
+    let top = if !t.pad_edge && first { 0 } else { p.0 }
+    let bottom = if !t.pad_edge && last { 0 } else if t.collapse_padding && !last { p.0 - std.num.min(p.0,p.2) } else { p.2 }
     for i in 0..widths.len() {
         let col = t.columns[i]
-        let pad = margins(t,i,p)
-        pads.push(pad)
-        let available = widths[i] - std.num.min(widths[i], pad.0 + pad.1)
-        if available == 0 { columns.push([]); continue }
-        let parsed = if level == "head" { header_text(col,console)? }
-        else if level == "foot" { footer_text(col,console)? }
-        else if col.renderables.lookup(row) is .Some(cell) {
-            if cell is .Text(text) { text.clone() } else {
-                let child = console.options().update_width(available)
-                // Wrappers lay out their content before the grid aligns the block.
-                if (cell is .Aligned(_)) || (cell is .Constrained(_)) {
-                    child.justify = col.justify.clone()
-                    child.overflow = col.overflow.clone()
-                    child.no_wrap = .Some(col.no_wrap)
-                    child.highlight = .Some(col.highlight)
-                }
-                cell.__rich_console__(console,child)?
-            }
-        } else { console.render_str(col.cells[row],highlight: .Some(col.highlight))? }
-        let simple = !parsed.plain.contains("\n") && !parsed.plain.contains("\t") && parsed.justify.is_empty() && parsed.cell_len() <= available
-        let parts: Vec<rich.text.Text> = if simple { [parsed.clone()] } else {
-            let overflow = if parsed.overflow.is_empty() { col.overflow.clone() } else { parsed.overflow.clone() }
-            let nowrap = parsed.no_wrap ?? col.no_wrap
-            parsed.wrap(console,available,"",overflow,parsed.tab_size,.Some(nowrap))?.lines.clone()
-        }
-        height = std.num.max(height,parts.len())
-        columns.push(move parts)
+        let sides = margins(t,i,p)
+        let pad = (top,sides.1,bottom,sides.0)
+        let child = options.update_width(widths[i]).reset_height()
+        child.justify = col.justify.clone()
+        child.overflow = col.overflow.clone()
+        child.no_wrap = .Some(col.no_wrap)
+        child.highlight = .Some(col.highlight)
+        let style = if level == "head" { console.get_style(t.header_style)?.__add__(console.get_style(col.header_style)?) }
+            else if level == "foot" { console.get_style(t.footer_style)?.__add__(console.get_style(col.footer_style)?) }
+            else { column_styles[i].__add__(layer) }
+        let vertical = match level { "head" => "bottom", "foot" => "top", _ => col.vertical.clone() }
+        let lines = if level == "head" {
+            if col.styled_header is .Some(text) { cell_lines(console,text,child,pad,style)? }
+            else { cell_lines(console,col.header,child,pad,style)? }
+        } else if level == "foot" {
+            if col.styled_footer is .Some(text) { cell_lines(console,text,child,pad,style)? }
+            else { cell_lines(console,col.footer,child,pad,style)? }
+        } else if col.renderables.get_view(row) is .Some(item) {
+            if item is .Aligned(aligned) && !aligned.view().vertical.is_empty() { vertical = aligned.view().vertical.clone() }
+            cell_lines(console,item,child,pad,style)?
+        } else { cell_lines(console,col.cells[row],child,pad,style)? }
+        height = std.num.max(height,lines.len())
+        columns.push(move lines)
+        styles.push(move style)
+        verticals.push(move vertical)
     }
-    let out: Vec<rich.text.Text> = []
-    let before = if !t.pad_edge && first { 0 } else { p.0 }
-    let bottom = if !t.pad_edge && last { 0 } else if t.collapse_padding && !last { p.0 - std.num.min(p.0,p.2) } else { p.2 }
-    for y in 0..std.num.max(1,height + before + bottom) {
-        let line = rich.text.Text {}
-        if t.show_edge { line.append_text(border_line(mut_parts[0],border_style)) }
+    for y in 0..height {
+        if border.is_some() && t.show_edge { result.push(rich.segment.Segment.new(parts[0],.Some(border_style.clone()))) }
         for i in 0..widths.len() {
-            if i > 0 { line.append_text(border_line(mut_parts[2],divider)) }
-            let pad = pads[i]
-            let col = t.columns[i]
-            let available = widths[i] - std.num.min(widths[i], pad.0 + pad.1)
-            let gap = height - columns[i].len()
-            let vertical = match level { "head" => "bottom", "foot" => "top", _ => col.vertical.clone() }
-            let offset = before + match vertical { "middle" => gap / 2, "bottom" => gap, _ => 0 }
-            let cell = rich.text.Text {}
-            let content = y >= offset && y - offset < columns[i].len()
-            if content { cell = columns[i][y - offset].clone() }
-            cell.truncate(available, col.overflow, false)
-            rich._wrap.align_text(mut cell,col.justify,available)
-            // The cell style covers alignment space, but excludes table padding.
-            if !cell.style.is_empty() && pad.0+pad.1 > 0 {
-                let style = cell.style.clone()
-                cell.style = ""
-                cell.stylize_before(style)
-            }
-            rich._wrap.pad_edges(mut cell,std.num.min(widths[i],pad.0).to_i64(),0)
-            cell.truncate(widths[i],"crop",true)
-            // A style boundary can split a variation selector from its base.
-            // Rich measures rendered segments separately at this stage.
-            if !cell.spans.is_empty() && cell.plain.contains("️") {
-                let rendered = rich.segment.Segment.get_line_length(console.render_spans(cell))
-                if rendered < widths[i] { rich._wrap.pad_edges(mut cell,0,(widths[i]-rendered).to_i64()) }
-            }
-            if level == "row" {
-                if layer.__bool__() { cell.stylize_before(layer) }
-                if !col.style.is_empty() { cell.stylize_before(col.style) }
-            } else if level == "head" {
-                cell.stylize_before(col.header_style)
-                cell.stylize_before(t.header_style)
+            if i > 0 && border.is_some() { result.push(rich.segment.Segment.new(parts[2],.Some(divider.clone()))) }
+            let gap = height-columns[i].len()
+            let offset = match verticals[i] { "middle" => gap/2, "bottom" => gap, _ => 0 }
+            if y >= offset && y-offset < columns[i].len() {
+                let line = std.mem.replace(mut columns[i][y-offset],[])
+                for part in move line { result.push(move part) }
             } else {
-                cell.stylize_before(col.footer_style)
-                cell.stylize_before(t.footer_style)
+                result.push(rich.segment.Segment.new(std.text.repeat(" ",widths[i]),.Some(styles[i].clone())))
             }
-            // Padding emits separate segments even when it shares the cell's style.
-            if content && (pad.0 > 0 || pad.1 > 0) && (level != "row" || layer.__bool__() || !col.style.is_empty()) {
-                let length = cell.len()
-                let left = std.num.min(length,pad.0.to_i64())
-                let right = std.num.max(left,length-pad.1.to_i64())
-                if left > 0 { cell.spans.push(rich.text.Span { start: 0, end: left, style: "", explicit: true }) }
-                if right < length { cell.spans.push(rich.text.Span { start: right, end: length, style: "", explicit: true }) }
-            }
-            line.append_text(cell)
         }
-        if t.show_edge { line.append_text(border_line(mut_parts[3],border_style)) }
-        out.push(move line)
+        if border.is_some() && t.show_edge { result.push(rich.segment.Segment.new(parts[3],.Some(border_style.clone()))) }
+        result.push(rich.segment.Segment.line())
     }
-    out
+}
+
+priv fn emit_border(mut result: Vec<rich.segment.Segment>, text: str, style: rich.style.Style) {
+    result.push(rich.segment.Segment.new(text,.Some(style.clone())))
+    result.push(rich.segment.Segment.line())
 }
 
 priv fn has_label(text: str, styled: Option<rich.text.Text>) -> bool {
     if styled is .Some(value) { !value.plain.is_empty() } else { !text.is_empty() }
 }
 
-priv fn label(console: rich.console.Console, text: str, styled: Option<rich.text.Text>, width: u64, justify: str, style: str) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.MissingStyle } {
-    let title = if styled is .Some(value) {
-        value.clone()
-    } else { console.render_str(text,style: style.clone(),highlight: .Some(false))? }
-    let rows = title.wrap(console,width)?.lines.clone()
-    for i in 0..rows.len() { rich._wrap.align_text(mut rows[i],justify,width) }
-    rich.text.Text.new("\n").join(rows)
+priv fn emit_label(mut result: Vec<rich.segment.Segment>, console: rich.console.Console, options: rich.console.ConsoleOptions, text: str, styled: Option<rich.text.Text>, justify: str, style: str) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    if !has_label(text,styled) { return }
+    let title = styled.clone() ?? console.render_str(text,style: style.clone(),highlight: .Some(false))?
+    let child = options.clone()
+    child.justify = justify.clone()
+    let parts = console.render(title,.Some(move child))?
+    for part in move parts { result.push(move part) }
 }
 
 impl rich.console.ConsoleRenderable for Table {
+    fn has_controls(value: Self) -> bool {
+        for col in value.columns {
+            for item in col.renderables.values_view() { if item.has_controls() { return true } }
+        }
+        false
+    }
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let _ = rich.padding._render_dimensions(value.padding)?
         if (value.width ?? 0) < 0 { return rich.measure.Measurement.new(0,0) }
@@ -677,43 +694,52 @@ impl rich.console.ConsoleRenderable for Table {
         let minimum = value.min_width ?? 0
         rich.measure.Measurement { minimum: std.num.max(minimum,low).to_i64(), maximum: std.num.max(minimum.to_i64(),value.width ?? high.to_i64()) }
     }
-    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let _ = rich.padding._render_dimensions(value.padding)?
+        if value.columns.is_empty() { return [rich.segment.Segment.line()] }
         let border: Option<rich.box.Box> = if value.box is .Some(box) {
             let selected = box.substitute(options,value.safe_box ?? console.safe_box)
             if value.show_header { .Some(move selected) } else { .Some(selected.get_plain_headed_box()) }
         } else { .None }
-        if value.columns.is_empty() { return rich.text.Text {} }
         let widths = widths_for(value,console,options.max_width)?
-        let border_style = console.get_style(value.style)?
-        if !value.border_style.is_empty() { rich.style._overlay(mut border_style,console.get_style(value.border_style)?) }
-        let lines: Vec<rich.text.Text> = []
-        if border is .Some(b) { if value.show_edge { lines.push(border_line(b.get_top(widths),border_style)) } }
+        let width: u64 = if border.is_none() { 0 } else { widths.len()-1 + if value.show_edge { 2 } else { 0 } }
+        for w in widths { width += w }
+        let child = options.update_width(width).reset_height()
+        child.highlight = .Some(value.highlight)
+        let result: Vec<rich.segment.Segment> = []
+        emit_label(mut result,console,child,value.title,value.styled_title,value.title_justify,value.title_style)?
+        let style = console.get_style(value.style)?
+        if !value.border_style.is_empty() { rich.style._overlay(mut style,console.get_style(value.border_style)?) }
+        let column_styles: Vec<rich.style.Style> = []
+        for col in value.columns { column_styles.push(console.get_style(col.style)?) }
+        if border is .Some(b) && value.show_edge { emit_border(mut result,b.get_top(widths),style) }
         if value.show_header {
-            for line in row_lines(value,border,border_style,console,widths,0,"head")? { lines.push(line.clone()) }
-            if border is .Some(b) { lines.push(border_line((b.get_row(widths,"head",value.show_edge) ?? ""),border_style)) }
+            emit_row(value,border,style,console,child,widths,column_styles,0,"head",mut result)?
+            if border is .Some(b) { emit_border(mut result,b.get_row(widths,"head",value.show_edge) ?? "",style) }
         }
         for i in 0..value.rows.len() {
-            for line in row_lines(value,border,border_style,console,widths,i,"row")? { lines.push(line.clone()) }
-            if i + 1 < value.rows.len() {
-                if border is .Some(b) {
-                    if value.leading > 0 {
-                        for k in 0..value.leading { lines.push(border_line((b.get_row(widths,"mid",value.show_edge) ?? ""),border_style)) }
-                    } else if value.show_lines || value.rows[i].end_section { lines.push(border_line((b.get_row(widths,"row",value.show_edge) ?? ""),border_style)) }
+            emit_row(value,border,style,console,child,widths,column_styles,i,"row",mut result)?
+            if i+1 < value.rows.len() && border is .Some(b) {
+                if value.leading > 0 {
+                    let separator = b.get_row(widths,"mid",value.show_edge) ?? ""
+                    emit_border(mut result,std.text.repeat(separator,value.leading),style)
+                } else if value.show_lines || value.rows[i].end_section {
+                    emit_border(mut result,b.get_row(widths,"row",value.show_edge) ?? "",style)
                 }
             }
         }
         if value.show_footer {
-            if border is .Some(b) { lines.push(border_line((b.get_row(widths,"foot",value.show_edge) ?? ""),border_style)) }
-            for line in row_lines(value,border,border_style,console,widths,0,"foot")? { lines.push(line.clone()) }
+            if border is .Some(b) { emit_border(mut result,b.get_row(widths,"foot",value.show_edge) ?? "",style) }
+            emit_row(value,border,style,console,child,widths,column_styles,0,"foot",mut result)?
         }
-        if border is .Some(b) { if value.show_edge { lines.push(border_line(b.get_bottom(widths),border_style)) } }
-        let width = if lines.is_empty() { 0 } else { lines[0].cell_len() }
-        let result = rich.text.Text {}
-        if has_label(value.title,value.styled_title) { result.append_text(label(console,value.title,value.styled_title,width,value.title_justify,value.title_style)?); result.append("\n","") }
-        result.append_text(rich.text.Text.new("\n").join(lines))
-        if has_label(value.caption,value.styled_caption) { result.append("\n",""); result.append_text(label(console,value.caption,value.styled_caption,width,value.caption_justify,value.caption_style)?) }
+        if border is .Some(b) && value.show_edge { emit_border(mut result,b.get_bottom(widths),style) }
+        emit_label(mut result,console,child,value.caption,value.styled_caption,value.caption_justify,value.caption_style)?
         result
+    }
+    fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let text = rich.text.from_segments(value.render_segments(console,options)?)
+        if text.plain.ends_with("\n") { text.remove_suffix("\n"); text.end = "\n" }
+        text
     }
 }
 
@@ -839,8 +865,10 @@ test "empty text labels are skipped and literal labels retain their own style" {
     let c = rich.console.Console.new(width: 10)
     let empty = rich.text.Text {}
     assert !has_label("",.Some(empty))
-    let title = label(c,"",.Some(rich.text.Text.new("x","red")),10,"center","green")?
-    assert title.plain == "    x     "
+    let parts: Vec<rich.segment.Segment> = []
+    emit_label(mut parts,c,c.options(),"",.Some(rich.text.Text.new("x","red")),"center","green")?
+    let title = rich.text.from_segments(parts)
+    assert title.plain == "    x     \n"
     assert title.spans.len() == 1 && title.spans[0].style == "red"
     assert title.spans[0].start == 0 && title.spans[0].end == 10
 }
@@ -872,4 +900,44 @@ test "narrow tables preserve minimums after column collapse" {
     let expanded = Table.new(["a"],expand: true,min_width: .Some(10))
     let text = expanded.__rich_console__(c,c.options())?
     assert text.plain == "┏━━━━━━━━┓\n┃ a      ┃\n┡━━━━━━━━┩\n└────────┘"
+}
+
+test "grid preserves cursor commands between cell segments" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 6,force_terminal: .Some(true))
+        let grid = Table.grid()
+        grid.add_column("",width: .Some(2))
+        let cursor = rich.control.Control.move_to(3,1)
+        grid.add_row([rich.segment.Segments.new([rich.segment.Segment.new("a"),cursor.segment(),rich.segment.Segment.new("b")])])
+        c.begin_capture()
+        c.print(grid)?
+        assert c.end_capture() == "a\x1b[2;4Hb\n"
+    }
+}
+
+test "grid fills an unpadded cell with its column background" {
+    let c = rich.console.Console.new(width: 5)
+    let grid = Table.grid()
+    grid.add_column("",width: .Some(5),style: "on red")
+    grid.add_row([rich.segment.Segments.new([rich.segment.Segment.new("x")])])
+    let parts = c.render(grid)?
+    assert parts.len() == 3 && parts[1].text == "    "
+    let red = rich.style.Style.parse("on red")?
+    assert parts[0].resolve_style(c).bgcolor == red.bgcolor && parts[1].resolve_style(c).bgcolor == red.bgcolor
+}
+
+test "grouped and nested layout cells keep bell commands" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,height: 1,force_terminal: .Some(true))
+        let bell = rich.control.Control.bell()
+        let items = rich.segment.Segments.new([rich.segment.Segment.new("x"),bell.segment(),rich.segment.Segment.new("y")])
+        let grid = Table.grid()
+        grid.add_column("",width: .Some(5))
+        let group: Vec<rich.segment.Segments> = [items.clone()]
+        grid.add_row([rich.containers.Renderables.new(group)])
+        grid.add_row([rich.layout.Layout.from_renderable(items)])
+        c.begin_capture()
+        c.print(grid)?
+        assert c.end_capture() == "x\x07y   \nx\x07y   \n"
+    }
 }

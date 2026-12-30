@@ -203,7 +203,7 @@ priv fn inlines_for(mut inlines: md.Inlines, source: [u8], value: Markdown, cell
 priv fn emit_images(mut doc: Document, mut inline: InlineState, style: str = "") {
     for image in mut inline.images {
         if !style.is_empty() { image.text.stylize_before(style) }
-        if doc.new_line { doc.roots.push(.Text(rich.text.Text { plain: "\n", end: "" })) }
+        if doc.new_line { doc.roots.push(.LineBreak) }
         doc.roots.push(.ImageItem(image.clone()))
         doc.new_line = false
     }
@@ -257,7 +257,7 @@ priv struct Document {
 
 priv fn emit(mut doc: Document, move child: Element, new_line: bool = true) {
     if doc.frames.is_empty() {
-        if doc.new_line { doc.roots.push(.Text(rich.text.Text { plain: "\n", end: "" })) }
+        if doc.new_line { doc.roots.push(.LineBreak) }
         doc.roots.push(move child)
     } else {
         let i = doc.frames.len()-1

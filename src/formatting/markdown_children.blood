@@ -20,6 +20,7 @@ pub enum Element {
     MarkdownElement(MarkdownElement),
     UnknownElement(UnknownElement),
     Text(rich.text.Text),
+    LineBreak,
 }
 pub trait Child { fn as_element(value: Self) -> Element from {} }
 impl Child for Element { fn as_element(value: Self) -> Element { value.clone() } }
@@ -63,6 +64,7 @@ impl rich.console.ConsoleRenderable for Element {
             .MarkdownElement(item) => item.__rich_console__(console,options)?
             .UnknownElement(item) => item.__rich_console__(console,options)?
             .Text(item) => item.__rich_console__(console,options)?
+            .LineBreak => rich.text.Text { plain: "\n", end: "" }
         }
     }
 }

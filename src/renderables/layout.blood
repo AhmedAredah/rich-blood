@@ -154,9 +154,7 @@ priv fn collect(l: Layout, c: rich.console.Console, options: rich.console.Consol
     if parts.is_empty() {
         let opts = options.update_dimensions(area.width.to_u64(),area.height.to_u64())
         let lines = if l.content is .Some(cell) {
-                if cell is .Segments(group) { c.render_lines(group,.Some(opts))? }
-                else if cell is .SegmentLines(group) { c.render_lines(group,.Some(opts))? }
-                else { c.render_lines(cell,.Some(opts))? }
+                c.render_lines(cell,.Some(opts))?
             }
             else if l.placeholder && l.renderable.is_empty() {
                 let dimensions = "(${area.width} x ${area.height})"
@@ -267,6 +265,15 @@ priv fn segments_text(segments: Vec<rich.segment.Segment>) -> rich.text.Text {
 }
 
 impl rich.console.ConsoleRenderable for Layout {
+    fn has_controls(value: Self) -> bool {
+        let leaf = true
+        for child in value.nodes {
+            if !child.visible { continue }
+            leaf = false
+            if child.has_controls() { return true }
+        }
+        leaf && (if value.content is .Some(item) { item.has_controls() } else { false })
+    }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let map = value.render(console,options)?
         frame_segments(map,frame_height(console,options))
