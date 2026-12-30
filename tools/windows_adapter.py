@@ -22,21 +22,28 @@ pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Tty } fails { rich._wi
         if (mode & 4) == 0 { assert actual == .Legacy }
         else { assert actual == .VirtualTerminal }
         let screen = rich._win32_console.GetConsoleScreenBufferInfo(h)?
-        assert screen.dwSize.x > 0 && screen.dwSize.y > 0
-        let p = rich._win32_console.WindowsCoordinates { row: 0, col: 0 }
+        assert screen.dwSize.x > 1 && screen.dwSize.y > 1
+        let p = rich._win32_console.WindowsCoordinates {
+            row: if screen.dwCursorPosition.y == 1 { 0 } else { 1 },
+            col: if screen.dwCursorPosition.x == 1 { 0 } else { 1 }
+        }
+        let color: u16 = if screen.wAttributes == 10 { 7 } else { 10 }
         let written = rich._win32_console.FillConsoleOutputCharacter(h, "X", 1, p)?
-        let attributes = rich._win32_console.FillConsoleOutputAttribute(h, 7, 1, p)?
-        let changed = rich._win32_console.SetConsoleTextAttribute(h, 7)?
+        let attributes = rich._win32_console.FillConsoleOutputAttribute(h, color, 1, p)?
+        let changed = rich._win32_console.SetConsoleTextAttribute(h, color)?
         let positioned = rich._win32_console.SetConsoleCursorPosition(h, p)?
         assert written == 1 && attributes == 1 && changed && positioned
         let after = rich._win32_console.GetConsoleScreenBufferInfo(h)?
-        assert after.wAttributes == 7
-        assert after.dwCursorPosition.x == 0 && after.dwCursorPosition.y == 0
+        assert after.wAttributes == color
+        assert after.dwCursorPosition.x == p.col && after.dwCursorPosition.y == p.row
         let info = rich._win32_console.Win32.cursor(h)?
         assert info.dwSize > 0
-        rich._win32_console.Win32.set_cursor(h, info)?
+        let toggled = rich._win32_console.CONSOLE_CURSOR_INFO {
+            dwSize: info.dwSize, bVisible: !info.bVisible
+        }
+        rich._win32_console.Win32.set_cursor(h, toggled)?
         let reread = rich._win32_console.Win32.cursor(h)?
-        assert reread.dwSize == info.dwSize && reread.bVisible == info.bVisible
+        assert reread.dwSize == info.dwSize && reread.bVisible == toggled.bVisible
         rich._win32_console.Win32.title("probe")?
         let console = rich.console.Console.from_environment()
         let segments = console.render(rich.text.Text.new("Ready", "bold green"))?

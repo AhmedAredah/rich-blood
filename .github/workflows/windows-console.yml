@@ -6,7 +6,11 @@ on:
     paths:
       - .github/workflows/windows-console.yml
       - adapters/win32/**
+      - src/console/**
       - src/integrations/windows.blood
+      - src/style/**
+      - src/text/segment.blood
+      - tools/project.py
       - tools/windows_adapter.py
       - package.blood
       - package.lock
