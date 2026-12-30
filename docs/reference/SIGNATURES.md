@@ -2,13 +2,13 @@
 
 This comparison includes inherited Rich callables. It maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. An omitted-default prompt overload requires an optional default in Blood and the same remaining parameter names in order. For positional __call__ arguments, supply .None before an explicit stream. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.
 
-- Different count — 31
+- Different count — 33
 - Field access — 30
 - No function — 4
 - Overload covered by optional default — 5
 - Positional default before stream — 5
-- Same names — 722
-- Same names with labeled options — 60
+- Same names — 721
+- Same names with labeled options — 59
 
 | Callable | Python parameters | Blood parameters | Review |
 |---|---|---|---|
@@ -36,7 +36,7 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.console.Console.height` | `height` | — | Field access |
 | `rich.console.Console.status` | `status`, `spinner`, `spinner_style`, `speed`, `refresh_per_second` | `status`, `spinner`, `spinner_style`, `speed`, `refresh_per_second` | Same names with labeled options |
 | `rich.console.Console.render_str` | `text`, `style`, `justify`, `overflow`, `emoji`, `markup`, `highlight`, `highlighter` | `text`, `style`, `justify`, `overflow`, `emoji`, `markup`, `highlight`, `highlighter`, `resolved_style` | Different count |
-| `rich.console.Console.rule` | `title`, `characters`, `style`, `align` | `title`, `characters`, `style`, `align` | Same names with labeled options |
+| `rich.console.Console.rule` | `title`, `characters`, `style`, `align` | `title`, `styled_title`, `characters`, `style`, `align`, `resolved_style` | Different count |
 | `rich.console.Console.out` | `objects`, `sep`, `end`, `style`, `highlight` | `objects`, `sep`, `end`, `style`, `highlight`, `resolved_style` | Different count |
 | `rich.console.Console.print` | `objects`, `sep`, `end`, `style`, `justify`, `overflow`, `no_wrap`, `emoji`, `markup`, `highlight`, `width`, `height`, `crop`, `soft_wrap`, `new_line_start` | `objects`, `sep`, `end`, `style`, `justify`, `overflow`, `no_wrap`, `emoji`, `markup`, `highlight`, `width`, `height`, `crop`, `soft_wrap`, `new_line_start`, `resolved_style` | Different count |
 | `rich.console.Console.print_json` | `json`, `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | `json`, `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | Same names with labeled options |
@@ -107,6 +107,7 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.repr.rich_repr` | `cls` | `name`, `args`, `angular` | Different count |
 | `rich.repr.rich_repr` | `angular` | `name`, `args`, `angular` | Different count |
 | `rich.repr.rich_repr` | `cls`, `angular` | `name`, `args`, `angular` | Different count |
+| `rich.rule.Rule.__init__` | `title`, `characters`, `style`, `end`, `align` | `title`, `characters`, `style`, `end`, `align`, `styled_title`, `resolved_style` | Different count |
 | `rich.scope.render_scope` | `scope`, `title`, `sort_keys`, `indent_guides`, `max_length`, `max_string`, `max_depth`, `overflow` | `scope`, `title`, `sort_keys`, `indent_guides`, `max_length`, `max_string`, `max_depth`, `overflow` | Same names with labeled options |
 | `rich.status.Status.__init__` | `status`, `console`, `spinner`, `spinner_style`, `speed`, `refresh_per_second` | `status`, `console`, `spinner`, `spinner_style`, `speed`, `refresh_per_second` | Same names with labeled options |
 | `rich.status.Status.renderable` | — | — | Field access |

@@ -282,7 +282,17 @@ Segment shaping takes signed lengths, widths and heights. The vertical alignment
 
 `Segment.control` is a vector. An empty vector ordinarily means no controls. Set `control_present: true` to preserve Python’s explicit empty list when constructing a segment directly. Control factories do this automatically. As in Rich, `is_control()` tests presence while rendering and filtering test whether the vector contains any codes.
 
-Use `Rule.from_text` with a styled title. For a panel, pass `styled_title: .Some(title)` or `styled_subtitle: .Some(subtitle)` to retain a Text value's spans. Ordinary string titles are parsed as markup. A Blood field has one concrete type, so the string title options remain available.
+Use `Styled.new(renderable, style)` with a style name or a `Style` object. The wrapper resolves a name against the rendering console. A supplied object keeps its color and metadata even when the theme overrides that color name. Child styles take precedence.
+
+`Rule.new` and `Console.rule` accept an optional `styled_title` and `resolved_style` after the original arguments. Blood needs concrete types for the optional title and style, so use these inputs for a `Text` title or a `Style` object. String titles are parsed as markup. The render protocol borrows the rule, so tab expansion and truncation operate on a copy. Rendering at a wider width later uses the original title. Python Rich can retain the earlier truncation in a supplied `Text` object. Invalid characters or alignment raise `rich.rule.InvalidRule` with Rich’s message.
+
+```blood
+let title = rich.text.Text.new("Results","italic")
+let line = rich.style.Style.parse("blue")?
+console.rule("",styled_title: .Some(title),resolved_style: .Some(line))?
+```
+
+For a panel, pass `styled_title: .Some(title)` or `styled_subtitle: .Some(subtitle)` to retain a Text value's spans.
 
 Inspection renders the default public attributes, documentation and nested values for strings, booleans, integers and floats. The built-in documentation and hidden string member count follow CPython 3.14. For custom values and method or dunder listings, inspection accepts `attributes`, `method_names` and `doc` as explicit metadata. Explicit attribute maps and method or dunder listings use the supplied title, documentation, and member data with a plain value. Blood cannot enumerate Python members or infer whether they are callable.
 

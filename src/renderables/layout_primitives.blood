@@ -346,9 +346,6 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Verti
 namespace rich.constrain
 pub fn Constrain.new<T: std.Clone>(renderable: T, width: Option<u64> = .Some(80)) -> Constrain<T> { Constrain<T> { renderable: renderable.clone(), width } }
 
-namespace rich.styled
-pub fn Styled.new<T: std.Clone>(renderable: T, style: str) -> Styled<T> { Styled<T> { renderable: renderable.clone(), style: style.clone() } }
-
 namespace rich.padding
 pub fn Padding.__repr__<T: rich.pretty.Represent>(value: Padding<T>) -> str {
     let inner = rich.pretty.pretty_repr(value.renderable)

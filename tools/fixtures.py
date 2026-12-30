@@ -4514,6 +4514,137 @@ from rich.rule import Rule
 from rich.spinner import Spinner
 from rich.status import Status
 
+group("rule patterns, styled titles, narrow fallback and ASCII rendering")
+lines.extend(
+    [
+        "    let c = rich.console.Console.new()",
+        "    let fields: Map<str,str> = Map.new()",
+        '    fields.insert("id","7")',
+        '    let linked = rich.style.Style.new(bold: .Some(true),link: "url",meta: .Some(fields))',
+    ]
+)
+rule_style = Style(bold=True, link="url", meta={"id": "7"})
+for i, (width, title, chars, align, ascii_only) in enumerate(
+    [
+        (16, Text("foo", "bold"), "─", "center", False),
+        (12, Text("[a]\nb", "italic"), "─", "center", False),
+        (14, Text("x\ty", "red", tab_size=3), "=", "left", False),
+        (8, "x", "+*", "right", False),
+        (8, "x", "+*", "left", False),
+        (11, "foo", "Ａ", "center", False),
+        (11, "foo", "─", "center", True),
+        (4, "foo", "─", "center", True),
+        (8, "", "─", "left", True),
+        (5, "ABCD", "─", "center", False),
+        (3, "ABCD", "─", "right", False),
+        (3, "ABCD", "─", "left", False),
+        (2, "[bold]ok[/]", "─", "left", False),
+        (10, "[i]x[/]\ny", "─", "center", False),
+    ]
+):
+    console = Console(width=width)
+    options = console.options
+    if ascii_only:
+        options.encoding = "ascii"
+    rule = Rule(title, characters=chars, style=rule_style, end="!", align=align)
+    if isinstance(title, Text):
+        plain = ""
+        typed = f'.Some(rich.text.Text.new({q(title.plain)},{q(title.style)},"","",.None,"\\n",{title.tab_size or "std.i64.MAX"}))'
+    else:
+        plain = title
+        typed = ".None"
+    lines.extend(
+        [
+            f"    let opts{i} = c.options().update_width({width})",
+            f'    let rule{i} = rich.rule.Rule.new({q(plain)},{q(chars)},"rule.line","!",{q(align)},{typed},.Some(linked.clone()))?',
+        ]
+    )
+    if ascii_only:
+        lines.append(f'    opts{i}.encoding = "ascii"')
+    eq(f"rule{i}.__repr__()", repr(rule))
+    expected = next(rule.__rich_console__(console, options))
+    lines.append(f"    let line{i} = rule{i}.__rich_console__(c,opts{i})?")
+    eq(f"line{i}.__repr__()", repr(expected))
+    eq(f"line{i}.end", expected.end)
+    lines.append(
+        f"    let parts{i}: Vec<Vec<rich.segment.Segment>> = [c.render(rule{i},.Some(opts{i}.clone()))?]"
+    )
+    check_segment_rows(f"parts{i}", [list(console.render(rule, options))], rule_style)
+end()
+
+group("empty markup titles add no zero-length style spans")
+blank_console = Console(width=8, highlight=False)
+lines.append("    let c = rich.console.Console.new(width: 8,highlight: false)")
+for align in ("left", "center", "right"):
+    rule = Rule("[bold][/]", align=align)
+    expected = next(rule.__rich_console__(blank_console, blank_console.options))
+    lines.append(
+        f'    let {align} = rich.rule.Rule.new("[bold][/]","─","rule.line","\\n",{q(align)})?'
+    )
+    eq(f"{align}.__rich_console__(c,c.options())?.__repr__()", repr(expected))
+end()
+
+group("invalid rule characters, alignment and narrow markup")
+for i, (chars, align) in enumerate(
+    [("", "left"), ("\u0301", "bad"), ("─", "middle"), ("a", "r'ight")]
+):
+    try:
+        Rule("title", characters=chars, align=align)
+    except ValueError as exc:
+        lines.append(
+            f'    let error{i} = try {{ let _ = rich.rule.Rule.new("title",{q(chars)},"rule.line","!",{q(align)})?; "" }} catch {{ rich.rule.InvalidRule {{ message }} => message.clone() }}'
+        )
+        eq(f"error{i}", str(exc))
+    else:
+        raise AssertionError(chars)
+try:
+    list(Console(width=4).render(Rule("[/]")))
+except MarkupError as exc:
+    lines.extend(
+        [
+            "    let narrow = rich.console.Console.new(width: 4)",
+            '    let invalid = rich.rule.Rule.new("[/]")?',
+            '    let message = try { let _ = narrow.render(invalid)?; "" } catch { rich.errors.MarkupError { message } => message.clone(), _ => ? }',
+        ]
+    )
+    eq("message", str(exc))
+else:
+    raise AssertionError("missing markup error")
+end()
+
+group("resolved wrappers bypass theme names and preserve child precedence")
+lines.extend(
+    [
+        "    let aliases: Map<str,str> = Map.new()",
+        '    aliases.insert("red","blue")',
+        "    let c = rich.console.Console.new(theme: .Some(rich.theme.Theme.new(aliases)?))",
+        "    let fields: Map<str,str> = Map.new()",
+        '    fields.insert("id","7")',
+        '    let linked = rich.style.Style.new(bold: .Some(true),link: "url",meta: .Some(fields))',
+        '    let child = rich.text.Text.new("ab","italic")',
+        '    child.stylize("green",1)?',
+    ]
+)
+wrapper_console = Console(theme=Theme({"red": "blue"}))
+child = Text("ab", "italic")
+child.stylize("green", 1)
+for i, (style, expr) in enumerate(
+    [
+        ("red", '"red"'),
+        (Style.parse("red"), 'rich.style.Style.parse("red")?'),
+        (rule_style, "linked"),
+        (Style.null(), "rich.style.Style.null()"),
+    ]
+):
+    wrapped = Styled(child, style)
+    lines.append(f"    let wrapper{i} = rich.styled.Styled.new(child,{expr})")
+    lines.append(
+        f"    let runs{i}: Vec<Vec<rich.segment.Segment>> = [c.render(wrapper{i})?]"
+    )
+    check_segment_rows(f"runs{i}", [list(wrapper_console.render(wrapped))], rule_style)
+    eq(f"c.measure(wrapper{i})?.maximum", wrapper_console.measure(wrapped).maximum)
+end()
+
 for label_name, label, expression in [
     ("rule", Rule("Bar"), 'rich.rule.Rule.new("Bar")?'),
     ("panel", Panel.fit("foo"), 'rich.panel.Panel.fit("foo")'),

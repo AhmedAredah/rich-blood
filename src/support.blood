@@ -115,8 +115,11 @@ pub fn Stack.push<T: std.Clone>(mut s: Stack<T>, item: T) { s.items.push(item.cl
 pub fn Stack.pop<T>(mut s: Stack<T>) -> T fails { NotFound } { s.items.pop()? }
 
 namespace rich.styled
-pub struct Styled<T> { pub renderable: T, pub style: str }
-impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Styled<T> {
+pub struct Styled<T,S> { pub renderable: T, pub style: S }
+pub fn Styled.new<T: std.Clone,S: rich.console.StyleLookup + std.Clone>(renderable: T, style: S) -> Styled<T,S> {
+    Styled<T,S> { renderable: renderable.clone(), style: style.clone() }
+}
+impl<T: rich.console.ConsoleRenderable,S: rich.console.StyleLookup> rich.console.ConsoleRenderable for Styled<T,S> {
     fn prepare_frame(value: Self, mut console: rich.console.Console) { value.renderable.prepare_frame(mut console) }
     fn has_controls(value: Self) -> bool { value.renderable.has_controls() }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
@@ -127,22 +130,16 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Style
         rich.console._print_nested(value,mut console,options)?
     }
     fn _render_nested(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        if !value.style.is_empty() { let _ = console.get_style(value.style)? }
-        rich.segment.apply_style_in(console,rich.console._nested_segments(console,value.renderable,options,mut frames)?,value.style)
+        let layer = console.get_style(value.style)?
+        let segments = rich.console._nested_segments(console,value.renderable,options,mut frames)?
+        rich.segment._apply_resolved(console,mut segments,layer,rich.style.Style.null())
+        segments
     }
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         rich.measure.Measurement.get(console,options,value.renderable)?
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        if !value.style.is_empty() { let _ = console.get_style(value.style)? }
-        rich.console._require_renderable(value.renderable)?
-        let text = value.renderable.__rich_console__(console,options)?
-        if text.resolved_style.is_some() {
-            let layer = console.get_style(value.style)?.__add__(text._base_style(console)?)
-            text.style = ""
-            text.resolved_style = .Some(std.Box.new(move layer))
-        } else { text.style = "${value.style} ${text.style}".trim() }
-        text
+        rich.text.from_segments(value.render_segments(console,options)?)
     }
 }
 

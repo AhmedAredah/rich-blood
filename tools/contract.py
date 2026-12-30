@@ -60,6 +60,8 @@ EXTRA = {
     "rich.console.Console.__init__": {"resolved_style"},
     "rich.console.Console.out": {"resolved_style"},
     "rich.console.Console.print": {"resolved_style"},
+    "rich.rule.Rule.__init__": {"styled_title", "resolved_style"},
+    "rich.console.Console.rule": {"styled_title", "resolved_style"},
     "rich.console.Console.render_str": {"resolved_style"},
     "rich.markup.render": {"resolved_style"},
     "rich.text.Text.__init__": {"resolved_style"},

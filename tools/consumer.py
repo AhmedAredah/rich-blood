@@ -20,6 +20,7 @@ from rich.pretty import Pretty
 from rich.progress import Progress
 from rich.repr import auto
 from rich.style import Style
+from rich.styled import Styled
 from rich.syntax import Syntax
 from rich.table import Table
 from rich.text import Text
@@ -50,6 +51,8 @@ console.print(Text.assemble(("Ａ", active), ("B", Style.null())))
 console.print(Text.assemble("start ", edited, ("!", active)))
 base = Text("download", style=active)
 console.print(base)
+console.print(Styled("wrapped", active))
+console.rule(Text("ready", "italic"), style=active)
 console.out("[literal] :rocket:", style=active)
 console.print("go", style=active)
 console.print(Text.from_markup("[italic]open[/] file", style=active))
@@ -338,7 +341,7 @@ impl rich.repr.RichReprResult for Aviary {
         [rich.repr.Argument.new(value.bird),rich.repr.Argument.new("green","label",.Some("green"))]
     }
 }
-pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.text.ZeroDivisionError, rich.text.EmptySeparator, rich.text.InvalidSlice, rich.text.TextValueError, rich.text.ZeroSliceStep, rich.containers.SliceSizeMismatch, NotFound, std.sys.IoError, rich.errors.UnknownEncoding, rich.errors.StyleSyntaxError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.rule.InvalidRule, rich.text.ZeroDivisionError, rich.text.EmptySeparator, rich.text.InvalidSlice, rich.text.TextValueError, rich.text.ZeroSliceStep, rich.containers.SliceSizeMismatch, NotFound, std.sys.IoError, rich.errors.UnknownEncoding, rich.errors.StyleSyntaxError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let console = rich.console.Console.new(width: 28, highlight: false)
     console.print("[bold]Welcome[/] :rocket:")?
     console.print(rich.panel.Panel.fit("Hello, Ｗorld! 🌍"))?
@@ -394,6 +397,8 @@ pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.text.ZeroDivision
     let applied = rich.segment.Segment.apply_style(clipped,.None,.Some(action.clone()))
     assert applied[0].resolve_style(console).link_id() == action.link_id()
     console.print(base)?
+    console.print(rich.styled.Styled.new("wrapped",action))?
+    console.rule("",styled_title: .Some(rich.text.Text.new("ready","italic")),resolved_style: .Some(action.clone()))?
     console.out("[literal] :rocket:",resolved_style: .Some(action.clone()))?
     console.print("go",resolved_style: .Some(action.clone()))?
     console.print(rich.text.Text.from_markup("[italic]open[/] file","",true,"","","","\\n",.Some(action.clone()))?)?

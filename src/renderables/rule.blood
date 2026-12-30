@@ -7,43 +7,68 @@ pub struct Rule {
     pub style: str = "rule.line"
     pub end: str = "\n"
     pub align: str = "center"
+    pub resolved_style: Option<rich.style.Style> = .None
 }
 
-priv fn fill(characters: str, width: u64) -> str {
-    let n = rich.cells.cell_len(characters, "auto")
-    if n == 0 { return std.text.repeat(" ", width) }
-    rich.cells.set_cell_size(std.text.repeat(characters, width / n + 1), width.to_i64(), "auto")
+priv fn plain_line(rule: Rule, cells: u64, width: u64) -> rich.text.Text {
+    // Rich uses the original pattern for a line without a visible title.
+    let pattern = std.text.repeat(rule.characters,width/cells+1)
+    let text = rich.text.Text.new(pattern,rule.style,"","",.None,"\n",std.i64.MAX,[],rule.resolved_style)
+    text.truncate(width.to_i64(),"crop",true)
+    text
+}
+
+priv fn append_line(mut result: rich.text.Text, line: str, rule: Rule) {
+    if line.is_empty() { return }
+    if rule.resolved_style is .Some(layer) {
+        let start = result.__len__()
+        let _ = rich.text._append_token(mut result,line,layer,start)
+    } else { let _ = result._append_str(line,rule.style) }
 }
 
 impl rich.console.ConsoleRenderable for Rule {
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let line = value.__rich_console__(console,options)?
+        line.render_segments(console,options)?
+    }
+    fn print_frame(value: Self, mut console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.console.PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        .Segments(value.render_segments(console,options)?)
+    }
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         rich.measure.Measurement { minimum: 1, maximum: 1 }
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let width = options.max_width
         let chars = if options.ascii_only() && value.characters.len() != std.text.char_count(value.characters) { "-" } else { value.characters.clone() }
-        let required: u64 = if value.align == "center" { 4 } else { 2 }
-        let result = rich.text.Text { end: value.end.clone() }
-        if value.title.is_empty() || width <= required {
-            result.end = "\n"
-            result._append_str(fill(chars, width), value.style)
-            return result
-        }
-        let title = value.styled_title.clone() ?? console.render_str(value.title.replace("\n", " "),style: "rule.text")?
+        let cells = rich.cells.cell_len(chars)
+        if cells == 0 { fail rich.errors.NotRenderableError { message: "integer division or modulo by zero" } }
+        let empty = if value.styled_title is .Some(label) { label.plain.is_empty() } else { value.title.is_empty() }
+        if empty { return plain_line(value,cells,width) }
+        let title = value.styled_title.clone() ?? console.render_str(value.title,style: "rule.text")?
+        title.plain = title.plain.replace("\n"," ")
         title._render_expand_tabs()?
-        title.truncate((width - required).to_i64(), "ellipsis", false)
-        let extra = width - title.cell_len()
-        let left: u64 = match value.align { "left" => 0, "right" => extra, _ => extra / 2 }
-        if left > 0 {
-            let line = if value.align == "right" { std.text.repeat(chars,left-1) } else { fill(chars,left-1) }
-            if value.align == "center" { result._append_str("$line ",value.style) }
-            else { result._append_str(line,value.style); result._append_str(" ") }
-        }
-        result._append_text(title)
-        if extra > left {
-            let line = fill(chars,extra-left-1)
-            if value.align == "center" { result._append_str(" $line",value.style) }
-            else { result._append_str(" "); result._append_str(line,value.style) }
+        let required: u64 = if value.align == "center" { 4 } else { 2 }
+        if width <= required { return plain_line(value,cells,width) }
+        title.truncate((width-required).to_i64(),"ellipsis")
+        let extra = width-title.cell_len()
+        let result = rich.text.Text { end: value.end.clone() }
+        if value.align == "center" {
+            let side = extra/2
+            let pattern = std.text.repeat(chars,side/cells+1)
+            let left = rich.cells.set_cell_size(pattern,(side-1).to_i64())
+            let right_width = extra-rich.cells.cell_len(left)
+            let right = if rich.cells.cell_len(pattern) > right_width { rich.cells.set_cell_size(pattern,right_width.to_i64()) } else { pattern.clone() }
+            append_line(mut result,"$left ",value)
+            if !title.plain.is_empty() { let _ = result._append_text(title) }
+            append_line(mut result," $right",value)
+        } else if value.align == "left" {
+            if !title.plain.is_empty() { let _ = result._append_text(title) }
+            result._append_str(" ")
+            append_line(mut result,std.text.repeat(chars,extra-1),value)
+        } else {
+            append_line(mut result,std.text.repeat(chars,extra-1),value)
+            result._append_str(" ")
+            if !title.plain.is_empty() { let _ = result._append_text(title) }
         }
         result.truncate(width.to_i64(),"crop",true)
         result
@@ -52,12 +77,14 @@ impl rich.console.ConsoleRenderable for Rule {
 
 namespace rich.console
 pub struct RuleOptions {
+    pub styled_title: Option<rich.text.Text> = .None
     pub characters: str = "─"
     pub style: str = "rule.line"
     pub align: str = "center"
+    pub resolved_style: Option<rich.style.Style> = .None
 }
 pub fn Console.rule(mut c: Console, title: str = "", options: RuleOptions = RuleOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle, rich.rule.InvalidRule } {
-    let rule = rich.rule.Rule.new(title,options.characters,options.style,"\n",options.align)?
+    let rule = rich.rule.Rule.new(title,options.characters,options.style,"\n",options.align,options.styled_title,options.resolved_style)?
     c.print(rule)?
 }
 
@@ -71,29 +98,26 @@ test "rule with centered title" {
 }
 
 namespace rich.rule
-pub fn Rule.new(title: str = "", characters: str = "─", style: str = "rule.line", end: str = "\n", align: str = "center") -> Rule fails { InvalidRule } {
-    if rich.cells.cell_len(characters,"auto") == 0 || (align != "left" && align != "center" && align != "right") { fail InvalidRule {} }
-    Rule { title: title.clone(), characters: characters.clone(), style: style.clone(), end: end.clone(), align: align.clone() }
+pub fn Rule.new(title: str = "", characters: str = "─", style: str = "rule.line", end: str = "\n", align: str = "center", styled_title: Option<rich.text.Text> = .None, resolved_style: Option<rich.style.Style> = .None) -> Rule fails { InvalidRule } {
+    if rich.cells.cell_len(characters) == 0 {
+        fail InvalidRule { message: "'characters' argument must have a cell width of at least 1" }
+    }
+    if align != "left" && align != "center" && align != "right" {
+        let invalid = rich.pretty.traverse(align).value_repr.clone()
+        fail InvalidRule { message: "invalid value for align, expected \"left\", \"center\", \"right\" (not $invalid)" }
+    }
+    Rule { title: title.clone(), characters: characters.clone(), style: style.clone(), end: end.clone(), align: align.clone(), styled_title: styled_title.clone(), resolved_style: resolved_style.clone() }
 }
-@derive(Copy)
-pub struct InvalidRule {}
+pub struct InvalidRule { pub message: str }
 pub fn Rule.__repr__(rule: Rule) -> str {
     let title = if rule.styled_title is .Some(text) { text.__repr__() } else { rich.pretty.traverse(rule.title).value_repr.clone() }
     let characters = rich.pretty.traverse(rule.characters).value_repr.clone()
     "Rule($title, $characters)"
 }
 
-pub fn Rule.from_text(title: rich.text.Text, characters: str = "─", style: str = "rule.line", end: str = "\n", align: str = "center") -> Rule fails { InvalidRule } {
-    let rule = Rule.new(title.plain,characters,style,end,align)?
-    let label = title.clone()
-    label.plain = label.plain.replace("\n"," ")
-    rule.styled_title = .Some(move label)
-    rule
-}
-
 test "styled rule title preserves literal brackets and spans" {
     let c = rich.console.Console.new(width: 11)
-    let rule = Rule.from_text(rich.text.Text.new("[a]","bold"))?
+    let rule = Rule.new("","─","rule.line","\n","center",.Some(rich.text.Text.new("[a]","bold")))?
     let line = rule.__rich_console__(c,c.options())?
     assert line.plain == "─── [a] ───"
     assert line.get_style_at_offset(c,5)?.attributes.lookup("bold") == .Some(true)

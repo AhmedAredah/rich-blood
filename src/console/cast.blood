@@ -116,8 +116,8 @@ impl RichCast<rich.segment.Segments> for rich.segment.Segments {
 impl RichCast<rich.spinner.Spinner> for rich.spinner.Spinner {
     fn __rich__(value: Self) -> rich.spinner.Spinner { value.clone() }
 }
-impl<T: std.Clone> RichCast<rich.styled.Styled<T>> for rich.styled.Styled<T> {
-    fn __rich__(value: Self) -> rich.styled.Styled<T> { value.clone() }
+impl<T: std.Clone,S: std.Clone> RichCast<rich.styled.Styled<T,S>> for rich.styled.Styled<T,S> {
+    fn __rich__(value: Self) -> rich.styled.Styled<T,S> { value.clone() }
 }
 impl RichCast<rich.syntax.Syntax> for rich.syntax.Syntax {
     fn __rich__(value: Self) -> rich.syntax.Syntax { value.clone() }

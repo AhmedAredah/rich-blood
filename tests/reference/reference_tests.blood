@@ -8518,6 +8518,280 @@ test "reference growing live display redirect" {
     }
 }
 
+test "reference rule patterns, styled titles, narrow fallback and ASCII rendering" {
+    let c = rich.console.Console.new()
+    let fields: Map<str,str> = Map.new()
+    fields.insert("id","7")
+    let linked = rich.style.Style.new(bold: .Some(true),link: "url",meta: .Some(fields))
+    let opts0 = c.options().update_width(16)
+    let rule0 = rich.rule.Rule.new("","─","rule.line","!","center",.Some(rich.text.Text.new("foo","bold","","",.None,"\n",std.i64.MAX)),.Some(linked.clone()))?
+    assert rule0.__repr__() == "Rule(<text 'foo' [] 'bold'>, '─')"
+    let line0 = rule0.__rich_console__(c,opts0)?
+    assert line0.__repr__() == "<text '───── foo ──────' [Span(0, 6, Style(bold=True, link='url', meta={'id': '7'})), Span(6, 9, 'bold'), Span(9, 16, Style(bold=True, link='url', meta={'id': '7'}))] ''>"
+    assert line0.end == "!"
+    let parts0: Vec<Vec<rich.segment.Segment>> = [c.render(rule0,.Some(opts0.clone()))?]
+    assert parts0.len() == 1
+    assert parts0[0].len() == 4
+    assert rich.repr.auto("Segment",parts0[0][0]) == "Segment('───── ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts0[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts0[0][1]) == "Segment('foo', Style(bold=True))"
+    assert rich.repr.auto("Segment",parts0[0][2]) == "Segment(' ──────', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts0[0][2].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts0[0][3]) == "Segment('!')"
+    let opts1 = c.options().update_width(12)
+    let rule1 = rich.rule.Rule.new("","─","rule.line","!","center",.Some(rich.text.Text.new("[a]\nb","italic","","",.None,"\n",std.i64.MAX)),.Some(linked.clone()))?
+    assert rule1.__repr__() == "Rule(<text '[a]\\nb' [] 'italic'>, '─')"
+    let line1 = rule1.__rich_console__(c,opts1)?
+    assert line1.__repr__() == "<text '── [a] b ───' [Span(0, 3, Style(bold=True, link='url', meta={'id': '7'})), Span(3, 8, 'italic'), Span(8, 12, Style(bold=True, link='url', meta={'id': '7'}))] ''>"
+    assert line1.end == "!"
+    let parts1: Vec<Vec<rich.segment.Segment>> = [c.render(rule1,.Some(opts1.clone()))?]
+    assert parts1.len() == 1
+    assert parts1[0].len() == 4
+    assert rich.repr.auto("Segment",parts1[0][0]) == "Segment('── ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts1[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts1[0][1]) == "Segment('[a] b', Style(italic=True))"
+    assert rich.repr.auto("Segment",parts1[0][2]) == "Segment(' ───', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts1[0][2].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts1[0][3]) == "Segment('!')"
+    let opts2 = c.options().update_width(14)
+    let rule2 = rich.rule.Rule.new("","=","rule.line","!","left",.Some(rich.text.Text.new("x\ty","red","","",.None,"\n",3)),.Some(linked.clone()))?
+    assert rule2.__repr__() == "Rule(<text 'x\\ty' [] 'red'>, '=')"
+    let line2 = rule2.__rich_console__(c,opts2)?
+    assert line2.__repr__() == "<text 'x  y =========' [Span(0, 4, 'red'), Span(0, 3, 'red'), Span(3, 4, 'red'), Span(5, 14, Style(bold=True, link='url', meta={'id': '7'}))] ''>"
+    assert line2.end == "!"
+    let parts2: Vec<Vec<rich.segment.Segment>> = [c.render(rule2,.Some(opts2.clone()))?]
+    assert parts2.len() == 1
+    assert parts2[0].len() == 5
+    assert rich.repr.auto("Segment",parts2[0][0]) == "Segment('x  ', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",parts2[0][1]) == "Segment('y', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",parts2[0][2]) == "Segment(' ', Style())"
+    assert rich.repr.auto("Segment",parts2[0][3]) == "Segment('=========', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts2[0][3].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts2[0][4]) == "Segment('!')"
+    let opts3 = c.options().update_width(8)
+    let rule3 = rich.rule.Rule.new("x","+*","rule.line","!","right",.None,.Some(linked.clone()))?
+    assert rule3.__repr__() == "Rule('x', '+*')"
+    let line3 = rule3.__rich_console__(c,opts3)?
+    assert line3.__repr__() == "<text '+*+*+*+*' [Span(0, 8, Style(bold=True, link='url', meta={'id': '7'}))] ''>"
+    assert line3.end == "!"
+    let parts3: Vec<Vec<rich.segment.Segment>> = [c.render(rule3,.Some(opts3.clone()))?]
+    assert parts3.len() == 1
+    assert parts3[0].len() == 2
+    assert rich.repr.auto("Segment",parts3[0][0]) == "Segment('+*+*+*+*', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts3[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts3[0][1]) == "Segment('!')"
+    let opts4 = c.options().update_width(8)
+    let rule4 = rich.rule.Rule.new("x","+*","rule.line","!","left",.None,.Some(linked.clone()))?
+    assert rule4.__repr__() == "Rule('x', '+*')"
+    let line4 = rule4.__rich_console__(c,opts4)?
+    assert line4.__repr__() == "<text 'x +*+*+*' [Span(2, 8, Style(bold=True, link='url', meta={'id': '7'}))] ''>"
+    assert line4.end == "!"
+    let parts4: Vec<Vec<rich.segment.Segment>> = [c.render(rule4,.Some(opts4.clone()))?]
+    assert parts4.len() == 1
+    assert parts4[0].len() == 3
+    assert rich.repr.auto("Segment",parts4[0][0]) == "Segment('x ', Style())"
+    assert rich.repr.auto("Segment",parts4[0][1]) == "Segment('+*+*+*', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts4[0][1].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts4[0][2]) == "Segment('!')"
+    let opts5 = c.options().update_width(11)
+    let rule5 = rich.rule.Rule.new("foo","Ａ","rule.line","!","center",.None,.Some(linked.clone()))?
+    assert rule5.__repr__() == "Rule('foo', 'Ａ')"
+    let line5 = rule5.__rich_console__(c,opts5)?
+    assert line5.__repr__() == "<text 'Ａ  foo Ａ ' [Span(0, 3, Style(bold=True, link='url', meta={'id': '7'})), Span(6, 9, Style(bold=True, link='url', meta={'id': '7'}))] ''>"
+    assert line5.end == "!"
+    let parts5: Vec<Vec<rich.segment.Segment>> = [c.render(rule5,.Some(opts5.clone()))?]
+    assert parts5.len() == 1
+    assert parts5[0].len() == 4
+    assert rich.repr.auto("Segment",parts5[0][0]) == "Segment('Ａ  ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts5[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts5[0][1]) == "Segment('foo', Style())"
+    assert rich.repr.auto("Segment",parts5[0][2]) == "Segment(' Ａ ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts5[0][2].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts5[0][3]) == "Segment('!')"
+    let opts6 = c.options().update_width(11)
+    let rule6 = rich.rule.Rule.new("foo","─","rule.line","!","center",.None,.Some(linked.clone()))?
+    opts6.encoding = "ascii"
+    assert rule6.__repr__() == "Rule('foo', '─')"
+    let line6 = rule6.__rich_console__(c,opts6)?
+    assert line6.__repr__() == "<text '--- foo ---' [Span(0, 4, Style(bold=True, link='url', meta={'id': '7'})), Span(7, 11, Style(bold=True, link='url', meta={'id': '7'}))] ''>"
+    assert line6.end == "!"
+    let parts6: Vec<Vec<rich.segment.Segment>> = [c.render(rule6,.Some(opts6.clone()))?]
+    assert parts6.len() == 1
+    assert parts6[0].len() == 4
+    assert rich.repr.auto("Segment",parts6[0][0]) == "Segment('--- ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts6[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts6[0][1]) == "Segment('foo', Style())"
+    assert rich.repr.auto("Segment",parts6[0][2]) == "Segment(' ---', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts6[0][2].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts6[0][3]) == "Segment('!')"
+    let opts7 = c.options().update_width(4)
+    let rule7 = rich.rule.Rule.new("foo","─","rule.line","!","center",.None,.Some(linked.clone()))?
+    opts7.encoding = "ascii"
+    assert rule7.__repr__() == "Rule('foo', '─')"
+    let line7 = rule7.__rich_console__(c,opts7)?
+    assert line7.__repr__() == "<text '────' [] Style(bold=True, link='url', meta={'id': '7'})>"
+    assert line7.end == "\n"
+    let parts7: Vec<Vec<rich.segment.Segment>> = [c.render(rule7,.Some(opts7.clone()))?]
+    assert parts7.len() == 1
+    assert parts7[0].len() == 2
+    assert rich.repr.auto("Segment",parts7[0][0]) == "Segment('────', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts7[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts7[0][1]) == "Segment('\\n')"
+    let opts8 = c.options().update_width(8)
+    let rule8 = rich.rule.Rule.new("","─","rule.line","!","left",.None,.Some(linked.clone()))?
+    opts8.encoding = "ascii"
+    assert rule8.__repr__() == "Rule('', '─')"
+    let line8 = rule8.__rich_console__(c,opts8)?
+    assert line8.__repr__() == "<text '────────' [] Style(bold=True, link='url', meta={'id': '7'})>"
+    assert line8.end == "\n"
+    let parts8: Vec<Vec<rich.segment.Segment>> = [c.render(rule8,.Some(opts8.clone()))?]
+    assert parts8.len() == 1
+    assert parts8[0].len() == 2
+    assert rich.repr.auto("Segment",parts8[0][0]) == "Segment('────────', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts8[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts8[0][1]) == "Segment('\\n')"
+    let opts9 = c.options().update_width(5)
+    let rule9 = rich.rule.Rule.new("ABCD","─","rule.line","!","center",.None,.Some(linked.clone()))?
+    assert rule9.__repr__() == "Rule('ABCD', '─')"
+    let line9 = rule9.__rich_console__(c,opts9)?
+    assert line9.__repr__() == "<text '─ … ─' [Span(0, 2, Style(bold=True, link='url', meta={'id': '7'})), Span(3, 5, Style(bold=True, link='url', meta={'id': '7'}))] ''>"
+    assert line9.end == "!"
+    let parts9: Vec<Vec<rich.segment.Segment>> = [c.render(rule9,.Some(opts9.clone()))?]
+    assert parts9.len() == 1
+    assert parts9[0].len() == 4
+    assert rich.repr.auto("Segment",parts9[0][0]) == "Segment('─ ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts9[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts9[0][1]) == "Segment('…', Style())"
+    assert rich.repr.auto("Segment",parts9[0][2]) == "Segment(' ─', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts9[0][2].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts9[0][3]) == "Segment('!')"
+    let opts10 = c.options().update_width(3)
+    let rule10 = rich.rule.Rule.new("ABCD","─","rule.line","!","right",.None,.Some(linked.clone()))?
+    assert rule10.__repr__() == "Rule('ABCD', '─')"
+    let line10 = rule10.__rich_console__(c,opts10)?
+    assert line10.__repr__() == "<text '─ …' [Span(0, 1, Style(bold=True, link='url', meta={'id': '7'}))] ''>"
+    assert line10.end == "!"
+    let parts10: Vec<Vec<rich.segment.Segment>> = [c.render(rule10,.Some(opts10.clone()))?]
+    assert parts10.len() == 1
+    assert parts10[0].len() == 3
+    assert rich.repr.auto("Segment",parts10[0][0]) == "Segment('─', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts10[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts10[0][1]) == "Segment(' …', Style())"
+    assert rich.repr.auto("Segment",parts10[0][2]) == "Segment('!')"
+    let opts11 = c.options().update_width(3)
+    let rule11 = rich.rule.Rule.new("ABCD","─","rule.line","!","left",.None,.Some(linked.clone()))?
+    assert rule11.__repr__() == "Rule('ABCD', '─')"
+    let line11 = rule11.__rich_console__(c,opts11)?
+    assert line11.__repr__() == "<text '… ─' [Span(2, 3, Style(bold=True, link='url', meta={'id': '7'}))] ''>"
+    assert line11.end == "!"
+    let parts11: Vec<Vec<rich.segment.Segment>> = [c.render(rule11,.Some(opts11.clone()))?]
+    assert parts11.len() == 1
+    assert parts11[0].len() == 3
+    assert rich.repr.auto("Segment",parts11[0][0]) == "Segment('… ', Style())"
+    assert rich.repr.auto("Segment",parts11[0][1]) == "Segment('─', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts11[0][1].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts11[0][2]) == "Segment('!')"
+    let opts12 = c.options().update_width(2)
+    let rule12 = rich.rule.Rule.new("[bold]ok[/]","─","rule.line","!","left",.None,.Some(linked.clone()))?
+    assert rule12.__repr__() == "Rule('[bold]ok[/]', '─')"
+    let line12 = rule12.__rich_console__(c,opts12)?
+    assert line12.__repr__() == "<text '──' [] Style(bold=True, link='url', meta={'id': '7'})>"
+    assert line12.end == "\n"
+    let parts12: Vec<Vec<rich.segment.Segment>> = [c.render(rule12,.Some(opts12.clone()))?]
+    assert parts12.len() == 1
+    assert parts12[0].len() == 2
+    assert rich.repr.auto("Segment",parts12[0][0]) == "Segment('──', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts12[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts12[0][1]) == "Segment('\\n')"
+    let opts13 = c.options().update_width(10)
+    let rule13 = rich.rule.Rule.new("[i]x[/]\ny","─","rule.line","!","center",.None,.Some(linked.clone()))?
+    assert rule13.__repr__() == "Rule('[i]x[/]\\ny', '─')"
+    let line13 = rule13.__rich_console__(c,opts13)?
+    assert line13.__repr__() == "<text '── x y ───' [Span(0, 3, Style(bold=True, link='url', meta={'id': '7'})), Span(3, 4, 'italic'), Span(6, 10, Style(bold=True, link='url', meta={'id': '7'}))] ''>"
+    assert line13.end == "!"
+    let parts13: Vec<Vec<rich.segment.Segment>> = [c.render(rule13,.Some(opts13.clone()))?]
+    assert parts13.len() == 1
+    assert parts13[0].len() == 5
+    assert rich.repr.auto("Segment",parts13[0][0]) == "Segment('── ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts13[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts13[0][1]) == "Segment('x', Style(italic=True))"
+    assert rich.repr.auto("Segment",parts13[0][2]) == "Segment(' y', Style())"
+    assert rich.repr.auto("Segment",parts13[0][3]) == "Segment(' ───', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts13[0][3].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts13[0][4]) == "Segment('!')"
+}
+
+test "reference empty markup titles add no zero-length style spans" {
+    let c = rich.console.Console.new(width: 8,highlight: false)
+    let left = rich.rule.Rule.new("[bold][/]","─","rule.line","\n","left")?
+    assert left.__rich_console__(c,c.options())?.__repr__() == "<text ' ───────' [Span(1, 8, 'rule.line')] ''>"
+    let center = rich.rule.Rule.new("[bold][/]","─","rule.line","\n","center")?
+    assert center.__rich_console__(c,c.options())?.__repr__() == "<text '───  ───' [Span(0, 4, 'rule.line'), Span(4, 8, 'rule.line')] ''>"
+    let right = rich.rule.Rule.new("[bold][/]","─","rule.line","\n","right")?
+    assert right.__rich_console__(c,c.options())?.__repr__() == "<text '─────── ' [Span(0, 7, 'rule.line')] ''>"
+}
+
+test "reference invalid rule characters, alignment and narrow markup" {
+    let error0 = try { let _ = rich.rule.Rule.new("title","","rule.line","!","left")?; "" } catch { rich.rule.InvalidRule { message } => message.clone() }
+    assert error0 == "'characters' argument must have a cell width of at least 1"
+    let error1 = try { let _ = rich.rule.Rule.new("title","́","rule.line","!","bad")?; "" } catch { rich.rule.InvalidRule { message } => message.clone() }
+    assert error1 == "'characters' argument must have a cell width of at least 1"
+    let error2 = try { let _ = rich.rule.Rule.new("title","─","rule.line","!","middle")?; "" } catch { rich.rule.InvalidRule { message } => message.clone() }
+    assert error2 == "invalid value for align, expected \"left\", \"center\", \"right\" (not 'middle')"
+    let error3 = try { let _ = rich.rule.Rule.new("title","a","rule.line","!","r'ight")?; "" } catch { rich.rule.InvalidRule { message } => message.clone() }
+    assert error3 == "invalid value for align, expected \"left\", \"center\", \"right\" (not \"r'ight\")"
+    let narrow = rich.console.Console.new(width: 4)
+    let invalid = rich.rule.Rule.new("[/]")?
+    let message = try { let _ = narrow.render(invalid)?; "" } catch { rich.errors.MarkupError { message } => message.clone(), _ => ? }
+    assert message == "closing tag '[/]' at position 0 has nothing to close"
+}
+
+test "reference resolved wrappers bypass theme names and preserve child precedence" {
+    let aliases: Map<str,str> = Map.new()
+    aliases.insert("red","blue")
+    let c = rich.console.Console.new(theme: .Some(rich.theme.Theme.new(aliases)?))
+    let fields: Map<str,str> = Map.new()
+    fields.insert("id","7")
+    let linked = rich.style.Style.new(bold: .Some(true),link: "url",meta: .Some(fields))
+    let child = rich.text.Text.new("ab","italic")
+    child.stylize("green",1)?
+    let wrapper0 = rich.styled.Styled.new(child,"red")
+    let runs0: Vec<Vec<rich.segment.Segment>> = [c.render(wrapper0)?]
+    assert runs0.len() == 1
+    assert runs0[0].len() == 3
+    assert rich.repr.auto("Segment",runs0[0][0]) == "Segment('a', Style(color=Color('blue', ColorType.STANDARD, number=4), italic=True))"
+    assert rich.repr.auto("Segment",runs0[0][1]) == "Segment('b', Style(color=Color('green', ColorType.STANDARD, number=2), italic=True))"
+    assert rich.repr.auto("Segment",runs0[0][2]) == "Segment('\\n', Style(color=Color('blue', ColorType.STANDARD, number=4)))"
+    assert c.measure(wrapper0)?.maximum == 2
+    let wrapper1 = rich.styled.Styled.new(child,rich.style.Style.parse("red")?)
+    let runs1: Vec<Vec<rich.segment.Segment>> = [c.render(wrapper1)?]
+    assert runs1.len() == 1
+    assert runs1[0].len() == 3
+    assert rich.repr.auto("Segment",runs1[0][0]) == "Segment('a', Style(color=Color('red', ColorType.STANDARD, number=1), italic=True))"
+    assert rich.repr.auto("Segment",runs1[0][1]) == "Segment('b', Style(color=Color('green', ColorType.STANDARD, number=2), italic=True))"
+    assert rich.repr.auto("Segment",runs1[0][2]) == "Segment('\\n', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert c.measure(wrapper1)?.maximum == 2
+    let wrapper2 = rich.styled.Styled.new(child,linked)
+    let runs2: Vec<Vec<rich.segment.Segment>> = [c.render(wrapper2)?]
+    assert runs2.len() == 1
+    assert runs2[0].len() == 3
+    assert rich.repr.auto("Segment",runs2[0][0]) == "Segment('a', Style(bold=True, italic=True, link='url', meta={'id': '7'}))"
+    assert (runs2[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",runs2[0][1]) == "Segment('b', Style(color=Color('green', ColorType.STANDARD, number=2), bold=True, italic=True, link='url', meta={'id': '7'}))"
+    assert (runs2[0][1].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",runs2[0][2]) == "Segment('\\n', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (runs2[0][2].resolve_style(c).link_id() == linked.link_id()) == false
+    assert c.measure(wrapper2)?.maximum == 2
+    let wrapper3 = rich.styled.Styled.new(child,rich.style.Style.null())
+    let runs3: Vec<Vec<rich.segment.Segment>> = [c.render(wrapper3)?]
+    assert runs3.len() == 1
+    assert runs3[0].len() == 3
+    assert rich.repr.auto("Segment",runs3[0][0]) == "Segment('a', Style(italic=True))"
+    assert rich.repr.auto("Segment",runs3[0][1]) == "Segment('b', Style(color=Color('green', ColorType.STANDARD, number=2), italic=True))"
+    assert rich.repr.auto("Segment",runs3[0][2]) == "Segment('\\n')"
+    assert c.measure(wrapper3)?.maximum == 2
+}
+
 test "reference spinner with rule" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(width: 20,force_terminal: .Some(true),color_system: "standard",no_color: .Some(false))

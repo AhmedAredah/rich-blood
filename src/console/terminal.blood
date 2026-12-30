@@ -286,7 +286,7 @@ namespace rich.console
 test "nested renderables retain terminal controls and empty padding has no newline" {
     let c = Console.new(width: 4,force_terminal: .Some(false))
     let bell = rich.control.Control.bell()
-    let styled = rich.styled.Styled<rich.control.Control> { renderable: bell.clone(), style: "red" }
+    let styled = rich.styled.Styled.new(bell,"red")
     let group = Group<rich.control.Control> { renderables: [bell.clone()] }
     let a = c.render(styled)?
     let b = c.render(group)?
