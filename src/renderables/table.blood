@@ -3,6 +3,8 @@ namespace rich.table
 /// Mixed rows use a tagged cell. Uniform rows accept a vector of the underlying type.
 pub enum Cell {
     Raw(str),
+    Renderables(rich.containers.Renderables<Cell>),
+    Traceback(std.Box<rich.traceback.Traceback>),
     Aligned(std.Box<rich.align.Align<Cell>>),
     Constrained(std.Box<rich.constrain.Constrain<Cell>>),
     Text(rich.text.Text),
@@ -25,6 +27,14 @@ pub trait CellContent { fn as_cell(value: Self) -> Cell from {} }
 impl CellContent for Cell { fn as_cell(value: Self) -> Cell { value.clone() } }
 impl CellContent for str { fn as_cell(value: Self) -> Cell { .Raw(value.clone()) } }
 impl CellContent for rich.text.Text { fn as_cell(value: Self) -> Cell { .Text(value.clone()) } }
+impl CellContent for rich.traceback.Traceback { fn as_cell(value: Self) -> Cell { .Traceback(std.Box.new(value.clone())) } }
+impl<T: CellContent> CellContent for rich.containers.Renderables<T> {
+    fn as_cell(value: Self) -> Cell {
+        let items: Vec<Cell> = []
+        for item in value.renderables { items.push(item.as_cell()) }
+        .Renderables(rich.containers.Renderables<Cell> { renderables: items })
+    }
+}
 impl CellContent for Table { fn as_cell(value: Self) -> Cell { .Grid(value.clone()) } }
 impl CellContent for rich.panel.Panel<str> { fn as_cell(value: Self) -> Cell { .Panel(value.clone()) } }
 impl CellContent for rich.panel.Panel<rich.text.Text> { fn as_cell(value: Self) -> Cell { .TextPanel(value.clone()) } }
@@ -50,6 +60,8 @@ impl CellContent for rich.__main__.ColorBox { fn as_cell(value: Self) -> Cell { 
 impl rich.console.ConsoleRenderable for Cell {
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         match value {
+            .Renderables(items) => items.__rich_measure__(console,options)?
+            .Traceback(item) => item.view().__rich_measure__(console,options)?
             .Raw(item) => item.__rich_measure__(console,options)?
             .Text(item) => item.__rich_measure__(console,options)?
             .Grid(item) => item.__rich_measure__(console,options)?
@@ -72,6 +84,12 @@ impl rich.console.ConsoleRenderable for Cell {
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         match value {
+            .Renderables(items) => {
+                let body = items.__rich_console__(console,options)?
+                body.remove_suffix("\n")
+                body
+            }
+            .Traceback(item) => item.view().__rich_console__(console,options)?
             .Raw(item) => item.__rich_console__(console,options)?
             .Text(item) => item.__rich_console__(console,options)?
             .Grid(item) => item.__rich_console__(console,options)?
@@ -508,6 +526,12 @@ priv fn border_line(text: str, style: rich.style.Style) -> rich.text.Text {
     let line = rich.text.Text { plain: text.clone() }
     if style.__bool__() { line.stylize(style) }
     line
+}
+
+pub fn Table._cell_width(t: Table, console: rich.console.Console, index: u64) -> u64 fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    let widths = widths_for(t,console,console.width)?
+    let padding = margins(t,index)
+    widths[index]-std.num.min(widths[index],padding.0+padding.1)
 }
 
 priv fn row_lines(t: Table, border: Option<rich.box.Box>, border_style: rich.style.Style, console: rich.console.Console, widths: Vec<u64>, row: u64, level: str) -> Vec<rich.text.Text> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {

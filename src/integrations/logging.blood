@@ -44,7 +44,8 @@ pub struct RichHandler {
     pub locals_max_string: u64 = 80
     pub keywords: Vec<str> = ["GET","POST","HEAD","PUT","DELETE","OPTIONS","TRACE","PATCH"]
     pub log_time_format: str = "[%x %X]"
-    pub last_time: str = ""
+    pub time_formatter: Option<fn(std.time.DateTime) -> rich.text.Text> = .None
+    priv last_time: Option<rich.text.Text> = .None
 }
 
 pub fn RichHandler.KEYWORDS() -> Vec<str> { ["GET","POST","HEAD","PUT","DELETE","OPTIONS","TRACE","PATCH"] }
@@ -99,10 +100,10 @@ pub fn RichHandler.new(options: HandlerOptions = HandlerOptions {}) -> RichHandl
     } }
 
 pub fn RichHandler.get_level_text(h: RichHandler, record: LogRecord) -> rich.text.Text {
-    let name = std.text.ascii_lower_str(record.levelname)
-    let result = rich.text.Text { plain: record.levelname.clone(), style: "logging.level.$name" }
-    if result.cell_len() < 8 { rich._wrap.align_text(mut result,"left",8) }
-    result
+    let name = std.text.lower(record.levelname)
+    let length = std.text.char_count(record.levelname)
+    let padding = std.text.repeat(" ",8-std.num.min(8,length))
+    rich.text.Text.styled("${record.levelname}$padding","logging.level.$name")
 }
 pub fn RichHandler.render_message(h: RichHandler, record: LogRecord, message: str) -> rich.text.Text fails { rich.errors.MarkupError } {
     let result = if record.markup ?? h.markup { rich.text.Text.from_markup(message)? } else { rich.text.Text.new(message) }
@@ -114,49 +115,38 @@ pub fn RichHandler.render_message(h: RichHandler, record: LogRecord, message: st
     result
 }
 
-pub fn RichHandler.render(mut h: RichHandler, record: LogRecord, traceback: Option<rich.traceback.Traceback>, message_renderable: rich.text.Text) -> rich.table.Table fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    let table = rich.table.Table.grid([],[0,1])
-    table.expand = true
-    let cells: Vec<rich.text.Text> = []
+pub fn RichHandler.render<T: rich.table.CellContent>(mut h: RichHandler, record: LogRecord, traceback: Option<rich.traceback.Traceback>, message_renderable: T) -> rich.table.Table needs { std.sys.Clock } fails { std.sys.IoError } {
+    let time: Option<rich.text.Text> = .None
     if h.show_time {
-        let time = if h.omit_repeated_times && h.last_time == record.time { std.text.repeat(" ",rich.cells.cell_len(record.time,"auto")) } else { record.time.clone() }
-        h.last_time = record.time.clone()
-        table.add_column("",style: "log.time")
-        cells.push(rich.text.Text.new(time))
+        let shown = rich.text.Text.new(record.time)
+        if record.time.is_empty() {
+            let now = std.time.local(record.created ?? std.sys.Clock.wall())?
+            let datefmt = if h.formatter is .Some(fmt) { fmt.datefmt.clone() } else { "" }
+            if !datefmt.is_empty() { shown = rich.text.Text.new(std.time.format_civil(now,datefmt)) }
+            else if h.time_formatter is .Some(format_time) { shown = format_time(now).clone() }
+            else { shown = rich.text.Text.new(std.time.format_civil(now,h.log_time_format)) }
+        }
+        time = .Some(rich._log_render._timestamp(mut h.last_time,shown,h.omit_repeated_times))
     }
-    if h.show_level {
-        table.add_column("",style: "log.level",width: .Some(8))
-        cells.push(h.get_level_text(record))
-    }
-    table.add_column("",ratio: .Some(1),style: "log.message",overflow: "fold")
-    let message = message_renderable.clone()
-    if traceback is .Some(report) {
-        message.append("\n")
-        message.append_text(report.__rich_console__(h.console,h.console.options())?)
-    }
-    cells.push(move message)
-    if h.show_path && !record.pathname.is_empty() {
-        let path = record.pathname.replace("\\","/")
-        let parts = path.split("/")
-        table.add_column("",style: "log.path")
-        cells.push(rich._log_render.source_path(parts[parts.len()-1],record.lineno,if h.enable_link_path { path.clone() } else { "" }))
-    }
-    table.add_row(cells)
-    table
+    let level: Option<rich.text.Text> = if h.show_level { .Some(h.get_level_text(record)) } else { .None }
+    let messages: Vec<rich.table.Cell> = [message_renderable.as_cell()]
+    if traceback is .Some(report) { messages.push(report.as_cell()) }
+    let path = if std.os.target() is .Windows { record.pathname.replace("\\","/") } else { record.pathname.clone() }
+    let parts = path.split("/")
+    let filename = if h.show_path { parts[parts.len()-1].clone() } else { "" }
+    rich._log_render._grid(time,level,.None,move messages,filename,record.lineno,if h.enable_link_path { record.pathname.clone() } else { "" })
 }
 
-pub fn RichHandler.emit(mut h: RichHandler, record: LogRecord) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+pub fn RichHandler.emit(mut h: RichHandler, record: LogRecord) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.MarkupError } {
+    if record.created.is_some() || (!h.show_time && h.formatter.is_none()) {
+        if !h.rich_tracebacks || record.traceback.is_none() {
+            emit_record(mut h,record,record,.None)?
+            return
+        }
+    }
     let item = record.clone()
     if item.created.is_none() && (h.show_time || h.formatter.is_some()) {
         item.created = .Some(std.sys.Clock.wall())
-    }
-    if h.show_time && item.time.is_empty() {
-        let pattern = h.log_time_format.clone()
-        if h.formatter is .Some(fmt) {
-            if !fmt.datefmt.is_empty() { pattern = fmt.datefmt.clone() }
-        }
-        let now = std.time.local(item.created ?? std.sys.Clock.wall())?
-        item.time = std.time.format_civil(now,pattern)
     }
     let exception: Option<rich.traceback.Traceback> = .None
     if h.rich_tracebacks {
@@ -171,6 +161,10 @@ pub fn RichHandler.emit(mut h: RichHandler, record: LogRecord) needs { std.sys.S
         }
     }
     if exception.is_some() { item.traceback = .None }
+    emit_record(mut h,record,item,exception)?
+}
+
+priv fn emit_record(mut h: RichHandler, record: LogRecord, item: LogRecord, exception: Option<rich.traceback.Traceback>) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.MarkupError } {
     let message = h.render_message(item,h.format(item)?)?
     let output = h.render(item,exception,message)?
     if h.console.file < 0 { h.handleError(record); return }
@@ -192,19 +186,6 @@ pub struct LogOptions {
     pub frames: Vec<rich.traceback.Frame> = []
 }
 pub fn Console.log<T: ConsoleRenderable>(mut c: Console, objects: T, config: LogOptions = LogOptions {}) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    let target = c.clone()
-    target.markup = config.markup ?? c.markup
-    target.emoji = config.emoji ?? c.emoji
-    target.highlight = config.highlight ?? c.highlight
-    let options = target.options()
-    options.sep = config.sep.clone()
-    if objects.is_sequence() || !objects.conversion_type().is_empty() { options.cast_end = .Some(config.end.clone()) }
-    options.justify = config.justify.clone()
-    options.no_wrap = .Some(true)
-    options.overflow = "ignore"
-    let content = objects.__rich_console__(target,options)?
-    if !config.style.is_empty() { content.style = "${config.style} ${content.style}".trim() }
-    let messages: Vec<rich.text.Text> = [content]
     let path = ""
     let link = ""
     let number: Option<u64> = .None
@@ -215,23 +196,45 @@ pub fn Console.log<T: ConsoleRenderable>(mut c: Console, objects: T, config: Log
         path = parts[parts.len()-1].clone()
         if path.starts_with("<") { link = "" }
         number = .Some(frame.lineno)
-        if config.log_locals {
-            let locals: Map<str,rich.pretty.Node> = Map.new()
-            for name in frame.locals.keys() {
-                if name.starts_with("__") { continue }
-                if frame.locals.lookup(name) is .Some(item) { locals.insert(name.clone(),item.clone()) }
-            }
-            let scope = rich.scope.render_scope(locals,title: "locals")
-            messages.push(scope.__rich_console__(c,c.options())?)
-        }
-    }
-    let endings = config.end.split("\n")
-    for i in 1..endings.len() {
-        if i+1 < endings.len() || !endings[i].is_empty() { messages.push(rich.text.Text.new(endings[i])) }
     }
     let log = rich._log_render.LogRender.new(c.settings.log_time,false,c.settings.log_path,c.settings.log_time_format)
     log.previous(c.last_log_time)
-    let table = log.__call__(c,messages,.None,"","",path,number,link)?
+    let (table,index) = log._frame(c,.None,"",rich.text.Text.new(),path,number,link)?
+    let width = table._cell_width(c,index)?
+    let target = c.clone()
+    target.markup = config.markup ?? c.markup
+    target.emoji = config.emoji ?? c.emoji
+    target.highlight = config.highlight ?? c.highlight
+    let options = target.options().update_width(width)
+    options.sep = config.sep.clone()
+    if objects.is_sequence() || !objects.conversion_type().is_empty() { options.cast_end = .Some(config.end.clone()) }
+    options.justify = config.justify.clone()
+    options.overflow = "fold"
+    let content = objects.__rich_console__(target,options)?
+    if !config.style.is_empty() {
+        let outer = c.get_style(config.style)?
+        rich.style._overlay(mut outer,c.get_style(content.style) ?? rich.style.Style.null())
+        content.style = ""
+        content.stylize_before(outer)
+    }
+    let messages: Vec<rich.text.Text> = [content]
+    if config.log_locals && number.is_some() {
+        let frame = config.frames[config.frames.len()-config._stack_offset]
+        let locals: Map<str,rich.pretty.Node> = Map.new()
+        for name in frame.locals.keys() {
+            if name.starts_with("__") { continue }
+            if frame.locals.lookup(name) is .Some(item) { locals.insert(name.clone(),item.clone()) }
+        }
+        let scope = rich.scope.render_scope(locals,title: "locals")
+        messages.push(scope.__rich_console__(c,c.options().update_width(width))?)
+    }
+    if objects.uses_print_end() || objects.is_sequence() {
+        let endings = config.end.split("\n")
+        for i in 1..endings.len() {
+            if i+1 < endings.len() || !endings[i].is_empty() { messages.push(rich.text.Text.new(endings[i])) }
+        }
+    }
+    table.columns[index].renderables.insert(0,.Text(rich.text.Text.new("\n").join(messages)))
     c.last_log_time = log.timestamp()
     c.print(table)?
 }
@@ -259,13 +262,15 @@ test "log folds and aligns messages and omits repeated times" {
 }
 
 test "level formatting and repeated log times" {
-    let h = rich.logging.RichHandler.new(show_path: false)
-    let record = rich.logging.LogRecord { time: "[10:00]", message: "GET /" }
-    let msg = h.render_message(record,record.message)?
-    assert h.render(record,.None,msg)?.__rich_console__(h.console,h.console.options())?.plain.trim_end() == "[10:00] INFO     GET /"
-    assert h.render(record,.None,msg)?.__rich_console__(h.console,h.console.options())?.plain.trim_end() == "        INFO     GET /"
-    assert msg.spans[0].style == "repr.path"
-    assert msg.spans[1].style == "logging.keyword"
+    provide { std.sys.Host } {
+        let h = rich.logging.RichHandler.new(show_path: false)
+        let record = rich.logging.LogRecord { time: "[10:00]", message: "GET /" }
+        let msg = h.render_message(record,record.message)?
+        assert h.render(record,.None,msg)?.__rich_console__(h.console,h.console.options())?.plain.trim_end() == "[10:00] INFO     GET /"
+        assert h.render(record,.None,msg)?.__rich_console__(h.console,h.console.options())?.plain.trim_end() == "        INFO     GET /"
+        assert msg.spans[0].style == "repr.path"
+        assert msg.spans[1].style == "logging.keyword"
+    }
 }
 
 namespace rich._log_render
@@ -286,46 +291,85 @@ pub struct LogRender {
     pub time_format: str = "[%x %X]"
     pub omit_repeated_times: bool = true
     pub level_width: Option<u64> = .Some(8)
-    priv last_time: Option<str> = .None
+    pub time_formatter: Option<fn(std.time.DateTime) -> rich.text.Text> = .None
+    priv last_time: Option<rich.text.Text> = .None
 }
 pub fn LogRender.new(show_time: bool = true, show_level: bool = false, show_path: bool = true, time_format: str = "[%x %X]", omit_repeated_times: bool = true, level_width: Option<u64> = .Some(8)) -> LogRender {
     LogRender { show_time, show_level, show_path, time_format: time_format.clone(), omit_repeated_times, level_width }
 }
-pub fn LogRender.previous(mut log: LogRender, time: Option<str>) { log.last_time = time.clone() }
-pub fn LogRender.timestamp(log: LogRender) -> Option<str> { log.last_time.clone() }
-pub fn LogRender.__call__<T: rich.console.ConsoleRenderable>(mut log: LogRender, console: rich.console.Console, renderables: Vec<T>, log_time: Option<std.time.Timestamp> = .None, time_format: str = "", level: str = "", path: str = "", line_no: Option<u64> = .None, link_path: str = "") -> rich.table.Table needs { std.sys.Clock } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+pub fn LogRender.previous(mut log: LogRender, time: Option<str>) {
+    log.last_time = if time is .Some(value) { .Some(rich.text.Text.new(value)) } else { .None }
+}
+pub fn LogRender.timestamp(log: LogRender) -> Option<str> {
+    if log.last_time is .Some(value) { return .Some(value.plain.clone()) }
+    .None
+}
+pub fn _timestamp(mut previous: Option<rich.text.Text>, shown: rich.text.Text, omit: bool) -> rich.text.Text {
+    if omit && previous is .Some(last) && last.__eq__(shown) {
+        return rich.text.Text.new(std.text.repeat(" ",std.text.char_count(shown.plain)))
+    }
+    previous = .Some(shown.clone())
+    shown.clone()
+}
+pub fn _grid(time: Option<rich.text.Text>, level: Option<rich.text.Text>, level_width: Option<u64>, move messages: Vec<rich.table.Cell>, path: str, line_no: u64, link_path: str) -> rich.table.Table {
     let table = rich.table.Table.grid([],[0,1])
     table.expand = true
-    let cells: Vec<rich.text.Text> = []
-    if log.show_time {
-        let pattern = if time_format.is_empty() { log.time_format.clone() } else { time_format.clone() }
-        let shown = console.log_timestamp(log_time,pattern)?
+    if time is .Some(stamp) {
         table.add_column("",style: "log.time")
-        if log.omit_repeated_times && log.last_time == .Some(shown.clone()) {
-            cells.push(rich.text.Text.new(std.text.repeat(" ",std.text.char_count(shown))))
-        } else {
-            cells.push(rich.text.Text.new(shown))
-            log.last_time = .Some(shown.clone())
-        }
+        table.columns[table.columns.len()-1]._append_cell(.Text(stamp.clone()))
     }
-    if log.show_level {
-        table.add_column("",style: "log.level",width: log.level_width)
-        cells.push(rich.text.Text.new(level))
+    if level is .Some(label) {
+        table.add_column("",style: "log.level",width: level_width)
+        table.columns[table.columns.len()-1]._append_cell(.Text(label.clone()))
     }
     table.add_column("",ratio: .Some(1),style: "log.message",overflow: "fold")
-    let messages: Vec<rich.text.Text> = []
-    let options = console.options()
-    options.no_wrap = .Some(true)
-    options.overflow = "ignore"
-    for renderable in renderables {
-        messages.push(renderable.__rich_console__(console,options)?)
-    }
-    cells.push(rich.text.Text.new("\n").join(messages))
-    if log.show_path && !path.is_empty() {
+    table.columns[table.columns.len()-1]._append_cell(.Renderables(rich.containers.Renderables<rich.table.Cell> { renderables: move messages }))
+    if !path.is_empty() {
         table.add_column("",style: "log.path")
-        cells.push(source_path(path,line_no ?? 0,link_path))
+        table.columns[table.columns.len()-1]._append_cell(.Text(source_path(path,line_no,link_path)))
     }
-    table.add_row(cells)
+    table.rows.push(rich.table.Row {})
+    table
+}
+
+pub fn LogRender._frame(mut log: LogRender, console: rich.console.Console, log_time: Option<std.time.Timestamp>, time_format: str, level: rich.text.Text, path: str, line_no: Option<u64>, link_path: str) -> (rich.table.Table,u64) needs { std.sys.Clock } fails { std.sys.IoError } {
+    let time: Option<rich.text.Text> = .None
+    if log.show_time {
+        let pattern = if time_format.is_empty() { log.time_format.clone() } else { time_format.clone() }
+        let shown = if time_format.is_empty() && log.time_formatter is .Some(format_time) {
+            format_time(std.time.local(log_time ?? std.sys.Clock.wall())?).clone()
+        } else { rich.text.Text.new(console.log_timestamp(log_time,pattern)?) }
+        time = .Some(_timestamp(mut log.last_time,shown,log.omit_repeated_times))
+    }
+    let label: Option<rich.text.Text> = if log.show_level { .Some(level.clone()) } else { .None }
+    // Custom renderables may carry arbitrary types. Size the flexible cell before
+    // converting them to text so they see the space left after the fixed columns.
+    let table = _grid(time,label,log.level_width,[],if log.show_path { path.clone() } else { "" },line_no ?? 0,link_path)
+    let index: u64 = if log.show_time && log.show_level { 2 } else if log.show_time || log.show_level { 1 } else { 0 }
+    (move table,index)
+}
+
+pub fn LogRender.__call__<T: rich.console.ConsoleRenderable>(mut log: LogRender, console: rich.console.Console, renderables: [T], log_time: Option<std.time.Timestamp> = .None, time_format: str = "", level: str = "", path: str = "", line_no: Option<u64> = .None, link_path: str = "") -> rich.table.Table needs { std.sys.Clock } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    let label = if log.show_level { console.render_str(level,highlight: .Some(false))? } else { rich.text.Text.new() }
+    log.call_with_level(console,renderables,label,log_time,time_format,path,line_no,link_path)?
+}
+
+pub fn LogRender.call_with_level<T: rich.console.ConsoleRenderable>(mut log: LogRender, console: rich.console.Console, renderables: [T], level: rich.text.Text, log_time: Option<std.time.Timestamp> = .None, time_format: str = "", path: str = "", line_no: Option<u64> = .None, link_path: str = "") -> rich.table.Table needs { std.sys.Clock } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    let (table,index) = log._frame(console,log_time,time_format,level,path,line_no,link_path)?
+    let width = table._cell_width(console,index)?
+    let options = console.options().update_width(width)
+    options.overflow = "fold"
+    options.justify = "left"
+    let body = rich.text.Text.new()
+    for item in renderables {
+        let part = item.__rich_console__(console,options)?
+        body.append_text(part)
+        body.append(part.end)
+    }
+    // Table cells crop each physical line after the children have justified it.
+    let lines = rich._wrap.split_text(body,"\n")
+    for i in 0..lines.len() { lines.lines[i].truncate(width,"crop") }
+    table.columns[index].renderables.insert(0,.Text(rich.text.Text.new("\n").join(lines.lines)))
     table
 }
 
@@ -344,17 +388,19 @@ test "log grid places a level, a message group and source location in separate c
 
 namespace rich.logging
 test "path links can be disabled independently of the path" {
-    let c = rich.console.Console.new(width: 20,force_terminal: .Some(true),color_system: "standard")
-    let h = RichHandler.new(console: c,show_time: false,show_level: false,enable_link_path: false)
-    let record = LogRecord { pathname: "/tmp/foo.py", lineno: 42, message: "ok" }
-    let message = rich.text.Text.new("ok")
-    let plain = h.render(record,.None,message)?.__rich_console__(h.console,h.console.options())?
-    assert h.console.format(plain) == "ok         \x1b[2mfoo.py:42\x1b[0m"
-    h.enable_link_path = true
-    let linked = h.render(record,.None,message)?.__rich_console__(h.console,h.console.options())?
-    let result = h.console.format(linked)
-    assert result.contains(";file:///tmp/foo.py\x1b")
-    assert result.contains(";file:///tmp/foo.py#42\x1b")
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 20,force_terminal: .Some(true),color_system: "standard")
+        let h = RichHandler.new(console: c,show_time: false,show_level: false,enable_link_path: false)
+        let record = LogRecord { pathname: "/tmp/foo.py", lineno: 42, message: "ok" }
+        let message = rich.text.Text.new("ok")
+        let plain = h.render(record,.None,message)?.__rich_console__(h.console,h.console.options())?
+        assert h.console.format(plain) == "ok         \x1b[2mfoo.py:42\x1b[0m"
+        h.enable_link_path = true
+        let linked = h.render(record,.None,message)?.__rich_console__(h.console,h.console.options())?
+        let result = h.console.format(linked)
+        assert result.contains(";file:///tmp/foo.py\x1b")
+        assert result.contains(";file:///tmp/foo.py#42\x1b")
+    }
 }
 
 test "log path reserves its own column while long messages fold" {
@@ -369,5 +415,24 @@ test "log path reserves its own column while long messages fold" {
         h.console.begin_capture()
         h.emit(record)?
         assert h.console.end_capture() == "abcdefghij     \n"
+    }
+}
+
+priv fn styled_timestamp(instant: std.time.DateTime) -> rich.text.Text {
+    rich.text.Text.styled("TIME","red")
+}
+test "callable log timestamps preserve styling and formatter precedence" {
+    provide { std.sys.Host } {
+        let h = RichHandler.new(show_level: false,show_path: false)
+        h.time_formatter = .Some(styled_timestamp)
+        let item = LogRecord { message: "x", created: .Some(std.time.Timestamp { ns: 1000000000 }) }
+        let message = rich.text.Text.new("x")
+        let first = h.render(item,.None,message)?.__rich_console__(h.console,h.console.options())?
+        assert first.plain.starts_with("TIME x")
+        assert first.get_style_at_offset(h.console,0)?.color == rich.style.Style.parse("red")?.color
+        let second = h.render(item,.None,message)?.__rich_console__(h.console,h.console.options())?
+        assert second.plain.starts_with("     x")
+        h.setFormatter(Formatter.new("%(message)s","DATE"))
+        assert h.render(item,.None,message)?.__rich_console__(h.console,h.console.options())?.plain.starts_with("DATE x")
     }
 }

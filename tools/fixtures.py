@@ -2098,6 +2098,168 @@ lines.append(
 lines.append("    assert invalid.is_none()")
 end()
 
+group("log levels, formatter times and deferred message widths")
+lines.append("    provide { std.sys.Host } {")
+for i, (level, width) in enumerate(
+    [("VERYLONGLEVEL", 42), ("ÉCHEC", 42), ("ＢＡＤ", 42), ("INFO", 20)]
+):
+    console = Console(width=width, color_system=None)
+    show = width > 20
+    handler = RichHandler(
+        console=console,
+        show_level=show,
+        show_time=show,
+        log_time_format="TIME",
+        enable_link_path=False,
+    )
+    handler.setFormatter(logging.Formatter("%(message)s", "[DATE]"))
+    item = logging.LogRecord("app", 30, "/tmp/app.py", 5, "ok", (), None)
+    item.levelname = level
+    item.created = 1700000000.125
+    expected_level = handler.get_level_text(item)
+    lines.extend(
+        [
+            f'        let c{i} = rich.console.Console.new(width: {width},color_system: "")',
+            f'        let h{i} = rich.logging.RichHandler.new(console: c{i}.clone(),show_time: {q(show)},show_level: {q(show)},log_time_format: "TIME",enable_link_path: false)',
+            f'        h{i}.setFormatter(rich.logging.Formatter.new("%(message)s","[DATE]"))',
+            f'        let item{i} = rich.logging.LogRecord {{ levelname: {q(level)},pathname: "/tmp/app.py",lineno: 5,message: "ok",created: .Some(std.time.Timestamp {{ ns: 1700000000125000000 }}) }}',
+            f"        let label{i} = h{i}.get_level_text(item{i})",
+        ]
+    )
+    eq(f"    label{i}.plain", expected_level.plain)
+    eq(f"    label{i}.style", expected_level.style)
+    eq(f"    label{i}.spans[0].style", expected_level.spans[0].style)
+    message = Text("ok") if show else Panel("abc")
+    expr = 'rich.text.Text.new("ok")' if show else 'rich.panel.Panel.new("abc")'
+    for j in range(2 if show else 1):
+        with console.capture() as capture:
+            console.print(
+                handler.render(record=item, traceback=None, message_renderable=message)
+            )
+        lines.extend(
+            [
+                f"        let table{i}_{j} = h{i}.render(item{i},.None,{expr})?",
+                f"        c{i}.begin_capture()",
+                f"        c{i}.print(table{i}_{j})?",
+            ]
+        )
+        eq(f"    c{i}.end_capture()", capture.get())
+lines.append("    }")
+end()
+
+from rich._log_render import LogRender
+
+group("log renderables fit beside the source path")
+console = Console(width=20, color_system=None, log_time=False)
+renderer = LogRender(show_time=False)
+with console.capture() as capture:
+    console.print(renderer(console, [Panel("abc")], path="app.py", line_no=5))
+lines.extend(
+    [
+        "    provide { std.sys.Host } {",
+        '        let c = rich.console.Console.new(width: 20,color_system: "",log_time: false)',
+        "        let log = rich._log_render.LogRender.new(false)",
+        '        let panel = rich.panel.Panel.new("abc")',
+        '        let table = log.__call__(c,[panel.clone()],.None,"","","app.py",.Some(5))?',
+        "        c.begin_capture()",
+        "        c.print(table)?",
+    ]
+)
+eq("    c.end_capture()", capture.get())
+lines.extend(
+    [
+        "        c.begin_capture()",
+        '        c.log(panel,frames: [rich.traceback.Frame.new("/tmp/app.py",5,"run")])?',
+    ]
+)
+eq("    c.end_capture()", capture.get())
+lines.append("    }")
+end()
+
+group("log level markup and child endings")
+console = Console(width=20, color_system=None, log_time=False, log_path=False)
+renderer = LogRender(show_time=False, show_level=True)
+lines.extend(
+    [
+        "    provide { std.sys.Host } {",
+        '        let c = rich.console.Console.new(width: 20,color_system: "",log_time: false,log_path: false)',
+        "        let log = rich._log_render.LogRender.new(false,true)",
+    ]
+)
+for i, ending in enumerate(["", "!", "\n", "\nfoo", "\n\n"]):
+    items = [Text("a", end=ending), Text("b")]
+    with console.capture() as capture:
+        console.print(renderer(console, items, level="[red]OK[/]"))
+    lines.extend(
+        [
+            f'        let items{i}: Vec<rich.text.Text> = [rich.text.Text.new("a","","","",.None,{q(ending)}),rich.text.Text.new("b")]',
+            f'        let table{i} = log.__call__(c,items{i},.None,"","[red]OK[/]")?',
+            "        c.begin_capture()",
+            f"        c.print(table{i})?",
+        ]
+    )
+    eq("    c.end_capture()", capture.get())
+with console.capture() as capture:
+    console.print(renderer(console, [Text("ok")], level=Text("LEVEL", style="green")))
+lines.extend(
+    [
+        '        let typed = log.call_with_level(c,[rich.text.Text.new("ok")],rich.text.Text.new("LEVEL","green"))?',
+        "        c.begin_capture()",
+        "        c.print(typed)?",
+    ]
+)
+eq("    c.end_capture()", capture.get())
+with console.capture() as capture:
+    console.log(Panel("ok"), end="\nfoo\n")
+lines.extend(
+    [
+        "        c.begin_capture()",
+        '        c.log(rich.panel.Panel.new("ok"),end: "\\nfoo\\n")?',
+    ]
+)
+eq("    c.end_capture()", capture.get())
+lines.append("    }")
+end()
+
+group("logging filter identity and cached timestamps")
+handler = RichHandler()
+first = logging.Filter("app")
+second = logging.Filter("app")
+handler.addFilter(first)
+handler.addFilter(first)
+handler.addFilter(second)
+lines.extend(
+    [
+        "    let h = rich.logging.RichHandler.new()",
+        '    let first = rich.logging.Filter.new("app")',
+        '    let second = rich.logging.Filter.new("app")',
+        "    h.addFilter(first)",
+        "    h.addFilter(first)",
+        "    h.addFilter(second)",
+    ]
+)
+eq("h.filters.len()", len(handler.filters))
+handler.removeFilter(first)
+lines.append("    h.removeFilter(first)")
+eq("h.filters.len()", len(handler.filters))
+handler.removeFilter(logging.Filter("app"))
+lines.append('    h.removeFilter(rich.logging.Filter.new("app"))')
+eq("h.filters.len()", len(handler.filters))
+item = logging.LogRecord("app", 20, "demo.py", 7, "hello", (), None)
+item.asctime = "stale"
+lines.extend(
+    [
+        "    provide { std.sys.Host } {",
+        '        let record = rich.logging.LogRecord { message: "hello",asctime: "stale" }',
+    ]
+)
+eq(
+    '    rich.logging.Formatter.new().formatTime(record,"[DATE]")?',
+    logging.Formatter().formatTime(item, "[DATE]"),
+)
+lines.append("    }")
+end()
+
 group("log timestamps inside the message without a time column")
 console = Console(width=40, color_system=None)
 handler = RichHandler(

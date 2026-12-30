@@ -22,7 +22,6 @@ pub fn Formatter.usesTime(f: Formatter) -> bool {
     }
 }
 pub fn Formatter.formatTime(f: Formatter, record: LogRecord, datefmt: str = "") -> str needs { std.sys.Clock } fails { std.sys.IoError } {
-    if !record.asctime.is_empty() { return record.asctime.clone() }
     let instant = record.created ?? std.sys.Clock.wall()
     let date = std.time.local(instant)?
     if !datefmt.is_empty() { return std.time.format_civil(date,datefmt) }
@@ -32,21 +31,22 @@ pub fn Formatter.formatTime(f: Formatter, record: LogRecord, datefmt: str = "") 
     result
 }
 
-priv fn record_fields(record: LogRecord, defaults: Map<str,str>) -> Map<str,str> {
+priv fn record_fields(record: LogRecord, defaults: Map<str,str>, pattern: str) -> Map<str,str> {
     let fields = defaults.clone()
     for key in record.extra.keys() {
         if record.extra.lookup(key) is .Some(value) { fields.insert(key.clone(),value.clone()) }
     }
-    let path = record.pathname.replace("\\","/")
+    let path = if std.os.target() is .Windows { record.pathname.replace("\\","/") } else { record.pathname.clone() }
     let parts = path.split("/")
     let filename = parts[parts.len()-1].clone()
     let dot = filename.rfind(".") ?? filename.len()
     if filename[0..dot].clone().replace(".","").is_empty() { dot = filename.len() }
     if record.created is .Some(stamp) {
-        let seconds = stamp.ns.to_f64()/1000000000.0
-        let millis = ((stamp.ns%1000000000+1000000000)%1000000000)/1000000
-        fields.insert("created",rich.pretty.float_repr(seconds))
-        fields.insert("msecs",rich.pretty.float_repr(millis.to_f64()))
+        if pattern.contains("created") { fields.insert("created",rich.pretty.float_repr(stamp.ns.to_f64()/1000000000.0)) }
+        if pattern.contains("msecs") {
+            let millis = ((stamp.ns%1000000000+1000000000)%1000000000)/1000000
+            fields.insert("msecs",rich.pretty.float_repr(millis.to_f64()))
+        }
     }
     fields.insert("name",record.name.clone())
     fields.insert("message",record.message.clone())
@@ -125,7 +125,7 @@ priv fn substitute(pattern: str, fields: Map<str,str>, dollar: bool) -> str fail
 
 pub fn Formatter.formatMessage(f: Formatter, record: LogRecord) -> str fails { std.Malformed, NotFound } {
     if f.style == "%" && f.fmt == "%(message)s" { return record.message.clone() }
-    let fields = record_fields(record,f.defaults)
+    let fields = record_fields(record,f.defaults,f.fmt)
     if f.style == "{" { return rich.console.format_fields(f.fmt,fields,["levelno","lineno"],["created","msecs"])? }
     if f.style != "%" && f.style != "$$" { fail std.Malformed { at: 0 } }
     substitute(f.fmt,fields,f.style == "$$")?
@@ -210,18 +210,18 @@ pub fn RichHandler.setLevel<T: Level>(mut handler: RichHandler, level: T) fails 
     handler.level = level.level_number()?
 }
 
-pub struct Filter { pub name: str = "" }
+pub struct Filter { pub name: str = "", priv identity: u64 = std.sync.next_unique_id() }
 pub fn Filter.new(name: str = "") -> Filter { Filter { name: name.clone() } }
 pub fn Filter.filter(f: Filter, record: LogRecord) -> bool {
     f.name.is_empty() || record.name == f.name || record.name.starts_with("${f.name}.")
 }
 pub fn RichHandler.addFilter(mut handler: RichHandler, filter: Filter) {
-    for item in handler.filters { if item.name == filter.name { return } }
+    for item in handler.filters { if item.identity == filter.identity { return } }
     handler.filters.push(filter.clone())
 }
 pub fn RichHandler.removeFilter(mut handler: RichHandler, filter: Filter) {
     for i in 0..handler.filters.len() {
-        if handler.filters[i].name == filter.name { let _ = handler.filters.remove(i) ?? Filter.new(""); return }
+        if handler.filters[i].identity == filter.identity { let _ = handler.filters.remove(i) ?? Filter.new(""); return }
     }
 }
 pub fn RichHandler.filter(handler: RichHandler, record: LogRecord) -> bool {
@@ -234,7 +234,7 @@ pub fn RichHandler.handleError(mut handler: RichHandler, record: LogRecord) {
     if handler.error_handler is .Some(report) { report(record.clone()) }
 }
 // As in logging.Handler, level selection is the logger's responsibility.
-pub fn RichHandler.handle(mut handler: RichHandler, record: LogRecord) -> bool needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+pub fn RichHandler.handle(mut handler: RichHandler, record: LogRecord) -> bool needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed, NotFound, rich.errors.MarkupError } {
     if !handler.filter(record) { return false }
     handler.emit(record)?
     true

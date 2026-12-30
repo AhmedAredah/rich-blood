@@ -3424,6 +3424,143 @@ test "reference log record types, timestamps and percent conversions" {
     assert invalid.is_none()
 }
 
+test "reference log levels, formatter times and deferred message widths" {
+    provide { std.sys.Host } {
+        let c0 = rich.console.Console.new(width: 42,color_system: "")
+        let h0 = rich.logging.RichHandler.new(console: c0.clone(),show_time: true,show_level: true,log_time_format: "TIME",enable_link_path: false)
+        h0.setFormatter(rich.logging.Formatter.new("%(message)s","[DATE]"))
+        let item0 = rich.logging.LogRecord { levelname: "VERYLONGLEVEL",pathname: "/tmp/app.py",lineno: 5,message: "ok",created: .Some(std.time.Timestamp { ns: 1700000000125000000 }) }
+        let label0 = h0.get_level_text(item0)
+        assert label0.plain == "VERYLONGLEVEL"
+        assert label0.style == ""
+        assert label0.spans[0].style == "logging.level.verylonglevel"
+        let table0_0 = h0.render(item0,.None,rich.text.Text.new("ok"))?
+        c0.begin_capture()
+        c0.print(table0_0)?
+        assert c0.end_capture() == "[DATE] VERYLONGLEVEL ok           app.py:5\n"
+        let table0_1 = h0.render(item0,.None,rich.text.Text.new("ok"))?
+        c0.begin_capture()
+        c0.print(table0_1)?
+        assert c0.end_capture() == "       VERYLONGLEVEL ok           app.py:5\n"
+        let c1 = rich.console.Console.new(width: 42,color_system: "")
+        let h1 = rich.logging.RichHandler.new(console: c1.clone(),show_time: true,show_level: true,log_time_format: "TIME",enable_link_path: false)
+        h1.setFormatter(rich.logging.Formatter.new("%(message)s","[DATE]"))
+        let item1 = rich.logging.LogRecord { levelname: "ÉCHEC",pathname: "/tmp/app.py",lineno: 5,message: "ok",created: .Some(std.time.Timestamp { ns: 1700000000125000000 }) }
+        let label1 = h1.get_level_text(item1)
+        assert label1.plain == "ÉCHEC   "
+        assert label1.style == ""
+        assert label1.spans[0].style == "logging.level.échec"
+        let table1_0 = h1.render(item1,.None,rich.text.Text.new("ok"))?
+        c1.begin_capture()
+        c1.print(table1_0)?
+        assert c1.end_capture() == "[DATE] ÉCHEC    ok                app.py:5\n"
+        let table1_1 = h1.render(item1,.None,rich.text.Text.new("ok"))?
+        c1.begin_capture()
+        c1.print(table1_1)?
+        assert c1.end_capture() == "       ÉCHEC    ok                app.py:5\n"
+        let c2 = rich.console.Console.new(width: 42,color_system: "")
+        let h2 = rich.logging.RichHandler.new(console: c2.clone(),show_time: true,show_level: true,log_time_format: "TIME",enable_link_path: false)
+        h2.setFormatter(rich.logging.Formatter.new("%(message)s","[DATE]"))
+        let item2 = rich.logging.LogRecord { levelname: "ＢＡＤ",pathname: "/tmp/app.py",lineno: 5,message: "ok",created: .Some(std.time.Timestamp { ns: 1700000000125000000 }) }
+        let label2 = h2.get_level_text(item2)
+        assert label2.plain == "ＢＡＤ     "
+        assert label2.style == ""
+        assert label2.spans[0].style == "logging.level.ｂａｄ"
+        let table2_0 = h2.render(item2,.None,rich.text.Text.new("ok"))?
+        c2.begin_capture()
+        c2.print(table2_0)?
+        assert c2.end_capture() == "[DATE] ＢＡＤ      ok             app.py:5\n"
+        let table2_1 = h2.render(item2,.None,rich.text.Text.new("ok"))?
+        c2.begin_capture()
+        c2.print(table2_1)?
+        assert c2.end_capture() == "       ＢＡＤ      ok             app.py:5\n"
+        let c3 = rich.console.Console.new(width: 20,color_system: "")
+        let h3 = rich.logging.RichHandler.new(console: c3.clone(),show_time: false,show_level: false,log_time_format: "TIME",enable_link_path: false)
+        h3.setFormatter(rich.logging.Formatter.new("%(message)s","[DATE]"))
+        let item3 = rich.logging.LogRecord { levelname: "INFO",pathname: "/tmp/app.py",lineno: 5,message: "ok",created: .Some(std.time.Timestamp { ns: 1700000000125000000 }) }
+        let label3 = h3.get_level_text(item3)
+        assert label3.plain == "INFO    "
+        assert label3.style == ""
+        assert label3.spans[0].style == "logging.level.info"
+        let table3_0 = h3.render(item3,.None,rich.panel.Panel.new("abc"))?
+        c3.begin_capture()
+        c3.print(table3_0)?
+        assert c3.end_capture() == "╭─────────╮ app.py:5\n│ abc     │         \n╰─────────╯         \n"
+    }
+}
+
+test "reference log renderables fit beside the source path" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 20,color_system: "",log_time: false)
+        let log = rich._log_render.LogRender.new(false)
+        let panel = rich.panel.Panel.new("abc")
+        let table = log.__call__(c,[panel.clone()],.None,"","","app.py",.Some(5))?
+        c.begin_capture()
+        c.print(table)?
+        assert c.end_capture() == "╭─────────╮ app.py:5\n│ abc     │         \n╰─────────╯         \n"
+        c.begin_capture()
+        c.log(panel,frames: [rich.traceback.Frame.new("/tmp/app.py",5,"run")])?
+        assert c.end_capture() == "╭─────────╮ app.py:5\n│ abc     │         \n╰─────────╯         \n"
+    }
+}
+
+test "reference log level markup and child endings" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 20,color_system: "",log_time: false,log_path: false)
+        let log = rich._log_render.LogRender.new(false,true)
+        let items0: Vec<rich.text.Text> = [rich.text.Text.new("a","","","",.None,""),rich.text.Text.new("b")]
+        let table0 = log.__call__(c,items0,.None,"","[red]OK[/]")?
+        c.begin_capture()
+        c.print(table0)?
+        assert c.end_capture() == "OK       a          \n"
+        let items1: Vec<rich.text.Text> = [rich.text.Text.new("a","","","",.None,"!"),rich.text.Text.new("b")]
+        let table1 = log.__call__(c,items1,.None,"","[red]OK[/]")?
+        c.begin_capture()
+        c.print(table1)?
+        assert c.end_capture() == "OK       a          \n"
+        let items2: Vec<rich.text.Text> = [rich.text.Text.new("a","","","",.None,"\n"),rich.text.Text.new("b")]
+        let table2 = log.__call__(c,items2,.None,"","[red]OK[/]")?
+        c.begin_capture()
+        c.print(table2)?
+        assert c.end_capture() == "OK       a          \n         b          \n"
+        let items3: Vec<rich.text.Text> = [rich.text.Text.new("a","","","",.None,"\nfoo"),rich.text.Text.new("b")]
+        let table3 = log.__call__(c,items3,.None,"","[red]OK[/]")?
+        c.begin_capture()
+        c.print(table3)?
+        assert c.end_capture() == "OK       a          \n         foob       \n"
+        let items4: Vec<rich.text.Text> = [rich.text.Text.new("a","","","",.None,"\n\n"),rich.text.Text.new("b")]
+        let table4 = log.__call__(c,items4,.None,"","[red]OK[/]")?
+        c.begin_capture()
+        c.print(table4)?
+        assert c.end_capture() == "OK       a          \n                    \n         b          \n"
+        let typed = log.call_with_level(c,[rich.text.Text.new("ok")],rich.text.Text.new("LEVEL","green"))?
+        c.begin_capture()
+        c.print(typed)?
+        assert c.end_capture() == "LEVEL    ok         \n"
+        c.begin_capture()
+        c.log(rich.panel.Panel.new("ok"),end: "\nfoo\n")?
+        assert c.end_capture() == "╭──────────────────╮\n│ ok               │\n╰──────────────────╯\n"
+    }
+}
+
+test "reference logging filter identity and cached timestamps" {
+    let h = rich.logging.RichHandler.new()
+    let first = rich.logging.Filter.new("app")
+    let second = rich.logging.Filter.new("app")
+    h.addFilter(first)
+    h.addFilter(first)
+    h.addFilter(second)
+    assert h.filters.len() == 2
+    h.removeFilter(first)
+    assert h.filters.len() == 1
+    h.removeFilter(rich.logging.Filter.new("app"))
+    assert h.filters.len() == 1
+    provide { std.sys.Host } {
+        let record = rich.logging.LogRecord { message: "hello",asctime: "stale" }
+        assert rich.logging.Formatter.new().formatTime(record,"[DATE]")? == "[DATE]"
+    }
+}
+
 test "reference log timestamps inside the message without a time column" {
     provide { std.sys.Host } {
         let h = rich.logging.RichHandler.new(console: rich.console.Console.new(width: 40),show_time: false,show_level: false,show_path: false)
