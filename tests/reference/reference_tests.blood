@@ -633,28 +633,28 @@ test "reference divide segments at repeated, leading and terminal positions" {
 }
 
 test "reference segment shaping keeps existing rows and adds requested blanks" {
-    let shape0 = rich.segment.Segment.set_shape([[rich.segment.Segment.new("a")],[rich.segment.Segment.new("bcd")]],2,.Some(0),"",true)
+    let shape0 = rich.segment.Segment.set_shape([[rich.segment.Segment.new("a")],[rich.segment.Segment.new("bcd")]],2,.Some(0),.None,true)
     assert shape0.len() == 2
     assert shape0[0].len() == 2
     assert shape0[0][0].text == "a"
     assert shape0[0][1].text == " "
     assert shape0[1].len() == 1
     assert shape0[1][0].text == "bc"
-    let shape1 = rich.segment.Segment.set_shape([[rich.segment.Segment.new("a")],[rich.segment.Segment.new("bcd")]],2,.Some(1),"",true)
+    let shape1 = rich.segment.Segment.set_shape([[rich.segment.Segment.new("a")],[rich.segment.Segment.new("bcd")]],2,.Some(1),.None,true)
     assert shape1.len() == 2
     assert shape1[0].len() == 2
     assert shape1[0][0].text == "a"
     assert shape1[0][1].text == " "
     assert shape1[1].len() == 1
     assert shape1[1][0].text == "bc"
-    let shape2 = rich.segment.Segment.set_shape([[rich.segment.Segment.new("a")],[rich.segment.Segment.new("bcd")]],2,.Some(2),"",true)
+    let shape2 = rich.segment.Segment.set_shape([[rich.segment.Segment.new("a")],[rich.segment.Segment.new("bcd")]],2,.Some(2),.None,true)
     assert shape2.len() == 2
     assert shape2[0].len() == 2
     assert shape2[0][0].text == "a"
     assert shape2[0][1].text == " "
     assert shape2[1].len() == 1
     assert shape2[1][0].text == "bc"
-    let shape3 = rich.segment.Segment.set_shape([[rich.segment.Segment.new("a")],[rich.segment.Segment.new("bcd")]],2,.Some(4),"",true)
+    let shape3 = rich.segment.Segment.set_shape([[rich.segment.Segment.new("a")],[rich.segment.Segment.new("bcd")]],2,.Some(4),.None,true)
     assert shape3.len() == 4
     assert shape3[0].len() == 2
     assert shape3[0][0].text == "a"
@@ -665,6 +665,291 @@ test "reference segment shaping keeps existing rows and adds requested blanks" {
     assert shape3[2][0].text == "  \n"
     assert shape3[3].len() == 1
     assert shape3[3][0].text == "  \n"
+}
+
+test "reference line rendering retains explicit padding styles and skips zero height" {
+    let c = rich.console.Console.new(width: 4)
+    let fields: Map<str,str> = Map.new()
+    fields.insert("id","7")
+    let linked = rich.style.Style.new(bold: .Some(true),link: "url",meta: .Some(fields))
+    let content = rich.text.Text.new("x")
+    assert c.render_lines("[/]",.Some(c.options().update_height(0)))?.len() == 0
+    let rows0_1 = c.render_lines(content,.Some(c.options().update_height(2)),.None,true,true)?
+    assert rows0_1.len() == 2
+    assert rows0_1[0].len() == 3
+    assert rich.repr.auto("Segment",rows0_1[0][0]) == "Segment('x')"
+    assert rich.repr.auto("Segment",rows0_1[0][1]) == "Segment('   ')"
+    assert rich.repr.auto("Segment",rows0_1[0][2]) == "Segment('\\n')"
+    assert rows0_1[1].len() == 2
+    assert rich.repr.auto("Segment",rows0_1[1][0]) == "Segment('    ')"
+    assert rich.repr.auto("Segment",rows0_1[1][1]) == "Segment('\\n')"
+    let rows0_0 = c.render_lines(content,.Some(c.options().update_height(2)),.None,false,true)?
+    assert rows0_0.len() == 2
+    assert rows0_0[0].len() == 2
+    assert rich.repr.auto("Segment",rows0_0[0][0]) == "Segment('x')"
+    assert rich.repr.auto("Segment",rows0_0[0][1]) == "Segment('\\n')"
+    assert rows0_0[1].len() == 2
+    assert rich.repr.auto("Segment",rows0_0[1][0]) == "Segment('    ')"
+    assert rich.repr.auto("Segment",rows0_0[1][1]) == "Segment('\\n')"
+    let rows1_1 = c.render_lines(content,.Some(c.options().update_height(2)),.Some(rich.style.Style.null()),true,true)?
+    assert rows1_1.len() == 2
+    assert rows1_1[0].len() == 3
+    assert rich.repr.auto("Segment",rows1_1[0][0]) == "Segment('x')"
+    assert rich.repr.auto("Segment",rows1_1[0][1]) == "Segment('   ', Style())"
+    assert rich.repr.auto("Segment",rows1_1[0][2]) == "Segment('\\n')"
+    assert rows1_1[1].len() == 2
+    assert rich.repr.auto("Segment",rows1_1[1][0]) == "Segment('    ', Style())"
+    assert rich.repr.auto("Segment",rows1_1[1][1]) == "Segment('\\n')"
+    let rows1_0 = c.render_lines(content,.Some(c.options().update_height(2)),.Some(rich.style.Style.null()),false,true)?
+    assert rows1_0.len() == 2
+    assert rows1_0[0].len() == 2
+    assert rich.repr.auto("Segment",rows1_0[0][0]) == "Segment('x')"
+    assert rich.repr.auto("Segment",rows1_0[0][1]) == "Segment('\\n')"
+    assert rows1_0[1].len() == 2
+    assert rich.repr.auto("Segment",rows1_0[1][0]) == "Segment('    ', Style())"
+    assert rich.repr.auto("Segment",rows1_0[1][1]) == "Segment('\\n')"
+    let rows2_1 = c.render_lines(content,.Some(c.options().update_height(2)),.Some(linked.clone()),true,true)?
+    assert rows2_1.len() == 2
+    assert rows2_1[0].len() == 3
+    assert rich.repr.auto("Segment",rows2_1[0][0]) == "Segment('x', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (rows2_1[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",rows2_1[0][1]) == "Segment('   ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (rows2_1[0][1].resolve_style(c).link_id() == linked.link_id()) == true
+    assert rich.repr.auto("Segment",rows2_1[0][2]) == "Segment('\\n')"
+    assert rows2_1[1].len() == 2
+    assert rich.repr.auto("Segment",rows2_1[1][0]) == "Segment('    ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (rows2_1[1][0].resolve_style(c).link_id() == linked.link_id()) == true
+    assert rich.repr.auto("Segment",rows2_1[1][1]) == "Segment('\\n')"
+    let rows2_0 = c.render_lines(content,.Some(c.options().update_height(2)),.Some(linked.clone()),false,true)?
+    assert rows2_0.len() == 2
+    assert rows2_0[0].len() == 2
+    assert rich.repr.auto("Segment",rows2_0[0][0]) == "Segment('x', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (rows2_0[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",rows2_0[0][1]) == "Segment('\\n')"
+    assert rows2_0[1].len() == 2
+    assert rich.repr.auto("Segment",rows2_0[1][0]) == "Segment('    ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (rows2_0[1][0].resolve_style(c).link_id() == linked.link_id()) == true
+    assert rich.repr.auto("Segment",rows2_0[1][1]) == "Segment('\\n')"
+}
+
+test "reference signed segment shaping preserves linked padding and the original row styles" {
+    let c = rich.console.Console.new()
+    let linked = rich.style.Style.new(link: "url")
+    let first = rich.segment.Segment.new("abc")
+    let second = rich.segment.Segment.new("d")
+    let rows: Vec<Vec<rich.segment.Segment>> = [[first.clone()],[second.clone()]]
+    let align_top0 = rich.segment.Segment.align_top(rows,-1,-1,linked,true)
+    assert align_top0.len() == 1
+    assert align_top0[0].len() == 1
+    assert rich.repr.auto("Segment",align_top0[0][0]) == "Segment('abc')"
+    let align_middle0 = rich.segment.Segment.align_middle(rows,-1,-1,linked,true)
+    assert align_middle0.len() == 1
+    assert align_middle0[0].len() == 1
+    assert rich.repr.auto("Segment",align_middle0[0][0]) == "Segment('abc')"
+    let align_bottom0 = rich.segment.Segment.align_bottom(rows,-1,-1,linked,true)
+    assert align_bottom0.len() == 1
+    assert align_bottom0[0].len() == 1
+    assert rich.repr.auto("Segment",align_bottom0[0][0]) == "Segment('abc')"
+    let set_shape0 = rich.segment.Segment.set_shape(rows,-1,.Some(-1),.Some(linked.clone()),true)
+    assert set_shape0.len() == 2
+    assert set_shape0[0].len() == 1
+    assert rich.repr.auto("Segment",set_shape0[0][0]) == "Segment('ab')"
+    assert set_shape0[1].len() == 1
+    assert rich.repr.auto("Segment",set_shape0[1][0]) == "Segment('')"
+    let align_top1 = rich.segment.Segment.align_top(rows,-1,4,linked,true)
+    assert align_top1.len() == 4
+    assert align_top1[0].len() == 1
+    assert rich.repr.auto("Segment",align_top1[0][0]) == "Segment('abc')"
+    assert align_top1[1].len() == 1
+    assert rich.repr.auto("Segment",align_top1[1][0]) == "Segment('d')"
+    assert align_top1[2].len() == 1
+    assert rich.repr.auto("Segment",align_top1[2][0]) == "Segment('\\n', Style(link='url'))"
+    assert (align_top1[2][0].resolve_style(c).link_id() == linked.link_id()) == true
+    assert align_top1[3].len() == 1
+    assert rich.repr.auto("Segment",align_top1[3][0]) == "Segment('\\n', Style(link='url'))"
+    assert (align_top1[3][0].resolve_style(c).link_id() == linked.link_id()) == true
+    let align_middle1 = rich.segment.Segment.align_middle(rows,-1,4,linked,true)
+    assert align_middle1.len() == 4
+    assert align_middle1[0].len() == 1
+    assert rich.repr.auto("Segment",align_middle1[0][0]) == "Segment('\\n', Style(link='url'))"
+    assert (align_middle1[0][0].resolve_style(c).link_id() == linked.link_id()) == true
+    assert align_middle1[1].len() == 1
+    assert rich.repr.auto("Segment",align_middle1[1][0]) == "Segment('abc')"
+    assert align_middle1[2].len() == 1
+    assert rich.repr.auto("Segment",align_middle1[2][0]) == "Segment('d')"
+    assert align_middle1[3].len() == 1
+    assert rich.repr.auto("Segment",align_middle1[3][0]) == "Segment('\\n', Style(link='url'))"
+    assert (align_middle1[3][0].resolve_style(c).link_id() == linked.link_id()) == true
+    let align_bottom1 = rich.segment.Segment.align_bottom(rows,-1,4,linked,true)
+    assert align_bottom1.len() == 4
+    assert align_bottom1[0].len() == 1
+    assert rich.repr.auto("Segment",align_bottom1[0][0]) == "Segment('\\n', Style(link='url'))"
+    assert (align_bottom1[0][0].resolve_style(c).link_id() == linked.link_id()) == true
+    assert align_bottom1[1].len() == 1
+    assert rich.repr.auto("Segment",align_bottom1[1][0]) == "Segment('\\n', Style(link='url'))"
+    assert (align_bottom1[1][0].resolve_style(c).link_id() == linked.link_id()) == true
+    assert align_bottom1[2].len() == 1
+    assert rich.repr.auto("Segment",align_bottom1[2][0]) == "Segment('abc')"
+    assert align_bottom1[3].len() == 1
+    assert rich.repr.auto("Segment",align_bottom1[3][0]) == "Segment('d')"
+    let set_shape1 = rich.segment.Segment.set_shape(rows,-1,.Some(4),.Some(linked.clone()),true)
+    assert set_shape1.len() == 4
+    assert set_shape1[0].len() == 1
+    assert rich.repr.auto("Segment",set_shape1[0][0]) == "Segment('ab')"
+    assert set_shape1[1].len() == 1
+    assert rich.repr.auto("Segment",set_shape1[1][0]) == "Segment('')"
+    assert set_shape1[2].len() == 1
+    assert rich.repr.auto("Segment",set_shape1[2][0]) == "Segment('\\n', Style(link='url'))"
+    assert (set_shape1[2][0].resolve_style(c).link_id() == linked.link_id()) == true
+    assert set_shape1[3].len() == 1
+    assert rich.repr.auto("Segment",set_shape1[3][0]) == "Segment('\\n', Style(link='url'))"
+    assert (set_shape1[3][0].resolve_style(c).link_id() == linked.link_id()) == true
+    let align_top2 = rich.segment.Segment.align_top(rows,4,5,linked,true)
+    assert align_top2.len() == 5
+    assert align_top2[0].len() == 1
+    assert rich.repr.auto("Segment",align_top2[0][0]) == "Segment('abc')"
+    assert align_top2[1].len() == 1
+    assert rich.repr.auto("Segment",align_top2[1][0]) == "Segment('d')"
+    assert align_top2[2].len() == 1
+    assert rich.repr.auto("Segment",align_top2[2][0]) == "Segment('    \\n', Style(link='url'))"
+    assert (align_top2[2][0].resolve_style(c).link_id() == linked.link_id()) == true
+    assert align_top2[3].len() == 1
+    assert rich.repr.auto("Segment",align_top2[3][0]) == "Segment('    \\n', Style(link='url'))"
+    assert (align_top2[3][0].resolve_style(c).link_id() == linked.link_id()) == true
+    assert align_top2[4].len() == 1
+    assert rich.repr.auto("Segment",align_top2[4][0]) == "Segment('    \\n', Style(link='url'))"
+    assert (align_top2[4][0].resolve_style(c).link_id() == linked.link_id()) == true
+    let align_middle2 = rich.segment.Segment.align_middle(rows,4,5,linked,true)
+    assert align_middle2.len() == 5
+    assert align_middle2[0].len() == 1
+    assert rich.repr.auto("Segment",align_middle2[0][0]) == "Segment('    \\n', Style(link='url'))"
+    assert (align_middle2[0][0].resolve_style(c).link_id() == linked.link_id()) == true
+    assert align_middle2[1].len() == 1
+    assert rich.repr.auto("Segment",align_middle2[1][0]) == "Segment('abc')"
+    assert align_middle2[2].len() == 1
+    assert rich.repr.auto("Segment",align_middle2[2][0]) == "Segment('d')"
+    assert align_middle2[3].len() == 1
+    assert rich.repr.auto("Segment",align_middle2[3][0]) == "Segment('    \\n', Style(link='url'))"
+    assert (align_middle2[3][0].resolve_style(c).link_id() == linked.link_id()) == true
+    assert align_middle2[4].len() == 1
+    assert rich.repr.auto("Segment",align_middle2[4][0]) == "Segment('    \\n', Style(link='url'))"
+    assert (align_middle2[4][0].resolve_style(c).link_id() == linked.link_id()) == true
+    let align_bottom2 = rich.segment.Segment.align_bottom(rows,4,5,linked,true)
+    assert align_bottom2.len() == 5
+    assert align_bottom2[0].len() == 1
+    assert rich.repr.auto("Segment",align_bottom2[0][0]) == "Segment('    \\n', Style(link='url'))"
+    assert (align_bottom2[0][0].resolve_style(c).link_id() == linked.link_id()) == true
+    assert align_bottom2[1].len() == 1
+    assert rich.repr.auto("Segment",align_bottom2[1][0]) == "Segment('    \\n', Style(link='url'))"
+    assert (align_bottom2[1][0].resolve_style(c).link_id() == linked.link_id()) == true
+    assert align_bottom2[2].len() == 1
+    assert rich.repr.auto("Segment",align_bottom2[2][0]) == "Segment('    \\n', Style(link='url'))"
+    assert (align_bottom2[2][0].resolve_style(c).link_id() == linked.link_id()) == true
+    assert align_bottom2[3].len() == 1
+    assert rich.repr.auto("Segment",align_bottom2[3][0]) == "Segment('abc')"
+    assert align_bottom2[4].len() == 1
+    assert rich.repr.auto("Segment",align_bottom2[4][0]) == "Segment('d')"
+    let set_shape2 = rich.segment.Segment.set_shape(rows,4,.Some(5),.Some(linked.clone()),true)
+    assert set_shape2.len() == 5
+    assert set_shape2[0].len() == 2
+    assert rich.repr.auto("Segment",set_shape2[0][0]) == "Segment('abc')"
+    assert rich.repr.auto("Segment",set_shape2[0][1]) == "Segment(' ', Style(link='url'))"
+    assert (set_shape2[0][1].resolve_style(c).link_id() == linked.link_id()) == true
+    assert set_shape2[1].len() == 2
+    assert rich.repr.auto("Segment",set_shape2[1][0]) == "Segment('d')"
+    assert rich.repr.auto("Segment",set_shape2[1][1]) == "Segment('   ', Style(link='url'))"
+    assert (set_shape2[1][1].resolve_style(c).link_id() == linked.link_id()) == true
+    assert set_shape2[2].len() == 1
+    assert rich.repr.auto("Segment",set_shape2[2][0]) == "Segment('    \\n', Style(link='url'))"
+    assert (set_shape2[2][0].resolve_style(c).link_id() == linked.link_id()) == true
+    assert set_shape2[3].len() == 1
+    assert rich.repr.auto("Segment",set_shape2[3][0]) == "Segment('    \\n', Style(link='url'))"
+    assert (set_shape2[3][0].resolve_style(c).link_id() == linked.link_id()) == true
+    assert set_shape2[4].len() == 1
+    assert rich.repr.auto("Segment",set_shape2[4][0]) == "Segment('    \\n', Style(link='url'))"
+    assert (set_shape2[4][0].resolve_style(c).link_id() == linked.link_id()) == true
+    let align_top3 = rich.segment.Segment.align_top(rows,2,1,linked,true)
+    assert align_top3.len() == 1
+    assert align_top3[0].len() == 1
+    assert rich.repr.auto("Segment",align_top3[0][0]) == "Segment('abc')"
+    let align_middle3 = rich.segment.Segment.align_middle(rows,2,1,linked,true)
+    assert align_middle3.len() == 1
+    assert align_middle3[0].len() == 1
+    assert rich.repr.auto("Segment",align_middle3[0][0]) == "Segment('abc')"
+    let align_bottom3 = rich.segment.Segment.align_bottom(rows,2,1,linked,true)
+    assert align_bottom3.len() == 1
+    assert align_bottom3[0].len() == 1
+    assert rich.repr.auto("Segment",align_bottom3[0][0]) == "Segment('abc')"
+    let set_shape3 = rich.segment.Segment.set_shape(rows,2,.Some(1),.Some(linked.clone()),true)
+    assert set_shape3.len() == 2
+    assert set_shape3[0].len() == 1
+    assert rich.repr.auto("Segment",set_shape3[0][0]) == "Segment('ab')"
+    assert set_shape3[1].len() == 2
+    assert rich.repr.auto("Segment",set_shape3[1][0]) == "Segment('d')"
+    assert rich.repr.auto("Segment",set_shape3[1][1]) == "Segment(' ', Style(link='url'))"
+    assert (set_shape3[1][1].resolve_style(c).link_id() == linked.link_id()) == true
+    let split0 = rich.segment.Segment.split_and_crop_lines([rich.segment.Segment.new("abc\nd")],-1,.Some(linked.clone()))
+    assert split0.len() == 2
+    assert split0[0].len() == 2
+    assert rich.repr.auto("Segment",split0[0][0]) == "Segment('ab')"
+    assert rich.repr.auto("Segment",split0[0][1]) == "Segment('\\n')"
+    assert split0[1].len() == 1
+    assert rich.repr.auto("Segment",split0[1][0]) == "Segment('')"
+    let split1 = rich.segment.Segment.split_and_crop_lines([rich.segment.Segment.new("abc\nd")],0,.Some(linked.clone()))
+    assert split1.len() == 2
+    assert split1[0].len() == 2
+    assert rich.repr.auto("Segment",split1[0][0]) == "Segment('')"
+    assert rich.repr.auto("Segment",split1[0][1]) == "Segment('\\n')"
+    assert split1[1].len() == 1
+    assert rich.repr.auto("Segment",split1[1][0]) == "Segment('')"
+    let split2 = rich.segment.Segment.split_and_crop_lines([rich.segment.Segment.new("abc\nd")],2,.Some(linked.clone()))
+    assert split2.len() == 2
+    assert split2[0].len() == 2
+    assert rich.repr.auto("Segment",split2[0][0]) == "Segment('ab')"
+    assert rich.repr.auto("Segment",split2[0][1]) == "Segment('\\n')"
+    assert split2[1].len() == 2
+    assert rich.repr.auto("Segment",split2[1][0]) == "Segment('d')"
+    assert rich.repr.auto("Segment",split2[1][1]) == "Segment(' ', Style(link='url'))"
+    assert (split2[1][1].resolve_style(c).link_id() == linked.link_id()) == true
+    let split3 = rich.segment.Segment.split_and_crop_lines([rich.segment.Segment.new("abc\nd")],5,.Some(linked.clone()))
+    assert split3.len() == 2
+    assert split3[0].len() == 3
+    assert rich.repr.auto("Segment",split3[0][0]) == "Segment('abc')"
+    assert rich.repr.auto("Segment",split3[0][1]) == "Segment('  ', Style(link='url'))"
+    assert (split3[0][1].resolve_style(c).link_id() == linked.link_id()) == true
+    assert rich.repr.auto("Segment",split3[0][2]) == "Segment('\\n')"
+    assert split3[1].len() == 2
+    assert rich.repr.auto("Segment",split3[1][0]) == "Segment('d')"
+    assert rich.repr.auto("Segment",split3[1][1]) == "Segment('    ', Style(link='url'))"
+    assert (split3[1][1].resolve_style(c).link_id() == linked.link_id()) == true
+}
+
+test "reference segment layers distinguish a post-style from a base link" {
+    let c = rich.console.Console.new()
+    let linked = rich.style.Style.new(link: "url")
+    let red = rich.style.Style.parse("red")?
+    let values: Vec<rich.segment.Segment> = [rich.segment.Segment.new("x"),rich.segment.Segment.new("y",.Some(red.clone()))]
+    let styled0: Vec<Vec<rich.segment.Segment>> = [rich.segment.Segment.apply_style(values,.Some(linked.clone()),.None)]
+    assert styled0.len() == 1
+    assert styled0[0].len() == 2
+    assert rich.repr.auto("Segment",styled0[0][0]) == "Segment('x', Style(link='url'))"
+    assert (styled0[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",styled0[0][1]) == "Segment('y', Style(color=Color('red', ColorType.STANDARD, number=1), link='url'))"
+    assert (styled0[0][1].resolve_style(c).link_id() == linked.link_id()) == false
+    let styled1: Vec<Vec<rich.segment.Segment>> = [rich.segment.Segment.apply_style(values,.None,.Some(linked.clone()))]
+    assert styled1.len() == 1
+    assert styled1[0].len() == 2
+    assert rich.repr.auto("Segment",styled1[0][0]) == "Segment('x', Style(link='url'))"
+    assert (styled1[0][0].resolve_style(c).link_id() == linked.link_id()) == true
+    assert rich.repr.auto("Segment",styled1[0][1]) == "Segment('y', Style(color=Color('red', ColorType.STANDARD, number=1), link='url'))"
+    assert (styled1[0][1].resolve_style(c).link_id() == linked.link_id()) == false
+    let styled2: Vec<Vec<rich.segment.Segment>> = [rich.segment.Segment.apply_style(values,.Some(red.clone()),.Some(linked.clone()))]
+    assert styled2.len() == 1
+    assert styled2[0].len() == 2
+    assert rich.repr.auto("Segment",styled2[0][0]) == "Segment('x', Style(color=Color('red', ColorType.STANDARD, number=1), link='url'))"
+    assert (styled2[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",styled2[0][1]) == "Segment('y', Style(color=Color('red', ColorType.STANDARD, number=1), link='url'))"
+    assert (styled2[0][1].resolve_style(c).link_id() == linked.link_id()) == false
 }
 
 test "reference resolved segment style filters and null layers" {
@@ -695,7 +980,7 @@ test "reference empty control list retains presence but behaves as text" {
     let s = rich.segment.Segment { text: "ab\ncd", control_present: true }
     let parts = rich.segment.Segment.split_lines([s.clone()])
     let cut = rich.segment.Segment.adjust_line_length([s.clone()],1)
-    let painted = rich.segment.Segment.apply_style([s.clone()],"red")
+    let painted = rich.segment.Segment.apply_style([s.clone()],.Some(rich.style.Style.parse("red")?))
     let joined = rich.segment.Segment.simplify([rich.segment.Segment { text: "a" },rich.control.Control.r#move().segment(),rich.segment.Segment { text: "b" }])
     assert rich.repr.auto("Segment",parts[0][0],false) == "Segment('ab')"
     assert rich.repr.auto("Segment",parts[1][0],false) == "Segment('cd')"
@@ -3232,7 +3517,7 @@ test "reference typed styles survive justification and segment transformations" 
     assert rich.repr.auto("Segment",rich.segment.Segment.remove_color([empty.clone()])[0]) == "Segment('a')"
     assert rich.repr.auto("Segment",rich.segment.Segment.remove_color([original.clone()])[0]) == "Segment('ab', Style())"
     assert rich.repr.auto("Segment",rich.segment.Segment.remove_color([linked.clone()])[0]) == "Segment('\\x07', Style(link='url'), [(<ControlType.BELL: 1>,)])"
-    assert rich.repr.auto("Segment",rich.segment.Segment.apply_style([linked],"red")[0]) == "Segment('\\x07', None, [(<ControlType.BELL: 1>,)])"
+    assert rich.repr.auto("Segment",rich.segment.Segment.apply_style([linked],.Some(rich.style.Style.parse("red")?))[0]) == "Segment('\\x07', None, [(<ControlType.BELL: 1>,)])"
 }
 
 test "reference removing links preserves style truth" {

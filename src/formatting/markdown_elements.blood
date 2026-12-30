@@ -69,10 +69,14 @@ impl rich.console.ConsoleRenderable for BlockQuote {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let result = rich.text.Text { end: "" }
         let width = options.max_width - std.num.min(options.max_width,4)
-        let style = value.style.__str__()
         let group = rich.console.Group.new(value.elements)
-        let lines = console.render_lines(group,.Some(options.update_width(width)),style)?
-        for line in lines { result._append_str("▌ ",style); result._append_text(rich.text.from_segments(line)); result._append_str("\n","") }
+        let lines = console.render_lines(group,.Some(options.update_width(width)),.Some(value.style.clone()))?
+        for line in lines {
+            let start = result.__len__()
+            let _ = rich.text._append_token(mut result,"▌ ",value.style,start)
+            result._append_text(rich.text.from_segments(line))
+            result._append_str("\n","")
+        }
         result
     }
 }

@@ -901,7 +901,7 @@ test "explicit styles bypass theme aliases and survive segment operations" {
     let copy = from_segments(segments)
     assert (copy.get_style_at_offset(console,1)?.meta.lookup("id") ?? "") == "first"
     let lines = rich.segment.Segment.split_lines(segments)
-    let clipped = rich.segment.Segment.adjust_line_length(lines[1],1,"",false)
+    let clipped = rich.segment.Segment.adjust_line_length(lines[1],1,.None,false)
     assert clipped[0].meta[0].value == "first"
     let pieces = lines[1][0].split_cells(1)?
     let other = pieces.1.clone()

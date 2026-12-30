@@ -27,7 +27,9 @@ test "Markdown callbacks preserve the style stack and nested inline spans" {
     quote.on_leave(mut context)
     assert quote.__rich_console__(c,c.options())?.plain.starts_with("▌  • hi")
     assert !quote.on_child_close(context,paragraph)
+    quote.style = rich.style.Style.new(link: "quote")
     let clipped = quote.__rich_console__(c,c.options().update_height(1))?
+    assert clipped.spans[0].resolve_style(c).link_id() == quote.style.link_id()
     assert clipped.plain.split("▌ ").len() == 2
     let unknown = rich.markdown.UnknownElement.create(md,token)
     unknown.on_text(context,rich.text.Text.new("ignored"))

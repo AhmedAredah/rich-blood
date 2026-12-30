@@ -97,7 +97,7 @@ priv fn list_lines(item: ListItem, console: rich.console.Console, options: rich.
     let rows: Vec<rich.text.Text> = []
     if width == 0 { return rich.text.Text { end: "" } }
     let group = rich.console.Group.new(item.elements)
-    let lines = console.render_lines(group,.Some(options.update_width(width)),item.style.__str__())?
+    let lines = console.render_lines(group,.Some(options.update_width(width)),.Some(item.style.clone()))?
     let padding = std.text.repeat(" ",indent)
     for line in lines {
         let row = rich.text.Text {}

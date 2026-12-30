@@ -274,6 +274,10 @@ The [default comparison](reference/DEFAULTS.md) counts overloads separately. Rev
 
 `ProgressBar.percentage_completed()?` raises a checked `rich.progress_bar.ZeroDivisionError` for a zero total. Rendering the same bar succeeds. Use `animation_time` to select a fixed pulse frame. Without it, the pulse uses monotonic time independently of the console clock.
 
+Use `.Some(layer)` for the optional `Style` inputs of `Console.render_lines`, `Segment.apply_style`, `Segment.adjust_line_length`, `Segment.split_and_crop_lines` and `Segment.set_shape`. The three vertical alignment methods take a required `Style` directly. On padding, `.None` leaves the segment unstyled and `.Some(rich.style.Style.null())` stores an explicit empty style. A linked style used as padding retains its ID. Applying it as a base creates a fresh ID for each styled segment.
+
+Segment shaping takes signed lengths, widths and heights. The vertical alignment methods treat a negative height as the stop index of a slice. `set_shape` keeps every original row even when the requested height is smaller. Console dimensions use unsigned values. A zero-height `render_lines` call returns immediately, including when the input contains invalid markup.
+
 `Segment.split_cells(cut)?` uses scalar boundaries, including inside combining sequences. `Segment.divide(segments,cuts)?` takes signed positions and retains empty styled segments at repeated cuts. Blood reports `rich.segment.InvalidCut` for a negative split or a backwards cut that Rich rejects with an assertion. As in Rich, a cut of `-1` ends division.
 
 `Segment.control` is a vector. An empty vector ordinarily means no controls. Set `control_present: true` to preserve Python’s explicit empty list when constructing a segment directly. Control factories do this automatically. As in Rich, `is_control()` tests presence while rendering and filtering test whether the vector contains any codes.

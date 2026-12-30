@@ -157,25 +157,25 @@ pub fn Segment.split_lines(segments: Vec<Segment>) -> Vec<Vec<Segment>> {
     lines
 }
 
-pub fn Segment.adjust_line_length(line: Vec<Segment>, length: u64, style: str = "", pad: bool = true) -> Vec<Segment> {
-    let width = Segment.get_line_length(line)
+pub fn Segment.adjust_line_length(line: Vec<Segment>, length: i64, style: Option<rich.style.Style> = .None, pad: bool = true) -> Vec<Segment> {
+    let width = Segment.get_line_length(line).to_i64()
     if width > length { return crop_line(line,length) }
     pad_line(line.clone(),length-width,style,pad)
 }
 
-priv fn pad_line(move line: Vec<Segment>, extra: u64, style: str, pad: bool) -> Vec<Segment> {
-    if extra > 0 && pad { line.push(Segment { text: std.text.repeat(" ",extra), style: style.clone() }) }
+priv fn pad_line(move line: Vec<Segment>, extra: i64, style: Option<rich.style.Style>, pad: bool) -> Vec<Segment> {
+    if extra > 0 && pad { line.push(Segment.new(std.text.repeat(" ",extra.to_u64()),style)) }
     move line
 }
 
-priv fn crop_line(line: Vec<Segment>, length: u64) -> Vec<Segment> {
+priv fn crop_line(line: Vec<Segment>, length: i64) -> Vec<Segment> {
     let out: Vec<Segment> = []
-    let used: u64 = 0
+    let used: i64 = 0
     for s in line {
-        let width = s.cell_length()
+        let width = s.cell_length().to_i64()
         if used + width < length || !s.control.is_empty() { out.push(s.clone()); used += width }
         else {
-            let part = with_text(s,rich.cells.set_cell_size(s.text,(length-used).to_i64()))
+            let part = with_text(s,rich.cells.set_cell_size(s.text,length-used))
             part.control_present = false
             out.push(move part)
             break
@@ -184,11 +184,11 @@ priv fn crop_line(line: Vec<Segment>, length: u64) -> Vec<Segment> {
     out
 }
 
-pub fn Segment.split_and_crop_lines(segments: Vec<Segment>, length: u64, style: str = "", pad: bool = true, include_new_lines: bool = true) -> Vec<Vec<Segment>> {
+pub fn Segment.split_and_crop_lines(segments: Vec<Segment>, length: i64, style: Option<rich.style.Style> = .None, pad: bool = true, include_new_lines: bool = true) -> Vec<Vec<Segment>> {
     let result: Vec<Vec<Segment>> = []
     let rows = Segment.split_lines_terminator(segments)
     for pair in move rows {
-        let width = Segment.get_line_length(pair.0)
+        let width = Segment.get_line_length(pair.0).to_i64()
         let line = if width > length { crop_line(pair.0,length) }
             else { pad_line(move pair.0,length-width,style,pad) }
         if pair.1 && include_new_lines { line.push(Segment.line()) }
@@ -202,12 +202,16 @@ test "segment line breaks, half cells and padding" {
     let lines = Segment.split_lines(segments)
     assert lines.len() == 3
     assert Segment.get_shape(lines).0 == 4
-    assert Segment.adjust_line_length(lines[0], 3, "", true)[0].text == "ab "
-    assert Segment.adjust_line_length(lines[1], 3, "", true)[0].text == "   "
+    assert Segment.adjust_line_length(lines[0], 3, .None, true)[0].text == "ab "
+    assert Segment.adjust_line_length(lines[1], 3, .None, true)[0].text == "   "
 }
 
-pub fn Segment.apply_style(segments: Vec<Segment>, style: str = "", post_style: str = "") -> Vec<Segment> {
-    apply_style_in(rich.console.Console.new(),segments,style,post_style)
+pub fn Segment.apply_style(segments: Vec<Segment>, style: Option<rich.style.Style> = .None, post_style: Option<rich.style.Style> = .None) -> Vec<Segment> {
+    let result = segments.clone()
+    if style.is_some() || post_style.is_some() {
+        _apply_resolved(rich.console.Console.new(),mut result,style ?? rich.style.Style.null(),post_style ?? rich.style.Style.null())
+    }
+    result
 }
 
 pub fn apply_style_in(console: rich.console.Console, segments: Vec<Segment>, style: str, post_style: str = "") -> Vec<Segment> {
@@ -227,10 +231,13 @@ pub fn _apply_resolved(console: rich.console.Console, mut result: Vec<Segment>, 
             continue
         }
         if skip_new_lines && result[i].text == "\n" { continue }
-        let resolved = base.clone()
-        rich.style._overlay(mut resolved,result[i].resolve_style(console))
-        rich.style._overlay(mut resolved,top)
-        if !resolved.link.is_empty() { resolved = resolved.duplicate() }
+        let current = result[i].resolve_style(console)
+        let resolved = if base.__bool__() { base.__add__(current) } else { move current }
+        if top.__bool__() {
+            // Rich reuses a post-style directly on an otherwise unstyled segment.
+            if resolved.__bool__() { resolved = resolved.__add__(top) }
+            else { resolved = top.clone() }
+        }
         result[i].style = if resolved.__bool__() { resolved.__str__() } else { "" }
         result[i].meta = rich.text.meta_entries(resolved.meta)
         result[i].explicit = true
@@ -293,32 +300,38 @@ pub fn Segment.remove_color(segments: Vec<Segment>) -> Vec<Segment> {
     out
 }
 
-priv fn align_lines(lines: Vec<Vec<Segment>>, width: u64, height: u64, style: str, new_lines: bool, alignment: str) -> Vec<Vec<Segment>> {
+priv fn align_lines(lines: Vec<Vec<Segment>>, width: i64, height: u64, style: Option<rich.style.Style>, new_lines: bool, alignment: str) -> Vec<Vec<Segment>> {
     let result: Vec<Vec<Segment>> = []
     let n = std.num.min(height,lines.len())
     let gap = height-n
     let top: u64 = match alignment { "bottom" => gap, "middle" => gap/2, _ => 0 }
-    let blank = if gap > 0 { std.text.repeat(" ",width) } else { "" }
+    let blank = if gap > 0 { std.text.repeat(" ",std.num.max(0,width).to_u64()) } else { "" }
     if new_lines && gap > 0 { blank.push("\n") }
     for i in 0..height {
-        if i < top || i >= top+n { result.push([Segment { text: blank.clone(), style: style.clone() }]) }
+        if i < top || i >= top+n { result.push([Segment.new(blank,style)]) }
         else if alignment == "shape" { result.push(Segment.adjust_line_length(lines[i-top],width,style,true)) }
         else { result.push(lines[i-top].clone()) }
     }
     result
 }
 
-pub fn Segment.set_shape(lines: Vec<Vec<Segment>>, width: u64, height: Option<u64> = .None, style: str = "", new_lines: bool = false) -> Vec<Vec<Segment>> {
-    align_lines(lines,width,std.num.max(height ?? 0,lines.len()),style,new_lines,"shape")
+pub fn Segment.set_shape(lines: Vec<Vec<Segment>>, width: i64, height: Option<i64> = .None, style: Option<rich.style.Style> = .None, new_lines: bool = false) -> Vec<Vec<Segment>> {
+    align_lines(lines,width,std.num.max(height ?? 0,lines.len().to_i64()).to_u64(),style,new_lines,"shape")
 }
-pub fn Segment.align_top(lines: Vec<Vec<Segment>>, width: u64, height: u64, style: str, new_lines: bool = false) -> Vec<Vec<Segment>> {
-    align_lines(lines,width,height,style,new_lines,"top")
+// Negative heights use the stop index of Python's lines[:height] slice.
+priv fn aligned_height(count: u64, height: i64) -> u64 {
+    if height < 0 { return std.num.max(0,count.to_i64()+height).to_u64() }
+    height.to_u64()
 }
-pub fn Segment.align_bottom(lines: Vec<Vec<Segment>>, width: u64, height: u64, style: str, new_lines: bool = false) -> Vec<Vec<Segment>> {
-    align_lines(lines,width,height,style,new_lines,"bottom")
+
+pub fn Segment.align_top(lines: Vec<Vec<Segment>>, width: i64, height: i64, style: rich.style.Style, new_lines: bool = false) -> Vec<Vec<Segment>> {
+    align_lines(lines,width,aligned_height(lines.len(),height),.Some(style.clone()),new_lines,"top")
 }
-pub fn Segment.align_middle(lines: Vec<Vec<Segment>>, width: u64, height: u64, style: str, new_lines: bool = false) -> Vec<Vec<Segment>> {
-    align_lines(lines,width,height,style,new_lines,"middle")
+pub fn Segment.align_bottom(lines: Vec<Vec<Segment>>, width: i64, height: i64, style: rich.style.Style, new_lines: bool = false) -> Vec<Vec<Segment>> {
+    align_lines(lines,width,aligned_height(lines.len(),height),.Some(style.clone()),new_lines,"bottom")
+}
+pub fn Segment.align_middle(lines: Vec<Vec<Segment>>, width: i64, height: i64, style: rich.style.Style, new_lines: bool = false) -> Vec<Vec<Segment>> {
+    align_lines(lines,width,aligned_height(lines.len(),height),.Some(style.clone()),new_lines,"middle")
 }
 pub fn Segment.divide(segments: Vec<Segment>, cuts: Vec<i64>) -> Vec<Vec<Segment>> fails { InvalidCut } {
     let result: Vec<Vec<Segment>> = []
@@ -412,7 +425,7 @@ test "division by cell positions and vertical alignment" {
     assert pieces.len() == 3
     assert pieces[1][0].text == "ab"
     assert pieces[2][0].text == "cde"
-    let lines = Segment.align_middle([[Segment { text: "x" }]],3,3,"",false)
+    let lines = Segment.align_middle([[Segment { text: "x" }]],3,3,rich.style.Style.null(),false)
     assert lines[0][0].text == "   " && lines[1][0].text == "x"
 }
 
@@ -485,11 +498,11 @@ test "segment style comparisons use values across representations" {
     let merged = Segment.simplify([raw,typed])
     assert merged.len() == 1 && merged[0].text == "ab"
     let plain = Segment.new("a")
-    let noop = Segment.apply_style([plain.clone()],"none")
+    let noop = Segment.apply_style([plain.clone()],.Some(rich.style.Style.null()))
     assert Segment.simplify([plain.clone(),noop[0].clone()]).len() == 1
     let blank = Segment.new("b",.Some(rich.style.Style.null()))
     assert Segment.simplify([plain,blank]).len() == 2
-    let painted = Segment.apply_style([Segment.new("a")],"red")
+    let painted = Segment.apply_style([Segment.new("a")],.Some(rich.style.Style.parse("red")?))
     assert Segment.simplify([painted[0].clone(),Segment { text: "b",style: "red" }]).len() == 1
 }
 

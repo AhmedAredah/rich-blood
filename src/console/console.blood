@@ -550,7 +550,7 @@ priv fn crop_output(c: Console, mut text: rich.text.Text, width: u64) {
             if !parts.lines[i].spans.is_empty() && (parts.lines[i].plain.contains("️") || parts.lines[i].plain.contains("‍")) {
                 let segments = c.render_spans(parts.lines[i])
                 if rich.segment.Segment.get_line_length(segments) > width {
-                    parts.lines[i] = rich.text.from_segments(rich.segment.Segment.adjust_line_length(segments,width,"",false))
+                    parts.lines[i] = rich.text.from_segments(rich.segment.Segment.adjust_line_length(segments,width.to_i64(),.None,false))
                 }
             } else { parts.lines[i].truncate(width.to_i64(),"crop") }
         }
@@ -627,8 +627,8 @@ priv fn append_output(c: Console, mut output: str, part: rich.segment.Segment, t
 priv fn print_segments(mut c: Console, move segments: Vec<rich.segment.Segment>, crop: bool, line_style: Option<rich.style.Style> = .None) needs { std.sys.Stdio } fails { std.sys.IoError } {
     if c.quiet || segments.is_empty() { return }
     let lines = if crop || line_style.is_some() {
-        let width = if crop { c.width } else { std.u64.MAX }
-        rich.segment.Segment.split_and_crop_lines(segments,width,"",false,true)
+        let width = if crop { c.width.to_i64() } else { std.i64.MAX }
+        rich.segment.Segment.split_and_crop_lines(segments,width,.None,false,true)
     } else { let raw: Vec<Vec<rich.segment.Segment>> = [move segments]; move raw }
     let output = ""
     let recording = c.record && c.capture_depth == 0

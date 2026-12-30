@@ -411,13 +411,138 @@ for i, height in enumerate([0, 1, 2, 4]):
     rows = [[Segment("a")], [Segment("bcd")]]
     expected = Segment.set_shape(rows, 2, height, new_lines=True)
     lines.append(
-        f'    let shape{i} = rich.segment.Segment.set_shape([[rich.segment.Segment.new("a")],[rich.segment.Segment.new("bcd")]],2,.Some({height}),"",true)'
+        f'    let shape{i} = rich.segment.Segment.set_shape([[rich.segment.Segment.new("a")],[rich.segment.Segment.new("bcd")]],2,.Some({height}),.None,true)'
     )
     eq(f"shape{i}.len()", len(expected))
     for n, row in enumerate(expected):
         eq(f"shape{i}[{n}].len()", len(row))
         for j, part in enumerate(row):
             eq(f"shape{i}[{n}][{j}].text", part.text)
+end()
+
+
+def check_segment_rows(name, rows, layer=None):
+    eq(f"{name}.len()", len(rows))
+    for n, row in enumerate(rows):
+        eq(f"{name}[{n}].len()", len(row))
+        for j, part in enumerate(row):
+            value = f"{name}[{n}][{j}]"
+            eq(f'rich.repr.auto("Segment",{value})', repr(part))
+            if layer is not None and layer.link and part.style and part.style.link:
+                eq(
+                    f"({value}.resolve_style(c).link_id() == linked.link_id())",
+                    part.style.link_id == layer.link_id,
+                )
+
+
+group("line rendering retains explicit padding styles and skips zero height")
+lines.extend(
+    [
+        "    let c = rich.console.Console.new(width: 4)",
+        "    let fields: Map<str,str> = Map.new()",
+        '    fields.insert("id","7")',
+        '    let linked = rich.style.Style.new(bold: .Some(true),link: "url",meta: .Some(fields))',
+        '    let content = rich.text.Text.new("x")',
+    ]
+)
+console_lines = Console(width=4)
+link_layer = Style(bold=True, link="url", meta={"id": "7"})
+eq(
+    'c.render_lines("[/]",.Some(c.options().update_height(0)))?.len()',
+    len(console_lines.render_lines("[/]", console_lines.options.update(height=0))),
+)
+for i, (layer, source) in enumerate(
+    [
+        (None, ".None"),
+        (Style.null(), ".Some(rich.style.Style.null())"),
+        (link_layer, ".Some(linked.clone())"),
+    ]
+):
+    for pad in (True, False):
+        name = f"rows{i}_{int(pad)}"
+        lines.append(
+            f"    let {name} = c.render_lines(content,.Some(c.options().update_height(2)),{source},{q(pad)},true)?"
+        )
+        expected = console_lines.render_lines(
+            Text("x"),
+            console_lines.options.update(height=2),
+            style=layer,
+            pad=pad,
+            new_lines=True,
+        )
+        check_segment_rows(name, expected, layer)
+end()
+
+group("signed segment shaping preserves linked padding and the original row styles")
+lines.extend(
+    [
+        "    let c = rich.console.Console.new()",
+        '    let linked = rich.style.Style.new(link: "url")',
+        '    let first = rich.segment.Segment.new("abc")',
+        '    let second = rich.segment.Segment.new("d")',
+        "    let rows: Vec<Vec<rich.segment.Segment>> = [[first.clone()],[second.clone()]]",
+    ]
+)
+layer = Style(link="url")
+rows = [[Segment("abc")], [Segment("d")]]
+for i, (width, height) in enumerate([(-1, -1), (-1, 4), (4, 5), (2, 1)]):
+    for method in ("align_top", "align_middle", "align_bottom", "set_shape"):
+        name = f"{method}{i}"
+        parameters = (
+            f".Some({height}),.Some(linked.clone())"
+            if method == "set_shape"
+            else f"{height},linked"
+        )
+        lines.append(
+            f"    let {name} = rich.segment.Segment.{method}(rows,{width},{parameters},true)"
+        )
+        expected = getattr(Segment, method)(rows, width, height, layer, new_lines=True)
+        check_segment_rows(name, expected, layer)
+for i, length in enumerate((-1, 0, 2, 5)):
+    lines.append(
+        f'    let split{i} = rich.segment.Segment.split_and_crop_lines([rich.segment.Segment.new("abc\\nd")],{length},.Some(linked.clone()))'
+    )
+    check_segment_rows(
+        f"split{i}",
+        list(Segment.split_and_crop_lines([Segment("abc\nd")], length, layer)),
+        layer,
+    )
+end()
+
+group("segment layers distinguish a post-style from a base link")
+lines.extend(
+    [
+        "    let c = rich.console.Console.new()",
+        '    let linked = rich.style.Style.new(link: "url")',
+        '    let red = rich.style.Style.parse("red")?',
+        '    let values: Vec<rich.segment.Segment> = [rich.segment.Segment.new("x"),rich.segment.Segment.new("y",.Some(red.clone()))]',
+    ]
+)
+for i, (before, after) in enumerate(
+    [(layer, None), (None, layer), (Style.parse("red"), layer)]
+):
+    args = [
+        ".None"
+        if item is None
+        else ".Some(linked.clone())"
+        if item.link
+        else ".Some(red.clone())"
+        for item in (before, after)
+    ]
+    lines.append(
+        f"    let styled{i}: Vec<Vec<rich.segment.Segment>> = [rich.segment.Segment.apply_style(values,{','.join(args)})]"
+    )
+    check_segment_rows(
+        f"styled{i}",
+        [
+            list(
+                Segment.apply_style(
+                    [Segment("x"), Segment("y", Style.parse("red"))], before, after
+                )
+            )
+        ],
+        layer,
+    )
 end()
 
 group("resolved segment style filters and null layers")
@@ -451,7 +576,7 @@ lines.extend(
         '    let s = rich.segment.Segment { text: "ab\\ncd", control_present: true }',
         "    let parts = rich.segment.Segment.split_lines([s.clone()])",
         "    let cut = rich.segment.Segment.adjust_line_length([s.clone()],1)",
-        '    let painted = rich.segment.Segment.apply_style([s.clone()],"red")',
+        '    let painted = rich.segment.Segment.apply_style([s.clone()],.Some(rich.style.Style.parse("red")?))',
         '    let joined = rich.segment.Segment.simplify([rich.segment.Segment { text: "a" },rich.control.Control.r#move().segment(),rich.segment.Segment { text: "b" }])',
     ]
 )
@@ -1666,7 +1791,7 @@ for method in ("strip_links", "remove_color"):
             repr(next(iter(getattr(Segment, method)([value])))),
         )
 eq(
-    'rich.repr.auto("Segment",rich.segment.Segment.apply_style([linked],"red")[0])',
+    'rich.repr.auto("Segment",rich.segment.Segment.apply_style([linked],.Some(rich.style.Style.parse("red")?))[0])',
     repr(next(iter(Segment.apply_style([linked], Style.parse("red"))))),
 )
 end()

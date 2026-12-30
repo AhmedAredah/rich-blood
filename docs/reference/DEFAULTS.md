@@ -2,9 +2,9 @@
 
 Each Python default is compared with the Blood parameter or its labeled option. Overloads are counted separately. Matching literals have identical types and values after unwrapping an optional value. Expressions and alternative representations such as an empty style string for None need manual review. A required Blood argument can also indicate an overload or a typed context parameter.
 
-- Different literal — 175
+- Different literal — 169
 - Expression — 90
-- Matching literal — 818
+- Matching literal — 824
 - No named parameter — 3
 - Required in Blood — 3
 
@@ -50,7 +50,6 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.console.Console.__init__` | `_environ` | `None` | `Map.new()` | `Expression` |
 | `rich.console.Console.pager` | `pager` | `None` | `rich.pager.SystemPager {}` | `Expression` |
 | `rich.console.Console.screen` | `style` | `None` | `""` | `Different literal` |
-| `rich.console.Console.render_lines` | `style` | `None` | `""` | `Different literal` |
 | `rich.console.Console.render_str` | `justify` | `None` | `""` | `Different literal` |
 | `rich.console.Console.render_str` | `overflow` | `None` | `""` | `Different literal` |
 | `rich.console.Console.out` | `style` | `None` | `""` | `Different literal` |
@@ -195,11 +194,6 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.scope.render_scope` | `title` | `None` | `""` | `Different literal` |
 | `rich.scope.render_scope` | `overflow` | `None` | `""` | `Different literal` |
 | `rich.screen.Screen.__init__` | `style` | `None` | `""` | `Different literal` |
-| `rich.segment.Segment.apply_style` | `post_style` | `None` | `""` | `Different literal` |
-| `rich.segment.Segment.apply_style` | `style` | `None` | `""` | `Different literal` |
-| `rich.segment.Segment.split_and_crop_lines` | `style` | `None` | `""` | `Different literal` |
-| `rich.segment.Segment.adjust_line_length` | `style` | `None` | `""` | `Different literal` |
-| `rich.segment.Segment.set_shape` | `style` | `None` | `""` | `Different literal` |
 | `rich.spinner.Spinner.__init__` | `style` | `None` | `""` | `Different literal` |
 | `rich.spinner.Spinner.update` | `style` | `None` | `""` | `Different literal` |
 | `rich.status.Status.__init__` | `console` | `None` | `rich.console.default_console()` | `Expression` |

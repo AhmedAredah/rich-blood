@@ -192,7 +192,7 @@ pub fn Align.right<T: std.Clone>(renderable: T, options: AlignOptions = AlignOpt
 pub fn align_segments(console: rich.console.Console, segments: Vec<rich.segment.Segment>, options: rich.console.ConsoleOptions, align: str, value: AlignOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MissingStyle } {
     let raw = rich.segment.Segment.split_lines(segments)
     let shape = rich.segment.Segment.get_shape(raw)
-    let lines = rich.segment.Segment.set_shape(raw,shape.0,.Some(shape.1))
+    let lines = rich.segment.Segment.set_shape(raw,shape.0.to_i64(),.Some(shape.1.to_i64()))
     let extra = options.max_width-std.num.min(shape.0,options.max_width)
     let left: u64 = match align { "center" => extra/2, "right" => extra, _ => 0 }
     let height = value.height ?? 0

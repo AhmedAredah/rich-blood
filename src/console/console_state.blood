@@ -106,7 +106,7 @@ priv fn shape_live(c: Console, move rows: Vec<Vec<rich.segment.Segment>>, overfl
     if screen { rows.truncate(std.num.min(rows.len(),c.height)) }
     for i in 0..rows.len() {
         let width = rich.segment.Segment.get_line_length(rows[i])
-        if width > c.width { rows[i] = rich.segment.Segment.adjust_line_length(rows[i],c.width,"",false) }
+        if width > c.width { rows[i] = rich.segment.Segment.adjust_line_length(rows[i],c.width.to_i64(),.None,false) }
         else if screen && width < c.width { rows[i].push(rich.segment.Segment { text: std.text.repeat(" ",c.width-width) }) }
     }
     if screen {

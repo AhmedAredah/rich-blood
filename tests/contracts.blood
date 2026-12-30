@@ -86,7 +86,7 @@ test "measurement, segment controls and line styles" {
     let bell = c.render(rich.control.Control.bell())?
     assert bell.len() == 1 && bell[0].is_control() && bell[0].cell_length() == 0
     let blue = rich.text.Text.new("x","blue")
-    let lines = c.render_lines(blue,.None,"bold",false)?
+    let lines = c.render_lines(blue,.None,.Some(rich.style.Style.parse("bold")?),false)?
     assert lines[0][0].style == "bold blue"
     assert c.render(rich.constrain.Constrain.new("abc",.Some(0)))?.is_empty()
 }

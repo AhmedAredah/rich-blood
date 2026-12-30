@@ -76,7 +76,7 @@ priv fn visit(t: Tree, mut prefix: Vec<rich.segment.Segment>, parent_style: rich
     if options.max_width > used {
         let label_options = options.update_width(options.max_width-used).reset_height()
         let pad = !options.justify.is_empty()
-        let lines = if t.content.is_empty() { console.render_lines(t.label,.Some(label_options),"",pad)? }
+        let lines = if t.content.is_empty() { console.render_lines(t.label,.Some(label_options),.None,pad)? }
             else { rich.console._nested_lines(console,t.content[0],label_options,"",pad,mut frames)? }
         if depth > 0 || !hidden {
             let guides = prefix.clone()

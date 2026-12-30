@@ -386,6 +386,13 @@ pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.text.ZeroDivision
     assert base.get_style_at_offset(console,0)?.meta.lookup("event") == .Some("open")
     let base_runs = console.render(base)?
     assert base_runs[0].resolve_style(console).link == "url"
+    let styled_rows = console.render_lines(rich.text.Text.new("x"),.Some(console.options().update_width(3)),.Some(action.clone()))?
+    assert styled_rows[0][1].resolve_style(console).link_id() == action.link_id()
+    assert styled_rows[0][1].resolve_style(console).meta.lookup("event") == .Some("open")
+    let clipped = rich.segment.Segment.adjust_line_length([rich.segment.Segment.new("abc")],-1)
+    assert clipped[0].text == "ab"
+    let applied = rich.segment.Segment.apply_style(clipped,.None,.Some(action.clone()))
+    assert applied[0].resolve_style(console).link_id() == action.link_id()
     console.print(base)?
     console.out("[literal] :rocket:",resolved_style: .Some(action.clone()))?
     console.print("go",resolved_style: .Some(action.clone()))?

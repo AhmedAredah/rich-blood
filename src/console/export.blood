@@ -136,7 +136,7 @@ priv fn svg_id(c: Console, segments: Vec<rich.segment.Segment>, title: str) -> s
 pub fn Console.export_svg(mut c: Console, title: str = "Rich", theme: rich.terminal_theme.TerminalTheme = rich.terminal_theme.SVG_EXPORT_THEME(), clear: bool = true, code_format: str = rich._export_format.CONSOLE_SVG_FORMAT, font_aspect_ratio: f64 = 0.61, unique_id: str = "") -> str fails { std.Malformed, NotFound } {
     let segments = rich.segment.Segment.filter_control(c.recorded_segments)
     let id = if unique_id.is_empty() { svg_id(c,segments,title) } else { html.escape_attr(unique_id) }
-    let rows = rich.segment.Segment.split_and_crop_lines(segments,c.width)
+    let rows = rich.segment.Segment.split_and_crop_lines(segments,c.width.to_i64())
     let cw = 20.0*font_aspect_ratio
     let width = c.width.to_f64()*cw
     let count = std.num.max(1,rows.len())
