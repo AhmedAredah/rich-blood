@@ -144,7 +144,7 @@ impl TextPart for str {
 }
 impl TextPart for Text {
     fn append_part(value: Self, mut target: Text, style: str) {
-        let _ = target.append_text(value)
+        if !value.plain.is_empty() { let _ = target.append_text(value) }
     }
 }
 impl TextPart for (str,str) {
@@ -157,22 +157,33 @@ pub fn Text.append<P: TextPart>(mut t: Text, text: P, style: str = "") -> view T
     t
 }
 
-pub fn Text.append_text(mut t: Text, text: Text) -> view Text from { t } {
-    let start = if text.spans.is_empty() && text.style.is_empty() { 0 } else { t.len() }
-    let clean = rich.control.strip_control_codes(text.plain)
-    if !text.style.is_empty() && !clean.is_empty() {
-        t.spans.push(Span { start, end: start + std.text.char_count(clean).to_i64(), style: text.style.clone() })
+// Keep the scalar offset across pieces so styled joins scan each input once.
+priv fn append_at(mut target: Text, piece: Text, start: i64) -> i64 {
+    let end = start + piece.len()
+    if !piece.style.is_empty() {
+        target.spans.push(Span { start, end, style: piece.style.clone() })
     }
-    t.plain.push(clean)
-    for span in text.spans { t.spans.push(span.r#move(start)) }
+    target.plain.push(piece.plain)
+    for span in piece.spans { target.spans.push(span.r#move(start)) }
+    end
+}
+
+pub fn Text.append_text(mut t: Text, text: Text) -> view Text from { t } {
+    if text.spans.is_empty() && text.style.is_empty() {
+        t.plain.push(text.plain)
+    } else {
+        let start = t.len()
+        let _ = append_at(mut t,text,start)
+    }
     t
 }
 
 pub fn Text.join(t: Text, lines: Vec<Text>) -> Text {
     let result = t.blank_copy("")
+    let offset: i64 = 0
     for i in 0..lines.len() {
-        if i > 0 { result.append_text(t) }
-        result.append_text(lines[i])
+        if i > 0 && !t.plain.is_empty() { offset = append_at(mut result,t,offset) }
+        offset = append_at(mut result,lines[i],offset)
     }
     result
 }
@@ -371,28 +382,42 @@ pub fn Text.detect_indentation(t: Text) -> u64 {
     std.num.max(1,gcd)
 }
 
-pub fn Text.with_indent_guides(t: Text, indent_size: Option<u64> = .None, character: str = "│", style: str = "dim green") -> Text {
-    let size = std.num.max(1,indent_size ?? t.detect_indentation())
+@derive(Copy)
+pub struct ZeroDivisionError {}
+pub fn Text.with_indent_guides(t: Text, indent_size: Option<u64> = .None, character: str = "│", style: str = "dim green") -> Text fails { ZeroDivisionError } {
+    let size = indent_size ?? t.detect_indentation()
     let result = t.clone()
     result.expand_tabs(t.tab_size)
     let lines = rich._wrap.split_text(result,"\n",allow_blank: true)
     let unit = character.clone()
-    unit.push(std.text.repeat(" ",size-1))
+    unit.push(std.text.repeat(" ",std.num.max(1,size)-1))
     let pending: u64 = 0
     for i in 0..lines.len() {
         let plain = lines.lines[i].plain.clone()
         let n: u64 = 0
         while n < plain.len() && plain.byte(n) == 32 { n += 1 }
         if n == plain.len() { pending += 1; continue }
+        if size == 0 { fail ZeroDivisionError {} }
         let indent = std.text.repeat(unit,n/size)
         indent.push(std.text.repeat(" ",n%size))
-        for j in (i-pending)..(i+1) {
-            let tail = if j == i { plain[n..plain.len()].clone() } else { "" }
-            lines.lines[j].plain = "$indent$tail"
-            lines.lines[j].stylize(style,0,.Some(n.to_i64()))
+        let length = std.text.char_count(indent)
+        let cut = n
+        if length != n {
+            cut = plain.len()
+            let position: u64 = 0
+            for item in std.text.char_indices(plain) {
+                if position == length { cut = item.0; break }
+                position += 1
+            }
         }
+        for j in (i-pending)..i { lines.lines[j] = Text.new(indent,style) }
+        let tail = plain[cut..plain.len()].clone()
+        lines.lines[i].set_plain("$indent$tail")
+        lines.lines[i].stylize(style,0,.Some(length.to_i64()))
         pending = 0
     }
+    let count = lines.len()
+    for j in (count-pending)..count { lines.lines[j] = Text.new("",style) }
     t.blank_copy("\n").join(lines.lines)
 }
 
@@ -401,7 +426,7 @@ test "markup reconstruction and indentation guides" {
     assert t.markup() == "[bold]🐈[/bold] done"
     let code = Text.new("foo\n  bar\n    baz")
     assert code.detect_indentation() == 2
-    assert code.with_indent_guides(.None,"│","dim").plain == "foo\n│ bar\n│ │ baz"
+    assert code.with_indent_guides(.None,"│","dim")?.plain == "foo\n│ bar\n│ │ baz"
 }
 
 pub fn Span.__bool__(s: Span) -> bool { s.end > s.start }

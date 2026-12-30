@@ -386,7 +386,8 @@ impl<T: Represent> rich.console.ConsoleRenderable for Pretty<T> {
         } else if value.highlighter is .Some(highlight) { highlight(mut result) }
         else { rich.highlighter.highlight_repr(mut result) }
         if value.indent_guides && !options.ascii_only() {
-            result = result.with_indent_guides(.Some(value.indent_size),"│","repr.indent")
+            let .Ok(guided) = (try result.with_indent_guides(.Some(value.indent_size),"│","repr.indent")) else { fail rich.errors.NotRenderableError { message: "indent size must be positive" } }
+            result = move guided
         }
         if value.insert_line && result.plain.contains("\n") {
             let output = rich.text.Text.new("\n")

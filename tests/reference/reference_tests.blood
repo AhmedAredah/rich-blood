@@ -3630,6 +3630,167 @@ test "reference console wrapping and capture" {
     }
 }
 
+test "reference indent guides replace blank lines and use scalar offsets" {
+    let source0 = rich.text.Text.from_markup("for a in range(10):\n    print(a)\n\nfoo = \\[\n    1,\n    {\n        2\n    }\n]\n\n")?
+    assert source0.detect_indentation() == 4
+    let guided0 = source0.with_indent_guides(.None,"│")?
+    assert guided0.plain == "for a in range(10):\n│   print(a)\n\nfoo = [\n│   1,\n│   {\n│   │   2\n│   }\n]\n\n"
+    assert guided0.spans.len() == 8
+    assert guided0.spans[0].start == 20
+    assert guided0.spans[0].end == 24
+    assert guided0.spans[0].style == "dim green"
+    assert guided0.spans[1].start == 33
+    assert guided0.spans[1].end == 33
+    assert guided0.spans[1].style == "dim green"
+    assert guided0.spans[2].start == 42
+    assert guided0.spans[2].end == 46
+    assert guided0.spans[2].style == "dim green"
+    assert guided0.spans[3].start == 49
+    assert guided0.spans[3].end == 53
+    assert guided0.spans[3].style == "dim green"
+    assert guided0.spans[4].start == 55
+    assert guided0.spans[4].end == 63
+    assert guided0.spans[4].style == "dim green"
+    assert guided0.spans[5].start == 65
+    assert guided0.spans[5].end == 69
+    assert guided0.spans[5].style == "dim green"
+    assert guided0.spans[6].start == 73
+    assert guided0.spans[6].end == 73
+    assert guided0.spans[6].style == "dim green"
+    assert guided0.spans[7].start == 74
+    assert guided0.spans[7].end == 74
+    assert guided0.spans[7].style == "dim green"
+    assert source0.plain == "for a in range(10):\n    print(a)\n\nfoo = [\n    1,\n    {\n        2\n    }\n]\n\n"
+    let source1 = rich.text.Text.from_markup("foo\n    ")?
+    assert source1.detect_indentation() == 4
+    let guided1 = source1.with_indent_guides(.None,"│")?
+    assert guided1.plain == "foo\n"
+    assert guided1.spans.len() == 1
+    assert guided1.spans[0].start == 4
+    assert guided1.spans[0].end == 4
+    assert guided1.spans[0].style == "dim green"
+    assert source1.plain == "foo\n    "
+    let source2 = rich.text.Text.from_markup("[blue]  \n    [/][red]bar[/]\n  \n")?
+    assert source2.detect_indentation() == 2
+    let guided2 = source2.with_indent_guides(.Some(2),"│")?
+    assert guided2.plain == "│ │ \n│ │ bar\n\n"
+    assert guided2.spans.len() == 6
+    assert guided2.spans[0].start == 0
+    assert guided2.spans[0].end == 4
+    assert guided2.spans[0].style == "dim green"
+    assert guided2.spans[1].start == 5
+    assert guided2.spans[1].end == 9
+    assert guided2.spans[1].style == "blue"
+    assert guided2.spans[2].start == 9
+    assert guided2.spans[2].end == 12
+    assert guided2.spans[2].style == "red"
+    assert guided2.spans[3].start == 5
+    assert guided2.spans[3].end == 9
+    assert guided2.spans[3].style == "dim green"
+    assert guided2.spans[4].start == 13
+    assert guided2.spans[4].end == 13
+    assert guided2.spans[4].style == "dim green"
+    assert guided2.spans[5].start == 14
+    assert guided2.spans[5].end == 14
+    assert guided2.spans[5].style == "dim green"
+    assert source2.plain == "  \n    bar\n  \n"
+    let source3 = rich.text.Text.from_markup("  abc")?
+    assert source3.detect_indentation() == 2
+    let guided3 = source3.with_indent_guides(.Some(2),">>")?
+    assert guided3.plain == ">> bc"
+    assert guided3.spans.len() == 1
+    assert guided3.spans[0].start == 0
+    assert guided3.spans[0].end == 3
+    assert guided3.spans[0].style == "dim green"
+    assert source3.plain == "  abc"
+    let source4 = rich.text.Text.from_markup("  Ａ🐈b")?
+    assert source4.detect_indentation() == 2
+    let guided4 = source4.with_indent_guides(.Some(2),">>")?
+    assert guided4.plain == ">> 🐈b"
+    assert guided4.spans.len() == 1
+    assert guided4.spans[0].start == 0
+    assert guided4.spans[0].end == 3
+    assert guided4.spans[0].style == "dim green"
+    assert source4.plain == "  Ａ🐈b"
+    let source5 = rich.text.Text.from_markup("    abc")?
+    assert source5.detect_indentation() == 4
+    let guided5 = source5.with_indent_guides(.Some(2),"")?
+    assert guided5.plain == "    abc"
+    assert guided5.spans.len() == 1
+    assert guided5.spans[0].start == 0
+    assert guided5.spans[0].end == 2
+    assert guided5.spans[0].style == "dim green"
+    assert source5.plain == "    abc"
+    let source6 = rich.text.Text.from_markup("\n \n")?
+    assert source6.detect_indentation() == 1
+    let guided6 = source6.with_indent_guides(.Some(0),"│")?
+    assert guided6.plain == "\n\n"
+    assert guided6.spans.len() == 3
+    assert guided6.spans[0].start == 0
+    assert guided6.spans[0].end == 0
+    assert guided6.spans[0].style == "dim green"
+    assert guided6.spans[1].start == 1
+    assert guided6.spans[1].end == 1
+    assert guided6.spans[1].style == "dim green"
+    assert guided6.spans[2].start == 2
+    assert guided6.spans[2].end == 2
+    assert guided6.spans[2].style == "dim green"
+    assert source6.plain == "\n \n"
+    let source7 = rich.text.Text.from_markup("   odd\n      six\n          ten")?
+    assert source7.detect_indentation() == 2
+    let guided7 = source7.with_indent_guides(.None,"│")?
+    assert guided7.plain == "│  odd\n│ │ │ six\n│ │ │ │ │ ten"
+    assert guided7.spans.len() == 3
+    assert guided7.spans[0].start == 0
+    assert guided7.spans[0].end == 3
+    assert guided7.spans[0].style == "dim green"
+    assert guided7.spans[1].start == 7
+    assert guided7.spans[1].end == 13
+    assert guided7.spans[1].style == "dim green"
+    assert guided7.spans[2].start == 17
+    assert guided7.spans[2].end == 27
+    assert guided7.spans[2].style == "dim green"
+    assert source7.plain == "   odd\n      six\n          ten"
+    assert (try rich.text.Text.new("x").with_indent_guides(.Some(0))).is_err()
+}
+
+test "reference styled empty text in joins and appends" {
+    let joined0 = rich.text.Text.new("","blue").join([rich.text.Text.new("Ａ","green"),rich.text.Text.new("","red"),rich.text.Text.new("z")])
+    assert joined0.plain == "Ａz"
+    assert joined0.spans.len() == 2
+    assert joined0.spans[0].start == 0
+    assert joined0.spans[0].end == 1
+    assert joined0.spans[0].style == "green"
+    assert joined0.spans[1].start == 1
+    assert joined0.spans[1].end == 1
+    assert joined0.spans[1].style == "red"
+    let joined1 = rich.text.Text.new("🐈","blue").join([rich.text.Text.new("Ａ","green"),rich.text.Text.new("","red"),rich.text.Text.new("z")])
+    assert joined1.plain == "Ａ🐈🐈z"
+    assert joined1.spans.len() == 4
+    assert joined1.spans[0].start == 0
+    assert joined1.spans[0].end == 1
+    assert joined1.spans[0].style == "green"
+    assert joined1.spans[1].start == 1
+    assert joined1.spans[1].end == 2
+    assert joined1.spans[1].style == "blue"
+    assert joined1.spans[2].start == 2
+    assert joined1.spans[2].end == 2
+    assert joined1.spans[2].style == "red"
+    assert joined1.spans[3].start == 2
+    assert joined1.spans[3].end == 3
+    assert joined1.spans[3].style == "blue"
+    let appended = rich.text.Text.new("Ａ")
+    appended.append(rich.text.Text.new("","red"))
+    assert appended.plain == "Ａ"
+    assert appended.spans.len() == 0
+    appended.append_text(rich.text.Text.new("","red"))
+    assert appended.plain == "Ａ"
+    assert appended.spans.len() == 1
+    assert appended.spans[0].start == 1
+    assert appended.spans[0].end == 1
+    assert appended.spans[0].style == "red"
+}
+
 test "reference tab stops preserve styling across wide characters and lines" {
     let t0 = rich.text.Text.from_markup("[bold]a\tb[/]")?
     t0.expand_tabs(4)

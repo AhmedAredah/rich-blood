@@ -344,7 +344,8 @@ impl rich.console.ConsoleRenderable for Syntax {
         if value.indent_guides && !options.ascii_only() {
             let comment = theme.get_style_for_token(.Comment)
             let upright = if value.line_numbers || value.word_wrap || value.line_range is .Some(_) { " not italic" } else { "" }
-            text = text.with_indent_guides(.Some(value.tab_size),"│","$comment dim$upright")
+            let .Ok(guided) = (try text.with_indent_guides(.Some(value.tab_size),"│","$comment dim$upright")) else { fail rich.errors.NotRenderableError { message: "indent size must be positive" } }
+            text = move guided
         }
         let inks = if value.line_numbers { gutter_styles(theme,console,text.style) } else { ("","") }
         let lines = rich._wrap.split_text(text,"\n",allow_blank: true)

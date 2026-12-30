@@ -2225,6 +2225,56 @@ def check_text(value, actual):
             eq(f"{actual}.spans[{i}].{field}", getattr(span, field))
 
 
+group("indent guides replace blank lines and use scalar offsets")
+for i, (markup, size, character) in enumerate(
+    (
+        (
+            "for a in range(10):\n    print(a)\n\nfoo = \\[\n    1,\n    {\n        2\n    }\n]\n\n",
+            None,
+            "│",
+        ),
+        ("foo\n    ", None, "│"),
+        ("[blue]  \n    [/][red]bar[/]\n  \n", 2, "│"),
+        ("  abc", 2, ">>"),
+        ("  Ａ🐈b", 2, ">>"),
+        ("    abc", 2, ""),
+        ("\n \n", 0, "│"),
+        ("   odd\n      six\n          ten", None, "│"),
+    )
+):
+    source = Text.from_markup(markup)
+    expected = source.with_indent_guides(size, character=character)
+    lines.append(f"    let source{i} = rich.text.Text.from_markup({q(markup)})?")
+    eq(f"source{i}.detect_indentation()", source.detect_indentation())
+    arg = ".None" if size is None else f".Some({size})"
+    lines.append(
+        f"    let guided{i} = source{i}.with_indent_guides({arg},{q(character)})?"
+    )
+    check_text(expected, f"guided{i}")
+    eq(f"source{i}.plain", source.plain)
+lines.append(
+    '    assert (try rich.text.Text.new("x").with_indent_guides(.Some(0))).is_err()'
+)
+end()
+
+group("styled empty text in joins and appends")
+for i, separator in enumerate(("", "🐈")):
+    expected = Text(separator, "blue").join(
+        [Text("Ａ", "green"), Text("", "red"), Text("z")]
+    )
+    lines.append(
+        f'    let joined{i} = rich.text.Text.new({q(separator)},"blue").join([rich.text.Text.new("Ａ","green"),rich.text.Text.new("","red"),rich.text.Text.new("z")])'
+    )
+    check_text(expected, f"joined{i}")
+lines.append('    let appended = rich.text.Text.new("Ａ")')
+value = Text("Ａ")
+for method in ("append", "append_text"):
+    getattr(value, method)(Text("", "red"))
+    lines.append(f'    appended.{method}(rich.text.Text.new("","red"))')
+    check_text(value, "appended")
+end()
+
+
 group("tab stops preserve styling across wide characters and lines")
 for i, markup in enumerate(
     (

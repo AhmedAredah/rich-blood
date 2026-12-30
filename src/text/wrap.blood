@@ -186,9 +186,11 @@ pub fn Text.fit(t: Text, width: u64) -> rich.containers.Lines {
 pub fn Text.expand_tabs(mut t: Text, tab_size: u64 = 0) {
     let size = if tab_size > 0 { tab_size } else if t.tab_size > 0 { t.tab_size } else { 8 }
     if !t.plain.contains("\t") { return }
-    let result = t.blank_copy("")
+    let result = Text {}
+    let offset: i64 = 0
     let rows = rich._wrap.split_text(t,"\n",include_separator: true)
     for row in rows.lines {
+        if !row.plain.contains("\t") { offset = append_at(mut result,row,offset); continue }
         let position: u64 = 0
         let parts = rich._wrap.split_text(row,"\t",include_separator: true)
         for piece in parts.lines {
@@ -202,12 +204,12 @@ pub fn Text.expand_tabs(mut t: Text, tab_size: u64 = 0) {
                     part.extend_style(padding)
                     position += padding
                 }
-            } else { position += part.cell_len() }
-            result.append_text(part)
+            }
+            offset = append_at(mut result,part,offset)
         }
     }
-    t.plain = result.plain.clone()
-    t.spans = result.spans.clone()
+    t.plain = move result.plain
+    t.spans = move result.spans
 }
 
 pub fn Text.wrap(t: Text, console: rich.console.Console, width: u64, justify: str = "", overflow: str = "", tab_size: u64 = 8, no_wrap: Option<bool> = .None) -> rich.containers.Lines {

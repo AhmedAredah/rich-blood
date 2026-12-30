@@ -111,6 +111,8 @@ The standard `JSON.new`, `JSON.from_data` and print paths accept the same option
 
 ## Text mutation and internal utilities
 
+Use `text.with_indent_guides()?`. An explicit zero indentation size raises a checked `rich.text.ZeroDivisionError` when a nonblank line requires division. The Pretty and Syntax renderers report this through their shared `NotRenderableError`. Blood currently uses zero for an unspecified tab size in `expand_tabs`, so it cannot distinguish an explicit zero from the default.
+
 `Text.stylize`, `Text.stylize_before` and `Text.highlight_words` accept either a string or a `rich.style.Style`. For an object, the span stores the style definition and its metadata separately. The resolved style at a character includes both.
 
 `Text.append` and `Text.__add__` accept strings or styled text. Apply styling to the text object before appending it. Blood requires one failure signature across the generic implementations. The string append path is infallible, so a separate style on an existing text object is ignored instead of raising Python's `ValueError`. `Text.assemble` accepts vectors of strings, text objects or pairs of strings containing the text and style. For mixed parts, build the result with successive calls to `append`.
