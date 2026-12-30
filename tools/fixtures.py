@@ -24,7 +24,7 @@ from rich.errors import MarkupError
 from rich.json import JSON
 from rich.markup import escape, render
 from rich.pretty import pretty_repr, traverse
-from rich.segment import Segment
+from rich.segment import Segment, Segments
 
 
 def q(s):
@@ -2208,6 +2208,210 @@ with themed.capture() as captured:
 eq("    themed.end_capture()", captured.get())
 lines.append("    }")
 end()
+
+group("table styles combine named and resolved layers across all sections")
+table_console = Console(width=8, theme=Theme({"red": "blue"}))
+table_red = Style.parse("red")
+table_link = Style(link="url", meta={"k": "r"})
+styled_table = Table(
+    title="T",
+    caption="C",
+    box=None,
+    padding=0,
+    show_footer=True,
+    title_style=table_red,
+    caption_style=table_red,
+    header_style=Style.parse("bold red"),
+    footer_style=Style.parse("italic green"),
+    row_styles=[table_link, "red"],
+)
+styled_table.add_column(
+    "H",
+    footer="F",
+    width=3,
+    style=Style.parse("underline magenta"),
+    header_style="red",
+    footer_style=table_red,
+)
+styled_table.add_row("A", style=table_red)
+styled_table.add_row("B")
+lines.extend(
+    [
+        "    let aliases: Map<str,str> = Map.new()",
+        '    aliases.insert("red","blue")',
+        "    let c = rich.console.Console.new(width: 8,theme: .Some(rich.theme.Theme.new(aliases)?))",
+        "    let fields: Map<str,str> = Map.new()",
+        '    fields.insert("k","r")',
+        '    let linked = rich.style.Style.new(link: "url",meta: .Some(fields))',
+        '    let red = rich.style.Style.parse("red")?',
+        '    let t = rich.table.Table.new([],title: "T",caption: "C",box: .None,padding: [0],show_footer: true,resolved_title_style: .Some(red.clone()),resolved_caption_style: .Some(red.clone()),resolved_header_style: .Some(rich.style.Style.parse("bold red")?),resolved_footer_style: .Some(rich.style.Style.parse("italic green")?),resolved_row_styles: [.Some(linked.clone()),.Name("red")])',
+        '    t.add_column("H",footer: "F",width: .Some(3),resolved_style: .Some(rich.style.Style.parse("underline magenta")?),header_style: "red",resolved_footer_style: .Some(red.clone()))',
+        '    t.add_row(["A"],resolved_style: .Some(red.clone()))',
+        '    t.add_row(["B"])',
+        "    let rows: Vec<Vec<rich.segment.Segment>> = [c.render(t)?]",
+        "    let first = t.get_row_style(c,0)?",
+        "    let second = t.get_row_style(c,0)?",
+    ]
+)
+check_segment_rows("rows", [list(table_console.render(styled_table))], table_link)
+first_row = styled_table.get_row_style(table_console, 0)
+eq("first.__str__()", str(first_row))
+eq('(first.meta.lookup("k") ?? "")', first_row.meta["k"])
+eq("(first.link_id() == linked.link_id())", first_row.link_id == table_link.link_id)
+eq(
+    "(first.link_id() == second.link_id())",
+    first_row.link_id == styled_table.get_row_style(table_console, 0).link_id,
+)
+eq(
+    "t.get_row_style(c,-1)?.__str__()",
+    str(styled_table.get_row_style(table_console, -1)),
+)
+end()
+
+group("table border and copied column keep resolved styles")
+styled_table = Table(
+    box=box.SQUARE,
+    padding=0,
+    style=Style.parse("bold"),
+    border_style=table_red,
+    header_style=Style.null(),
+)
+styled_table.add_column(
+    "H", width=2, header_style=Style.parse("italic"), style=table_red
+)
+styled_table.add_row("A")
+lines.extend(
+    [
+        "    let aliases: Map<str,str> = Map.new()",
+        '    aliases.insert("red","blue")',
+        "    let c = rich.console.Console.new(width: 8,theme: .Some(rich.theme.Theme.new(aliases)?))",
+        '    let red = rich.style.Style.parse("red")?',
+        '    let col = rich.table.Column.new("H",width: .Some(2),resolved_header_style: .Some(rich.style.Style.parse("italic")?),resolved_style: .Some(red.clone()))',
+        '    let t = rich.table.Table.from_columns([col.duplicate()],box: .Some(rich.box.SQUARE()),padding: [0],resolved_style: .Some(rich.style.Style.parse("bold")?),resolved_border_style: .Some(red.clone()),resolved_header_style: .Some(rich.style.Style.null()))',
+        '    t.add_row(["A"])',
+        "    let rows: Vec<Vec<rich.segment.Segment>> = [c.render(t)?]",
+    ]
+)
+check_segment_rows("rows", [list(table_console.render(styled_table))])
+end()
+
+group("table cells retain multiline link identity and row lookup order")
+linked_grid = Table.grid()
+linked_grid.add_column(width=3, style=table_link)
+linked_grid.add_row(Text("a\nb"))
+linked_parts = list(table_console.render(linked_grid))
+lines.extend(
+    [
+        "    let c = rich.console.Console.new(width: 8)",
+        "    let t = rich.table.Table.grid()",
+        '    t.add_column("",width: .Some(3),resolved_style: .Some(rich.style.Style.new(link: "url")))',
+        '    t.add_row([rich.text.Text.new("a\\nb")])',
+        "    let parts = c.render(t)?",
+        '    let empty = rich.table.Table.new([],row_styles: ["bad.style"])',
+        '    let error = try { let _ = empty.get_row_style(c,8)?; "ok" } catch { rich.errors.MissingStyle { .. } => "style", NotFound { .. } => "index" }',
+    ]
+)
+eq("parts.len()", len(linked_parts))
+eq(
+    "(parts[0].resolve_style(c).link_id() == parts[2].resolve_style(c).link_id())",
+    linked_parts[0].style.link_id == linked_parts[2].style.link_id,
+)
+try:
+    Table(row_styles=["bad.style"]).get_row_style(table_console, 8)
+except MissingStyle:
+    eq("error", "style")
+except IndexError:
+    eq("error", "index")
+else:
+    raise AssertionError("An empty table has no row 8")
+end()
+
+group("table styles distinguish omitted rows and the empty theme key")
+empty_console = Console(width=8, theme=Theme({"": "red"}))
+empty_grid = Table.grid()
+empty_grid.add_row("x")
+empty_grid.add_row("y", style="")
+lines.extend(
+    [
+        "    let aliases: Map<str,str> = Map.new()",
+        '    aliases.insert("","red")',
+        "    let c = rich.console.Console.new(width: 8,theme: .Some(rich.theme.Theme.new(aliases)?))",
+        "    let grid = rich.table.Table.grid()",
+        '    grid.add_row(["x"])',
+        '    grid.add_row(["y"],style: "")',
+    ]
+)
+for i in range(2):
+    eq(
+        f"grid.get_row_style(c,{i})?.__str__()",
+        str(empty_grid.get_row_style(empty_console, i)),
+    )
+empty_table = Table(
+    box=box.SQUARE,
+    show_header=False,
+    padding=0,
+    style=Style.null(),
+    border_style=Style.null(),
+)
+empty_table.add_column(style=Style.null())
+empty_table.add_row("x")
+lines.extend(
+    [
+        "    let t = rich.table.Table.new([],box: .Some(rich.box.SQUARE()),show_header: false,padding: [0],resolved_style: .Some(rich.style.Style.null()),resolved_border_style: .Some(rich.style.Style.null()))",
+        '    t.add_column("",resolved_style: .Some(rich.style.Style.null()))',
+        '    t.add_row(["x"])',
+        "    let rows: Vec<Vec<rich.segment.Segment>> = [c.render(t)?]",
+    ]
+)
+check_segment_rows("rows", [list(empty_console.render(empty_table))])
+end()
+
+for case in ("empty cells", "vertical padding", "whitespace dividers"):
+    group(f"table link identity for {case}")
+    lines.append("    let c = rich.console.Console.new(width: 8)")
+    if case == "whitespace dividers":
+        linked_table = Table(
+            box=box.SIMPLE, show_header=False, padding=0, border_style=Style(link="url")
+        )
+        linked_table.add_row("x", "y", "z")
+        lines.extend(
+            [
+                '    let t = rich.table.Table.new([],box: .Some(rich.box.SIMPLE()),show_header: false,padding: [0],resolved_border_style: .Some(rich.style.Style.new(link: "url")))',
+                '    t.add_row(["x","y","z"])',
+            ]
+        )
+        pairs = [(2, 4), (4, 6), (2, 8)]
+    else:
+        linked_table = Table.grid()
+        linked_table.add_column(width=3, style=Style(link="url"))
+        lines.extend(
+            [
+                "    let t = rich.table.Table.grid()",
+                '    t.add_column("",width: .Some(3),resolved_style: .Some(rich.style.Style.new(link: "url")))',
+            ]
+        )
+        if case == "empty cells":
+            linked_table.add_row(Segments([]))
+            lines.append("    t.add_row([rich.segment.Segments.new([])])")
+            pairs = []
+        else:
+            linked_table.add_row(Segments([Segment("x")]), "y\nz")
+            lines.extend(
+                [
+                    '    let cells: Vec<rich.table.Cell> = [.Segments(rich.segment.Segments.new([rich.segment.Segment.new("x")])),.Raw("y\\nz")]',
+                    "    t.add_row(cells)",
+                ]
+            )
+            pairs = [(0, 1), (1, 4), (0, 4)]
+    parts = list(table_console.render(linked_table))
+    lines.append("    let rows: Vec<Vec<rich.segment.Segment>> = [c.render(t)?]")
+    check_segment_rows("rows", [parts])
+    for a, b in pairs:
+        eq(
+            f"(rows[0][{a}].resolve_style(c).link_id() == rows[0][{b}].resolve_style(c).link_id())",
+            parts[a].style.link_id == parts[b].style.link_id,
+        )
+    end()
 
 group("signed constraints separate direct measurement from available width")
 narrow = Console(width=4)

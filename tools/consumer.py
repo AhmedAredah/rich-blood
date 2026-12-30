@@ -36,8 +36,13 @@ console.print("[bold]Welcome[/] :rocket:")
 console.print(Panel.fit("Hello, Ｗorld! 🌍"))
 heading = Text("Name", "bold")
 heading.align("center", 4, "unused")
-table = Table(heading.plain, "Value")
-table.add_row("answer", "42")
+table = Table(
+    heading.plain,
+    "Value",
+    border_style=Style.parse("blue"),
+    row_styles=[Style.parse("bold"), "italic"],
+)
+table.add_row("answer", "42", style=Style.parse("red"))
 console.print(table)
 mapping = {"a": 1, "b": 2}
 console.print(mapping, end="!")
@@ -382,8 +387,8 @@ pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.align.InvalidAlig
     assert (try heading.align("center",4,"unused")).is_ok()
     let column = rich.table.Column.new("",styled_header: .Some(heading),highlight: .Some(true))
     assert column.highlight && (column.styled_header ?? rich.text.Text {}).plain == "Name"
-    let table = rich.table.Table.new(["Name","Value"])
-    table.add_row(["answer","42"])
+    let table = rich.table.Table.new(["Name","Value"],resolved_border_style: .Some(rich.style.Style.parse("blue")?),resolved_row_styles: [.Some(rich.style.Style.parse("bold")?),.Name("italic")])
+    table.add_row(["answer","42"],resolved_style: .Some(rich.style.Style.parse("red")?))
     console.print(table)?
     let mapping: Map<str,i64> = Map.new()
     mapping.insert("a",1)

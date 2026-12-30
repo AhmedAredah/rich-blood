@@ -2,13 +2,13 @@
 
 This comparison includes inherited Rich callables. It maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. An omitted-default prompt overload requires an optional default in Blood and the same remaining parameter names in order. For positional __call__ arguments, supply .None before an explicit stream. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.
 
-- Different count — 42
+- Different count — 44
 - Field access — 30
 - No function — 4
 - Overload covered by optional default — 5
 - Positional default before stream — 5
-- Same names — 719
-- Same names with labeled options — 52
+- Same names — 718
+- Same names with labeled options — 51
 
 | Callable | Python parameters | Blood parameters | Review |
 |---|---|---|---|
@@ -123,16 +123,17 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.syntax.Syntax.__init__` | `code`, `lexer`, `theme`, `dedent`, `line_numbers`, `start_line`, `line_range`, `highlight_lines`, `code_width`, `tab_size`, `word_wrap`, `background_color`, `indent_guides`, `padding` | `code`, `lexer`, `theme`, `dedent`, `line_numbers`, `start_line`, `line_range`, `highlight_lines`, `code_width`, `tab_size`, `word_wrap`, `background_color`, `indent_guides`, `padding` | Same names with labeled options |
 | `rich.syntax.Syntax.from_path` | `path`, `encoding`, `lexer`, `theme`, `dedent`, `line_numbers`, `line_range`, `start_line`, `highlight_lines`, `code_width`, `tab_size`, `word_wrap`, `background_color`, `indent_guides`, `padding` | `path`, `encoding`, `lexer`, `theme`, `dedent`, `line_numbers`, `line_range`, `start_line`, `highlight_lines`, `code_width`, `tab_size`, `word_wrap`, `background_color`, `indent_guides`, `padding` | Same names with labeled options |
 | `rich.syntax.Syntax.lexer` | — | — | Field access |
-| `rich.table.Column.__init__` | `header`, `footer`, `header_style`, `footer_style`, `style`, `justify`, `vertical`, `overflow`, `width`, `min_width`, `max_width`, `ratio`, `no_wrap`, `highlight`, `_index`, `_cells` | `header`, `footer`, `header_style`, `footer_style`, `style`, `justify`, `vertical`, `overflow`, `width`, `min_width`, `max_width`, `ratio`, `no_wrap`, `highlight`, `_index`, `_cells`, `styled_header`, `styled_footer` | Different count |
+| `rich.table.Column.__init__` | `header`, `footer`, `header_style`, `footer_style`, `style`, `justify`, `vertical`, `overflow`, `width`, `min_width`, `max_width`, `ratio`, `no_wrap`, `highlight`, `_index`, `_cells` | `header`, `footer`, `header_style`, `footer_style`, `style`, `justify`, `vertical`, `overflow`, `width`, `min_width`, `max_width`, `ratio`, `no_wrap`, `highlight`, `_index`, `_cells`, `styled_header`, `styled_footer`, `resolved_style`, `resolved_header_style`, `resolved_footer_style` | Different count |
 | `rich.table.Column.copy` | — | — | No function |
 | `rich.table.Column.cells` | — | — | Field access |
-| `rich.table.Table.__init__` | `headers`, `title`, `caption`, `width`, `min_width`, `box`, `safe_box`, `padding`, `collapse_padding`, `pad_edge`, `expand`, `show_header`, `show_footer`, `show_edge`, `show_lines`, `leading`, `style`, `row_styles`, `header_style`, `footer_style`, `border_style`, `title_style`, `caption_style`, `title_justify`, `caption_justify`, `highlight` | `headers`, `title`, `caption`, `width`, `min_width`, `box`, `safe_box`, `padding`, `collapse_padding`, `pad_edge`, `expand`, `show_header`, `show_footer`, `show_edge`, `show_lines`, `leading`, `style`, `row_styles`, `header_style`, `footer_style`, `border_style`, `title_style`, `caption_style`, `title_justify`, `caption_justify`, `highlight`, `styled_title`, `styled_caption` | Different count |
+| `rich.table.Row.__init__` | `style`, `end_section` | `style`, `end_section`, `resolved_style` | Different count |
+| `rich.table.Table.__init__` | `headers`, `title`, `caption`, `width`, `min_width`, `box`, `safe_box`, `padding`, `collapse_padding`, `pad_edge`, `expand`, `show_header`, `show_footer`, `show_edge`, `show_lines`, `leading`, `style`, `row_styles`, `header_style`, `footer_style`, `border_style`, `title_style`, `caption_style`, `title_justify`, `caption_justify`, `highlight` | `headers`, `title`, `caption`, `width`, `min_width`, `box`, `safe_box`, `padding`, `collapse_padding`, `pad_edge`, `expand`, `show_header`, `show_footer`, `show_edge`, `show_lines`, `leading`, `style`, `row_styles`, `header_style`, `footer_style`, `border_style`, `title_style`, `caption_style`, `title_justify`, `caption_justify`, `highlight`, `styled_title`, `styled_caption`, `resolved_style`, `resolved_header_style`, `resolved_footer_style`, `resolved_border_style`, `resolved_title_style`, `resolved_caption_style`, `resolved_row_styles` | Different count |
 | `rich.table.Table.expand` | — | — | Field access |
 | `rich.table.Table.expand` | `expand` | — | Field access |
 | `rich.table.Table.padding` | — | — | Field access |
 | `rich.table.Table.padding` | `padding` | — | Field access |
-| `rich.table.Table.add_column` | `header`, `footer`, `header_style`, `highlight`, `footer_style`, `style`, `justify`, `vertical`, `overflow`, `width`, `min_width`, `max_width`, `ratio`, `no_wrap` | `header`, `footer`, `header_style`, `highlight`, `footer_style`, `style`, `justify`, `vertical`, `overflow`, `width`, `min_width`, `max_width`, `ratio`, `no_wrap`, `styled_header`, `styled_footer` | Different count |
-| `rich.table.Table.add_row` | `renderables`, `style`, `end_section` | `renderables`, `style`, `end_section` | Same names with labeled options |
+| `rich.table.Table.add_column` | `header`, `footer`, `header_style`, `highlight`, `footer_style`, `style`, `justify`, `vertical`, `overflow`, `width`, `min_width`, `max_width`, `ratio`, `no_wrap` | `header`, `footer`, `header_style`, `highlight`, `footer_style`, `style`, `justify`, `vertical`, `overflow`, `width`, `min_width`, `max_width`, `ratio`, `no_wrap`, `styled_header`, `styled_footer`, `resolved_style`, `resolved_header_style`, `resolved_footer_style` | Different count |
+| `rich.table.Table.add_row` | `renderables`, `style`, `end_section` | `renderables`, `style`, `end_section`, `resolved_style` | Different count |
 | `rich.text.Text.__init__` | `text`, `style`, `justify`, `overflow`, `no_wrap`, `end`, `tab_size`, `spans` | `text`, `style`, `justify`, `overflow`, `no_wrap`, `end`, `tab_size`, `spans`, `resolved_style` | Different count |
 | `rich.text.Text.from_markup` | `text`, `style`, `emoji`, `emoji_variant`, `justify`, `overflow`, `end` | `text`, `style`, `emoji`, `emoji_variant`, `justify`, `overflow`, `end`, `resolved_style` | Different count |
 | `rich.text.Text.from_ansi` | `text`, `style`, `justify`, `overflow`, `no_wrap`, `end`, `tab_size` | `text`, `style`, `justify`, `overflow`, `no_wrap`, `end`, `tab_size`, `resolved_style` | Different count |

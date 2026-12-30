@@ -98,9 +98,29 @@ EXTRA = {
     },
     "rich.repr.auto": {"name", "object", "angular"},
     "rich.repr.rich_repr": {"name", "args", "angular"},
-    "rich.table.Table.__init__": {"styled_title", "styled_caption"},
-    "rich.table.Column.__init__": {"styled_header", "styled_footer"},
-    "rich.table.Table.add_column": {"styled_header", "styled_footer"},
+    "rich.table.Table.__init__": {
+        "styled_title",
+        "styled_caption",
+        "resolved_style",
+        "resolved_row_styles",
+        "resolved_header_style",
+        "resolved_footer_style",
+        "resolved_border_style",
+        "resolved_title_style",
+        "resolved_caption_style",
+    },
+    "rich.table.Row.__init__": {"resolved_style"},
+    "rich.table.Table.add_row": {"resolved_style"},
+    **{
+        name: {
+            "styled_header",
+            "styled_footer",
+            "resolved_style",
+            "resolved_header_style",
+            "resolved_footer_style",
+        }
+        for name in ("rich.table.Column.__init__", "rich.table.Table.add_column")
+    },
     **{
         f"rich.prompt.{kind}.{method}": {"default"}
         for kind in ("PromptBase", "Prompt", "Confirm", "IntPrompt", "FloatPrompt")

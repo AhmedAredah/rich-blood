@@ -253,11 +253,17 @@ pub struct Column {
     pub highlight: bool = false
     pub cells: Vec<str> = []
     pub renderables: Map<u64,Cell> = Map.new()
+    pub resolved_style: Option<rich.style.Style> = .None
+    pub resolved_header_style: Option<rich.style.Style> = .None
+    pub resolved_footer_style: Option<rich.style.Style> = .None
 }
 
 /// Rich copies column settings without copying the rows they describe.
 pub fn Column.duplicate(column: Column) -> Column {
     Column {
+        resolved_style: column.resolved_style.clone(),
+        resolved_header_style: column.resolved_header_style.clone(),
+        resolved_footer_style: column.resolved_footer_style.clone(),
         _index: column._index, header: column.header.clone(), styled_header: column.styled_header.clone(), footer: column.footer.clone(),
         styled_footer: column.styled_footer.clone(),
         header_style: column.header_style.clone(), footer_style: column.footer_style.clone(),
@@ -267,8 +273,20 @@ pub fn Column.duplicate(column: Column) -> Column {
     }
 }
 pub fn Column.flexible(column: Column) -> bool { column.ratio.is_some() }
-pub struct Row { pub style: str = "", pub end_section: bool = false }
-pub fn Row.new(style: str = "", end_section: bool = false) -> Row { Row { style: style.clone(), end_section } }
+priv const OMITTED_STYLE: str = "\x00"
+pub struct RowOptions {
+    pub style: str = OMITTED_STYLE
+    pub end_section: bool = false
+    pub resolved_style: Option<rich.style.Style> = .None
+}
+pub struct Row {
+    pub style: Option<str> = .None
+    pub end_section: bool = false
+    pub resolved_style: Option<rich.style.Style> = .None
+}
+pub fn Row.new(style: str = OMITTED_STYLE, end_section: bool = false, resolved_style: Option<rich.style.Style> = .None) -> Row {
+    Row { style: if style == OMITTED_STYLE { .None } else { .Some(style.clone()) }, end_section, resolved_style: resolved_style.clone() }
+}
 
 pub struct Table {
     pub columns: Vec<Column> = []
@@ -300,6 +318,13 @@ pub struct Table {
     pub title_justify: str = "center"
     pub caption_justify: str = "center"
     pub highlight: bool = false
+    pub resolved_style: Option<rich.style.Style> = .None
+    pub resolved_header_style: Option<rich.style.Style> = .None
+    pub resolved_footer_style: Option<rich.style.Style> = .None
+    pub resolved_border_style: Option<rich.style.Style> = .None
+    pub resolved_title_style: Option<rich.style.Style> = .None
+    pub resolved_caption_style: Option<rich.style.Style> = .None
+    pub resolved_row_styles: Vec<rich.console.StyleFallback> = []
 }
 
 pub struct TableOptions {
@@ -330,9 +355,23 @@ pub struct TableOptions {
     pub highlight: bool = false
     pub styled_title: Option<rich.text.Text> = .None
     pub styled_caption: Option<rich.text.Text> = .None
+    pub resolved_style: Option<rich.style.Style> = .None
+    pub resolved_header_style: Option<rich.style.Style> = .None
+    pub resolved_footer_style: Option<rich.style.Style> = .None
+    pub resolved_border_style: Option<rich.style.Style> = .None
+    pub resolved_title_style: Option<rich.style.Style> = .None
+    pub resolved_caption_style: Option<rich.style.Style> = .None
+    pub resolved_row_styles: Vec<rich.console.StyleFallback> = []
 }
 pub fn Table.new(headers: Vec<str> = [], settings: TableOptions = TableOptions {}) -> Table {
     let table = Table {
+        resolved_style: settings.resolved_style.clone(),
+        resolved_header_style: settings.resolved_header_style.clone(),
+        resolved_footer_style: settings.resolved_footer_style.clone(),
+        resolved_border_style: settings.resolved_border_style.clone(),
+        resolved_title_style: settings.resolved_title_style.clone(),
+        resolved_caption_style: settings.resolved_caption_style.clone(),
+        resolved_row_styles: settings.resolved_row_styles.clone(),
         title: settings.title.clone(),
         caption: settings.caption.clone(),
         styled_title: settings.styled_title.clone(), styled_caption: settings.styled_caption.clone(),
@@ -396,6 +435,9 @@ pub struct AddColumnOptions {
     pub no_wrap: bool = false
     pub styled_header: Option<rich.text.Text> = .None
     pub styled_footer: Option<rich.text.Text> = .None
+    pub resolved_style: Option<rich.style.Style> = .None
+    pub resolved_header_style: Option<rich.style.Style> = .None
+    pub resolved_footer_style: Option<rich.style.Style> = .None
 }
 pub fn Table.add_column(mut t: Table, header: str = "", config: AddColumnOptions = AddColumnOptions {}) {
     let column = column_from_options(header,config)
@@ -422,9 +464,15 @@ pub struct ColumnOptions {
     pub _cells: Vec<str> = []
     pub styled_header: Option<rich.text.Text> = .None
     pub styled_footer: Option<rich.text.Text> = .None
+    pub resolved_style: Option<rich.style.Style> = .None
+    pub resolved_header_style: Option<rich.style.Style> = .None
+    pub resolved_footer_style: Option<rich.style.Style> = .None
 }
 pub fn Column.new(header: str = "", config: ColumnOptions = ColumnOptions {}) -> Column {
     Column {
+        resolved_style: config.resolved_style.clone(),
+        resolved_header_style: config.resolved_header_style.clone(),
+        resolved_footer_style: config.resolved_footer_style.clone(),
         header: header.clone(), footer: config.footer.clone(),
         header_style: config.header_style.clone(), footer_style: config.footer_style.clone(),
         style: config.style.clone(), justify: config.justify.clone(), vertical: config.vertical.clone(),
@@ -436,6 +484,9 @@ pub fn Column.new(header: str = "", config: ColumnOptions = ColumnOptions {}) ->
 }
 priv fn column_from_options(header: str, config: AddColumnOptions) -> Column {
     Column {
+        resolved_style: config.resolved_style.clone(),
+        resolved_header_style: config.resolved_header_style.clone(),
+        resolved_footer_style: config.resolved_footer_style.clone(),
         header: header.clone(), styled_header: config.styled_header.clone(),
         footer: config.footer.clone(), styled_footer: config.styled_footer.clone(),
         header_style: config.header_style.clone(),
@@ -466,35 +517,44 @@ pub fn Column._append_cell(mut column: Column, move item: Cell) {
     }
 }
 
-pub fn Table.add_row<T: CellContent>(mut t: Table, renderables: [T], options: Row = Row {}) {
+pub fn Table.add_row<T: CellContent>(mut t: Table, renderables: [T], options: RowOptions = RowOptions {}) {
     while t.columns.len() < renderables.len() { t.add_column("") }
     for i in 0..t.columns.len() {
         let item: Cell = if i < renderables.len() { renderables[i].as_cell() } else { .Raw("") }
         t.columns[i]._append_cell(move item)
     }
-    t.rows.push(options.clone())
+    t.rows.push(Row.new(options.style,options.end_section,options.resolved_style))
 }
 pub fn Table.add_section(mut t: Table) {
     let n = t.rows.len()
     if n > 0 { t.rows[n - 1].end_section = true }
 }
 pub fn Table.row_count(t: Table) -> u64 { t.rows.len() }
-priv fn row_style(t: Table, console: rich.console.Console, position: u64, index: i64) -> rich.style.Style fails { rich.errors.MissingStyle } {
-    let style = rich.style.Style.null()
-    if !t.row_styles.is_empty() {
-        let count = t.row_styles.len().to_i64()
-        let offset = ((index % count) + count) % count
-        style = console.get_style(t.row_styles[offset.to_u64()])?
-    }
-    let row = t.rows[position]
-    if !row.style.is_empty() { rich.style._overlay(mut style,console.get_style(row.style)?) }
-    style
+priv fn alternating_style(t: Table, console: rich.console.Console, index: i64) -> rich.style.Style fails { rich.errors.MissingStyle } {
+    let named = t.resolved_row_styles.is_empty()
+    let count = if named { t.row_styles.len().to_i64() } else { t.resolved_row_styles.len().to_i64() }
+    if count == 0 { return rich.style.Style.null() }
+    let offset = (((index % count) + count) % count).to_u64()
+    let layer = if named { console.get_style(t.row_styles[offset])? }
+        else { match t.resolved_row_styles[offset] {
+            .Some(style) => style.clone()
+            .Name(name) => console.get_style(name)?
+            .None => rich.style.Style.null()
+        } }
+    rich.style.Style.null().__add__(layer)
+}
+
+priv fn row_style(row: Row, console: rich.console.Console, base: rich.style.Style) -> rich.style.Style fails { rich.errors.MissingStyle } {
+    if row.resolved_style is .Some(style) { return base.__add__(style) }
+    if row.style is .Some(name) { return base.__add__(console.get_style(name)?) }
+    base.clone()
 }
 
 pub fn Table.get_row_style(t: Table, console: rich.console.Console, index: i64) -> rich.style.Style fails { rich.errors.MissingStyle, NotFound } {
+    let base = alternating_style(t,console,index)?
     let position = if index < 0 { t.rows.len().to_i64() + index } else { index }
     if position < 0 || position.to_u64() >= t.rows.len() { fail NotFound {} }
-    row_style(t,console,position.to_u64(),index)?
+    row_style(t.rows[position.to_u64()],console,base)?
 }
 
 priv fn margins(t: Table, index: u64, p: (i64,i64,i64,i64)) -> (i64,i64) {
@@ -519,17 +579,32 @@ priv fn sizing_padding(t: Table, index: u64) -> i64 fails { rich.errors.NotRende
 
 // Automatic widths look up cell styles while measuring. Fixed widths defer
 // the same lookups until the table body is requested, after the title.
-priv fn column_style(t: Table, col: Column, console: rich.console.Console) -> rich.style.Style fails { rich.errors.MissingStyle } {
-    if t.show_header {
-        let _ = console.get_style(t.header_style)?
-        let _ = console.get_style(col.header_style)?
+priv struct ColumnStyles {
+    header: rich.style.Style
+    body: rich.style.Style
+    footer: rich.style.Style
+}
+
+// Rich resolves falsy table and body styles through the empty theme key.
+priv fn table_style(console: rich.console.Console, name: str, resolved: Option<rich.style.Style>) -> rich.style.Style fails { rich.errors.MissingStyle } {
+    if resolved is .Some(style) {
+        if style.__bool__() { return style.clone() }
+        return console.get_style("")?
     }
-    let style = console.get_style(col.style)?
-    if t.show_footer {
-        let _ = console.get_style(t.footer_style)?
-        let _ = console.get_style(col.footer_style)?
-    }
-    style
+    console.get_style(name)?
+}
+
+priv fn column_style(t: Table, col: Column, console: rich.console.Console) -> ColumnStyles fails { rich.errors.MissingStyle } {
+    let header = if t.show_header {
+        let base = table_style(console,t.header_style,t.resolved_header_style)?
+        base.__add__(col.resolved_header_style.clone() ?? console.get_style(col.header_style)?)
+    } else { rich.style.Style.null() }
+    let body = table_style(console,col.style,col.resolved_style)?
+    let footer = if t.show_footer {
+        let base = table_style(console,t.footer_style,t.resolved_footer_style)?
+        base.__add__(col.resolved_footer_style.clone() ?? console.get_style(col.footer_style)?)
+    } else { rich.style.Style.null() }
+    ColumnStyles { header, body, footer }
 }
 
 priv fn measure_column(t: Table, console: rich.console.Console, index: u64, limit: u64) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
@@ -659,25 +734,21 @@ priv fn cell_lines<T: rich.console.ConsoleRenderable>(console: rich.console.Cons
     let segments = if pad.0 != 0 || pad.1 != 0 || pad.2 != 0 || pad.3 != 0 {
         rich.padding._padded_segments(console,item,options,options.max_width.to_i64(),pad,console.get_style("none")?,mut frames)?
     } else { rich.console._nested_segments(console,item,options,mut frames)? }
-    let lines = rich.console._padded_lines(console,move segments,options,.None)
-    if style.__bool__() {
-        for line in mut lines { rich.segment._apply_resolved(console,mut line,style,rich.style.Style.null()) }
-    }
-    lines
+    rich.console._padded_lines(console,move segments,options,.Some(style.clone()))
 }
 
-priv fn emit_row(t: Table, border: Option<rich.box.Box>, border_style: rich.style.Style, console: rich.console.Console, options: rich.console.ConsoleOptions, widths: Vec<u64>, column_styles: Vec<rich.style.Style>, row: u64, level: str, mut result: Vec<rich.segment.Segment>, mut remaining: u64, mut frames: rich.console.LayoutFrames) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+priv fn emit_row(t: Table, border: Option<rich.box.Box>, border_style: rich.style.Style, console: rich.console.Console, options: rich.console.ConsoleOptions, widths: Vec<u64>, column_styles: Vec<ColumnStyles>, row: u64, level: str, mut result: Vec<rich.segment.Segment>, mut remaining: u64, mut frames: rich.console.LayoutFrames) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let first = level == "head" || (!t.show_header && (level == "row" && row == 0 || t.rows.is_empty()))
     let last = level == "foot" || (!t.show_footer && (level == "row" && row + 1 == t.rows.len() || t.rows.is_empty()))
-    let layer = if level == "row" { row_style(t,console,row,row.to_i64())? } else { rich.style.Style.null() }
+    let layer = if level == "row" { row_style(t.rows[row],console,alternating_style(t,console,row.to_i64())?)? } else { rich.style.Style.null() }
     let parts: Vec<str> = if border is .Some(b) { b.parts(if first { 1 } else if last { 6 } else { 3 }) } else { Vec.filled(4,"") }
-    let divider = if parts[2].trim().is_empty() && layer.bgcolor.is_some() {
+    let divider = if border.is_some() && parts[2].trim().is_empty() {
         layer.background_style().__add__(border_style)
     } else { border_style.clone() }
     let columns: Vec<Vec<Vec<rich.segment.Segment>>> = []
     let styles: Vec<rich.style.Style> = []
     let verticals: Vec<str> = []
-    let height: u64 = 1
+    let height: u64 = 0
     let p = rich.padding._render_dimensions(t.padding)?
     let top = if !t.pad_edge && first { 0 } else { p.0 }
     let bottom = if !t.pad_edge && last { 0 } else if t.collapse_padding && !last { std.num.max(0,p.0.saturating_sub(p.2)) } else { p.2 }
@@ -690,9 +761,11 @@ priv fn emit_row(t: Table, border: Option<rich.box.Box>, border_style: rich.styl
         child.overflow = col.overflow.clone()
         child.no_wrap = .Some(col.no_wrap)
         child.highlight = .Some(col.highlight)
-        let style = if level == "head" { console.get_style(t.header_style)?.__add__(console.get_style(col.header_style)?) }
-            else if level == "foot" { console.get_style(t.footer_style)?.__add__(console.get_style(col.footer_style)?) }
-            else { column_styles[i].__add__(layer) }
+        let style = match level {
+            "head" => column_styles[i].header.__add__(layer)
+            "foot" => column_styles[i].footer.__add__(layer)
+            _ => column_styles[i].body.__add__(layer)
+        }
         let vertical = match level { "head" => "bottom", "foot" => "top", _ => col.vertical.clone() }
         let lines = if level == "head" {
             if col.styled_header is .Some(text) { cell_lines(console,text,child,pad,style,mut frames)? }
@@ -713,7 +786,13 @@ priv fn emit_row(t: Table, border: Option<rich.box.Box>, border_style: rich.styl
     if level == "foot" && border is .Some(b) {
         emit_border(mut result,mut remaining,b.get_row(widths,"foot",t.show_edge) ?? "",border_style)
     }
-    let visible = std.num.min(height,remaining)
+    // Rich adds an unstyled line when every cell rendered zero lines.
+    let visible = std.num.min(std.num.max(1,height),remaining)
+    for i in 0..columns.len() {
+        if columns[i].len() < height && !styles[i].link.is_empty() {
+            styles[i] = styles[i].duplicate()
+        }
+    }
     remaining -= visible
     for y in 0..visible {
         if border.is_some() && t.show_edge { result.push(rich.segment.Segment.new(parts[0],.Some(border_style.clone()))) }
@@ -725,7 +804,8 @@ priv fn emit_row(t: Table, border: Option<rich.box.Box>, border_style: rich.styl
                 let line = std.mem.replace(mut columns[i][y-offset],[])
                 for part in move line { result.push(move part) }
             } else {
-                result.push(rich.segment.Segment.new(std.text.repeat(" ",widths[i]),.Some(styles[i].clone())))
+                let filler: Option<rich.style.Style> = if height == 0 { .None } else { .Some(styles[i].clone()) }
+                result.push(rich.segment.Segment.new(std.text.repeat(" ",widths[i]),filler))
             }
         }
         if border.is_some() && t.show_edge { result.push(rich.segment.Segment.new(parts[3],.Some(border_style.clone()))) }
@@ -743,9 +823,9 @@ priv fn has_label(text: str, styled: Option<rich.text.Text>) -> bool {
     if styled is .Some(value) { !value.plain.is_empty() } else { !text.is_empty() }
 }
 
-priv fn emit_label(mut result: Vec<rich.segment.Segment>, console: rich.console.Console, options: rich.console.ConsoleOptions, text: str, styled: Option<rich.text.Text>, justify: str, style: str) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+priv fn emit_label(mut result: Vec<rich.segment.Segment>, console: rich.console.Console, options: rich.console.ConsoleOptions, text: str, styled: Option<rich.text.Text>, justify: str, style: str, resolved: Option<rich.style.Style> = .None) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if !has_label(text,styled) { return }
-    let title = styled.clone() ?? console.render_str(text,style: style.clone(),highlight: .Some(false))?
+    let title = styled.clone() ?? console.render_str(text,style: style.clone(),highlight: .Some(false),resolved_style: resolved.clone())?
     let child = options.clone()
     child.justify = justify.clone()
     let parts = console.render(title,.Some(move child))?
@@ -804,14 +884,14 @@ impl rich.console.ConsoleRenderable for Table {
         child._row_limit = .None
         let remaining = options._row_limit ?? std.u64.MAX
         let result: Vec<rich.segment.Segment> = []
-        emit_label(mut result,console,child,value.title,value.styled_title,value.title_justify,value.title_style)?
+        emit_label(mut result,console,child,value.title,value.styled_title,value.title_justify,value.title_style,value.resolved_title_style)?
         if options._row_limit.is_some() {
             remaining = rich.console._remaining_rows(result,remaining)
             if remaining == 0 { return result }
         }
-        let style = console.get_style(value.style)?
-        if !value.border_style.is_empty() { rich.style._overlay(mut style,console.get_style(value.border_style)?) }
-        let column_styles: Vec<rich.style.Style> = []
+        let base = table_style(console,value.style,value.resolved_style)?
+        let style = base.__add__(table_style(console,value.border_style,value.resolved_border_style)?)
+        let column_styles: Vec<ColumnStyles> = []
         for col in value.columns { column_styles.push(column_style(value,col,console)?) }
         if border is .Some(b) && value.show_edge {
             emit_border(mut result,mut remaining,b.get_top(widths),style)
@@ -847,7 +927,7 @@ impl rich.console.ConsoleRenderable for Table {
             emit_border(mut result,mut remaining,b.get_bottom(widths),style)
             if remaining == 0 { return result }
         }
-        emit_label(mut result,console,child,value.caption,value.styled_caption,value.caption_justify,value.caption_style)?
+        emit_label(mut result,console,child,value.caption,value.styled_caption,value.caption_justify,value.caption_style,value.resolved_caption_style)?
         result
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {

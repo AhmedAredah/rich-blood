@@ -4070,6 +4070,165 @@ test "reference span precedence and theme names that are also colors" {
     }
 }
 
+test "reference table styles combine named and resolved layers across all sections" {
+    let aliases: Map<str,str> = Map.new()
+    aliases.insert("red","blue")
+    let c = rich.console.Console.new(width: 8,theme: .Some(rich.theme.Theme.new(aliases)?))
+    let fields: Map<str,str> = Map.new()
+    fields.insert("k","r")
+    let linked = rich.style.Style.new(link: "url",meta: .Some(fields))
+    let red = rich.style.Style.parse("red")?
+    let t = rich.table.Table.new([],title: "T",caption: "C",box: .None,padding: [0],show_footer: true,resolved_title_style: .Some(red.clone()),resolved_caption_style: .Some(red.clone()),resolved_header_style: .Some(rich.style.Style.parse("bold red")?),resolved_footer_style: .Some(rich.style.Style.parse("italic green")?),resolved_row_styles: [.Some(linked.clone()),.Name("red")])
+    t.add_column("H",footer: "F",width: .Some(3),resolved_style: .Some(rich.style.Style.parse("underline magenta")?),header_style: "red",resolved_footer_style: .Some(red.clone()))
+    t.add_row(["A"],resolved_style: .Some(red.clone()))
+    t.add_row(["B"])
+    let rows: Vec<Vec<rich.segment.Segment>> = [c.render(t)?]
+    let first = t.get_row_style(c,0)?
+    let second = t.get_row_style(c,0)?
+    assert rows.len() == 1
+    assert rows[0].len() == 12
+    assert rich.repr.auto("Segment",rows[0][0]) == "Segment(' T ', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",rows[0][1]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",rows[0][2]) == "Segment('H  ', Style(color=Color('blue', ColorType.STANDARD, number=4), bold=True))"
+    assert rich.repr.auto("Segment",rows[0][3]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",rows[0][4]) == "Segment('A  ', Style(color=Color('red', ColorType.STANDARD, number=1), underline=True, link='url', meta={'k': 'r'}))"
+    assert (rows[0][4].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",rows[0][5]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",rows[0][6]) == "Segment('B  ', Style(color=Color('blue', ColorType.STANDARD, number=4), underline=True))"
+    assert rich.repr.auto("Segment",rows[0][7]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",rows[0][8]) == "Segment('F  ', Style(color=Color('red', ColorType.STANDARD, number=1), italic=True))"
+    assert rich.repr.auto("Segment",rows[0][9]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",rows[0][10]) == "Segment(' C ', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",rows[0][11]) == "Segment('\\n')"
+    assert first.__str__() == "red link url"
+    assert (first.meta.lookup("k") ?? "") == "r"
+    assert (first.link_id() == linked.link_id()) == false
+    assert (first.link_id() == second.link_id()) == false
+    assert t.get_row_style(c,-1)?.__str__() == "blue"
+}
+
+test "reference table border and copied column keep resolved styles" {
+    let aliases: Map<str,str> = Map.new()
+    aliases.insert("red","blue")
+    let c = rich.console.Console.new(width: 8,theme: .Some(rich.theme.Theme.new(aliases)?))
+    let red = rich.style.Style.parse("red")?
+    let col = rich.table.Column.new("H",width: .Some(2),resolved_header_style: .Some(rich.style.Style.parse("italic")?),resolved_style: .Some(red.clone()))
+    let t = rich.table.Table.from_columns([col.duplicate()],box: .Some(rich.box.SQUARE()),padding: [0],resolved_style: .Some(rich.style.Style.parse("bold")?),resolved_border_style: .Some(red.clone()),resolved_header_style: .Some(rich.style.Style.null()))
+    t.add_row(["A"])
+    let rows: Vec<Vec<rich.segment.Segment>> = [c.render(t)?]
+    assert rows.len() == 1
+    assert rows[0].len() == 14
+    assert rich.repr.auto("Segment",rows[0][0]) == "Segment('┌──┐', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True))"
+    assert rich.repr.auto("Segment",rows[0][1]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",rows[0][2]) == "Segment('│', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True))"
+    assert rich.repr.auto("Segment",rows[0][3]) == "Segment('H ', Style(italic=True))"
+    assert rich.repr.auto("Segment",rows[0][4]) == "Segment('│', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True))"
+    assert rich.repr.auto("Segment",rows[0][5]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",rows[0][6]) == "Segment('├──┤', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True))"
+    assert rich.repr.auto("Segment",rows[0][7]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",rows[0][8]) == "Segment('│', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True))"
+    assert rich.repr.auto("Segment",rows[0][9]) == "Segment('A ', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",rows[0][10]) == "Segment('│', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True))"
+    assert rich.repr.auto("Segment",rows[0][11]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",rows[0][12]) == "Segment('└──┘', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True))"
+    assert rich.repr.auto("Segment",rows[0][13]) == "Segment('\\n')"
+}
+
+test "reference table cells retain multiline link identity and row lookup order" {
+    let c = rich.console.Console.new(width: 8)
+    let t = rich.table.Table.grid()
+    t.add_column("",width: .Some(3),resolved_style: .Some(rich.style.Style.new(link: "url")))
+    t.add_row([rich.text.Text.new("a\nb")])
+    let parts = c.render(t)?
+    let empty = rich.table.Table.new([],row_styles: ["bad.style"])
+    let error = try { let _ = empty.get_row_style(c,8)?; "ok" } catch { rich.errors.MissingStyle { .. } => "style", NotFound { .. } => "index" }
+    assert parts.len() == 4
+    assert (parts[0].resolve_style(c).link_id() == parts[2].resolve_style(c).link_id()) == true
+    assert error == "style"
+}
+
+test "reference table styles distinguish omitted rows and the empty theme key" {
+    let aliases: Map<str,str> = Map.new()
+    aliases.insert("","red")
+    let c = rich.console.Console.new(width: 8,theme: .Some(rich.theme.Theme.new(aliases)?))
+    let grid = rich.table.Table.grid()
+    grid.add_row(["x"])
+    grid.add_row(["y"],style: "")
+    assert grid.get_row_style(c,0)?.__str__() == "none"
+    assert grid.get_row_style(c,1)?.__str__() == "red"
+    let t = rich.table.Table.new([],box: .Some(rich.box.SQUARE()),show_header: false,padding: [0],resolved_style: .Some(rich.style.Style.null()),resolved_border_style: .Some(rich.style.Style.null()))
+    t.add_column("",resolved_style: .Some(rich.style.Style.null()))
+    t.add_row(["x"])
+    let rows: Vec<Vec<rich.segment.Segment>> = [c.render(t)?]
+    assert rows.len() == 1
+    assert rows[0].len() == 8
+    assert rich.repr.auto("Segment",rows[0][0]) == "Segment('┌─┐', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",rows[0][1]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",rows[0][2]) == "Segment('│', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",rows[0][3]) == "Segment('x', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",rows[0][4]) == "Segment('│', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",rows[0][5]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",rows[0][6]) == "Segment('└─┘', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",rows[0][7]) == "Segment('\\n')"
+}
+
+test "reference table link identity for empty cells" {
+    let c = rich.console.Console.new(width: 8)
+    let t = rich.table.Table.grid()
+    t.add_column("",width: .Some(3),resolved_style: .Some(rich.style.Style.new(link: "url")))
+    t.add_row([rich.segment.Segments.new([])])
+    let rows: Vec<Vec<rich.segment.Segment>> = [c.render(t)?]
+    assert rows.len() == 1
+    assert rows[0].len() == 2
+    assert rich.repr.auto("Segment",rows[0][0]) == "Segment('   ')"
+    assert rich.repr.auto("Segment",rows[0][1]) == "Segment('\\n')"
+}
+
+test "reference table link identity for vertical padding" {
+    let c = rich.console.Console.new(width: 8)
+    let t = rich.table.Table.grid()
+    t.add_column("",width: .Some(3),resolved_style: .Some(rich.style.Style.new(link: "url")))
+    let cells: Vec<rich.table.Cell> = [.Segments(rich.segment.Segments.new([rich.segment.Segment.new("x")])),.Raw("y\nz")]
+    t.add_row(cells)
+    let rows: Vec<Vec<rich.segment.Segment>> = [c.render(t)?]
+    assert rows.len() == 1
+    assert rows[0].len() == 7
+    assert rich.repr.auto("Segment",rows[0][0]) == "Segment('x', Style(link='url'))"
+    assert rich.repr.auto("Segment",rows[0][1]) == "Segment('  ', Style(link='url'))"
+    assert rich.repr.auto("Segment",rows[0][2]) == "Segment('y')"
+    assert rich.repr.auto("Segment",rows[0][3]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",rows[0][4]) == "Segment('   ', Style(link='url'))"
+    assert rich.repr.auto("Segment",rows[0][5]) == "Segment('z')"
+    assert rich.repr.auto("Segment",rows[0][6]) == "Segment('\\n')"
+    assert (rows[0][0].resolve_style(c).link_id() == rows[0][1].resolve_style(c).link_id()) == false
+    assert (rows[0][1].resolve_style(c).link_id() == rows[0][4].resolve_style(c).link_id()) == false
+    assert (rows[0][0].resolve_style(c).link_id() == rows[0][4].resolve_style(c).link_id()) == false
+}
+
+test "reference table link identity for whitespace dividers" {
+    let c = rich.console.Console.new(width: 8)
+    let t = rich.table.Table.new([],box: .Some(rich.box.SIMPLE()),show_header: false,padding: [0],resolved_border_style: .Some(rich.style.Style.new(link: "url")))
+    t.add_row(["x","y","z"])
+    let rows: Vec<Vec<rich.segment.Segment>> = [c.render(t)?]
+    assert rows.len() == 1
+    assert rows[0].len() == 12
+    assert rich.repr.auto("Segment",rows[0][0]) == "Segment('       ', Style(link='url'))"
+    assert rich.repr.auto("Segment",rows[0][1]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",rows[0][2]) == "Segment(' ', Style(link='url'))"
+    assert rich.repr.auto("Segment",rows[0][3]) == "Segment('x')"
+    assert rich.repr.auto("Segment",rows[0][4]) == "Segment(' ', Style(link='url'))"
+    assert rich.repr.auto("Segment",rows[0][5]) == "Segment('y')"
+    assert rich.repr.auto("Segment",rows[0][6]) == "Segment(' ', Style(link='url'))"
+    assert rich.repr.auto("Segment",rows[0][7]) == "Segment('z')"
+    assert rich.repr.auto("Segment",rows[0][8]) == "Segment(' ', Style(link='url'))"
+    assert rich.repr.auto("Segment",rows[0][9]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",rows[0][10]) == "Segment('       ', Style(link='url'))"
+    assert rich.repr.auto("Segment",rows[0][11]) == "Segment('\\n')"
+    assert (rows[0][2].resolve_style(c).link_id() == rows[0][4].resolve_style(c).link_id()) == false
+    assert (rows[0][4].resolve_style(c).link_id() == rows[0][6].resolve_style(c).link_id()) == true
+    assert (rows[0][2].resolve_style(c).link_id() == rows[0][8].resolve_style(c).link_id()) == true
+}
+
 test "reference signed constraints separate direct measurement from available width" {
     let c = rich.console.Console.new(width: 4)
     let item0 = rich.constrain.Constrain.new("abcdef",.Some(-3))

@@ -296,7 +296,7 @@ test "dataclass constructors expose Rich field order and defaults" {
     let copy = column.duplicate()
     assert copy.cells.is_empty() && copy._index == 3
     let row = rich.table.Row.new()
-    assert row.style.is_empty() && !row.end_section
+    assert row.style.is_none() && !row.end_section
     let frame = rich.traceback.Frame.new("file.py",14,"run")
     let stack = rich.traceback.Stack.new("ValueError","bad",.None,false,[frame])
     let trace = rich.traceback.Trace.new([stack])
