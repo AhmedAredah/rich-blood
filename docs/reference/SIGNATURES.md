@@ -2,12 +2,12 @@
 
 This comparison includes inherited Rich callables. It maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. An omitted-default prompt overload requires an optional default in Blood and the same remaining parameter names in order. For positional __call__ arguments, supply .None before an explicit stream. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.
 
-- Different count — 44
+- Different count — 45
 - Field access — 30
 - No function — 4
 - Overload covered by optional default — 5
 - Positional default before stream — 5
-- Same names — 718
+- Same names — 717
 - Same names with labeled options — 51
 
 | Callable | Python parameters | Blood parameters | Review |
@@ -21,6 +21,7 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.align.Align.center` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | `renderable`, `style`, `vertical`, `pad`, `width`, `height`, `resolved_style` | Different count |
 | `rich.align.Align.right` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | `renderable`, `style`, `vertical`, `pad`, `width`, `height`, `resolved_style` | Different count |
 | `rich.align.VerticalCenter.__init__` | `renderable`, `style` | `renderable`, `style`, `resolved_style` | Different count |
+| `rich.bar.Bar.__init__` | `size`, `begin`, `end`, `width`, `color`, `bgcolor` | `size`, `begin`, `end`, `width`, `color`, `bgcolor`, `resolved_color`, `resolved_bgcolor` | Different count |
 | `rich.columns.Columns.__init__` | `renderables`, `padding`, `width`, `expand`, `equal`, `column_first`, `right_to_left`, `align`, `title` | `renderables`, `padding`, `width`, `expand`, `equal`, `column_first`, `right_to_left`, `align`, `title`, `styled_title` | Different count |
 | `rich.console.ConsoleOptions.copy` | — | — | No function |
 | `rich.console.ConsoleOptions.update` | `width`, `min_width`, `max_width`, `justify`, `overflow`, `no_wrap`, `highlight`, `markup`, `height` | `width`, `min_width`, `max_width`, `justify`, `overflow`, `no_wrap`, `highlight`, `markup`, `height` | Same names with labeled options |

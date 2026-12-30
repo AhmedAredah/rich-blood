@@ -22,6 +22,7 @@ pub enum Cell {
     Columns(std.Box<rich.columns.Columns>),
     Layout(std.Box<rich.layout.Layout>),
     Rule(rich.rule.Rule),
+    BlockBar(rich.bar.Bar),
     Bar(rich.progress_bar.ProgressBar),
     Emoji(rich.emoji.Emoji),
     Json(rich.json.JSON),
@@ -109,6 +110,7 @@ impl CellContent for rich.markdown.Markdown { fn as_cell(value: Self) -> Cell { 
 impl CellContent for rich.layout.Layout { fn as_cell(value: Self) -> Cell { .Layout(std.Box.new(value.clone())) } }
 impl CellContent for rich.tree.Tree { fn as_cell(value: Self) -> Cell { .Tree(value.clone()) } }
 impl CellContent for rich.rule.Rule { fn as_cell(value: Self) -> Cell { .Rule(value.clone()) } }
+impl CellContent for rich.bar.Bar { fn as_cell(value: Self) -> Cell { .BlockBar(value.clone()) } }
 impl CellContent for rich.progress_bar.ProgressBar { fn as_cell(value: Self) -> Cell { .Bar(value.clone()) } }
 impl CellContent for rich.emoji.Emoji { fn as_cell(value: Self) -> Cell { .Emoji(value.clone()) } }
 impl CellContent for rich.json.JSON { fn as_cell(value: Self) -> Cell { .Json(value.clone()) } }
@@ -136,6 +138,7 @@ impl rich.console.ConsoleRenderable for Cell {
             .ResolvedStyled(item) => item.view().__rich_measure__(console,options)?
             .Constrained(item) => item.view().__rich_measure__(console,options)?
             .Rule(item) => item.__rich_measure__(console,options)?
+            .BlockBar(item) => item.__rich_measure__(console,options)?
             .Bar(item) => item.__rich_measure__(console,options)?
             .Emoji(item) => item.__rich_measure__(console,options)?
             .Json(item) => item.__rich_measure__(console,options)?
@@ -191,6 +194,7 @@ impl rich.console.ConsoleRenderable for Cell {
             .ResolvedStyled(item) => item.view()._render_nested(console,options,mut frames)?
             .Constrained(item) => item.view()._render_nested(console,options,mut frames)?
             .Rule(item) => item._render_nested(console,options,mut frames)?
+            .BlockBar(item) => item._render_nested(console,options,mut frames)?
             .Bar(item) => item._render_nested(console,options,mut frames)?
             .Emoji(item) => item._render_nested(console,options,mut frames)?
             .Json(item) => item._render_nested(console,options,mut frames)?
@@ -224,6 +228,7 @@ impl rich.console.ConsoleRenderable for Cell {
             .ResolvedStyled(item) => item.view().__rich_console__(console,options)?
             .Constrained(item) => item.view().__rich_console__(console,options)?
             .Rule(item) => item.__rich_console__(console,options)?
+            .BlockBar(item) => item.__rich_console__(console,options)?
             .Bar(item) => item.__rich_console__(console,options)?
             .Emoji(item) => item.__rich_console__(console,options)?
             .Json(item) => item.__rich_console__(console,options)?

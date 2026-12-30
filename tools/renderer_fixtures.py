@@ -584,7 +584,7 @@ for width in (8, 19):
         f"bar at {width}",
         width,
         [
-            (f"rich.bar.Bar.new(100.0, {a}.0, {b}.0)", Bar(100, a, b))
+            (f"rich.bar.Bar.new(100.0, {a}.0, {b}.0)?", Bar(100, a, b))
             for a, b in ((0, 0), (0, 50), (10, 33), (25, 100), (0, 110))
         ],
     )

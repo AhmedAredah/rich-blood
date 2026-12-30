@@ -4070,6 +4070,140 @@ test "reference span precedence and theme names that are also colors" {
     }
 }
 
+test "reference block bars preserve signed widths and segment boundaries" {
+    let aliases: Map<str,str> = Map.new()
+    aliases.insert("red on blue","green")
+    let c = rich.console.Console.new(width: 4,theme: .Some(rich.theme.Theme.new(aliases)?))
+    let b0 = rich.bar.Bar.new(10.0,0.0,5.0,width: .Some(-1),color: "red",bgcolor: "blue")?
+    let rows0: Vec<Vec<rich.segment.Segment>> = [c.render(b0)?]
+    assert b0.__repr__() == "Bar(10.0, 0.0, 5.0)"
+    assert b0.style.__str__() == "red on blue"
+    assert b0.__rich_measure__(c,c.options())?.minimum == -1
+    assert c.measure(b0)?.minimum == 0
+    assert b0.__rich_measure__(c,c.options())?.maximum == -1
+    assert c.measure(b0)?.maximum == 0
+    assert rows0.len() == 1
+    assert rows0[0].len() == 2
+    assert rich.repr.auto("Segment",rows0[0][0]) == "Segment('▌', Style(color=Color('red', ColorType.STANDARD, number=1), bgcolor=Color('blue', ColorType.STANDARD, number=4)))"
+    assert rich.repr.auto("Segment",rows0[0][1]) == "Segment('\\n')"
+    let b1 = rich.bar.Bar.new(10.0,2.0,6.0,width: .Some(-3),color: "red",bgcolor: "blue")?
+    let rows1: Vec<Vec<rich.segment.Segment>> = [c.render(b1)?]
+    assert b1.__repr__() == "Bar(10.0, 2.0, 6.0)"
+    assert b1.style.__str__() == "red on blue"
+    assert b1.__rich_measure__(c,c.options())?.minimum == -3
+    assert c.measure(b1)?.minimum == 0
+    assert b1.__rich_measure__(c,c.options())?.maximum == -3
+    assert c.measure(b1)?.maximum == 0
+    assert rows1.len() == 1
+    assert rows1[0].len() == 2
+    assert rich.repr.auto("Segment",rows1[0][0]) == "Segment('▐', Style(color=Color('red', ColorType.STANDARD, number=1), bgcolor=Color('blue', ColorType.STANDARD, number=4)))"
+    assert rich.repr.auto("Segment",rows1[0][1]) == "Segment('\\n')"
+    let b2 = rich.bar.Bar.new(10.0,3.0,4.0,width: .Some(1),color: "red",bgcolor: "blue")?
+    let rows2: Vec<Vec<rich.segment.Segment>> = [c.render(b2)?]
+    assert b2.__repr__() == "Bar(10.0, 3.0, 4.0)"
+    assert b2.style.__str__() == "red on blue"
+    assert b2.__rich_measure__(c,c.options())?.minimum == 1
+    assert c.measure(b2)?.minimum == 1
+    assert b2.__rich_measure__(c,c.options())?.maximum == 1
+    assert c.measure(b2)?.maximum == 1
+    assert rows2.len() == 1
+    assert rows2[0].len() == 2
+    assert rich.repr.auto("Segment",rows2[0][0]) == "Segment('█', Style(color=Color('red', ColorType.STANDARD, number=1), bgcolor=Color('blue', ColorType.STANDARD, number=4)))"
+    assert rich.repr.auto("Segment",rows2[0][1]) == "Segment('\\n')"
+    let b3 = rich.bar.Bar.new(10.0,0.0,10.0,width: .Some(0),color: "red",bgcolor: "blue")?
+    let rows3: Vec<Vec<rich.segment.Segment>> = [c.render(b3)?]
+    assert b3.__repr__() == "Bar(10.0, 0.0, 10.0)"
+    assert b3.style.__str__() == "red on blue"
+    assert b3.__rich_measure__(c,c.options())?.minimum == 0
+    assert c.measure(b3)?.minimum == 0
+    assert b3.__rich_measure__(c,c.options())?.maximum == 0
+    assert c.measure(b3)?.maximum == 0
+    assert rows3.len() == 1
+    assert rows3[0].len() == 2
+    assert rich.repr.auto("Segment",rows3[0][0]) == "Segment('', Style(color=Color('red', ColorType.STANDARD, number=1), bgcolor=Color('blue', ColorType.STANDARD, number=4)))"
+    assert rich.repr.auto("Segment",rows3[0][1]) == "Segment('\\n')"
+    let b4 = rich.bar.Bar.new(10.0,0.0,10.0,width: .Some(6),color: "red",bgcolor: "blue")?
+    let rows4: Vec<Vec<rich.segment.Segment>> = [c.render(b4)?]
+    assert b4.__repr__() == "Bar(10.0, 0.0, 10.0)"
+    assert b4.style.__str__() == "red on blue"
+    assert b4.__rich_measure__(c,c.options())?.minimum == 6
+    assert c.measure(b4)?.minimum == 4
+    assert b4.__rich_measure__(c,c.options())?.maximum == 6
+    assert c.measure(b4)?.maximum == 4
+    assert rows4.len() == 1
+    assert rows4[0].len() == 2
+    assert rich.repr.auto("Segment",rows4[0][0]) == "Segment('████', Style(color=Color('red', ColorType.STANDARD, number=1), bgcolor=Color('blue', ColorType.STANDARD, number=4)))"
+    assert rich.repr.auto("Segment",rows4[0][1]) == "Segment('\\n')"
+    let b5 = rich.bar.Bar.new(10.0,-2.0,12.0,width: .None,color: "red",bgcolor: "blue")?
+    let rows5: Vec<Vec<rich.segment.Segment>> = [c.render(b5)?]
+    assert b5.__repr__() == "Bar(10.0, 0, 10.0)"
+    assert b5.style.__str__() == "red on blue"
+    assert b5.__rich_measure__(c,c.options())?.minimum == 4
+    assert c.measure(b5)?.minimum == 4
+    assert b5.__rich_measure__(c,c.options())?.maximum == 4
+    assert c.measure(b5)?.maximum == 4
+    assert rows5.len() == 1
+    assert rows5[0].len() == 2
+    assert rich.repr.auto("Segment",rows5[0][0]) == "Segment('████', Style(color=Color('red', ColorType.STANDARD, number=1), bgcolor=Color('blue', ColorType.STANDARD, number=4)))"
+    assert rich.repr.auto("Segment",rows5[0][1]) == "Segment('\\n')"
+    let b6 = rich.bar.Bar.new(10.0,9.0,2.0,width: .Some(2),color: "red",bgcolor: "blue")?
+    let rows6: Vec<Vec<rich.segment.Segment>> = [c.render(b6)?]
+    assert b6.__repr__() == "Bar(10.0, 9.0, 2.0)"
+    assert b6.style.__str__() == "red on blue"
+    assert b6.__rich_measure__(c,c.options())?.minimum == 2
+    assert c.measure(b6)?.minimum == 2
+    assert b6.__rich_measure__(c,c.options())?.maximum == 2
+    assert c.measure(b6)?.maximum == 2
+    assert rows6.len() == 1
+    assert rows6[0].len() == 2
+    assert rich.repr.auto("Segment",rows6[0][0]) == "Segment('  ', Style(color=Color('red', ColorType.STANDARD, number=1), bgcolor=Color('blue', ColorType.STANDARD, number=4)))"
+    assert rich.repr.auto("Segment",rows6[0][1]) == "Segment('\\n')"
+    let b7 = rich.bar.Bar.new(10.0,5.0,5.0,width: .Some(-1),color: "red",bgcolor: "blue")?
+    let rows7: Vec<Vec<rich.segment.Segment>> = [c.render(b7)?]
+    assert b7.__repr__() == "Bar(10.0, 5.0, 5.0)"
+    assert b7.style.__str__() == "red on blue"
+    assert b7.__rich_measure__(c,c.options())?.minimum == -1
+    assert c.measure(b7)?.minimum == 0
+    assert b7.__rich_measure__(c,c.options())?.maximum == -1
+    assert c.measure(b7)?.maximum == 0
+    assert rows7.len() == 1
+    assert rows7[0].len() == 2
+    assert rich.repr.auto("Segment",rows7[0][0]) == "Segment('', Style(color=Color('red', ColorType.STANDARD, number=1), bgcolor=Color('blue', ColorType.STANDARD, number=4)))"
+    assert rich.repr.auto("Segment",rows7[0][1]) == "Segment('\\n')"
+    let b8 = rich.bar.Bar.new(10.0,1.0,8.0,width: .Some(4),color: "red",bgcolor: "blue")?
+    let rows8: Vec<Vec<rich.segment.Segment>> = [c.render(b8)?]
+    assert b8.__repr__() == "Bar(10.0, 1.0, 8.0)"
+    assert b8.style.__str__() == "red on blue"
+    assert b8.__rich_measure__(c,c.options())?.minimum == 4
+    assert c.measure(b8)?.minimum == 4
+    assert b8.__rich_measure__(c,c.options())?.maximum == 4
+    assert c.measure(b8)?.maximum == 4
+    assert rows8.len() == 1
+    assert rows8[0].len() == 2
+    assert rich.repr.auto("Segment",rows8[0][0]) == "Segment('▐██▏', Style(color=Color('red', ColorType.STANDARD, number=1), bgcolor=Color('blue', ColorType.STANDARD, number=4)))"
+    assert rich.repr.auto("Segment",rows8[0][1]) == "Segment('\\n')"
+}
+
+test "reference block bars resolve typed colors before rendering in tables" {
+    let c = rich.console.Console.new(width: 4)
+    let b = rich.bar.Bar.new(10.0,1.0,8.0,width: .Some(4),resolved_color: .Some(rich.color.Color.from_rgb(7u8,8u8,9u8)),resolved_bgcolor: .Some(rich.color.Color.from_ansi(100)))?
+    let grid = rich.table.Table.grid()
+    grid.add_row([b.clone()])
+    let rows: Vec<Vec<rich.segment.Segment>> = [c.render(b)?,c.render(grid)?]
+    assert b.style.__str__() == "#070809 on color(100)"
+    assert rows.len() == 2
+    assert rows[0].len() == 2
+    assert rich.repr.auto("Segment",rows[0][0]) == "Segment('▐██▏', Style(color=Color('#070809', ColorType.TRUECOLOR, triplet=ColorTriplet(red=7, green=8, blue=9)), bgcolor=Color('color(100)', ColorType.EIGHT_BIT, number=100)))"
+    assert rich.repr.auto("Segment",rows[0][1]) == "Segment('\\n')"
+    assert rows[1].len() == 2
+    assert rich.repr.auto("Segment",rows[1][0]) == "Segment('▐██▏', Style(color=Color('#070809', ColorType.TRUECOLOR, triplet=ColorTriplet(red=7, green=8, blue=9)), bgcolor=Color('color(100)', ColorType.EIGHT_BIT, number=100)))"
+    assert rich.repr.auto("Segment",rows[1][1]) == "Segment('\\n')"
+    let bad_color = try { let _ = rich.bar.Bar.new(10.0,1.0,8.0,color: "bad.style")?; "ok" } catch { rich.color.ColorParseError { message, .. } => message.clone() }
+    assert bad_color == "'bad.style' is not a valid color"
+    let bad_bgcolor = try { let _ = rich.bar.Bar.new(10.0,1.0,8.0,bgcolor: "bad.style")?; "ok" } catch { rich.color.ColorParseError { message, .. } => message.clone() }
+    assert bad_bgcolor == "'bad.style' is not a valid color"
+}
+
 test "reference table styles combine named and resolved layers across all sections" {
     let aliases: Map<str,str> = Map.new()
     aliases.insert("red","blue")

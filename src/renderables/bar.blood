@@ -6,31 +6,69 @@ pub struct Bar {
     pub size: f64
     pub begin: f64
     pub end: f64
-    pub width: Option<u64> = .None
+    pub width: Option<i64> = .None
+    pub style: rich.style.Style
+    pub _clamped_begin: bool = false
+}
+
+pub struct BarOptions {
+    pub width: Option<i64> = .None
     pub color: str = "default"
     pub bgcolor: str = "default"
+    pub resolved_color: Option<rich.color.Color> = .None
+    pub resolved_bgcolor: Option<rich.color.Color> = .None
+}
+pub fn Bar.new(size: f64, begin: f64, end: f64, options: BarOptions = BarOptions {}) -> Bar fails { rich.color.ColorParseError } {
+    let foreground = options.resolved_color.clone() ?? rich.color.Color.parse(options.color)?
+    let background = options.resolved_bgcolor.clone() ?? rich.color.Color.parse(options.bgcolor)?
+    Bar {
+        size, begin: if begin < 0.0 { 0.0 } else { begin }, end: if end > size { size } else { end },
+        width: options.width, style: rich.style.Style.from_color(.Some(foreground),.Some(background)), _clamped_begin: begin < 0.0,
+    }
+}
+pub fn Bar.__repr__(b: Bar) -> str {
+    let begin = if b._clamped_begin && b.begin == 0.0 { "0" } else { rich.pretty.float_repr(b.begin) }
+    "Bar(${rich.pretty.float_repr(b.size)}, $begin, ${rich.pretty.float_repr(b.end)})"
+}
+
+// Python truncates eighths before floor division. Negative repetition yields no cells.
+priv fn blocks(width: i64, point: f64, size: f64) -> (u64,u64) {
+    let eighths = (width.to_f64()*8.0*point/size).to_i64()
+    (std.num.max(0,eighths/8).to_u64(),((eighths%8+8)%8).to_u64())
+}
+
+priv fn bar_line(value: Bar, limit: u64) -> str {
+    let width = std.num.min(value.width ?? limit.to_i64(),limit.to_i64())
+    let cells = std.num.max(0,width).to_u64()
+    if value.begin >= value.end { return std.text.repeat(" ",cells) }
+    let a = blocks(width,value.begin,value.size)
+    let b = blocks(width,value.end,value.size)
+    let plain = std.text.repeat(" ",a.0)
+    let prefix = a.0
+    if a.1 != 0 {
+        plain.push(BEGIN_BLOCK_ELEMENTS()[a.1])
+        prefix += 1
+    }
+    if b.0 > prefix { plain.push(std.text.repeat(FULL_BLOCK,b.0-prefix)) }
+    if b.1 != 0 && b.0 >= prefix { plain.push(END_BLOCK_ELEMENTS()[b.1]) }
+    let length = if b.1 == 0 { b.0 } else { b.0+1 }
+    if cells > length { plain.push(std.text.repeat(" ",cells-length)) }
+    plain
 }
 
 impl rich.console.ConsoleRenderable for Bar {
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        if value.width is .Some(w) { return rich.measure.Measurement { minimum: w.to_i64(), maximum: w.to_i64() } }
+        if value.width is .Some(w) { return rich.measure.Measurement { minimum: w, maximum: w } }
         rich.measure.Measurement { minimum: 4, maximum: options.max_width.to_i64() }
     }
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        [rich.segment.Segment.new(bar_line(value,options.max_width),.Some(value.style.clone())),rich.segment.Segment.line()]
+    }
+    fn print_frame(value: Self, mut console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.console.PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        .Segments(value.render_segments(console,options)?)
+    }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        let width = std.num.min(value.width ?? options.max_width,options.max_width)
-        let start = if value.begin < 0.0 { 0.0 } else { value.begin }
-        let end = if value.end > value.size { value.size } else { value.end }
-        let style = "${value.color} on ${value.bgcolor}"
-        if start >= end { return rich.text.Text { plain: std.text.repeat(" ",width), style } }
-        let a = ((width*8).to_f64()*start/value.size).to_u64()
-        let b = ((width*8).to_f64()*end/value.size).to_u64()
-        let plain = std.text.repeat(" ",a/8)
-        if a%8 != 0 { plain.push(BEGIN_BLOCK_ELEMENTS()[a%8]) }
-        let prefix = (a+7)/8
-        if b/8 > prefix { plain.push(std.text.repeat(FULL_BLOCK,b/8-prefix)) }
-        if b%8 != 0 && b/8 >= prefix { plain.push(END_BLOCK_ELEMENTS()[b%8]) }
-        plain.push(std.text.repeat(" ",width-(b+7)/8))
-        rich.text.Text { plain, style }
+        rich.text.Text { plain: bar_line(value,options.max_width), resolved_style: .Some(std.Box.new(value.style.clone())) }
     }
 }
 
@@ -118,12 +156,6 @@ impl rich.console.ConsoleRenderable for ProgressBar {
     }
 }
 
-namespace rich.bar
-pub fn Bar.new(size: f64, begin: f64, end: f64, width: Option<u64> = .None, color: str = "default", bgcolor: str = "default") -> Bar {
-    Bar { size, begin: if begin < 0.0 { 0.0 } else { begin }, end: if end > size { size } else { end }, width, color: color.clone(), bgcolor: bgcolor.clone() }
-}
-pub fn Bar.__repr__(b: Bar) -> str { "Bar(${b.size}, ${b.begin}, ${b.end})" }
-
 namespace rich.progress_bar
 pub const PULSE_SIZE: u64 = 20
 pub fn ProgressBar.new(total: Option<f64> = .Some(100.0), completed: f64 = 0.0, width: Option<u64> = .None, pulse: bool = false, style: str = "bar.back", complete_style: str = "bar.complete", finished_style: str = "bar.finished", pulse_style: str = "bar.pulse", animation_time: Option<f64> = .None) -> ProgressBar {
@@ -136,7 +168,7 @@ pub fn ProgressBar.__repr__(bar: ProgressBar) -> str {
 
 namespace rich.bar
 test "constructor clamps bar endpoints" {
-    let b = Bar.new(10.0,-5.0,12.0)
+    let b = Bar.new(10.0,-5.0,12.0)?
     assert b.begin == 0.0 && b.end == 10.0
 }
 

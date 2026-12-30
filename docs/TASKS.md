@@ -22,6 +22,7 @@
 - [x] Verify the README application against a fetched Git snapshot with host-dependent tests separated from library files.
 - [x] Compare signed constraints, unconstrained panel height, and the first visible line that triggers a table markup or style error for fixed and automatic widths.
 - [x] Compare named and resolved table styles, alternating and explicit rows, empty theme keys, and hyperlink identity across multiline cells, padding and borders.
+- [x] Compare block bar measurements, signed widths, fractional cells, empty segments, typed colors, invalid color errors and nested table output.
 - [ ] Verify all runtime edge cases in the [interface mapping](COMPATIBILITY.md) against the pinned Python implementation.
 - [x] Compare notebook MIME output and verify publication through a local IPython kernel.
 - [x] Cross-compile all ten Kernel32 bindings to Windows objects.

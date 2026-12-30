@@ -16,6 +16,7 @@ sys.path.insert(0, str(ref))
 from rich import box, cells, filesize
 from rich._ratio import ratio_reduce, ratio_resolve
 from rich.ansi import SGR_STYLE_MAP, AnsiDecoder
+from rich.bar import Bar
 from rich.color import Color, ColorParseError, ColorSystem, ColorType
 from rich.console import Console, Group
 from rich.control import Control, escape_control_codes, strip_control_codes
@@ -2207,6 +2208,77 @@ with themed.capture() as captured:
     themed.print(Text("x", "red"), style="green")
 eq("    themed.end_capture()", captured.get())
 lines.append("    }")
+end()
+
+group("block bars preserve signed widths and segment boundaries")
+bar_console = Console(width=4, theme=Theme({"red on blue": "green"}))
+lines.extend(
+    [
+        "    let aliases: Map<str,str> = Map.new()",
+        '    aliases.insert("red on blue","green")',
+        "    let c = rich.console.Console.new(width: 4,theme: .Some(rich.theme.Theme.new(aliases)?))",
+    ]
+)
+for i, (start, stop, width) in enumerate(
+    [
+        (0, 5, -1),
+        (2, 6, -3),
+        (3, 4, 1),
+        (0, 10, 0),
+        (0, 10, 6),
+        (-2, 12, None),
+        (9, 2, 2),
+        (5, 5, -1),
+        (1, 8, 4),
+    ]
+):
+    bar = Bar(10.0, float(start), float(stop), width=width, color="red", bgcolor="blue")
+    native_width = ".None" if width is None else f".Some({width})"
+    lines.extend(
+        [
+            f'    let b{i} = rich.bar.Bar.new(10.0,{start}.0,{stop}.0,width: {native_width},color: "red",bgcolor: "blue")?',
+            f"    let rows{i}: Vec<Vec<rich.segment.Segment>> = [c.render(b{i})?]",
+        ]
+    )
+    eq(f"b{i}.__repr__()", repr(bar))
+    eq(f"b{i}.style.__str__()", str(bar.style))
+    direct = bar.__rich_measure__(bar_console, bar_console.options)
+    measured = bar_console.measure(bar)
+    for key in ("minimum", "maximum"):
+        eq(f"b{i}.__rich_measure__(c,c.options())?.{key}", getattr(direct, key))
+        eq(f"c.measure(b{i})?.{key}", getattr(measured, key))
+    check_segment_rows(f"rows{i}", [list(bar_console.render(bar))])
+end()
+
+group("block bars resolve typed colors before rendering in tables")
+bar = Bar(
+    10.0, 1.0, 8.0, width=4, color=Color.from_rgb(7, 8, 9), bgcolor=Color.from_ansi(100)
+)
+bar_table = Table.grid()
+bar_table.add_row(bar)
+lines.extend(
+    [
+        "    let c = rich.console.Console.new(width: 4)",
+        "    let b = rich.bar.Bar.new(10.0,1.0,8.0,width: .Some(4),resolved_color: .Some(rich.color.Color.from_rgb(7u8,8u8,9u8)),resolved_bgcolor: .Some(rich.color.Color.from_ansi(100)))?",
+        "    let grid = rich.table.Table.grid()",
+        "    grid.add_row([b.clone()])",
+        "    let rows: Vec<Vec<rich.segment.Segment>> = [c.render(b)?,c.render(grid)?]",
+    ]
+)
+eq("b.style.__str__()", str(bar.style))
+check_segment_rows(
+    "rows", [list(bar_console.render(bar)), list(bar_console.render(bar_table))]
+)
+for key in ("color", "bgcolor"):
+    try:
+        Bar(10, 1, 8, **{key: "bad.style"})
+    except ColorParseError as exc:
+        lines.append(
+            f'    let bad_{key} = try {{ let _ = rich.bar.Bar.new(10.0,1.0,8.0,{key}: "bad.style")?; "ok" }} catch {{ rich.color.ColorParseError {{ message, .. }} => message.clone() }}'
+        )
+        eq(f"bad_{key}", str(exc))
+    else:
+        raise AssertionError("An invalid bar color should fail at construction")
 end()
 
 group("table styles combine named and resolved layers across all sections")

@@ -874,19 +874,19 @@ test "reference bar at 8" {
         let c = rich.console.Console.new()
         c.width = 8
         c.begin_capture()
-        c.print(rich.bar.Bar.new(100.0, 0.0, 0.0))?
+        c.print(rich.bar.Bar.new(100.0, 0.0, 0.0)?)?
         assert c.end_capture() == "        \n"
         c.begin_capture()
-        c.print(rich.bar.Bar.new(100.0, 0.0, 50.0))?
+        c.print(rich.bar.Bar.new(100.0, 0.0, 50.0)?)?
         assert c.end_capture() == "████    \n"
         c.begin_capture()
-        c.print(rich.bar.Bar.new(100.0, 10.0, 33.0))?
+        c.print(rich.bar.Bar.new(100.0, 10.0, 33.0)?)?
         assert c.end_capture() == "▕█▋     \n"
         c.begin_capture()
-        c.print(rich.bar.Bar.new(100.0, 25.0, 100.0))?
+        c.print(rich.bar.Bar.new(100.0, 25.0, 100.0)?)?
         assert c.end_capture() == "  ██████\n"
         c.begin_capture()
-        c.print(rich.bar.Bar.new(100.0, 0.0, 110.0))?
+        c.print(rich.bar.Bar.new(100.0, 0.0, 110.0)?)?
         assert c.end_capture() == "████████\n"
     }
 }
@@ -1095,19 +1095,19 @@ test "reference bar at 19" {
         let c = rich.console.Console.new()
         c.width = 19
         c.begin_capture()
-        c.print(rich.bar.Bar.new(100.0, 0.0, 0.0))?
+        c.print(rich.bar.Bar.new(100.0, 0.0, 0.0)?)?
         assert c.end_capture() == "                   \n"
         c.begin_capture()
-        c.print(rich.bar.Bar.new(100.0, 0.0, 50.0))?
+        c.print(rich.bar.Bar.new(100.0, 0.0, 50.0)?)?
         assert c.end_capture() == "█████████▌         \n"
         c.begin_capture()
-        c.print(rich.bar.Bar.new(100.0, 10.0, 33.0))?
+        c.print(rich.bar.Bar.new(100.0, 10.0, 33.0)?)?
         assert c.end_capture() == " ▕████▎            \n"
         c.begin_capture()
-        c.print(rich.bar.Bar.new(100.0, 25.0, 100.0))?
+        c.print(rich.bar.Bar.new(100.0, 25.0, 100.0)?)?
         assert c.end_capture() == "    ▕██████████████\n"
         c.begin_capture()
-        c.print(rich.bar.Bar.new(100.0, 0.0, 110.0))?
+        c.print(rich.bar.Bar.new(100.0, 0.0, 110.0)?)?
         assert c.end_capture() == "███████████████████\n"
     }
 }

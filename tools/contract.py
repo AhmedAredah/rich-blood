@@ -56,6 +56,7 @@ REQUIRED = {
     ("rich.traceback.Traceback.__init__", "trace"),
 }
 EXTRA = {
+    "rich.bar.Bar.__init__": {"resolved_color", "resolved_bgcolor"},
     "rich.align.Align.__init__": {"resolved_style"},
     "rich.align.Align.left": {"resolved_style"},
     "rich.align.Align.center": {"resolved_style"},
