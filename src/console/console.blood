@@ -13,6 +13,9 @@ impl rich.repr.RichReprResult for ConsoleDimensions {
     }
 }
 pub struct ConsoleOptions {
+    // A consumer may stop after this many rows even when a group resets
+    // the layout height for each child.
+    pub _row_limit: Option<u64> = .None
     pub cast_path: Vec<str> = []
     pub cast_end: Option<str> = .None
     pub sep: str = " "

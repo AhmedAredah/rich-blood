@@ -587,9 +587,10 @@ pub fn Table._cell_width(t: Table, console: rich.console.Console, index: u64) ->
 priv fn cell_lines<T: rich.console.ConsoleRenderable>(console: rich.console.Console, item: T, options: rich.console.ConsoleOptions, pad: (u64,u64,u64,u64), style: rich.style.Style, mut frames: rich.console.LayoutFrames) -> Vec<Vec<rich.segment.Segment>> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if options.max_width == 0 { return [] }
     let segments = if pad.0 > 0 || pad.1 > 0 || pad.2 > 0 || pad.3 > 0 {
-        rich.padding._padded_segments(console,item,options,pad,"none",mut frames)?
+        let sides = (pad.0.to_i64(),pad.1.to_i64(),pad.2.to_i64(),pad.3.to_i64())
+        rich.padding._padded_segments(console,item,options,options.max_width.to_i64(),sides,console.get_style("none")?,mut frames)?
     } else { rich.console._nested_segments(console,item,options,mut frames)? }
-    let lines = rich.console._padded_lines(console,move segments,options,"")
+    let lines = rich.console._padded_lines(console,move segments,options,.None)
     if style.__bool__() {
         for line in mut lines { rich.segment._apply_resolved(console,mut line,style,rich.style.Style.null()) }
     }

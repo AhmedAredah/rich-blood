@@ -272,6 +272,25 @@ priv fn finish_items(move items: PrintedItems) -> PrintFrame {
     .Segments(move items.parts)
 }
 
+// A partial line still needs the next child. Control payloads do not end rows.
+priv fn group_child<T: ConsoleRenderable>(mut output: Vec<rich.segment.Segment>, item: T, console: Console, mut child: ConsoleOptions, mut frames: LayoutFrames) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    if child._row_limit == .Some(0) { return }
+    let parts = _nested_segments(console,item,child,mut frames)?
+    if child._row_limit is .Some(count) {
+        let remaining = count
+        for part in parts {
+            if !part.control.is_empty() || !part.text.contains("\n") { continue }
+            for cp in part.text.chars() {
+                if cp == 10 { remaining -= 1 }
+                if remaining == 0 { break }
+            }
+            if remaining == 0 { break }
+        }
+        child._row_limit = .Some(remaining)
+    }
+    append_parts(mut output,move parts)
+}
+
 pub struct Group<T> { pub renderables: Vec<T>, pub fit: bool = true }
 impl<T: ConsoleRenderable> ConsoleRenderable for Group<T> {
     fn prepare_frame(value: Self, mut console: rich.console.Console) { value.renderables.prepare_frame(mut console) }
@@ -291,10 +310,10 @@ impl<T: ConsoleRenderable> ConsoleRenderable for Group<T> {
     }
     fn _render_nested(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let result: Vec<rich.segment.Segment> = []
+        let child = options.reset_height()
         for item in value.renderables {
-            if options.max_width == 0 { break }
-            let parts = _nested_segments(console,item,options.reset_height(),mut frames)?
-            for part in move parts { result.push(move part) }
+            if child.max_width == 0 || child._row_limit == .Some(0) { break }
+            group_child(mut result,item,console,mut child,mut frames)?
         }
         result
     }
@@ -320,8 +339,9 @@ impl<A: ConsoleRenderable, B: ConsoleRenderable> ConsoleRenderable for (A,B) {
     fn group_has_controls(value: Self) -> bool { value.0.has_controls() || value.1.has_controls() }
     fn group_segments(value: Self, console: Console, options: ConsoleOptions, mut frames: LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let items: Vec<rich.segment.Segment> = []
-        append_parts(mut items,_nested_segments(console,value.0,options,mut frames)?)
-        append_parts(mut items,_nested_segments(console,value.1,options,mut frames)?)
+        let child = options.clone()
+        group_child(mut items,value.0,console,mut child,mut frames)?
+        group_child(mut items,value.1,console,mut child,mut frames)?
         items
     }
     fn validate_print(value: Self, console: Console, options: ConsoleOptions) -> bool fails { rich.errors.MarkupError } {
@@ -354,9 +374,10 @@ impl<A: ConsoleRenderable, B: ConsoleRenderable, C: ConsoleRenderable> ConsoleRe
     fn group_has_controls(value: Self) -> bool { value.0.has_controls() || value.1.has_controls() || value.2.has_controls() }
     fn group_segments(value: Self, console: Console, options: ConsoleOptions, mut frames: LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let items: Vec<rich.segment.Segment> = []
-        append_parts(mut items,_nested_segments(console,value.0,options,mut frames)?)
-        append_parts(mut items,_nested_segments(console,value.1,options,mut frames)?)
-        append_parts(mut items,_nested_segments(console,value.2,options,mut frames)?)
+        let child = options.clone()
+        group_child(mut items,value.0,console,mut child,mut frames)?
+        group_child(mut items,value.1,console,mut child,mut frames)?
+        group_child(mut items,value.2,console,mut child,mut frames)?
         items
     }
     fn validate_print(value: Self, console: Console, options: ConsoleOptions) -> bool fails { rich.errors.MarkupError } {
@@ -393,10 +414,11 @@ impl<A: ConsoleRenderable, B: ConsoleRenderable, C: ConsoleRenderable, D: Consol
     fn group_has_controls(value: Self) -> bool { value.0.has_controls() || value.1.has_controls() || value.2.has_controls() || value.3.has_controls() }
     fn group_segments(value: Self, console: Console, options: ConsoleOptions, mut frames: LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let items: Vec<rich.segment.Segment> = []
-        append_parts(mut items,_nested_segments(console,value.0,options,mut frames)?)
-        append_parts(mut items,_nested_segments(console,value.1,options,mut frames)?)
-        append_parts(mut items,_nested_segments(console,value.2,options,mut frames)?)
-        append_parts(mut items,_nested_segments(console,value.3,options,mut frames)?)
+        let child = options.clone()
+        group_child(mut items,value.0,console,mut child,mut frames)?
+        group_child(mut items,value.1,console,mut child,mut frames)?
+        group_child(mut items,value.2,console,mut child,mut frames)?
+        group_child(mut items,value.3,console,mut child,mut frames)?
         items
     }
     fn validate_print(value: Self, console: Console, options: ConsoleOptions) -> bool fails { rich.errors.MarkupError } {
@@ -438,7 +460,11 @@ impl<T: ConsoleRenderable> ConsoleRenderable for Vec<T> {
     fn group_has_controls(value: Self) -> bool { for child in value { if child.has_controls() { return true } }; false }
     fn group_segments(value: Self, console: Console, options: ConsoleOptions, mut frames: LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let items: Vec<rich.segment.Segment> = []
-        for item in value { append_parts(mut items,_nested_segments(console,item,options,mut frames)?) }
+        let child = options.clone()
+        for item in value {
+            if child._row_limit == .Some(0) { break }
+            group_child(mut items,item,console,mut child,mut frames)?
+        }
         items
     }
     fn validate_print(value: Self, console: Console, options: ConsoleOptions) -> bool fails { rich.errors.MarkupError } {

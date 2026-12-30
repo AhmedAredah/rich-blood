@@ -54,8 +54,19 @@ console.print(Text.assemble("start ", edited, ("!", active)))
 base = Text("download", style=active)
 console.print(base)
 console.print(Styled("wrapped", active))
-console.print(Align.center(Padding("box", (0, 1), style=active, expand=False), style=active))
+console.print(
+    Align.center(Padding("box", (0, 1), style=active, expand=False), style=active)
+)
 console.print(Padding.indent("signed", -1))
+console.print(
+    Panel.fit(
+        "row",
+        title=Text("Results", "red"),
+        padding=(0, -1, 0, 1),
+        style=active,
+        border_style=Style.parse("blue"),
+    )
+)
 console.rule(Text("ready", "italic"), style=active)
 console.out("[literal] :rocket:", style=active)
 console.print("go", style=active)
@@ -405,6 +416,8 @@ pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.align.InvalidAlig
     let padded_box = rich.padding.Padding.new("box",[0,1],expand: false,resolved_style: .Some(action.clone()))?
     console.print(rich.align.Align.center(padded_box,resolved_style: .Some(action.clone()))?)?
     console.print(rich.padding.Padding.indent("signed",-1))?
+    let framed = rich.panel.Panel.fit("row",styled_title: .Some(rich.text.Text.new("Results","red")),padding: [0,-1,0,1],resolved_style: .Some(action.clone()),resolved_border_style: .Some(rich.style.Style.parse("blue")?))
+    console.print(framed)?
     console.rule("",styled_title: .Some(rich.text.Text.new("ready","italic")),resolved_style: .Some(action.clone()))?
     console.out("[literal] :rocket:",resolved_style: .Some(action.clone()))?
     console.print("go",resolved_style: .Some(action.clone()))?

@@ -164,7 +164,7 @@ priv fn collect(l: Layout, c: rich.console.Console, options: rich.console.Consol
                 rich.highlighter.highlight_repr(mut heading)
                 let label = rich.pretty.Pretty.new(rich.pretty.traverse(l))
                 let centered = rich.align.Align<rich.pretty.Pretty<rich.pretty.Node>> { renderable: label, align: "center", vertical: "middle", height: .Some(inner.to_i64()) }
-                let panel = rich.panel.Panel.new(centered,styled_title: .Some(heading),border_style: "blue",height: .Some(area.height.to_u64()))
+                let panel = rich.panel.Panel.new(centered,styled_title: .Some(heading),border_style: "blue",height: .Some(area.height))
                 c.render_lines(panel,.Some(opts))?
             } else { c.render_lines(l.renderable,.Some(opts))? }
         map.entries.push((l.name.clone(),LayoutRender { node_id: l.identity, r#region: area, render: lines }))

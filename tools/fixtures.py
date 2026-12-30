@@ -2208,6 +2208,208 @@ eq("    themed.end_capture()", captured.get())
 lines.append("    }")
 end()
 
+group("signed panel sizing and fit measurement")
+lines.append("    let c = rich.console.Console.new(width: 8)")
+panel_console = Console(width=8)
+for i, (params, native) in enumerate(
+    [
+        ({"width": -2}, "width: .Some(-2)"),
+        ({"height": -1}, "height: .Some(-1)"),
+        ({"height": 0}, "height: .Some(0)"),
+        ({"padding": (0, -1)}, "padding: [0,-1]"),
+        ({"padding": (0, -1, 0, 1)}, "padding: [0,-1,0,1]"),
+        ({"padding": (-1, -2), "height": 3}, "padding: [-1,-2],height: .Some(3)"),
+        ({"title": "A", "width": -2}, 'title: "A",width: .Some(-2)'),
+        ({"padding": (1, -1), "height": 2}, "padding: [1,-1],height: .Some(2)"),
+    ]
+):
+    for method, constructor in (("new", Panel), ("fit", Panel.fit)):
+        obj = constructor("abc", **params)
+        item = f"{method}{i}"
+        lines.append(f'    let {item} = rich.panel.Panel.{method}("abc",{native})')
+        direct = obj.__rich_measure__(panel_console, panel_console.options)
+        eq(f"{item}.__rich_measure__(c,c.options())?.maximum", direct.maximum)
+        eq(f"c.measure({item})?.maximum", panel_console.measure(obj).maximum)
+        eq(
+            f"rich.text.from_segments(c.render({item})?).plain",
+            "".join(s.text for s in panel_console.render(obj)),
+        )
+end()
+
+group("panel body, border and title style identity")
+panel_console = Console(width=9, height=3, theme=Theme({"red": "blue"}))
+panel_layer = Style(bold=True, link="url", meta={"id": "7"})
+panel_red = Style.parse("red")
+panel_caption = Text("T", style=panel_red)
+panel_caption.stylize("green")
+lines.extend(
+    [
+        "    let aliases: Map<str,str> = Map.new()",
+        '    aliases.insert("red","blue")',
+        "    let c = rich.console.Console.new(width: 9,height: 3,theme: .Some(rich.theme.Theme.new(aliases)?))",
+        "    let fields: Map<str,str> = Map.new()",
+        '    fields.insert("id","7")',
+        '    let linked = rich.style.Style.new(bold: .Some(true),link: "url",meta: .Some(fields))',
+        '    let red = rich.style.Style.parse("red")?',
+        '    let caption = rich.text.Text.new("T","","","",.None,"\\n",std.i64.MAX,[],.Some(red.clone()))',
+        '    caption.stylize("green")?',
+    ]
+)
+for i, (obj, expr) in enumerate(
+    [
+        (
+            Panel("x", style=panel_layer, border_style=panel_red, title="T"),
+            'rich.panel.Panel.new("x",title: "T",resolved_style: .Some(linked.clone()),resolved_border_style: .Some(red.clone()))',
+        ),
+        (
+            Panel(
+                "x",
+                style=panel_red,
+                border_style=panel_layer,
+                padding=0,
+                subtitle=panel_caption,
+            ),
+            'rich.panel.Panel.new("x",padding: [0],styled_subtitle: .Some(caption.clone()),resolved_style: .Some(red.clone()),resolved_border_style: .Some(linked.clone()))',
+        ),
+        (
+            Panel.fit("x", style=panel_layer, title=panel_caption, border_style="red"),
+            'rich.panel.Panel.fit("x",styled_title: .Some(caption.clone()),border_style: "red",resolved_style: .Some(linked.clone()))',
+        ),
+        (
+            Panel.fit("x", padding=0, border_style=panel_layer),
+            'rich.panel.Panel.fit("x",padding: [0],resolved_border_style: .Some(linked.clone()))',
+        ),
+        (
+            Panel(
+                "x",
+                padding=0,
+                style=Style.null(),
+                title=Text("abcdefghijkl", overflow="ignore"),
+            ),
+            'rich.panel.Panel.new("x",padding: [0],resolved_style: .Some(rich.style.Style.null()),styled_title: .Some(rich.text.Text.new("abcdefghijkl","","","ignore")))',
+        ),
+        (
+            Panel(
+                "x",
+                title="z",
+                title_align="bad",
+                subtitle="[i]a[/]",
+                subtitle_align="left",
+            ),
+            'rich.panel.Panel.new("x",title: "z",title_align: "bad",subtitle: "[i]a[/]",subtitle_align: "left")',
+        ),
+        (
+            Screen("x", style=panel_layer, application_mode=True),
+            'rich.screen.Screen.new("x","",true,.Some(linked.clone()))',
+        ),
+        (
+            Screen("x", style=Style.null()),
+            'rich.screen.Screen.new("x","",false,.Some(rich.style.Style.null()))',
+        ),
+        (
+            Screen(Panel("x", padding=0), style=panel_red),
+            'rich.screen.Screen.new(rich.panel.Panel.new("x",padding: [0]),"",false,.Some(red.clone()))',
+        ),
+    ]
+):
+    lines.append(f"    let obj{i} = {expr}")
+    lines.append(
+        f"    let parts{i}: Vec<Vec<rich.segment.Segment>> = [c.render(obj{i})?]"
+    )
+    check_segment_rows(f"parts{i}", [list(panel_console.render(obj))], panel_layer)
+end()
+
+group("fixed height stops group rendering at complete visible lines")
+lines.extend(
+    [
+        "    let c = rich.console.Console.new(width: 12,height: 1)",
+        '    let children: Vec<str> = ["x","[/]"]',
+        "    let items = rich.console.Group.new(children)",
+        "    let one = c.options().update_height(1)",
+    ]
+)
+limited_console = Console(width=12, height=1)
+for i, (obj, expr) in enumerate(
+    [
+        (Screen("x", "[/]"), "rich.screen.Screen.new(children)"),
+        (Screen("x", "[/]"), 'rich.screen.Screen.new(("x","[/]"))'),
+        (Screen(Group("x", "[/]")), "rich.screen.Screen.new(items)"),
+        (
+            Panel(Group("x", "[/]"), height=3),
+            "rich.panel.Panel.new(items,height: .Some(3))",
+        ),
+        (
+            Panel("x", padding=(20, 1), height=3),
+            'rich.panel.Panel.new("x",padding: [20,1],height: .Some(3))',
+        ),
+    ]
+):
+    lines.append(f"    let item{i} = {expr}")
+    eq(
+        f"rich.text.from_segments(c.render(item{i})?).plain",
+        "".join(part.text for part in limited_console.render(obj)),
+    )
+limited = limited_console.render_lines(
+    Group("x", "[/]"), limited_console.options.update(height=1)
+)
+lines.append("    let visible = c.render_lines(items,.Some(one.clone()))?")
+check_segment_rows("visible", limited)
+lines.extend(
+    [
+        "    let unbounded = try { let _ = c.render(items,.Some(one.clone()))?; false } catch { rich.errors.MarkupError { .. } => true, _ => ? }",
+        "    assert unbounded",
+        '    let partial = rich.screen.Screen.new((rich.text.Text.new("x","","","",.None,""),"[/]"))',
+        "    let unfinished = try { let _ = c.render(partial)?; false } catch { rich.errors.MarkupError { .. } => true, _ => ? }",
+        "    assert unfinished",
+    ]
+)
+eq(
+    f'c.measure(rich.panel.Panel.new("x",title: {q("abc" + chr(8232) + "def")}))?.maximum',
+    limited_console.measure(Panel("x", title="abc\u2028def")).maximum,
+)
+end()
+
+group("panel title and body errors follow rendering order")
+lines.append("    let c = rich.console.Console.new(width: 9)")
+for i, (obj, expr) in enumerate(
+    [
+        (Panel.fit("[/]", height=2), 'rich.panel.Panel.fit("[/]",height: .Some(2))'),
+        (
+            Panel("[/]", title=Text("x", "bad.style")),
+            'rich.panel.Panel.new("[/]",styled_title: .Some(rich.text.Text.new("x","bad.style")))',
+        ),
+        (
+            Panel("x", title=Text("x", "bad.style"), subtitle="[/]"),
+            'rich.panel.Panel.new("x",styled_title: .Some(rich.text.Text.new("x","bad.style")),subtitle: "[/]")',
+        ),
+        (
+            Panel("[/]", title="[/oops]", border_style="bad.style"),
+            'rich.panel.Panel.new("[/]",title: "[/oops]",border_style: "bad.style")',
+        ),
+        (
+            Panel("[/]", padding=(1, 2, 3), style="bad.style"),
+            'rich.panel.Panel.new("[/]",padding: [1,2,3],style: "bad.style")',
+        ),
+    ]
+):
+    try:
+        list(panel_console.render(obj))
+    except (MissingStyle, MarkupError, ValueError) as error:
+        lines.extend(
+            [
+                f"    let obj{i} = {expr}",
+                f'    let failure{i} = try {{ let _ = c.render(obj{i})?; "" }} catch {{',
+                '        rich.errors.MarkupError { message } => "MarkupError $message",',
+                '        rich.errors.MissingStyle { message } => "MissingStyle $message",',
+                '        rich.errors.NotRenderableError { message } => "ValueError $message",',
+                "    }",
+            ]
+        )
+        eq(f"failure{i}", f"{type(error).__name__} {error}")
+    else:
+        raise AssertionError(expr)
+end()
+
 group("padding and alignment retain resolved styles and signed dimensions")
 lines.extend(
     [

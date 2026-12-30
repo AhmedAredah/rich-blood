@@ -238,7 +238,7 @@ Use a vector of one, two or four signed dimensions for `Padding.new`. For exampl
 
 `Padding.unpack` accepts a scalar such as `3i64`, a pair such as `(1i64,2i64)`, a four-element tuple, a typed array or a vector. Use `[3i64]` for a one-element tuple. The signed suffix supplies the type for generic calls. `Padding.indent` also accepts signed levels. Negative sides affect the space available to the child. They add no visible spaces.
 
-A vector of screen children is stacked vertically. A mixed collection can use a common renderable type or an explicit group.
+A vector of screen children is stacked vertically. A mixed collection can use a common renderable type or an explicit group. To apply a resolved background style to screen content and padding, pass it after the application mode, as in `rich.screen.Screen.new(children,"",false,.Some(layer))`.
 
 Use `Align.new("x","left","",vertical: "middle")?` or `Align.left("x",vertical: "middle")?`. Blood requires the positional alignment and style before the constructor’s labeled options. For padding, pass `style` and `expand` by label after the dimensions. Alignment width and height take optional signed values. Omitting `vertical` disables vertical alignment. Passing an empty string raises `InvalidAlignment`, whose `message` identifies the invalid argument.
 
@@ -294,7 +294,9 @@ let line = rich.style.Style.parse("blue")?
 console.rule("",styled_title: .Some(title),resolved_style: .Some(line))?
 ```
 
-For a panel, pass `styled_title: .Some(title)` or `styled_subtitle: .Some(subtitle)` to retain a Text value's spans.
+For `Panel.new` and `Panel.fit`, pass `styled_title: .Some(title)` or `styled_subtitle: .Some(subtitle)` to retain a Text value’s spans. Pass `resolved_style: .Some(body)` or `resolved_border_style: .Some(border)` to use a style object in place of the corresponding name. These separate options allow Blood to infer omitted arguments. The border inherits the body style. A title’s base style takes precedence over the border and its inline spans.
+
+Panel width, height and padding take signed values. Width and height are optional. Supply one, two or four padding dimensions in a vector. A height of two leaves room for the borders alone. A fitted panel still measures its content to determine the border width.
 
 Inspection renders the default public attributes, documentation and nested values for strings, booleans, integers and floats. The built-in documentation and hidden string member count follow CPython 3.14. For custom values and method or dunder listings, inspection accepts `attributes`, `method_names` and `doc` as explicit metadata. Explicit attribute maps and method or dunder listings use the supplied title, documentation, and member data with a plain value. Blood cannot enumerate Python members or infer whether they are callable.
 

@@ -78,8 +78,8 @@ pub fn InvalidPadding.message(error: InvalidPadding) -> str {
     "1, 2 or 4 integers required for padding; ${error.length} given"
 }
 
-pub fn _render_dimensions(pad: Vec<u64>) -> (u64,u64,u64,u64) fails { rich.errors.NotRenderableError } {
-    let result = try _unpack_sides<u64>(pad)
+pub fn _render_dimensions<N: std.Copy>(pad: Vec<N>) -> (N,N,N,N) fails { rich.errors.NotRenderableError } {
+    let result = try _unpack_sides<N>(pad)
     match result {
         .Ok(sides) => sides
         .Err(problem) => { fail rich.errors.NotRenderableError { message: problem.message() } }
@@ -132,7 +132,7 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Paddi
         let margin = value.left.saturating_add(value.right)
         let width = if value.expand { options.max_width.to_i64() }
             else { std.num.min(options.max_width.to_i64(),rich.measure.Measurement.get(console,options,value.renderable)?.maximum.saturating_add(margin)) }
-        padded(console,value.renderable,options,width,(value.top,value.right,value.bottom,value.left),layer,mut frames)?
+        _padded_segments(console,value.renderable,options,width,(value.top,value.right,value.bottom,value.left),layer,mut frames)?
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let text = rich.text.from_segments(value.render_segments(console,options)?)
@@ -141,25 +141,25 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Paddi
     }
 }
 
-pub fn _padded_segments<T: rich.console.ConsoleRenderable>(console: rich.console.Console, renderable: T, options: rich.console.ConsoleOptions, pad: (u64,u64,u64,u64), style: str, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    let sides = (pad.0.to_i64(),pad.1.to_i64(),pad.2.to_i64(),pad.3.to_i64())
-    padded(console,renderable,options,options.max_width.to_i64(),sides,console.get_style(style)?,mut frames)?
-}
-
 priv fn positive(size: i64) -> u64 { std.num.max(0,size).to_u64() }
 
-priv fn padded<T: rich.console.ConsoleRenderable>(console: rich.console.Console, renderable: T, options: rich.console.ConsoleOptions, width: i64, pad: (i64,i64,i64,i64), layer: rich.style.Style, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+pub fn _padded_segments<T: rich.console.ConsoleRenderable>(console: rich.console.Console, renderable: T, options: rich.console.ConsoleOptions, width: i64, pad: (i64,i64,i64,i64), layer: rich.style.Style, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let child = options.update_width(positive(width.saturating_sub(pad.3).saturating_sub(pad.1)))
     if options.height is .Some(h) { child = child.update_height(positive(h.to_i64().saturating_sub(pad.0).saturating_sub(pad.2))) }
     let style: Option<rich.style.Style> = .Some(layer.clone())
     let lines = rich.console._nested_lines(console,renderable,child,"",true,mut frames,style)?
     let result: Vec<rich.segment.Segment> = []
-    let blank: Option<rich.segment.Segment> = if pad.0 > 0 || pad.2 > 0 {
+    let limit = options._row_limit ?? std.u64.MAX
+    let top = std.num.min(positive(pad.0),limit)
+    let content = std.num.min(lines.len(),limit-top)
+    let bottom = std.num.min(positive(pad.2),limit-top-content)
+    let blank: Option<rich.segment.Segment> = if top > 0 || bottom > 0 {
         let spaces = std.text.repeat(" ",positive(width))
         .Some(rich.segment.Segment.new("$spaces\n",style))
     } else { .None }
-    if blank is .Some(row) { for i in 0..positive(pad.0) { result.push(row.clone()) } }
-    if !lines.is_empty() {
+    if blank is .Some(row) { for i in 0..top { result.push(row.clone()) } }
+    if content > 0 {
+        if lines.len() > content { lines.truncate(content) }
         let left: Option<rich.segment.Segment> = if pad.3 > 0 { .Some(rich.segment.Segment.new(std.text.repeat(" ",positive(pad.3)),style)) } else { .None }
         let right: Option<rich.segment.Segment> = if pad.1 != 0 { .Some(rich.segment.Segment.new(std.text.repeat(" ",positive(pad.1)),style)) } else { .None }
         for line in move lines {
@@ -169,7 +169,7 @@ priv fn padded<T: rich.console.ConsoleRenderable>(console: rich.console.Console,
             result.push(rich.segment.Segment.line())
         }
     }
-    if blank is .Some(row) { for i in 0..positive(pad.2) { result.push(row.clone()) } }
+    if blank is .Some(row) { for i in 0..bottom { result.push(row.clone()) } }
     result
 }
 

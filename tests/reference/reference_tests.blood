@@ -4070,6 +4070,332 @@ test "reference span precedence and theme names that are also colors" {
     }
 }
 
+test "reference signed panel sizing and fit measurement" {
+    let c = rich.console.Console.new(width: 8)
+    let new0 = rich.panel.Panel.new("abc",width: .Some(-2))
+    assert new0.__rich_measure__(c,c.options())?.maximum == -2
+    assert c.measure(new0)?.maximum == 0
+    assert rich.text.from_segments(c.render(new0)?).plain == "╭╮\n╰╯\n"
+    let fit0 = rich.panel.Panel.fit("abc",width: .Some(-2))
+    assert fit0.__rich_measure__(c,c.options())?.maximum == -2
+    assert c.measure(fit0)?.maximum == 0
+    assert rich.text.from_segments(c.render(fit0)?).plain == "╭╮\n╰╯\n"
+    let new1 = rich.panel.Panel.new("abc",height: .Some(-1))
+    assert new1.__rich_measure__(c,c.options())?.maximum == 7
+    assert c.measure(new1)?.maximum == 7
+    assert rich.text.from_segments(c.render(new1)?).plain == "╭──────╮\n╰──────╯\n"
+    let fit1 = rich.panel.Panel.fit("abc",height: .Some(-1))
+    assert fit1.__rich_measure__(c,c.options())?.maximum == 7
+    assert c.measure(fit1)?.maximum == 7
+    assert rich.text.from_segments(c.render(fit1)?).plain == "╭─────╮\n╰─────╯\n"
+    let new2 = rich.panel.Panel.new("abc",height: .Some(0))
+    assert new2.__rich_measure__(c,c.options())?.maximum == 7
+    assert c.measure(new2)?.maximum == 7
+    assert rich.text.from_segments(c.render(new2)?).plain == "╭──────╮\n│ abc  │\n╰──────╯\n"
+    let fit2 = rich.panel.Panel.fit("abc",height: .Some(0))
+    assert fit2.__rich_measure__(c,c.options())?.maximum == 7
+    assert c.measure(fit2)?.maximum == 7
+    assert rich.text.from_segments(c.render(fit2)?).plain == "╭─────╮\n│ abc │\n╰─────╯\n"
+    let new3 = rich.panel.Panel.new("abc",padding: [0,-1])
+    assert new3.__rich_measure__(c,c.options())?.maximum == 3
+    assert c.measure(new3)?.maximum == 3
+    assert rich.text.from_segments(c.render(new3)?).plain == "╭──────╮\n│abc   │\n╰──────╯\n"
+    let fit3 = rich.panel.Panel.fit("abc",padding: [0,-1])
+    assert fit3.__rich_measure__(c,c.options())?.maximum == 3
+    assert c.measure(fit3)?.maximum == 3
+    assert rich.text.from_segments(c.render(fit3)?).plain == "╭─╮\n│a│\n╰─╯\n"
+    let new4 = rich.panel.Panel.new("abc",padding: [0,-1,0,1])
+    assert new4.__rich_measure__(c,c.options())?.maximum == 5
+    assert c.measure(new4)?.maximum == 5
+    assert rich.text.from_segments(c.render(new4)?).plain == "╭──────╮\n│ abc  │\n╰──────╯\n"
+    let fit4 = rich.panel.Panel.fit("abc",padding: [0,-1,0,1])
+    assert fit4.__rich_measure__(c,c.options())?.maximum == 5
+    assert c.measure(fit4)?.maximum == 5
+    assert rich.text.from_segments(c.render(fit4)?).plain == "╭───╮\n│ ab│\n╰───╯\n"
+    let new5 = rich.panel.Panel.new("abc",padding: [-1,-2],height: .Some(3))
+    assert new5.__rich_measure__(c,c.options())?.maximum == 1
+    assert c.measure(new5)?.maximum == 1
+    assert rich.text.from_segments(c.render(new5)?).plain == "╭──────╮\n│abc   │\n╰──────╯\n"
+    let fit5 = rich.panel.Panel.fit("abc",padding: [-1,-2],height: .Some(3))
+    assert fit5.__rich_measure__(c,c.options())?.maximum == 1
+    assert c.measure(fit5)?.maximum == 1
+    assert rich.text.from_segments(c.render(fit5)?).plain == "╭╮\n││\n╰╯\n"
+    let new6 = rich.panel.Panel.new("abc",title: "A",width: .Some(-2))
+    assert new6.__rich_measure__(c,c.options())?.maximum == -2
+    assert c.measure(new6)?.maximum == 0
+    assert rich.text.from_segments(c.render(new6)?).plain == "╭─ A ─╮\n│ abc │\n╰─────╯\n"
+    let fit6 = rich.panel.Panel.fit("abc",title: "A",width: .Some(-2))
+    assert fit6.__rich_measure__(c,c.options())?.maximum == -2
+    assert c.measure(fit6)?.maximum == 0
+    assert rich.text.from_segments(c.render(fit6)?).plain == "╭─ A ─╮\n│ abc │\n╰─────╯\n"
+    let new7 = rich.panel.Panel.new("abc",padding: [1,-1],height: .Some(2))
+    assert new7.__rich_measure__(c,c.options())?.maximum == 3
+    assert c.measure(new7)?.maximum == 3
+    assert rich.text.from_segments(c.render(new7)?).plain == "╭──────╮\n╰──────╯\n"
+    let fit7 = rich.panel.Panel.fit("abc",padding: [1,-1],height: .Some(2))
+    assert fit7.__rich_measure__(c,c.options())?.maximum == 3
+    assert c.measure(fit7)?.maximum == 3
+    assert rich.text.from_segments(c.render(fit7)?).plain == "╭─╮\n╰─╯\n"
+}
+
+test "reference panel body, border and title style identity" {
+    let aliases: Map<str,str> = Map.new()
+    aliases.insert("red","blue")
+    let c = rich.console.Console.new(width: 9,height: 3,theme: .Some(rich.theme.Theme.new(aliases)?))
+    let fields: Map<str,str> = Map.new()
+    fields.insert("id","7")
+    let linked = rich.style.Style.new(bold: .Some(true),link: "url",meta: .Some(fields))
+    let red = rich.style.Style.parse("red")?
+    let caption = rich.text.Text.new("T","","","",.None,"\n",std.i64.MAX,[],.Some(red.clone()))
+    caption.stylize("green")?
+    let obj0 = rich.panel.Panel.new("x",title: "T",resolved_style: .Some(linked.clone()),resolved_border_style: .Some(red.clone()))
+    let parts0: Vec<Vec<rich.segment.Segment>> = [c.render(obj0)?]
+    assert parts0.len() == 1
+    assert parts0[0].len() == 15
+    assert rich.repr.auto("Segment",parts0[0][0]) == "Segment('╭─', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts0[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts0[0][1]) == "Segment('─', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts0[0][1].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts0[0][2]) == "Segment(' T ', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts0[0][2].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts0[0][3]) == "Segment('─', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts0[0][3].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts0[0][4]) == "Segment('─╮', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts0[0][4].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts0[0][5]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts0[0][6]) == "Segment('│', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts0[0][6].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts0[0][7]) == "Segment(' ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts0[0][7].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts0[0][8]) == "Segment('x', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts0[0][8].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts0[0][9]) == "Segment('    ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts0[0][9].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts0[0][10]) == "Segment(' ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts0[0][10].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts0[0][11]) == "Segment('│', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts0[0][11].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts0[0][12]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts0[0][13]) == "Segment('╰───────╯', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts0[0][13].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts0[0][14]) == "Segment('\\n')"
+    let obj1 = rich.panel.Panel.new("x",padding: [0],styled_subtitle: .Some(caption.clone()),resolved_style: .Some(red.clone()),resolved_border_style: .Some(linked.clone()))
+    let parts1: Vec<Vec<rich.segment.Segment>> = [c.render(obj1)?]
+    assert parts1.len() == 1
+    assert parts1[0].len() == 15
+    assert rich.repr.auto("Segment",parts1[0][0]) == "Segment('╭───────╮', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts1[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts1[0][1]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts1[0][2]) == "Segment('│', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts1[0][2].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts1[0][3]) == "Segment('x', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",parts1[0][4]) == "Segment('      ', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",parts1[0][5]) == "Segment('│', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts1[0][5].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts1[0][6]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts1[0][7]) == "Segment('╰─', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts1[0][7].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts1[0][8]) == "Segment('─', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts1[0][8].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts1[0][9]) == "Segment(' ', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts1[0][9].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts1[0][10]) == "Segment('T', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts1[0][10].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts1[0][11]) == "Segment(' ', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts1[0][11].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts1[0][12]) == "Segment('─', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts1[0][12].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts1[0][13]) == "Segment('─╯', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts1[0][13].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts1[0][14]) == "Segment('\\n')"
+    let obj2 = rich.panel.Panel.fit("x",styled_title: .Some(caption.clone()),border_style: "red",resolved_style: .Some(linked.clone()))
+    let parts2: Vec<Vec<rich.segment.Segment>> = [c.render(obj2)?]
+    assert parts2.len() == 1
+    assert parts2[0].len() == 15
+    assert rich.repr.auto("Segment",parts2[0][0]) == "Segment('╭─', Style(color=Color('blue', ColorType.STANDARD, number=4), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts2[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts2[0][1]) == "Segment(' ', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts2[0][1].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts2[0][2]) == "Segment('T', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts2[0][2].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts2[0][3]) == "Segment(' ', Style(color=Color('red', ColorType.STANDARD, number=1), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts2[0][3].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts2[0][4]) == "Segment('─╮', Style(color=Color('blue', ColorType.STANDARD, number=4), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts2[0][4].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts2[0][5]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts2[0][6]) == "Segment('│', Style(color=Color('blue', ColorType.STANDARD, number=4), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts2[0][6].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts2[0][7]) == "Segment(' ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts2[0][7].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts2[0][8]) == "Segment('x', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts2[0][8].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts2[0][9]) == "Segment('  ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts2[0][9].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts2[0][10]) == "Segment(' ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts2[0][10].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts2[0][11]) == "Segment('│', Style(color=Color('blue', ColorType.STANDARD, number=4), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts2[0][11].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts2[0][12]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts2[0][13]) == "Segment('╰─────╯', Style(color=Color('blue', ColorType.STANDARD, number=4), bold=True, link='url', meta={'id': '7'}))"
+    assert (parts2[0][13].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts2[0][14]) == "Segment('\\n')"
+    let obj3 = rich.panel.Panel.fit("x",padding: [0],resolved_border_style: .Some(linked.clone()))
+    let parts3: Vec<Vec<rich.segment.Segment>> = [c.render(obj3)?]
+    assert parts3.len() == 1
+    assert parts3[0].len() == 8
+    assert rich.repr.auto("Segment",parts3[0][0]) == "Segment('╭─╮', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts3[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts3[0][1]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts3[0][2]) == "Segment('│', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts3[0][2].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts3[0][3]) == "Segment('x')"
+    assert rich.repr.auto("Segment",parts3[0][4]) == "Segment('│', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts3[0][4].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts3[0][5]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts3[0][6]) == "Segment('╰─╯', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts3[0][6].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts3[0][7]) == "Segment('\\n')"
+    let obj4 = rich.panel.Panel.new("x",padding: [0],resolved_style: .Some(rich.style.Style.null()),styled_title: .Some(rich.text.Text.new("abcdefghijkl","","","ignore")))
+    let parts4: Vec<Vec<rich.segment.Segment>> = [c.render(obj4)?]
+    assert parts4.len() == 1
+    assert parts4[0].len() == 11
+    assert rich.repr.auto("Segment",parts4[0][0]) == "Segment('╭─', Style())"
+    assert rich.repr.auto("Segment",parts4[0][1]) == "Segment(' abcd')"
+    assert rich.repr.auto("Segment",parts4[0][2]) == "Segment('─╮', Style())"
+    assert rich.repr.auto("Segment",parts4[0][3]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts4[0][4]) == "Segment('│', Style())"
+    assert rich.repr.auto("Segment",parts4[0][5]) == "Segment('x')"
+    assert rich.repr.auto("Segment",parts4[0][6]) == "Segment('      ', Style())"
+    assert rich.repr.auto("Segment",parts4[0][7]) == "Segment('│', Style())"
+    assert rich.repr.auto("Segment",parts4[0][8]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts4[0][9]) == "Segment('╰───────╯', Style())"
+    assert rich.repr.auto("Segment",parts4[0][10]) == "Segment('\\n')"
+    let obj5 = rich.panel.Panel.new("x",title: "z",title_align: "bad",subtitle: "[i]a[/]",subtitle_align: "left")
+    let parts5: Vec<Vec<rich.segment.Segment>> = [c.render(obj5)?]
+    assert parts5.len() == 1
+    assert parts5[0].len() == 17
+    assert rich.repr.auto("Segment",parts5[0][0]) == "Segment('╭─', Style())"
+    assert rich.repr.auto("Segment",parts5[0][1]) == "Segment('── z ')"
+    assert rich.repr.auto("Segment",parts5[0][2]) == "Segment('─╮', Style())"
+    assert rich.repr.auto("Segment",parts5[0][3]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts5[0][4]) == "Segment('│', Style())"
+    assert rich.repr.auto("Segment",parts5[0][5]) == "Segment(' ', Style())"
+    assert rich.repr.auto("Segment",parts5[0][6]) == "Segment('x')"
+    assert rich.repr.auto("Segment",parts5[0][7]) == "Segment('    ', Style())"
+    assert rich.repr.auto("Segment",parts5[0][8]) == "Segment(' ', Style())"
+    assert rich.repr.auto("Segment",parts5[0][9]) == "Segment('│', Style())"
+    assert rich.repr.auto("Segment",parts5[0][10]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts5[0][11]) == "Segment('╰─', Style())"
+    assert rich.repr.auto("Segment",parts5[0][12]) == "Segment(' ', Style())"
+    assert rich.repr.auto("Segment",parts5[0][13]) == "Segment('a', Style(italic=True))"
+    assert rich.repr.auto("Segment",parts5[0][14]) == "Segment(' ──', Style())"
+    assert rich.repr.auto("Segment",parts5[0][15]) == "Segment('─╯', Style())"
+    assert rich.repr.auto("Segment",parts5[0][16]) == "Segment('\\n')"
+    let obj6 = rich.screen.Screen.new("x","",true,.Some(linked.clone()))
+    let parts6: Vec<Vec<rich.segment.Segment>> = [c.render(obj6)?]
+    assert parts6.len() == 1
+    assert parts6[0].len() == 6
+    assert rich.repr.auto("Segment",parts6[0][0]) == "Segment('x', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts6[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts6[0][1]) == "Segment('        ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts6[0][1].resolve_style(c).link_id() == linked.link_id()) == true
+    assert rich.repr.auto("Segment",parts6[0][2]) == "Segment('\\n\\r')"
+    assert rich.repr.auto("Segment",parts6[0][3]) == "Segment('         ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts6[0][3].resolve_style(c).link_id() == linked.link_id()) == true
+    assert rich.repr.auto("Segment",parts6[0][4]) == "Segment('\\n\\r')"
+    assert rich.repr.auto("Segment",parts6[0][5]) == "Segment('         ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts6[0][5].resolve_style(c).link_id() == linked.link_id()) == true
+    let obj7 = rich.screen.Screen.new("x","",false,.Some(rich.style.Style.null()))
+    let parts7: Vec<Vec<rich.segment.Segment>> = [c.render(obj7)?]
+    assert parts7.len() == 1
+    assert parts7[0].len() == 6
+    assert rich.repr.auto("Segment",parts7[0][0]) == "Segment('x')"
+    assert rich.repr.auto("Segment",parts7[0][1]) == "Segment('        ')"
+    assert rich.repr.auto("Segment",parts7[0][2]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts7[0][3]) == "Segment('         ')"
+    assert rich.repr.auto("Segment",parts7[0][4]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts7[0][5]) == "Segment('         ')"
+    let obj8 = rich.screen.Screen.new(rich.panel.Panel.new("x",padding: [0]),"",false,.Some(red.clone()))
+    let parts8: Vec<Vec<rich.segment.Segment>> = [c.render(obj8)?]
+    assert parts8.len() == 1
+    assert parts8[0].len() == 8
+    assert rich.repr.auto("Segment",parts8[0][0]) == "Segment('╭───────╮', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",parts8[0][1]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts8[0][2]) == "Segment('│', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",parts8[0][3]) == "Segment('x', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",parts8[0][4]) == "Segment('      ', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",parts8[0][5]) == "Segment('│', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",parts8[0][6]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts8[0][7]) == "Segment('╰───────╯', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+}
+
+test "reference fixed height stops group rendering at complete visible lines" {
+    let c = rich.console.Console.new(width: 12,height: 1)
+    let children: Vec<str> = ["x","[/]"]
+    let items = rich.console.Group.new(children)
+    let one = c.options().update_height(1)
+    let item0 = rich.screen.Screen.new(children)
+    assert rich.text.from_segments(c.render(item0)?).plain == "x           "
+    let item1 = rich.screen.Screen.new(("x","[/]"))
+    assert rich.text.from_segments(c.render(item1)?).plain == "x           "
+    let item2 = rich.screen.Screen.new(items)
+    assert rich.text.from_segments(c.render(item2)?).plain == "x           "
+    let item3 = rich.panel.Panel.new(items,height: .Some(3))
+    assert rich.text.from_segments(c.render(item3)?).plain == "╭──────────╮\n│ x        │\n╰──────────╯\n"
+    let item4 = rich.panel.Panel.new("x",padding: [20,1],height: .Some(3))
+    assert rich.text.from_segments(c.render(item4)?).plain == "╭──────────╮\n│          │\n╰──────────╯\n"
+    let visible = c.render_lines(items,.Some(one.clone()))?
+    assert visible.len() == 1
+    assert visible[0].len() == 2
+    assert rich.repr.auto("Segment",visible[0][0]) == "Segment('x')"
+    assert rich.repr.auto("Segment",visible[0][1]) == "Segment('           ')"
+    let unbounded = try { let _ = c.render(items,.Some(one.clone()))?; false } catch { rich.errors.MarkupError { .. } => true, _ => ? }
+    assert unbounded
+    let partial = rich.screen.Screen.new((rich.text.Text.new("x","","","",.None,""),"[/]"))
+    let unfinished = try { let _ = c.render(partial)?; false } catch { rich.errors.MarkupError { .. } => true, _ => ? }
+    assert unfinished
+    assert c.measure(rich.panel.Panel.new("x",title: "abc def"))?.maximum == 8
+}
+
+test "reference panel title and body errors follow rendering order" {
+    let c = rich.console.Console.new(width: 9)
+    let obj0 = rich.panel.Panel.fit("[/]",height: .Some(2))
+    let failure0 = try { let _ = c.render(obj0)?; "" } catch {
+        rich.errors.MarkupError { message } => "MarkupError $message",
+        rich.errors.MissingStyle { message } => "MissingStyle $message",
+        rich.errors.NotRenderableError { message } => "ValueError $message",
+    }
+    assert failure0 == "MarkupError closing tag '[/]' at position 0 has nothing to close"
+    let obj1 = rich.panel.Panel.new("[/]",styled_title: .Some(rich.text.Text.new("x","bad.style")))
+    let failure1 = try { let _ = c.render(obj1)?; "" } catch {
+        rich.errors.MarkupError { message } => "MarkupError $message",
+        rich.errors.MissingStyle { message } => "MissingStyle $message",
+        rich.errors.NotRenderableError { message } => "ValueError $message",
+    }
+    assert failure1 == "MarkupError closing tag '[/]' at position 0 has nothing to close"
+    let obj2 = rich.panel.Panel.new("x",styled_title: .Some(rich.text.Text.new("x","bad.style")),subtitle: "[/]")
+    let failure2 = try { let _ = c.render(obj2)?; "" } catch {
+        rich.errors.MarkupError { message } => "MarkupError $message",
+        rich.errors.MissingStyle { message } => "MissingStyle $message",
+        rich.errors.NotRenderableError { message } => "ValueError $message",
+    }
+    assert failure2 == "MissingStyle Failed to get style 'bad.style'; unable to parse 'bad.style' as color; 'bad.style' is not a valid color"
+    let obj3 = rich.panel.Panel.new("[/]",title: "[/oops]",border_style: "bad.style")
+    let failure3 = try { let _ = c.render(obj3)?; "" } catch {
+        rich.errors.MarkupError { message } => "MarkupError $message",
+        rich.errors.MissingStyle { message } => "MissingStyle $message",
+        rich.errors.NotRenderableError { message } => "ValueError $message",
+    }
+    assert failure3 == "MissingStyle Failed to get style 'bad.style'; unable to parse 'bad.style' as color; 'bad.style' is not a valid color"
+    let obj4 = rich.panel.Panel.new("[/]",padding: [1,2,3],style: "bad.style")
+    let failure4 = try { let _ = c.render(obj4)?; "" } catch {
+        rich.errors.MarkupError { message } => "MarkupError $message",
+        rich.errors.MissingStyle { message } => "MissingStyle $message",
+        rich.errors.NotRenderableError { message } => "ValueError $message",
+    }
+    assert failure4 == "ValueError 1, 2 or 4 integers required for padding; 3 given"
+}
+
 test "reference padding and alignment retain resolved styles and signed dimensions" {
     let c = rich.console.Console.new(width: 5,height: 3)
     let fields: Map<str,str> = Map.new()

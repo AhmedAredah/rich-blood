@@ -31,6 +31,7 @@ pub fn Console.render_lines<T: ConsoleRenderable>(c: Console, renderable: T, opt
     let active = options ?? c.options()
     // A zero-height slice never requests a segment from the renderer.
     if active.height == .Some(0) { return [] }
+    active._row_limit = active.height
     let segments: Vec<rich.segment.Segment> = c.render(renderable,.Some(active.clone()))?
     shape_lines(c,move segments,active,style,pad,new_lines)
 }
@@ -43,13 +44,15 @@ pub fn _nested_segments<T: ConsoleRenderable + ?Discard>(c: Console, value: T, o
 
 pub fn _nested_lines<T: ConsoleRenderable>(c: Console, value: T, options: ConsoleOptions, style: str, pad: bool, mut frames: LayoutFrames, resolved_style: Option<rich.style.Style> = .None) -> Vec<Vec<rich.segment.Segment>> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if options.height == .Some(0) { return [] }
-    let parts = _nested_segments(c,value,options,mut frames)?
+    let child = options.clone()
+    child._row_limit = options.height
+    let parts = _nested_segments(c,value,child,mut frames)?
     let layer = if resolved_style.is_some() { resolved_style.clone() } else { line_style(c,style) }
     shape_lines(c,move parts,options,layer,pad,false)
 }
 
-pub fn _padded_lines(c: Console, move segments: Vec<rich.segment.Segment>, active: ConsoleOptions, style: str) -> Vec<Vec<rich.segment.Segment>> {
-    shape_lines(c,move segments,active,line_style(c,style),true,false)
+pub fn _padded_lines(c: Console, move segments: Vec<rich.segment.Segment>, active: ConsoleOptions, style: Option<rich.style.Style>) -> Vec<Vec<rich.segment.Segment>> {
+    shape_lines(c,move segments,active,style,true,false)
 }
 
 priv fn line_style(c: Console, style: str) -> Option<rich.style.Style> {
@@ -133,7 +136,7 @@ pub fn Console.update_screen<T: ConsoleRenderable>(mut c: Console, renderable: T
 }
 
 namespace rich.screen
-pub struct Screen<T> { pub renderable: T, pub style: str = "", pub application_mode: bool = false }
+pub struct Screen<T> { pub renderable: T, pub style: str = "", pub application_mode: bool = false, pub resolved_style: Option<rich.style.Style> = .None }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Screen<T> {
     fn prepare_frame(value: Self, mut console: rich.console.Console) { value.renderable.prepare_frame(mut console) }
     fn has_controls(value: Self) -> bool { value.renderable.group_has_controls() }
@@ -146,9 +149,14 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Scree
     }
     fn _render_nested(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let opts = options.update_dimensions(options.size.width,options.size.height)
-        if !value.style.is_empty() { let _ = console.get_style(value.style)? }
-        let segments = value.renderable.group_segments(console,opts.reset_height(),mut frames)?
-        let lines = rich.console._padded_lines(console,move segments,opts,value.style)
+        let style: Option<rich.style.Style> = if value.resolved_style is .Some(layer) {
+            if layer.__bool__() { .Some(layer.clone()) } else { .None }
+        } else if value.style.is_empty() { .None } else { .Some(console.get_style(value.style)?) }
+        if opts.size.height == 0 { return [] }
+        let child = opts.reset_height()
+        child._row_limit = opts.height
+        let segments = value.renderable.group_segments(console,child,mut frames)?
+        let lines = rich.console._padded_lines(console,move segments,opts,style)
         let result: Vec<rich.segment.Segment> = []
         for i in 0..lines.len() {
             if i > 0 { result.push(rich.segment.Segment { text: if value.application_mode { "\n\r" } else { "\n" } }) }
@@ -255,8 +263,8 @@ pub fn PagerContext.new(console: Console, pager: rich.pager.SystemPager = rich.p
 }
 
 namespace rich.screen
-pub fn Screen.new<T: std.Clone>(renderables: T, style: str = "", application_mode: bool = false) -> Screen<T> {
-    Screen<T> { renderable: renderables.clone(), style: style.clone(), application_mode }
+pub fn Screen.new<T: std.Clone>(renderables: T, style: str = "", application_mode: bool = false, resolved_style: Option<rich.style.Style> = .None) -> Screen<T> {
+    Screen<T> { renderable: renderables.clone(), style: style.clone(), application_mode, resolved_style: resolved_style.clone() }
 }
 
 namespace rich.live_render
