@@ -106,7 +106,7 @@ priv fn edge(parts: Vec<str>, width: u64, title: rich.text.Text, align: str, sty
         let rule = std.text.repeat(parts[1], width - 2)
         return rich.text.Text.new("${parts[0]}$rule${parts[3]}",style)
     }
-    center.pad(1)
+    rich._wrap.pad_edges(mut center,1,1)
     center.truncate(width-4)
     let gap = width-4-std.num.min(width-4,center.cell_len())
     let left = if align == "left" { 0 } else if align == "center" { gap/2 } else { gap }

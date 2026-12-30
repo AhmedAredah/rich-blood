@@ -26,7 +26,9 @@ output = io.StringIO()
 console = Console(file=output, width=28, color_system=None, highlight=False)
 console.print("[bold]Welcome[/] :rocket:")
 console.print(Panel.fit("Hello, World! 🌍"))
-table = Table("Name", "Value")
+heading = Text("Name", "bold")
+heading.align("center", 4, "unused")
+table = Table(heading.plain, "Value")
 table.add_row("answer", "42")
 console.print(table)
 mapping = {"a": 1, "b": 2}
@@ -245,6 +247,7 @@ pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, rich.
     assert named.meta.lookup("event") == .Some("open")
     assert named.bold() == .Some(true)
     let heading = rich.text.Text.new("Name","bold")
+    assert (try heading.align("center",4,"unused")).is_ok()
     let column = rich.table.Column.new("",styled_header: .Some(heading),highlight: .Some(true))
     assert column.highlight && (column.styled_header ?? rich.text.Text {}).plain == "Name"
     let table = rich.table.Table.new(["Name","Value"])

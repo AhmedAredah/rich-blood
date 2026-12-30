@@ -4291,6 +4291,422 @@ test "reference word wrapping and overflow 22" {
     assert rows.lines[1].spans.len() == 0
 }
 
+test "reference word wrapping and overflow 23" {
+    let text = rich.text.Text.new("a Ｂ　x","","full","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")
+    assert rows.len() == 2
+    assert rows.lines[0].plain == "a Ｂ"
+    assert rows.lines[0].spans.len() == 0
+    assert rows.lines[1].plain == "x"
+    assert rows.lines[1].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 24" {
+    let text = rich.text.Text.new("a b c d","","full","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")
+    assert rows.len() == 2
+    assert rows.lines[0].plain == "a  b"
+    assert rows.lines[0].spans.len() == 0
+    assert rows.lines[1].plain == "c d"
+    assert rows.lines[1].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 25" {
+    let text = rich.text.Text.new("a b c","","full","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")
+    assert rows.len() == 2
+    assert rows.lines[0].plain == "a b"
+    assert rows.lines[0].spans.len() == 0
+    assert rows.lines[1].plain == "c"
+    assert rows.lines[1].spans.len() == 0
+}
+
+test "reference word wrapping and overflow 26" {
+    let text = rich.text.Text.new("Ａ   Ｂ","","full","",.Some(false))
+    let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")
+    assert rows.len() == 2
+    assert rows.lines[0].plain == "Ａ  "
+    assert rows.lines[0].spans.len() == 0
+    assert rows.lines[1].plain == "Ｂ"
+    assert rows.lines[1].spans.len() == 0
+}
+
+test "reference signed and overlapping text partitions" {
+    let text = rich.text.Text.from_markup("[red]Ａ[green]🐈c[/]d[/]")?
+    let rows0 = text.divide([-1])
+    assert rows0.len() == 2
+    assert rows0.lines[0].plain == "Ａ🐈c"
+    assert rows0.lines[0].spans.len() == 0
+    assert rows0.lines[1].plain == "d"
+    assert rows0.lines[1].spans.len() == 2
+    assert rows0.lines[1].spans[0].start == 1
+    assert rows0.lines[1].spans[0].end == 5
+    assert rows0.lines[1].spans[0].style == "red"
+    assert rows0.lines[1].spans[1].start == 2
+    assert rows0.lines[1].spans[1].end == 4
+    assert rows0.lines[1].spans[1].style == "green"
+    let rows1 = text.divide([-3, -1])
+    assert rows1.len() == 3
+    assert rows1.lines[0].plain == "Ａ"
+    assert rows1.lines[0].spans.len() == 0
+    assert rows1.lines[1].plain == "🐈c"
+    assert rows1.lines[1].spans.len() == 0
+    assert rows1.lines[2].plain == "d"
+    assert rows1.lines[2].spans.len() == 2
+    assert rows1.lines[2].spans[0].start == 1
+    assert rows1.lines[2].spans[0].end == 5
+    assert rows1.lines[2].spans[0].style == "red"
+    assert rows1.lines[2].spans[1].start == 2
+    assert rows1.lines[2].spans[1].end == 4
+    assert rows1.lines[2].spans[1].style == "green"
+    let rows2 = text.divide([3, 1])
+    assert rows2.len() == 3
+    assert rows2.lines[0].plain == "Ａ🐈c"
+    assert rows2.lines[0].spans.len() == 2
+    assert rows2.lines[0].spans[0].start == 0
+    assert rows2.lines[0].spans[0].end == 3
+    assert rows2.lines[0].spans[0].style == "red"
+    assert rows2.lines[0].spans[1].start == 1
+    assert rows2.lines[0].spans[1].end == 3
+    assert rows2.lines[0].spans[1].style == "green"
+    assert rows2.lines[1].plain == ""
+    assert rows2.lines[1].spans.len() == 0
+    assert rows2.lines[2].plain == "🐈cd"
+    assert rows2.lines[2].spans.len() == 1
+    assert rows2.lines[2].spans[0].start == 0
+    assert rows2.lines[2].spans[0].end == 3
+    assert rows2.lines[2].spans[0].style == "red"
+    let rows3 = text.divide([7, 2])
+    assert rows3.len() == 3
+    assert rows3.lines[0].plain == "Ａ🐈cd"
+    assert rows3.lines[0].spans.len() == 2
+    assert rows3.lines[0].spans[0].start == 0
+    assert rows3.lines[0].spans[0].end == 4
+    assert rows3.lines[0].spans[0].style == "red"
+    assert rows3.lines[0].spans[1].start == 1
+    assert rows3.lines[0].spans[1].end == 3
+    assert rows3.lines[0].spans[1].style == "green"
+    assert rows3.lines[1].plain == ""
+    assert rows3.lines[1].spans.len() == 0
+    assert rows3.lines[2].plain == "cd"
+    assert rows3.lines[2].spans.len() == 0
+    let rows4 = text.divide([2, 2, 0, 2])
+    assert rows4.len() == 5
+    assert rows4.lines[0].plain == "Ａ🐈"
+    assert rows4.lines[0].spans.len() == 2
+    assert rows4.lines[0].spans[0].start == 0
+    assert rows4.lines[0].spans[0].end == 2
+    assert rows4.lines[0].spans[0].style == "red"
+    assert rows4.lines[0].spans[1].start == 1
+    assert rows4.lines[0].spans[1].end == 2
+    assert rows4.lines[0].spans[1].style == "green"
+    assert rows4.lines[1].plain == ""
+    assert rows4.lines[1].spans.len() == 0
+    assert rows4.lines[2].plain == ""
+    assert rows4.lines[2].spans.len() == 0
+    assert rows4.lines[3].plain == "Ａ🐈"
+    assert rows4.lines[3].spans.len() == 2
+    assert rows4.lines[3].spans[0].start == 0
+    assert rows4.lines[3].spans[0].end == 2
+    assert rows4.lines[3].spans[0].style == "red"
+    assert rows4.lines[3].spans[1].start == 1
+    assert rows4.lines[3].spans[1].end == 2
+    assert rows4.lines[3].spans[1].style == "green"
+    assert rows4.lines[4].plain == "cd"
+    assert rows4.lines[4].spans.len() == 2
+    assert rows4.lines[4].spans[0].start == 0
+    assert rows4.lines[4].spans[0].end == 2
+    assert rows4.lines[4].spans[0].style == "red"
+    assert rows4.lines[4].spans[1].start == 0
+    assert rows4.lines[4].spans[1].end == 1
+    assert rows4.lines[4].spans[1].style == "green"
+    let rows5 = text.divide([-8, 8])
+    assert rows5.len() == 3
+    assert rows5.lines[0].plain == ""
+    assert rows5.lines[0].spans.len() == 0
+    assert rows5.lines[1].plain == "Ａ🐈cd"
+    assert rows5.lines[1].spans.len() == 2
+    assert rows5.lines[1].spans[0].start == 8
+    assert rows5.lines[1].spans[0].end == 12
+    assert rows5.lines[1].spans[0].style == "red"
+    assert rows5.lines[1].spans[1].start == 9
+    assert rows5.lines[1].spans[1].end == 11
+    assert rows5.lines[1].spans[1].style == "green"
+    assert rows5.lines[2].plain == ""
+    assert rows5.lines[2].spans.len() == 0
+    let rows6 = text.divide([0, 1, 1, 3, 4])
+    assert rows6.len() == 6
+    assert rows6.lines[0].plain == ""
+    assert rows6.lines[0].spans.len() == 0
+    assert rows6.lines[1].plain == "Ａ"
+    assert rows6.lines[1].spans.len() == 1
+    assert rows6.lines[1].spans[0].start == 0
+    assert rows6.lines[1].spans[0].end == 1
+    assert rows6.lines[1].spans[0].style == "red"
+    assert rows6.lines[2].plain == ""
+    assert rows6.lines[2].spans.len() == 0
+    assert rows6.lines[3].plain == "🐈c"
+    assert rows6.lines[3].spans.len() == 2
+    assert rows6.lines[3].spans[0].start == 0
+    assert rows6.lines[3].spans[0].end == 2
+    assert rows6.lines[3].spans[0].style == "red"
+    assert rows6.lines[3].spans[1].start == 0
+    assert rows6.lines[3].spans[1].end == 2
+    assert rows6.lines[3].spans[1].style == "green"
+    assert rows6.lines[4].plain == "d"
+    assert rows6.lines[4].spans.len() == 1
+    assert rows6.lines[4].spans[0].start == 0
+    assert rows6.lines[4].spans[0].end == 1
+    assert rows6.lines[4].spans[0].style == "red"
+    assert rows6.lines[5].plain == ""
+    assert rows6.lines[5].spans.len() == 0
+    let slice0 = text.__getitem__(rich.text.Slice { start: .Some(3), stop: .Some(1) })?
+    assert slice0.plain == ""
+    assert slice0.spans.len() == 0
+    let slice1 = text.__getitem__(rich.text.Slice { start: .Some(-3), stop: .Some(-1) })?
+    assert slice1.plain == "🐈c"
+    assert slice1.spans.len() == 2
+    assert slice1.spans[0].start == 0
+    assert slice1.spans[0].end == 2
+    assert slice1.spans[0].style == "red"
+    assert slice1.spans[1].start == 0
+    assert slice1.spans[1].end == 2
+    assert slice1.spans[1].style == "green"
+    let slice2 = text.__getitem__(rich.text.Slice { start: .Some(-8), stop: .Some(9) })?
+    assert slice2.plain == "Ａ🐈cd"
+    assert slice2.spans.len() == 2
+    assert slice2.spans[0].start == 0
+    assert slice2.spans[0].end == 4
+    assert slice2.spans[0].style == "red"
+    assert slice2.spans[1].start == 1
+    assert slice2.spans[1].end == 3
+    assert slice2.spans[1].style == "green"
+    assert text.__contains__("🐈c") == true
+    assert text.__contains__(rich.text.Text.new("🐈c","green")) == true
+    assert text.__contains__("Ａd") == false
+    assert text.__contains__(rich.text.Text.new("Ａd","green")) == false
+    assert text.__contains__("") == true
+    assert text.__contains__(rich.text.Text.new("","green")) == true
+}
+
+test "reference Unicode whitespace in text measurement and trimming" {
+    let c = rich.console.Console.new()
+    let text0 = rich.text.Text.new("a Ｂ　x")
+    let measured0 = text0.__rich_measure__(c,c.options())?
+    assert measured0.minimum == 2
+    assert measured0.maximum == 7
+    text0.stylize("bold")
+    text0.rstrip_end(2)
+    assert text0.plain == "a Ｂ　x"
+    assert text0.spans.len() == 1
+    assert text0.spans[0].start == 0
+    assert text0.spans[0].end == 5
+    assert text0.spans[0].style == "bold"
+    text0.rstrip()
+    assert text0.plain == "a Ｂ　x"
+    assert text0.spans.len() == 1
+    assert text0.spans[0].start == 0
+    assert text0.spans[0].end == 5
+    assert text0.spans[0].style == "bold"
+    let text1 = rich.text.Text.new("a b ")
+    let measured1 = text1.__rich_measure__(c,c.options())?
+    assert measured1.minimum == 1
+    assert measured1.maximum == 4
+    text1.stylize("bold")
+    text1.rstrip_end(2)
+    assert text1.plain == "a b"
+    assert text1.spans.len() == 1
+    assert text1.spans[0].start == 0
+    assert text1.spans[0].end == 3
+    assert text1.spans[0].style == "bold"
+    text1.rstrip()
+    assert text1.plain == "a b"
+    assert text1.spans.len() == 1
+    assert text1.spans[0].start == 0
+    assert text1.spans[0].end == 3
+    assert text1.spans[0].style == "bold"
+    let text2 = rich.text.Text.new("  ̀  ")
+    let measured2 = text2.__rich_measure__(c,c.options())?
+    assert measured2.minimum == 0
+    assert measured2.maximum == 4
+    text2.stylize("bold")
+    text2.rstrip_end(2)
+    assert text2.plain == "  ̀"
+    assert text2.spans.len() == 1
+    assert text2.spans[0].start == 0
+    assert text2.spans[0].end == 3
+    assert text2.spans[0].style == "bold"
+    text2.rstrip()
+    assert text2.plain == "  ̀"
+    assert text2.spans.len() == 1
+    assert text2.spans[0].start == 0
+    assert text2.spans[0].end == 3
+    assert text2.spans[0].style == "bold"
+    let text3 = rich.text.Text.new(" 　 ")
+    let measured3 = text3.__rich_measure__(c,c.options())?
+    assert measured3.minimum == 4
+    assert measured3.maximum == 4
+    text3.stylize("bold")
+    text3.rstrip_end(2)
+    assert text3.plain == " 　"
+    assert text3.spans.len() == 1
+    assert text3.spans[0].start == 0
+    assert text3.spans[0].end == 2
+    assert text3.spans[0].style == "bold"
+    text3.rstrip()
+    assert text3.plain == ""
+    assert text3.spans.len() == 0
+    let text4 = rich.text.Text.new("a \x1f")
+    let measured4 = text4.__rich_measure__(c,c.options())?
+    assert measured4.minimum == 1
+    assert measured4.maximum == 2
+    text4.stylize("bold")
+    text4.rstrip_end(2)
+    assert text4.plain == "a "
+    assert text4.spans.len() == 1
+    assert text4.spans[0].start == 0
+    assert text4.spans[0].end == 2
+    assert text4.spans[0].style == "bold"
+    text4.rstrip()
+    assert text4.plain == "a"
+    assert text4.spans.len() == 1
+    assert text4.spans[0].start == 0
+    assert text4.spans[0].end == 1
+    assert text4.spans[0].style == "bold"
+    let text5 = rich.text.Text.new(" word ")
+    let measured5 = text5.__rich_measure__(c,c.options())?
+    assert measured5.minimum == 4
+    assert measured5.maximum == 6
+    text5.stylize("bold")
+    text5.rstrip_end(2)
+    assert text5.plain == " word"
+    assert text5.spans.len() == 1
+    assert text5.spans[0].start == 0
+    assert text5.spans[0].end == 5
+    assert text5.spans[0].style == "bold"
+    text5.rstrip()
+    assert text5.plain == " word"
+    assert text5.spans.len() == 1
+    assert text5.spans[0].start == 0
+    assert text5.spans[0].end == 5
+    assert text5.spans[0].style == "bold"
+}
+
+test "reference signed padding and single character validation" {
+    let pad0_0 = rich.text.Text.from_markup("[red]foo[/]")?
+    pad0_0.pad_left(-2,"Ｘ")?
+    assert pad0_0.plain == "foo"
+    assert pad0_0.spans.len() == 1
+    assert pad0_0.spans[0].start == -2
+    assert pad0_0.spans[0].end == 1
+    assert pad0_0.spans[0].style == "red"
+    let pad0_1 = rich.text.Text.from_markup("[red]foo[/]")?
+    pad0_1.pad_left(0,"Ｘ")?
+    assert pad0_1.plain == "foo"
+    assert pad0_1.spans.len() == 1
+    assert pad0_1.spans[0].start == 0
+    assert pad0_1.spans[0].end == 3
+    assert pad0_1.spans[0].style == "red"
+    let pad0_2 = rich.text.Text.from_markup("[red]foo[/]")?
+    pad0_2.pad_left(3,"Ｘ")?
+    assert pad0_2.plain == "ＸＸＸfoo"
+    assert pad0_2.spans.len() == 1
+    assert pad0_2.spans[0].start == 3
+    assert pad0_2.spans[0].end == 6
+    assert pad0_2.spans[0].style == "red"
+    assert (try pad0_0.pad_left(0,"")).is_err()
+    assert (try pad0_0.pad_left(0,"XY")).is_err()
+    let pad1_0 = rich.text.Text.from_markup("[red]foo[/]")?
+    pad1_0.pad_right(-2,"Ｘ")?
+    assert pad1_0.plain == "foo"
+    assert pad1_0.spans.len() == 1
+    assert pad1_0.spans[0].start == 0
+    assert pad1_0.spans[0].end == 3
+    assert pad1_0.spans[0].style == "red"
+    let pad1_1 = rich.text.Text.from_markup("[red]foo[/]")?
+    pad1_1.pad_right(0,"Ｘ")?
+    assert pad1_1.plain == "foo"
+    assert pad1_1.spans.len() == 1
+    assert pad1_1.spans[0].start == 0
+    assert pad1_1.spans[0].end == 3
+    assert pad1_1.spans[0].style == "red"
+    let pad1_2 = rich.text.Text.from_markup("[red]foo[/]")?
+    pad1_2.pad_right(3,"Ｘ")?
+    assert pad1_2.plain == "fooＸＸＸ"
+    assert pad1_2.spans.len() == 1
+    assert pad1_2.spans[0].start == 0
+    assert pad1_2.spans[0].end == 3
+    assert pad1_2.spans[0].style == "red"
+    assert (try pad1_0.pad_right(0,"")).is_err()
+    assert (try pad1_0.pad_right(0,"XY")).is_err()
+    let pad2_0 = rich.text.Text.from_markup("[red]foo[/]")?
+    pad2_0.pad(-2,"Ｘ")?
+    assert pad2_0.plain == "foo"
+    assert pad2_0.spans.len() == 1
+    assert pad2_0.spans[0].start == -2
+    assert pad2_0.spans[0].end == 1
+    assert pad2_0.spans[0].style == "red"
+    let pad2_1 = rich.text.Text.from_markup("[red]foo[/]")?
+    pad2_1.pad(0,"Ｘ")?
+    assert pad2_1.plain == "foo"
+    assert pad2_1.spans.len() == 1
+    assert pad2_1.spans[0].start == 0
+    assert pad2_1.spans[0].end == 3
+    assert pad2_1.spans[0].style == "red"
+    let pad2_2 = rich.text.Text.from_markup("[red]foo[/]")?
+    pad2_2.pad(3,"Ｘ")?
+    assert pad2_2.plain == "ＸＸＸfooＸＸＸ"
+    assert pad2_2.spans.len() == 1
+    assert pad2_2.spans[0].start == 3
+    assert pad2_2.spans[0].end == 6
+    assert pad2_2.spans[0].style == "red"
+    assert (try pad2_0.pad(0,"")).is_err()
+    assert (try pad2_0.pad(0,"XY")).is_err()
+    let aligned0 = rich.text.Text.from_markup("[bold]foo[/]")?
+    aligned0.align("left",10)?
+    assert aligned0.plain == "foo       "
+    assert aligned0.spans.len() == 1
+    assert aligned0.spans[0].start == 0
+    assert aligned0.spans[0].end == 3
+    assert aligned0.spans[0].style == "bold"
+    let aligned1 = rich.text.Text.from_markup("[bold]foo[/]")?
+    aligned1.align("center",10)?
+    assert aligned1.plain == "   foo    "
+    assert aligned1.spans.len() == 1
+    assert aligned1.spans[0].start == 3
+    assert aligned1.spans[0].end == 6
+    assert aligned1.spans[0].style == "bold"
+    let aligned2 = rich.text.Text.from_markup("[bold]foo[/]")?
+    aligned2.align("right",10)?
+    assert aligned2.plain == "       foo"
+    assert aligned2.spans.len() == 1
+    assert aligned2.spans[0].start == 7
+    assert aligned2.spans[0].end == 10
+    assert aligned2.spans[0].style == "bold"
+    assert (try aligned0.align("left",11,"xx")).is_err()
+}
+
+test "reference line alignment honors explicit overflow" {
+    let rows0 = rich.containers.Lines.new([rich.text.Text.from_markup("[bold]Ａ[/]ＢＣ")?,rich.text.Text.new("x ")])
+    rows0.justify(rich.console.Console.new(),3,"center","ignore")
+    assert rows0.lines[0].plain == "ＡＢＣ"
+    assert rows0.lines[0].spans.len() == 1
+    assert rows0.lines[0].spans[0].start == -2
+    assert rows0.lines[0].spans[0].end == -1
+    assert rows0.lines[0].spans[0].style == "bold"
+    assert rows0.lines[1].plain == " x "
+    assert rows0.lines[1].spans.len() == 0
+    let rows1 = rich.containers.Lines.new([rich.text.Text.from_markup("[bold]Ａ[/]ＢＣ")?,rich.text.Text.new("x ")])
+    rows1.justify(rich.console.Console.new(),3,"right","ignore")
+    assert rows1.lines[0].plain == "ＡＢＣ"
+    assert rows1.lines[0].spans.len() == 1
+    assert rows1.lines[0].spans[0].start == -3
+    assert rows1.lines[0].spans[0].end == -2
+    assert rows1.lines[0].spans[0].style == "bold"
+    assert rows1.lines[1].plain == "  x"
+    assert rows1.lines[1].spans.len() == 0
+}
+
 test "reference line partitioning preserves only shared style and layout" {
     let text = rich.text.Text.new("abcdef","red","right","fold",.Some(true),"!",3)
     let rows0 = text.divide([])

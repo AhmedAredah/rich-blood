@@ -366,7 +366,7 @@ priv fn stack_text(t: Traceback, stack: Stack, width: u64, console: rich.console
         if t.max_frames != 0 && count > limit/2*2 && i >= limit/2 && i < count-limit/2 {
             if i == limit/2 {
                 let notice = rich.text.Text.new("... ${count-limit/2*2} frames hidden ...","traceback.error")
-                notice.align("center",width)
+                rich._wrap.align_text(mut notice,"center",width)
                 result.append("\n\n")
                 result.append_text(notice)
             }

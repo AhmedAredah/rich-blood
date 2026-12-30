@@ -568,20 +568,20 @@ priv fn row_lines(t: Table, border: Option<rich.box.Box>, border_style: rich.sty
             let content = y >= offset && y - offset < columns[i].len()
             if content { cell = columns[i][y - offset].clone() }
             cell.truncate(available, col.overflow, false)
-            cell.align(col.justify, available, " ")
+            rich._wrap.align_text(mut cell,col.justify,available)
             // The cell style covers alignment space, but excludes table padding.
             if !cell.style.is_empty() && pad.0+pad.1 > 0 {
                 let style = cell.style.clone()
                 cell.style = ""
                 cell.stylize_before(style)
             }
-            cell.pad_left(pad.0, " ")
+            rich._wrap.pad_edges(mut cell,pad.0.to_i64(),0)
             cell.truncate(widths[i],"crop",true)
             // A style boundary can split a variation selector from its base.
             // Rich measures rendered segments separately at this stage.
             if !cell.spans.is_empty() && cell.plain.contains("️") {
                 let rendered = rich.segment.Segment.get_line_length(console.render_spans(cell))
-                if rendered < widths[i] { cell.pad_right(widths[i]-rendered) }
+                if rendered < widths[i] { rich._wrap.pad_edges(mut cell,0,(widths[i]-rendered).to_i64()) }
             }
             if level == "row" {
                 if layer.__bool__() { cell.stylize_before(layer) }
@@ -618,7 +618,7 @@ priv fn label(console: rich.console.Console, text: str, styled: Option<rich.text
         value.clone()
     } else { console.render_str(text,style: style.clone(),highlight: .Some(false))? }
     let rows = title.wrap(console,width).lines.clone()
-    for i in 0..rows.len() { rows[i].align(justify,width," ") }
+    for i in 0..rows.len() { rich._wrap.align_text(mut rows[i],justify,width) }
     rich.text.Text.new("\n").join(rows)
 }
 

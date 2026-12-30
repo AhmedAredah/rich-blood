@@ -117,7 +117,9 @@ Use `text.with_indent_guides()?`. An explicit zero indentation size raises a che
 
 `Text.append` and `Text.__add__` accept strings or styled text. Apply styling to the text object before appending it. Blood requires one failure signature across the generic implementations. The string append path is infallible, so a separate style on an existing text object is ignored instead of raising Python's `ValueError`. `Text.assemble` accepts vectors of strings, text objects or pairs of strings containing the text and style. For mixed parts, build the result with successive calls to `append`.
 
-Use `text.__getitem__(1i64)?` for one character or `text.__getitem__(rich.text.Slice { stop: .Some(5) })?` for a slice. Blood requires the integer type on literals passed to a generic parameter. Omitted bounds and negative offsets follow Python. A step other than one raises `InvalidSlice`, and an out-of-range integer raises `NotFound`. An empty separator in `Text.split` raises `EmptySeparator`.
+Use signed counts for `pad`, `pad_left` and `pad_right`. They raise a checked `rich.cells.InvalidCharacter` error unless the padding string contains one Unicode scalar. The `align` method validates the character only when the width after truncation differs from the requested width.
+
+Use `text.__getitem__(1i64)?` for one character or `text.__getitem__(rich.text.Slice { stop: .Some(5) })?` for a slice. Blood requires the integer type on literals passed to a generic parameter. Omitted bounds and negative offsets follow Python. Use signed scalar offsets (`Vec<i64>`) for `Text.divide`. Each adjacent pair defines an independent slice, including descending and negative cuts. A zero step raises `ZeroSliceStep`, another unsupported step raises `InvalidSlice`, and an out-of-range integer raises `NotFound`. An empty separator in `Text.split` raises `EmptySeparator`.
 
 `Text.append`, `append_text` and `append_tokens` return a borrowed view of the updated text. Use `set_plain` for Rich's property setter behavior, including control stripping and span trimming. A direct assignment to the public field cannot invoke a setter in Blood.
 

@@ -101,7 +101,7 @@ pub fn RichHandler.new(options: HandlerOptions = HandlerOptions {}) -> RichHandl
 pub fn RichHandler.get_level_text(h: RichHandler, record: LogRecord) -> rich.text.Text {
     let name = std.text.ascii_lower_str(record.levelname)
     let result = rich.text.Text { plain: record.levelname.clone(), style: "logging.level.$name" }
-    if result.cell_len() < 8 { result.align("left",8," ") }
+    if result.cell_len() < 8 { rich._wrap.align_text(mut result,"left",8) }
     result
 }
 pub fn RichHandler.render_message(h: RichHandler, record: LogRecord, message: str) -> rich.text.Text fails { rich.errors.MarkupError } {

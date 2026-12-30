@@ -157,7 +157,7 @@ pub fn LiveRender.render<T: rich.console.ConsoleRenderable>(mut live: LiveRender
         if i > 0 { text.plain.push("\n") }
         if i+1 == limit && limit < lines.len() && live.vertical_overflow == "ellipsis" {
             let dots = rich.text.Text.new("...")
-            dots.align("center",console.width," ")
+            rich._wrap.align_text(mut dots,"center",console.width)
             text.append(dots.plain,"live.ellipsis")
         } else { let _ = text.append_text(rich.text.from_segments(lines[i])) }
     }

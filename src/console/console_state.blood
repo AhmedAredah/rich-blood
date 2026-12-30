@@ -90,7 +90,7 @@ pub fn Console.combined_frame(c: Console) -> LiveFrame {
         rows.lines.truncate(c.height)
         if overflow == "ellipsis" && c.height != 0 {
             let dots = rich.text.Text.new("...","live.ellipsis")
-            dots.align("center",c.width," ")
+            rich._wrap.align_text(mut dots,"center",c.width)
             rows.lines[c.height-1] = move dots
         }
         text = rich.text.Text.new("\n").join(rows.lines)

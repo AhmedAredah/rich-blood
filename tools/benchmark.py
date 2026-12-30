@@ -73,11 +73,11 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
         syntax_ns.sort()
         std.sys.Stdio.write_out("$count statements, median highlight ${syntax_ns[4]} ns\n")?
         let dense = rich.text.Text.new(std.text.repeat("xＢ\n",count))
-        let cuts: Vec<u64> = []
+        let cuts: Vec<i64> = []
         for i in 0..count {
             let at = (3*i).to_i64()
             dense.spans.push(rich.text.Span { start: at, end: at+2, style: "bold" })
-            cuts.push((i+1)*3)
+            cuts.push(at+3)
         }
         let expected = std.text.repeat("[bold]xＢ[/bold]\n",count)
         let markup_ns: Vec<u64> = []

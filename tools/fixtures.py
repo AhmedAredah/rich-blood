@@ -2346,6 +2346,10 @@ wrap_cases = [
     ("one two three", 5, "", "", "ignore"),
     ("one two three", 5, "", "ignore"),
     ("foo bar", 5, "full"),
+    ("a Ｂ\u3000x", 4, "full"),
+    ("a b c d", 4, "full"),
+    ("a\xa0b c", 4, "full"),
+    ("Ａ  \u2002Ｂ", 4, "full"),
 ]
 
 
@@ -2369,6 +2373,98 @@ def wrap_case(index, source, width, justify="", override="", overflow="", nowrap
 
 for index, case in enumerate(wrap_cases):
     wrap_case(index, *case)
+
+group("signed and overlapping text partitions")
+markup = "[red]Ａ[green]🐈c[/]d[/]"
+text = Text.from_markup(markup)
+lines.append(f"    let text = rich.text.Text.from_markup({q(markup)})?")
+for i, cuts in enumerate(
+    ([-1], [-3, -1], [3, 1], [7, 2], [2, 2, 0, 2], [-8, 8], [0, 1, 1, 3, 4])
+):
+    parts = text.divide(cuts)
+    lines.append(f"    let rows{i} = text.divide({cuts})")
+    eq(f"rows{i}.len()", len(parts))
+    for j, part in enumerate(parts):
+        check_text(part, f"rows{i}.lines[{j}]")
+for i, (start, stop) in enumerate(((3, 1), (-3, -1), (-8, 9))):
+    lines.append(
+        f"    let slice{i} = text.__getitem__(rich.text.Slice {{ start: .Some({start}), stop: .Some({stop}) }})?"
+    )
+    check_text(text[start:stop], f"slice{i}")
+for needle in ("🐈c", "Ａd", ""):
+    eq(f"text.__contains__({q(needle)})", needle in text)
+    eq(
+        f'text.__contains__(rich.text.Text.new({q(needle)},"green"))',
+        Text(needle, "green") in text,
+    )
+end()
+
+group("Unicode whitespace in text measurement and trimming")
+lines.append("    let c = rich.console.Console.new()")
+for i, sample in enumerate(
+    (
+        "a Ｂ\u3000x",
+        "a\xa0b\u2002",
+        "  \u0300  ",
+        " \u3000 ",
+        "a \x1f",
+        "\u2003word\u202f",
+    )
+):
+    text = Text(sample)
+    measure = text.__rich_measure__(Console(), Console().options)
+    lines.append(f"    let text{i} = rich.text.Text.new({q(sample)})")
+    lines.append(f"    let measured{i} = text{i}.__rich_measure__(c,c.options())?")
+    eq(f"measured{i}.minimum", measure.minimum)
+    eq(f"measured{i}.maximum", measure.maximum)
+    text.stylize("bold")
+    lines.append(f'    text{i}.stylize("bold")')
+    text.rstrip_end(2)
+    lines.append(f"    text{i}.rstrip_end(2)")
+    check_text(text, f"text{i}")
+    text.rstrip()
+    lines.append(f"    text{i}.rstrip()")
+    check_text(text, f"text{i}")
+end()
+
+group("signed padding and single character validation")
+for i, method in enumerate(("pad_left", "pad_right", "pad")):
+    for j, count in enumerate((-2, 0, 3)):
+        tag = f"pad{i}_{j}"
+        sample = Text.from_markup("[red]foo[/]")
+        getattr(sample, method)(count, "Ｘ")
+        lines.append(f'    let {tag} = rich.text.Text.from_markup("[red]foo[/]")?')
+        lines.append(f'    {tag}.{method}({count},"Ｘ")?')
+        check_text(sample, tag)
+    for invalid in ("", "XY"):
+        try:
+            getattr(Text("foo"), method)(0, invalid)
+        except AssertionError:
+            lines.append(f"    assert (try pad{i}_0.{method}(0,{q(invalid)})).is_err()")
+        else:
+            raise AssertionError("expected a character validation error")
+for i, align in enumerate(("left", "center", "right")):
+    text = Text.from_markup("[bold]foo[/]")
+    text.align(align, 10)
+    lines.append(f'    let aligned{i} = rich.text.Text.from_markup("[bold]foo[/]")?')
+    lines.append(f"    aligned{i}.align({q(align)},10)?")
+    check_text(text, f"aligned{i}")
+lines.append('    assert (try aligned0.align("left",11,"xx")).is_err()')
+end()
+
+group("line alignment honors explicit overflow")
+for i, align in enumerate(("center", "right")):
+    rows = Lines([Text.from_markup("[bold]Ａ[/]ＢＣ"), Text("x\u2003")])
+    rows.justify(Console(), 3, align, overflow="ignore")
+    lines.append(
+        f'    let rows{i} = rich.containers.Lines.new([rich.text.Text.from_markup("[bold]Ａ[/]ＢＣ")?,rich.text.Text.new("x ")])'
+    )
+    lines.append(
+        f'    rows{i}.justify(rich.console.Console.new(),3,{q(align)},"ignore")'
+    )
+    for j, row in enumerate(rows):
+        check_text(row, f"rows{i}.lines[{j}]")
+end()
 
 group("line partitioning preserves only shared style and layout")
 lines.append(

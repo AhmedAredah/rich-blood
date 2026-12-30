@@ -232,20 +232,28 @@ pub fn Text.right_crop(mut t: Text, amount: u64 = 1) {
 pub fn Text.set_length(mut t: Text, new_length: u64) {
     let current = std.text.char_count(t.plain)
     if current > new_length { t.right_crop(current - new_length) }
-    else { t.pad_right(new_length - current, " ") }
+    else { rich._wrap.pad_edges(mut t,0,(new_length-current).to_i64()) }
 }
 
-pub fn Text.pad_left(mut t: Text, count: u64, character: str = " ") {
-    let padding = std.text.repeat(character, count)
-    t.plain = "$padding${t.plain}"
-    for i in 0..t.spans.len() {
-        let shifted = t.spans[i].r#move(count.to_i64())
-        t.spans[i] = move shifted
-    }
+priv fn check_padding(character: str) fails { rich.cells.InvalidCharacter } {
+    let length = std.text.char_count(character)
+    if length != 1 { fail rich.cells.InvalidCharacter { length } }
 }
 
-pub fn Text.pad_right(mut t: Text, count: u64, character: str = " ") { t.plain.push(std.text.repeat(character, count)) }
-pub fn Text.pad(mut t: Text, count: u64, character: str = " ") { t.pad_left(count, character); t.pad_right(count, character) }
+pub fn Text.pad_left(mut t: Text, count: i64, character: str = " ") fails { rich.cells.InvalidCharacter } {
+    check_padding(character)?
+    rich._wrap.pad_edges(mut t,count,0,character)
+}
+
+pub fn Text.pad_right(mut t: Text, count: i64, character: str = " ") fails { rich.cells.InvalidCharacter } {
+    check_padding(character)?
+    rich._wrap.pad_edges(mut t,0,count,character)
+}
+
+pub fn Text.pad(mut t: Text, count: i64, character: str = " ") fails { rich.cells.InvalidCharacter } {
+    check_padding(character)?
+    rich._wrap.pad_edges(mut t,count,count,character)
+}
 
 pub fn Text.truncate(mut t: Text, max_width: u64, overflow: str = "", pad: bool = false) {
     let mode = if overflow.is_empty() { t.overflow.clone() } else { overflow.clone() }
@@ -257,24 +265,22 @@ pub fn Text.truncate(mut t: Text, max_width: u64, overflow: str = "", pad: bool 
             t.plain.push("…")
         } else { t.plain = rich.cells.set_cell_size(t.plain, max_width, "auto") }
         trim_spans(mut t)
-    } else if pad { t.pad_right(max_width - n, " ") }
+    } else if pad { rich._wrap.pad_edges(mut t,0,(max_width-n).to_i64()) }
 }
 
-pub fn Text.align(mut t: Text, align: str, width: u64, character: str = " ") {
-    t.truncate(width, "", false)
-    let n = t.cell_len()
-    if n >= width { return }
-    let extra = width - n
-    let left: u64 = match align { "left" => 0, "center" => extra / 2, _ => extra }
-    t.pad_left(left, character)
-    t.pad_right(extra - left, character)
+pub fn Text.align(mut t: Text, align: str, width: u64, character: str = " ") fails { rich.cells.InvalidCharacter } {
+    t.truncate(width)
+    let extra = width.to_i64() - t.cell_len().to_i64()
+    if extra == 0 { return }
+    check_padding(character)?
+    rich._wrap.align_padding(mut t,align,extra,character)
 }
 
 test "Text offsets count codepoints while alignment counts terminal cells" {
     let text = Text.new("Ｗ")
     text.append("ab", "red")
     assert text.spans[0].start == 1
-    text.align("center", 8, " ")
+    text.align("center", 8, " ")?
     assert text.plain == "  Ｗab  "
     assert text.spans[0].start == 3
     text.truncate(5, "ellipsis", false)
@@ -327,7 +333,7 @@ pub fn Text.extend_style(mut t: Text, spaces: u64) {
     for i in 0..t.spans.len() {
         if t.spans[i].end >= end { t.spans[i].end += spaces.to_i64() }
     }
-    t.pad_right(spaces," ")
+    rich._wrap.pad_edges(mut t,0,spaces.to_i64())
 }
 
 pub fn Text.render(t: Text, console: rich.console.Console, end: str = "") -> Vec<rich.segment.Segment> {
@@ -451,7 +457,16 @@ pub fn Text.__eq__(t: Text, other: Text) -> bool {
     for i in 0..t.spans.len() { if t.spans[i] != other.spans[i] { return false } }
     true
 }
-pub fn Text.__contains__(t: Text, other: str) -> bool { t.plain.contains(other) }
+pub trait TextNeedle {
+    fn occurs_in(value: Self, plain: str) -> bool
+}
+impl TextNeedle for str {
+    fn occurs_in(value: Self, plain: str) -> bool { plain.contains(value) }
+}
+impl TextNeedle for Text {
+    fn occurs_in(value: Self, plain: str) -> bool { plain.contains(value.plain) }
+}
+pub fn Text.__contains__<N: TextNeedle>(t: Text, other: N) -> bool { other.occurs_in(t.plain) }
 pub fn Text.__add__<P: TextPart>(t: Text, other: P) -> Text { let result = t.clone(); result.append(other); result }
 @derive(Copy)
 pub struct Slice {
@@ -461,11 +476,13 @@ pub struct Slice {
 }
 @derive(Copy)
 pub struct InvalidSlice { pub step: i64 }
+@derive(Copy)
+pub struct ZeroSliceStep {}
 pub trait TextIndex {
-    fn select_text(index: Self, text: Text) -> Text fails { NotFound, InvalidSlice }
+    fn select_text(index: Self, text: Text) -> Text fails { NotFound, InvalidSlice, ZeroSliceStep }
 }
 impl TextIndex for i64 {
-    fn select_text(index: Self, text: Text) -> Text fails { NotFound, InvalidSlice } {
+    fn select_text(index: Self, text: Text) -> Text fails { NotFound, InvalidSlice, ZeroSliceStep } {
         let offset = if index < 0 { text.len()+index } else { index }
         if offset < 0 { fail NotFound {} }
         let position: i64 = 0
@@ -490,18 +507,20 @@ priv fn slice_bound(index: i64, length: i64) -> u64 {
     std.num.clamp(if index < 0 { length+index } else { index },0,length).to_u64()
 }
 impl TextIndex for Slice {
-    fn select_text(index: Self, text: Text) -> Text fails { NotFound, InvalidSlice } {
+    fn select_text(index: Self, text: Text) -> Text fails { NotFound, InvalidSlice, ZeroSliceStep } {
+        if index.step == 0 { fail ZeroSliceStep {} }
         if index.step != 1 { fail InvalidSlice { step: index.step } }
         let length = text.len()
         let start = slice_bound(index.start ?? 0,length)
         let stop = slice_bound(index.stop ?? length,length)
-        text.divide([start,stop]).lines[1].clone()
+        text.divide([start.to_i64(),stop.to_i64()]).lines[1].clone()
     }
 }
-pub fn Text.__getitem__<I: TextIndex>(t: Text, slice: I) -> Text fails { NotFound, InvalidSlice } {
+pub fn Text.__getitem__<I: TextIndex>(t: Text, slice: I) -> Text fails { NotFound, InvalidSlice, ZeroSliceStep } {
     slice.select_text(t)?
 }
 pub fn Text.measure_content(t: Text, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement {
+    let has_words = false
     let low: u64 = 0
     let high: u64 = 0
     let normalized = ""
@@ -512,20 +531,28 @@ pub fn Text.measure_content(t: Text, console: rich.console.Console, options: ric
     }
     for line in normalized.split("\n") {
         high = std.num.max(high,rich.cells.cell_len(line,"auto"))
-        for word in rich._wrap.words(line) { low = std.num.max(low,rich.cells.cell_len(word.2.trim(),"auto")) }
+        for word in rich._wrap.words(line) { has_words = true; low = std.num.max(low,rich.cells.cell_len(rich._wrap.strip_space(word.2,true),"auto")) }
     }
-    rich.measure.Measurement { minimum: if low == 0 { high.to_i64() } else { low.to_i64() }, maximum: high.to_i64() }
+    rich.measure.Measurement { minimum: if !has_words { high.to_i64() } else { low.to_i64() }, maximum: high.to_i64() }
 }
 
 test "text indexing, representation and measurement use character offsets" {
     let t = Text.from_markup("a [red]Ａ[/]")?
     assert t.__getitem__(2i64)?.__repr__() == "<text 'Ａ' [Span(0, 1, 'red')] ''>"
     let invalid = try { let _ = t.__getitem__(Slice { step: -1 })?; false } catch {
+        ZeroSliceStep { .. } => false,
         InvalidSlice { .. } => true,
         NotFound { .. } => false,
     }
     assert invalid
+    let zero = try { let _ = t.__getitem__(Slice { step: 0 })?; false } catch {
+        ZeroSliceStep { .. } => true,
+        InvalidSlice { .. } => false,
+        NotFound { .. } => false,
+    }
+    assert zero
     let missing = try { let _ = t.__getitem__(3i64)?; false } catch {
+        ZeroSliceStep { .. } => false,
         InvalidSlice { .. } => false,
         NotFound { .. } => true,
     }
