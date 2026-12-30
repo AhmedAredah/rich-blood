@@ -213,8 +213,9 @@ pub fn Console.log<T: ConsoleRenderable>(mut c: Console, objects: T, config: Log
     let content = objects.__rich_console__(target,options)?
     if !config.style.is_empty() {
         let outer = c.get_style(config.style)?
-        rich.style._overlay(mut outer,c.get_style(content.style) ?? rich.style.Style.null())
+        rich.style._overlay(mut outer,content._base_style(c) ?? rich.style.Style.null())
         content.style = ""
+        content.resolved_style = .None
         content._stylize_before(outer)
     }
     let messages: Vec<rich.text.Text> = [content]

@@ -57,6 +57,12 @@ REQUIRED = {
 }
 EXTRA = {
     "rich.columns.Columns.__init__": {"styled_title"},
+    "rich.console.Console.render_str": {"resolved_style"},
+    "rich.markup.render": {"resolved_style"},
+    "rich.text.Text.__init__": {"resolved_style"},
+    "rich.text.Text.from_markup": {"resolved_style"},
+    "rich.text.Text.from_ansi": {"resolved_style"},
+    "rich.text.Text.assemble": {"resolved_style"},
     "rich.text.Text.append": {"resolved_style"},
     "rich.text.Text.styled": {"resolved_style"},
     "rich.text.Text.with_indent_guides": {"resolved_style"},

@@ -137,7 +137,11 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Style
         if !value.style.is_empty() { let _ = console.get_style(value.style)? }
         rich.console._require_renderable(value.renderable)?
         let text = value.renderable.__rich_console__(console,options)?
-        text.style = "${value.style} ${text.style}".trim()
+        if text.resolved_style.is_some() {
+            let layer = console.get_style(value.style)?.__add__(text._base_style(console)?)
+            text.style = ""
+            text.resolved_style = .Some(std.Box.new(move layer))
+        } else { text.style = "${value.style} ${text.style}".trim() }
         text
     }
 }

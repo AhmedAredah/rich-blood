@@ -80,15 +80,22 @@ priv fn collected_text<T: ConsoleRenderable>(value: T, console: Console, options
     text.overflow = ""
     text.no_wrap = .None
     text.tab_size = .None
-    if !text.style.is_empty() {
+    promote_base(mut text)?
+    if fits_line(text,options) { return move text }
+    wrap_text(text,console,options)?
+}
+
+// Joining a line turns its base into the first span, including for links.
+priv fn promote_base(mut text: rich.text.Text) fails { rich.errors.NotRenderableError } {
+    if text._has_base_style() {
         let end = text.__len__()
-        let base = std.mem.take(mut text.style)
-        if (try text.spans.insert(0,rich.text.Span { start: 0, end, style: move base })).is_err() {
+        let base = if text.style.is_empty() { text._base_span(0,end) }
+        else { rich.text.Span { start: 0, end, style: std.mem.take(mut text.style) } }
+        if (try text.spans.insert(0,move base)).is_err() {
             fail rich.errors.NotRenderableError { message: "list index out of range" }
         }
     }
-    if fits_line(text,options) { return move text }
-    wrap_text(text,console,options)?
+    text.resolved_style = .None
 }
 
 priv fn fits_line(text: rich.text.Text, options: ConsoleOptions) -> bool {
@@ -96,7 +103,11 @@ priv fn fits_line(text: rich.text.Text, options: ConsoleOptions) -> bool {
 }
 
 priv fn layout_text(text: rich.text.Text, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MissingStyle, rich.errors.NotRenderableError } {
-    if fits_line(text,options) { return text.clone() }
+    if fits_line(text,options) {
+        let line = text.clone()
+        if line.resolved_style.is_some() { promote_base(mut line)? }
+        return move line
+    }
     wrap_text(text,console,options)?
 }
 

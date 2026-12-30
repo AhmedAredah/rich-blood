@@ -225,6 +225,7 @@ pub struct RenderStrOptions {
     pub markup: Option<bool> = .None
     pub highlight: Option<bool> = .None
     pub highlighter: Option<fn(mut rich.text.Text) -> ()> = .None
+    pub resolved_style: Option<rich.style.Style> = .None
 }
 // Compile the built-in patterns once for a batch of column labels.
 pub fn Console.column_matchers(c: Console) -> Vec<regex.PcreMatcher> {
@@ -242,10 +243,10 @@ pub fn Console.column_matchers(c: Console) -> Vec<regex.PcreMatcher> {
 pub fn Console.render_str(c: Console, text: str, config: RenderStrOptions = RenderStrOptions {}) -> rich.text.Text fails { rich.errors.MarkupError } {
     let use_emoji = config.emoji ?? c.emoji
     let parsed = if config.markup ?? c.markup {
-        rich.markup.render(text,config.style,use_emoji,c.settings.emoji_variant)?
+        rich.markup.render(text,config.style,use_emoji,c.settings.emoji_variant,config.resolved_style)?
     } else {
         let plain = if use_emoji { rich.emoji.replace_variant(text,c.settings.emoji_variant) } else { text.clone() }
-        rich.text.Text.new(plain,config.style)
+        rich.text.Text.new(plain,config.style,"","",.None,"\n",std.i64.MAX,[],config.resolved_style)
     }
     parsed.justify = config.justify.clone()
     parsed.overflow = config.overflow.clone()
@@ -302,7 +303,7 @@ priv fn run_segment(style: rich.style.Style) -> rich.segment.Segment {
 
 pub fn _render_runs(c: Console, text: rich.text.Text) -> Vec<rich.segment.Segment> fails { rich.text.InvalidSpan, rich.text.UnstyledInterval } {
     let result: Vec<rich.segment.Segment> = []
-    let base = c.get_style(text.style) ?? rich.style.Style.null()
+    let base = text._base_style(c) ?? rich.style.Style.null()
     let length = text.len()
     // Layer zero is the base style. Equal aliases share a layer identity.
     let resolved: Vec<rich.style.Style> = [base.clone()]
@@ -415,9 +416,9 @@ pub fn _render_runs(c: Console, text: rich.text.Text) -> Vec<rich.segment.Segmen
 priv fn layout_segments(c: Console, text: rich.text.Text, end: str, keep_empty: bool = false) -> Vec<rich.segment.Segment> fails { rich.errors.NotRenderableError } {
     let runs: Vec<rich.segment.Segment> = []
     if text.spans.is_empty() {
-        if text.style.is_empty() && (keep_empty || !text.plain.is_empty()) { runs.push(rich.segment.Segment { text: text.plain.clone() }) }
+        if !text._has_base_style() && (keep_empty || !text.plain.is_empty()) { runs.push(rich.segment.Segment { text: text.plain.clone() }) }
         else if !text.plain.is_empty() {
-            let segment = run_segment(c.get_style(text.style) ?? rich.style.Style.null())
+            let segment = run_segment(text._base_style(c) ?? rich.style.Style.null())
             segment.text = text.plain.clone()
             runs.push(move segment)
         }
@@ -736,8 +737,9 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
         rendered.end = ""
     }
     if outer.__bool__() {
-        rich.style._overlay(mut outer,c.get_style(rendered.style) ?? rich.style.Style.null())
+        rich.style._overlay(mut outer,rendered._base_style(c) ?? rich.style.Style.null())
         rendered.style = ""
+        rendered.resolved_style = .None
         rendered._stylize_before(outer)
     }
     if config.new_line_start {

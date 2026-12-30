@@ -164,7 +164,7 @@ pub fn Lines.justify(mut l: Lines, console: rich.console.Console, width: u64, ju
                         space._stylize(prev)
                         tokens.push(move space)
                     }
-                    else { tokens.push(rich.text.Text.new(gap,l.lines[i].style)) }
+                    else { tokens.push(l.lines[i].blank_copy(gap)) }
                 }
                 tokens.push(pieces.lines[j].clone())
             }
@@ -223,7 +223,7 @@ priv fn advance_bytes(plain: str, from_byte: u64, count: u64) -> u64 {
 priv fn fragment(t: Text, first: u64, stop: u64) -> Text {
     Text {
         plain: t.plain[first..std.num.max(first,stop)].clone(),
-        style: t.style.clone(), justify: t.justify.clone(), overflow: t.overflow.clone()
+        style: t.style.clone(), resolved_style: t.resolved_style.clone(), justify: t.justify.clone(), overflow: t.overflow.clone()
     }
 }
 

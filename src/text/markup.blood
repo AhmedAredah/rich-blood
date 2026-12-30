@@ -71,8 +71,8 @@ priv fn literal(mut text: rich.text.Text, value: str, emoji: bool, emoji_variant
     else { let _ = text._append_str(plain, "") }
 }
 
-pub fn render(markup: str, style: str = "", emoji: bool = true, emoji_variant: str = "") -> rich.text.Text fails { rich.errors.MarkupError } {
-    let text = rich.text.Text { style: style.clone() }
+pub fn render(markup: str, style: str = "", emoji: bool = true, emoji_variant: str = "", resolved_style: Option<rich.style.Style> = .None) -> rich.text.Text fails { rich.errors.MarkupError } {
+    let text = rich.text.Text.new("",style,"","",.None,"\n",std.i64.MAX,[],resolved_style)
     if !markup.contains("[") {
         literal(mut text,markup,emoji,emoji_variant)
         return text
@@ -150,8 +150,8 @@ pub fn render(markup: str, style: str = "", emoji: bool = true, emoji_variant: s
 }
 
 namespace rich.text
-pub fn Text.from_markup(text: str, style: str = "", emoji: bool = true, emoji_variant: str = "", justify: str = "", overflow: str = "", end: str = "\n") -> Text fails { rich.errors.MarkupError } {
-    let result = rich.markup.render(text,style,emoji,emoji_variant)?
+pub fn Text.from_markup(text: str, style: str = "", emoji: bool = true, emoji_variant: str = "", justify: str = "", overflow: str = "", end: str = "\n", resolved_style: Option<rich.style.Style> = .None) -> Text fails { rich.errors.MarkupError } {
+    let result = rich.markup.render(text,style,emoji,emoji_variant,resolved_style)?
     result.justify = justify.clone()
     result.overflow = overflow.clone()
     result.end = end.clone()

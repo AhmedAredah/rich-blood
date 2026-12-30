@@ -5598,6 +5598,290 @@ test "reference syntax guide backgrounds override comment backgrounds" {
     assert seen5
 }
 
+test "reference resolved base styles survive copies, slices and assembly" {
+    let fields: Map<str,str> = Map.new()
+    fields.insert("id","7")
+    let c = rich.console.Console.new()
+    let chunks: Vec<str> = ["a","Ｂ"]
+    let base0 = rich.style.Style.null()
+    let original0 = rich.text.Text.new("aＢ","","","",.None,"\n",std.i64.MAX,[],.Some(base0.clone()))
+    let value0_0 = original0
+    assert value0_0.__repr__() == "<text 'aＢ' [] Style()>"
+    assert value0_0.markup() == "aＢ"
+    let value0_1 = original0.duplicate()
+    assert value0_1.__repr__() == "<text 'aＢ' [] Style()>"
+    assert value0_1.markup() == "aＢ"
+    let value0_2 = original0.blank_copy("copy")
+    assert value0_2.__repr__() == "<text 'copy' [] Style()>"
+    assert value0_2.markup() == "copy"
+    let value0_3 = original0.__getitem__(0i64)?
+    assert value0_3.__repr__() == "<text 'a' [] ''>"
+    assert value0_3.markup() == "a"
+    let value0_4 = original0.__getitem__(rich.text.Slice { start: .Some(1) })?
+    assert value0_4.__repr__() == "<text 'Ｂ' [] Style()>"
+    assert value0_4.markup() == "Ｂ"
+    let value0_5 = original0.split("a")?.lines[1]
+    assert value0_5.__repr__() == "<text 'Ｂ' [] Style()>"
+    assert value0_5.markup() == "Ｂ"
+    let value0_6 = original0.fit(4)?.lines[0]
+    assert value0_6.__repr__() == "<text 'aＢ  ' [] Style()>"
+    assert value0_6.markup() == "aＢ  "
+    let value0_7 = rich.text.Text.from_markup("[italic]a[/]Ｂ","",true,"","","","\n",.Some(base0.clone()))?
+    assert value0_7.__repr__() == "<text 'aＢ' [Span(0, 1, 'italic')] Style()>"
+    assert value0_7.markup() == "[italic]a[/italic]Ｂ"
+    let value0_8 = rich.markup.render("[italic]a[/]Ｂ","",true,"",.Some(base0.clone()))?
+    assert value0_8.__repr__() == "<text 'aＢ' [Span(0, 1, 'italic')] Style()>"
+    assert value0_8.markup() == "[italic]a[/italic]Ｂ"
+    let value0_9 = rich.text.Text.from_ansi("a\nb","","","",.None,"\n",8,.Some(base0.clone()))
+    assert value0_9.__repr__() == "<text 'a\\nb' [] Style()>"
+    assert value0_9.markup() == "a\nb"
+    let value0_10 = rich.text.Text.assemble(chunks,"","","",.None,"\n",8,Map.new(),.Some(base0.clone()))?
+    assert value0_10.__repr__() == "<text 'aＢ' [] Style()>"
+    assert value0_10.markup() == "aＢ"
+    assert c.render_str("[i]a[/]",markup: .Some(true),highlight: .Some(false),resolved_style: .Some(base0.clone()))?.__repr__() == "<text 'a' [Span(0, 1, 'italic')] Style()>"
+    assert c.render_str("[i]a[/]",markup: .Some(false),highlight: .Some(false),resolved_style: .Some(base0.clone()))?.__repr__() == "<text '[i]a[/]' [] Style()>"
+    assert c.render_str("[i]a[/]",markup: .Some(true),highlight: .Some(true),resolved_style: .Some(base0.clone()))?.__repr__() == "<text 'a' [Span(0, 1, 'italic')] ''>"
+    let child0_0 = original0.blank_copy("")
+    let target0_0 = rich.text.Text.new("p")
+    let _ = target0_0.append(child0_0)?
+    assert target0_0.__repr__() == "<text 'p' [] ''>"
+    let _ = target0_0.append_text(child0_0)?
+    assert target0_0.__repr__() == "<text 'p' [] ''>"
+    let child0_1 = original0.blank_copy("x")
+    let target0_1 = rich.text.Text.new("p")
+    let _ = target0_1.append(child0_1)?
+    assert target0_1.__repr__() == "<text 'px' [] ''>"
+    let _ = target0_1.append_text(child0_1)?
+    assert target0_1.__repr__() == "<text 'pxx' [] ''>"
+    let runs0_0 = c.render(original0)?
+    assert runs0_0.len() == 2
+    assert runs0_0[0].text == "aＢ"
+    assert runs0_0[0].styled == false
+    assert runs0_0[1].text == "\n"
+    assert runs0_0[1].styled == false
+    let runs0_1 = c.render(original0.blank_copy(""))?
+    assert runs0_1.len() == 2
+    assert runs0_1[0].text == ""
+    assert runs0_1[0].styled == false
+    assert runs0_1[1].text == "\n"
+    assert runs0_1[1].styled == false
+    let base1 = rich.style.Style.from_meta(fields)
+    let original1 = rich.text.Text.new("aＢ","","","",.None,"\n",std.i64.MAX,[],.Some(base1.clone()))
+    let value1_0 = original1
+    assert value1_0.__repr__() == "<text 'aＢ' [] Style(meta={'id': '7'})>"
+    assert value1_0.markup() == "[none]aＢ[/none]"
+    let value1_1 = original1.duplicate()
+    assert value1_1.__repr__() == "<text 'aＢ' [] Style(meta={'id': '7'})>"
+    assert value1_1.markup() == "[none]aＢ[/none]"
+    let value1_2 = original1.blank_copy("copy")
+    assert value1_2.__repr__() == "<text 'copy' [] Style(meta={'id': '7'})>"
+    assert value1_2.markup() == "[none]copy[/none]"
+    let value1_3 = original1.__getitem__(0i64)?
+    assert value1_3.__repr__() == "<text 'a' [] ''>"
+    assert value1_3.markup() == "a"
+    let value1_4 = original1.__getitem__(rich.text.Slice { start: .Some(1) })?
+    assert value1_4.__repr__() == "<text 'Ｂ' [] Style(meta={'id': '7'})>"
+    assert value1_4.markup() == "[none]Ｂ[/none]"
+    let value1_5 = original1.split("a")?.lines[1]
+    assert value1_5.__repr__() == "<text 'Ｂ' [] Style(meta={'id': '7'})>"
+    assert value1_5.markup() == "[none]Ｂ[/none]"
+    let value1_6 = original1.fit(4)?.lines[0]
+    assert value1_6.__repr__() == "<text 'aＢ  ' [] Style(meta={'id': '7'})>"
+    assert value1_6.markup() == "[none]aＢ  [/none]"
+    let value1_7 = rich.text.Text.from_markup("[italic]a[/]Ｂ","",true,"","","","\n",.Some(base1.clone()))?
+    assert value1_7.__repr__() == "<text 'aＢ' [Span(0, 1, 'italic')] Style(meta={'id': '7'})>"
+    assert value1_7.markup() == "[none][italic]a[/italic]Ｂ[/none]"
+    let value1_8 = rich.markup.render("[italic]a[/]Ｂ","",true,"",.Some(base1.clone()))?
+    assert value1_8.__repr__() == "<text 'aＢ' [Span(0, 1, 'italic')] Style(meta={'id': '7'})>"
+    assert value1_8.markup() == "[none][italic]a[/italic]Ｂ[/none]"
+    let value1_9 = rich.text.Text.from_ansi("a\nb","","","",.None,"\n",8,.Some(base1.clone()))
+    assert value1_9.__repr__() == "<text 'a\\nb' [Span(1, 2, Style(meta={'id': '7'}))] Style(meta={'id': '7'})>"
+    assert value1_9.markup() == "[none]a[none]\n[/none]b[/none]"
+    let value1_10 = rich.text.Text.assemble(chunks,"","","",.None,"\n",8,Map.new(),.Some(base1.clone()))?
+    assert value1_10.__repr__() == "<text 'aＢ' [] Style(meta={'id': '7'})>"
+    assert value1_10.markup() == "[none]aＢ[/none]"
+    assert c.render_str("[i]a[/]",markup: .Some(true),highlight: .Some(false),resolved_style: .Some(base1.clone()))?.__repr__() == "<text 'a' [Span(0, 1, 'italic')] Style(meta={'id': '7'})>"
+    assert c.render_str("[i]a[/]",markup: .Some(false),highlight: .Some(false),resolved_style: .Some(base1.clone()))?.__repr__() == "<text '[i]a[/]' [] Style(meta={'id': '7'})>"
+    assert c.render_str("[i]a[/]",markup: .Some(true),highlight: .Some(true),resolved_style: .Some(base1.clone()))?.__repr__() == "<text 'a' [Span(0, 1, 'italic')] ''>"
+    let child1_0 = original1.blank_copy("")
+    let target1_0 = rich.text.Text.new("p")
+    let _ = target1_0.append(child1_0)?
+    assert target1_0.__repr__() == "<text 'p' [] ''>"
+    let _ = target1_0.append_text(child1_0)?
+    assert target1_0.__repr__() == "<text 'p' [Span(1, 1, Style(meta={'id': '7'}))] ''>"
+    let child1_1 = original1.blank_copy("x")
+    let target1_1 = rich.text.Text.new("p")
+    let _ = target1_1.append(child1_1)?
+    assert target1_1.__repr__() == "<text 'px' [Span(1, 2, Style(meta={'id': '7'}))] ''>"
+    let _ = target1_1.append_text(child1_1)?
+    assert target1_1.__repr__() == "<text 'pxx' [Span(1, 2, Style(meta={'id': '7'})), Span(2, 3, Style(meta={'id': '7'}))] ''>"
+    let runs1_0 = c.render(original1)?
+    assert runs1_0.len() == 2
+    assert runs1_0[0].text == "aＢ"
+    assert runs1_0[0].styled == true
+    assert runs1_0[0].resolve_style(c).__str__() == "none"
+    assert runs1_0[1].text == "\n"
+    assert runs1_0[1].styled == false
+    let runs1_1 = c.render(original1.blank_copy(""))?
+    assert runs1_1.len() == 1
+    assert runs1_1[0].text == "\n"
+    assert runs1_1[0].styled == false
+    let base2 = rich.style.Style.new(bold: .Some(true),link: "url",meta: .Some(fields))
+    let original2 = rich.text.Text.new("aＢ","","","",.None,"\n",std.i64.MAX,[],.Some(base2.clone()))
+    let value2_0 = original2
+    assert value2_0.__repr__() == "<text 'aＢ' [] Style(bold=True, link='url', meta={'id': '7'})>"
+    assert value2_0.markup() == "[bold link url]aＢ[/bold link url]"
+    assert value2_0._base_style(c)?.link_id() == base2.link_id()
+    let value2_1 = original2.duplicate()
+    assert value2_1.__repr__() == "<text 'aＢ' [] Style(bold=True, link='url', meta={'id': '7'})>"
+    assert value2_1.markup() == "[bold link url]aＢ[/bold link url]"
+    assert value2_1._base_style(c)?.link_id() == base2.link_id()
+    let value2_2 = original2.blank_copy("copy")
+    assert value2_2.__repr__() == "<text 'copy' [] Style(bold=True, link='url', meta={'id': '7'})>"
+    assert value2_2.markup() == "[bold link url]copy[/bold link url]"
+    assert value2_2._base_style(c)?.link_id() == base2.link_id()
+    let value2_3 = original2.__getitem__(0i64)?
+    assert value2_3.__repr__() == "<text 'a' [] ''>"
+    assert value2_3.markup() == "a"
+    let value2_4 = original2.__getitem__(rich.text.Slice { start: .Some(1) })?
+    assert value2_4.__repr__() == "<text 'Ｂ' [] Style(bold=True, link='url', meta={'id': '7'})>"
+    assert value2_4.markup() == "[bold link url]Ｂ[/bold link url]"
+    assert value2_4._base_style(c)?.link_id() == base2.link_id()
+    let value2_5 = original2.split("a")?.lines[1]
+    assert value2_5.__repr__() == "<text 'Ｂ' [] Style(bold=True, link='url', meta={'id': '7'})>"
+    assert value2_5.markup() == "[bold link url]Ｂ[/bold link url]"
+    assert value2_5._base_style(c)?.link_id() == base2.link_id()
+    let value2_6 = original2.fit(4)?.lines[0]
+    assert value2_6.__repr__() == "<text 'aＢ  ' [] Style(bold=True, link='url', meta={'id': '7'})>"
+    assert value2_6.markup() == "[bold link url]aＢ  [/bold link url]"
+    assert value2_6._base_style(c)?.link_id() == base2.link_id()
+    let value2_7 = rich.text.Text.from_markup("[italic]a[/]Ｂ","",true,"","","","\n",.Some(base2.clone()))?
+    assert value2_7.__repr__() == "<text 'aＢ' [Span(0, 1, 'italic')] Style(bold=True, link='url', meta={'id': '7'})>"
+    assert value2_7.markup() == "[bold link url][italic]a[/italic]Ｂ[/bold link url]"
+    assert value2_7._base_style(c)?.link_id() == base2.link_id()
+    let value2_8 = rich.markup.render("[italic]a[/]Ｂ","",true,"",.Some(base2.clone()))?
+    assert value2_8.__repr__() == "<text 'aＢ' [Span(0, 1, 'italic')] Style(bold=True, link='url', meta={'id': '7'})>"
+    assert value2_8.markup() == "[bold link url][italic]a[/italic]Ｂ[/bold link url]"
+    assert value2_8._base_style(c)?.link_id() == base2.link_id()
+    let value2_9 = rich.text.Text.from_ansi("a\nb","","","",.None,"\n",8,.Some(base2.clone()))
+    assert value2_9.__repr__() == "<text 'a\\nb' [Span(1, 2, Style(bold=True, link='url', meta={'id': '7'}))] Style(bold=True, link='url', meta={'id': '7'})>"
+    assert value2_9.markup() == "[bold link url]a[bold link url]\n[/bold link url]b[/bold link url]"
+    assert value2_9._base_style(c)?.link_id() == base2.link_id()
+    let value2_10 = rich.text.Text.assemble(chunks,"","","",.None,"\n",8,Map.new(),.Some(base2.clone()))?
+    assert value2_10.__repr__() == "<text 'aＢ' [] Style(bold=True, link='url', meta={'id': '7'})>"
+    assert value2_10.markup() == "[bold link url]aＢ[/bold link url]"
+    assert value2_10._base_style(c)?.link_id() == base2.link_id()
+    assert c.render_str("[i]a[/]",markup: .Some(true),highlight: .Some(false),resolved_style: .Some(base2.clone()))?.__repr__() == "<text 'a' [Span(0, 1, 'italic')] Style(bold=True, link='url', meta={'id': '7'})>"
+    assert c.render_str("[i]a[/]",markup: .Some(false),highlight: .Some(false),resolved_style: .Some(base2.clone()))?.__repr__() == "<text '[i]a[/]' [] Style(bold=True, link='url', meta={'id': '7'})>"
+    assert c.render_str("[i]a[/]",markup: .Some(true),highlight: .Some(true),resolved_style: .Some(base2.clone()))?.__repr__() == "<text 'a' [Span(0, 1, 'italic')] ''>"
+    let child2_0 = original2.blank_copy("")
+    let target2_0 = rich.text.Text.new("p")
+    let _ = target2_0.append(child2_0)?
+    assert target2_0.__repr__() == "<text 'p' [] ''>"
+    let _ = target2_0.append_text(child2_0)?
+    assert target2_0.__repr__() == "<text 'p' [Span(1, 1, Style(bold=True, link='url', meta={'id': '7'}))] ''>"
+    let child2_1 = original2.blank_copy("x")
+    let target2_1 = rich.text.Text.new("p")
+    let _ = target2_1.append(child2_1)?
+    assert target2_1.__repr__() == "<text 'px' [Span(1, 2, Style(bold=True, link='url', meta={'id': '7'}))] ''>"
+    let _ = target2_1.append_text(child2_1)?
+    assert target2_1.__repr__() == "<text 'pxx' [Span(1, 2, Style(bold=True, link='url', meta={'id': '7'})), Span(2, 3, Style(bold=True, link='url', meta={'id': '7'}))] ''>"
+    let runs2_0 = c.render(original2)?
+    assert runs2_0.len() == 2
+    assert runs2_0[0].text == "aＢ"
+    assert runs2_0[0].styled == true
+    assert runs2_0[0].resolve_style(c).__str__() == "bold link url"
+    assert (runs2_0[0].resolve_style(c).link_id() == base2.link_id()) == false
+    assert runs2_0[1].text == "\n"
+    assert runs2_0[1].styled == false
+    let runs2_1 = c.render(original2.blank_copy(""))?
+    assert runs2_1.len() == 1
+    assert runs2_1[0].text == "\n"
+    assert runs2_1[0].styled == false
+    let members2: Vec<rich.text.Text> = [original2.clone()]
+    assert (c.render(rich.console.Group.new(members2))?[0].resolve_style(c).link_id() == base2.link_id()) == false
+    let base3 = rich.style.Style.parse("red")?
+    let original3 = rich.text.Text.new("aＢ","","","",.None,"\n",std.i64.MAX,[],.Some(base3.clone()))
+    let value3_0 = original3
+    assert value3_0.__repr__() == "<text 'aＢ' [] Style(color=Color('red', ColorType.STANDARD, number=1))>"
+    assert value3_0.markup() == "[red]aＢ[/red]"
+    let value3_1 = original3.duplicate()
+    assert value3_1.__repr__() == "<text 'aＢ' [] Style(color=Color('red', ColorType.STANDARD, number=1))>"
+    assert value3_1.markup() == "[red]aＢ[/red]"
+    let value3_2 = original3.blank_copy("copy")
+    assert value3_2.__repr__() == "<text 'copy' [] Style(color=Color('red', ColorType.STANDARD, number=1))>"
+    assert value3_2.markup() == "[red]copy[/red]"
+    let value3_3 = original3.__getitem__(0i64)?
+    assert value3_3.__repr__() == "<text 'a' [] ''>"
+    assert value3_3.markup() == "a"
+    let value3_4 = original3.__getitem__(rich.text.Slice { start: .Some(1) })?
+    assert value3_4.__repr__() == "<text 'Ｂ' [] Style(color=Color('red', ColorType.STANDARD, number=1))>"
+    assert value3_4.markup() == "[red]Ｂ[/red]"
+    let value3_5 = original3.split("a")?.lines[1]
+    assert value3_5.__repr__() == "<text 'Ｂ' [] Style(color=Color('red', ColorType.STANDARD, number=1))>"
+    assert value3_5.markup() == "[red]Ｂ[/red]"
+    let value3_6 = original3.fit(4)?.lines[0]
+    assert value3_6.__repr__() == "<text 'aＢ  ' [] Style(color=Color('red', ColorType.STANDARD, number=1))>"
+    assert value3_6.markup() == "[red]aＢ  [/red]"
+    let value3_7 = rich.text.Text.from_markup("[italic]a[/]Ｂ","",true,"","","","\n",.Some(base3.clone()))?
+    assert value3_7.__repr__() == "<text 'aＢ' [Span(0, 1, 'italic')] Style(color=Color('red', ColorType.STANDARD, number=1))>"
+    assert value3_7.markup() == "[red][italic]a[/italic]Ｂ[/red]"
+    let value3_8 = rich.markup.render("[italic]a[/]Ｂ","",true,"",.Some(base3.clone()))?
+    assert value3_8.__repr__() == "<text 'aＢ' [Span(0, 1, 'italic')] Style(color=Color('red', ColorType.STANDARD, number=1))>"
+    assert value3_8.markup() == "[red][italic]a[/italic]Ｂ[/red]"
+    let value3_9 = rich.text.Text.from_ansi("a\nb","","","",.None,"\n",8,.Some(base3.clone()))
+    assert value3_9.__repr__() == "<text 'a\\nb' [Span(1, 2, Style(color=Color('red', ColorType.STANDARD, number=1)))] Style(color=Color('red', ColorType.STANDARD, number=1))>"
+    assert value3_9.markup() == "[red]a[red]\n[/red]b[/red]"
+    let value3_10 = rich.text.Text.assemble(chunks,"","","",.None,"\n",8,Map.new(),.Some(base3.clone()))?
+    assert value3_10.__repr__() == "<text 'aＢ' [] Style(color=Color('red', ColorType.STANDARD, number=1))>"
+    assert value3_10.markup() == "[red]aＢ[/red]"
+    assert c.render_str("[i]a[/]",markup: .Some(true),highlight: .Some(false),resolved_style: .Some(base3.clone()))?.__repr__() == "<text 'a' [Span(0, 1, 'italic')] Style(color=Color('red', ColorType.STANDARD, number=1))>"
+    assert c.render_str("[i]a[/]",markup: .Some(false),highlight: .Some(false),resolved_style: .Some(base3.clone()))?.__repr__() == "<text '[i]a[/]' [] Style(color=Color('red', ColorType.STANDARD, number=1))>"
+    assert c.render_str("[i]a[/]",markup: .Some(true),highlight: .Some(true),resolved_style: .Some(base3.clone()))?.__repr__() == "<text 'a' [Span(0, 1, 'italic')] ''>"
+    let child3_0 = original3.blank_copy("")
+    let target3_0 = rich.text.Text.new("p")
+    let _ = target3_0.append(child3_0)?
+    assert target3_0.__repr__() == "<text 'p' [] ''>"
+    let _ = target3_0.append_text(child3_0)?
+    assert target3_0.__repr__() == "<text 'p' [Span(1, 1, Style(color=Color('red', ColorType.STANDARD, number=1)))] ''>"
+    let child3_1 = original3.blank_copy("x")
+    let target3_1 = rich.text.Text.new("p")
+    let _ = target3_1.append(child3_1)?
+    assert target3_1.__repr__() == "<text 'px' [Span(1, 2, Style(color=Color('red', ColorType.STANDARD, number=1)))] ''>"
+    let _ = target3_1.append_text(child3_1)?
+    assert target3_1.__repr__() == "<text 'pxx' [Span(1, 2, Style(color=Color('red', ColorType.STANDARD, number=1))), Span(2, 3, Style(color=Color('red', ColorType.STANDARD, number=1)))] ''>"
+    let runs3_0 = c.render(original3)?
+    assert runs3_0.len() == 2
+    assert runs3_0[0].text == "aＢ"
+    assert runs3_0[0].styled == true
+    assert runs3_0[0].resolve_style(c).__str__() == "red"
+    assert runs3_0[1].text == "\n"
+    assert runs3_0[1].styled == false
+    let runs3_1 = c.render(original3.blank_copy(""))?
+    assert runs3_1.len() == 1
+    assert runs3_1[0].text == "\n"
+    assert runs3_1[0].styled == false
+}
+
+test "reference typed base colors bypass theme aliases and combine with named spans" {
+    let aliases: Map<str,str> = Map.new()
+    aliases.insert("red","blue")
+    let c = rich.console.Console.new(theme: .Some(rich.theme.Theme.new(aliases)?))
+    let red = rich.style.Style.parse("red")?
+    let sample = rich.text.Text.new("abc","","","",.None,"\n",std.i64.MAX,[],.Some(red))
+    sample.stylize("underline",1,.Some(2))?
+    let runs = sample.render(c)?
+    let row = rich.text.Text.new("/")
+    let nested = row.join([sample.clone(),sample.clone()])?
+    assert runs[0].resolve_style(c).__str__() == "red"
+    assert sample.get_style_at_offset(c,0)?.__str__() == "red"
+    assert runs[1].resolve_style(c).__str__() == "underline red"
+    assert sample.get_style_at_offset(c,1)?.__str__() == "underline red"
+    assert runs[2].resolve_style(c).__str__() == "red"
+    assert sample.get_style_at_offset(c,2)?.__str__() == "red"
+    assert nested.__repr__() == "<text 'abc/abc' [Span(0, 3, Style(color=Color('red', ColorType.STANDARD, number=1))), Span(1, 2, 'underline'), Span(4, 7, Style(color=Color('red', ColorType.STANDARD, number=1))), Span(5, 6, 'underline')] ''>"
+}
+
 test "reference resolved styles retain metadata and link identity in indentation guides" {
     let fields: Map<str,str> = Map.new()
     fields.insert("id","7")

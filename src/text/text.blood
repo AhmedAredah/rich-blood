@@ -46,6 +46,7 @@ pub struct Text {
     // Keep the difference only, so normal direct edits still use scalar counts.
     pub _length_adjustment: i64 = 0
     pub style: str = ""
+    pub resolved_style: Option<std.Box<rich.style.Style>> = .None
     pub justify: str = ""
     pub overflow: str = ""
     pub no_wrap: Option<bool> = .None
@@ -54,8 +55,35 @@ pub struct Text {
     pub spans: Vec<Span> = []
 }
 
-pub fn Text.new(text: str = "", style: str = "", justify: str = "", overflow: str = "", no_wrap: Option<bool> = .None, end: str = "\n", tab_size: i64 = std.i64.MAX, spans: Vec<Span> = []) -> Text {
-    Text { plain: rich.control.strip_control_codes(text), style: style.clone(), justify: justify.clone(), overflow: overflow.clone(), no_wrap, end: end.clone(), tab_size: if tab_size == std.i64.MAX { .None } else { .Some(tab_size) }, spans: spans.clone() }
+pub fn Text.new(text: str = "", style: str = "", justify: str = "", overflow: str = "", no_wrap: Option<bool> = .None, end: str = "\n", tab_size: i64 = std.i64.MAX, spans: Vec<Span> = [], resolved_style: Option<rich.style.Style> = .None) -> Text {
+    let result = Text { plain: rich.control.strip_control_codes(text), style: style.clone(), justify: justify.clone(), overflow: overflow.clone(), no_wrap, end: end.clone(), tab_size: if tab_size == std.i64.MAX { .None } else { .Some(tab_size) }, spans: spans.clone() }
+    if resolved_style is .Some(layer) {
+        result.style = ""
+        result.resolved_style = .Some(std.Box.new(layer.clone()))
+    }
+    result
+}
+
+// Named styles resolve against the rendering console. A supplied Style
+// retains its own identity and metadata independently of the theme.
+pub fn Text._has_base_style(t: Text) -> bool {
+    if !t.style.is_empty() { return true }
+    if t.resolved_style is .Some(layer) { return layer.view().__bool__() }
+    false
+}
+
+pub fn Text._base_style(t: Text, console: rich.console.Console) -> rich.style.Style fails { rich.errors.MissingStyle } {
+    if t.style.is_empty() {
+        if t.resolved_style is .Some(layer) { return layer.get() }
+    }
+    console.get_style(t.style)?
+}
+
+pub fn Text._base_span(t: Text, start: i64, end: i64) -> Span {
+    if t.style.is_empty() {
+        if t.resolved_style is .Some(layer) { return layer.view().make_span(start,end) }
+    }
+    t.style.make_span(start,end)
 }
 pub fn Text.len(t: Text) -> i64 { std.text.char_count(t.plain).to_i64() }
 pub fn Text.cell_len(t: Text) -> u64 { rich.cells.cell_len(t.plain, "auto") }
@@ -66,7 +94,7 @@ pub fn Text.duplicate(t: Text) -> Text {
 }
 
 pub fn Text.blank_copy(t: Text, plain: str = "") -> Text {
-    Text { plain: if plain.is_empty() { "" } else { rich.control.strip_control_codes(plain) }, style: t.style.clone(), justify: t.justify.clone(), overflow: t.overflow.clone(), no_wrap: t.no_wrap, end: t.end.clone(), tab_size: t.tab_size }
+    Text { plain: if plain.is_empty() { "" } else { rich.control.strip_control_codes(plain) }, style: t.style.clone(), resolved_style: t.resolved_style.clone(), justify: t.justify.clone(), overflow: t.overflow.clone(), no_wrap: t.no_wrap, end: t.end.clone(), tab_size: t.tab_size }
 }
 
 pub fn meta_entries(meta: Map<str,str>) -> Vec<MetaEntry> {
@@ -212,8 +240,8 @@ pub fn Text.append<P: TextPart>(mut t: Text, text: P, style: str = OMITTED_STYLE
 priv fn append_at(mut target: Text, piece: Text, start: i64, length: i64) -> i64 {
     let end = start.saturating_add(length)
     target._length_adjustment = target._length_adjustment.saturating_add(piece._length_adjustment)
-    if !piece.style.is_empty() {
-        target.spans.push(Span { start, end, style: piece.style.clone() })
+    if piece._has_base_style() {
+        target.spans.push(piece._base_span(start,end))
     }
     target.plain.push(piece.plain)
     for span in piece.spans { target.spans.push(span.r#move(start)) }
@@ -222,7 +250,7 @@ priv fn append_at(mut target: Text, piece: Text, start: i64, length: i64) -> i64
 
 pub fn Text.append_text(mut t: Text, text: Text) -> view Text from { t } fails { TextValueError } {
     if text._length_adjustment < 0 && text.__len__() < 0 {
-        if text.style.is_empty() {
+        if !text._has_base_style() {
             let start = t.__len__()
             t.plain.push(text.plain)
             t._length_adjustment = t._length_adjustment.saturating_sub(text.len())
@@ -234,7 +262,7 @@ pub fn Text.append_text(mut t: Text, text: Text) -> view Text from { t } fails {
 }
 
 pub fn Text._append_text(mut t: Text, text: Text) -> view Text from { t } {
-    if text.spans.is_empty() && text.style.is_empty() {
+    if text.spans.is_empty() && !text._has_base_style() {
         t.plain.push(text.plain)
         t._length_adjustment = t._length_adjustment.saturating_add(text._length_adjustment)
     } else {
@@ -426,8 +454,8 @@ impl AssemblyPart for Part {
     }
 }
 
-pub fn Text.assemble<P: AssemblyPart>(parts: Vec<P>, style: str = "", justify: str = "", overflow: str = "", no_wrap: Option<bool> = .None, end: str = "\n", tab_size: i64 = 8, meta: Map<str,str> = Map.new()) -> Text fails { TextValueError } {
-    let result = Text.new("",style,justify,overflow,no_wrap,end,tab_size)
+pub fn Text.assemble<P: AssemblyPart>(parts: Vec<P>, style: str = "", justify: str = "", overflow: str = "", no_wrap: Option<bool> = .None, end: str = "\n", tab_size: i64 = 8, meta: Map<str,str> = Map.new(), resolved_style: Option<rich.style.Style> = .None) -> Text fails { TextValueError } {
+    let result = Text.new("",style,justify,overflow,no_wrap,end,tab_size,[],resolved_style)
     let offset: i64 = 0
     for part in parts { offset = part.assemble_into(mut result,offset)? }
     if !meta.is_empty() { result.apply_meta(meta,0,.None)? }
@@ -466,7 +494,7 @@ pub fn Text.get_style_at_offset(t: Text, console: rich.console.Console, offset: 
 
 pub fn Text._style_at(t: Text, console: rich.console.Console, offset: i64) -> rich.style.Style fails { rich.errors.MissingStyle } {
     let pos = if offset < 0 { t.__len__().saturating_add(offset) } else { offset }
-    let styles: Vec<rich.style.Style> = [console.get_style(t.style)?.duplicate()]
+    let styles: Vec<rich.style.Style> = [t._base_style(console)?.duplicate()]
     for span in t.spans {
         if span.start <= pos && pos < span.end {
             let layer = span.resolve_style(console)
@@ -506,10 +534,16 @@ pub fn Text.render(t: Text, console: rich.console.Console, end: str = "") -> Vec
 
 pub fn Text.markup(t: Text) -> str {
     let result = ""
+    let base = t.style.clone()
+    if base.is_empty() {
+        if t.resolved_style is .Some(layer) {
+            if layer.view().__bool__() { base = layer.view().__str__() }
+        }
+    }
     if t.spans.is_empty() {
         let escaped = rich.markup.escape(t.plain)
-        if t.style.is_empty() { return escaped }
-        return "[${t.style}]$escaped[/${t.style}]"
+        if base.is_empty() { return escaped }
+        return "[${base}]$escaped[/${base}]"
     }
     // Sort starts before ends at equal offsets, retaining insertion order.
     // Even an unstyled boundary splits the substring passed to escape.
@@ -535,8 +569,8 @@ pub fn Text.markup(t: Text) -> str {
         if start < offset { result.push(rich.markup.escape(t.plain[start..offset].clone())) }
         let id = boundary.1
         if id == 0 || id == last {
-            if !t.style.is_empty() {
-                if id == 0 { result.push("[${t.style}]") } else { result.push("[/${t.style}]") }
+            if !base.is_empty() {
+                if id == 0 { result.push("[${base}]") } else { result.push("[/${base}]") }
             }
         } else {
             let i = (id-1) % count
@@ -656,11 +690,18 @@ pub fn Span.__repr__(s: Span) -> str {
         else { rich.pretty.traverse(s.style).value_repr.clone() }
     "Span(${s.start}, ${s.end}, $style)"
 }
+priv fn base_repr(t: Text) -> str {
+    if t.style.is_empty() {
+        if t.resolved_style is .Some(layer) { return rich.repr.auto("Style",layer.get()) }
+    }
+    rich.pretty.traverse(t.style).value_repr.clone()
+}
+
 pub fn Text.__repr__(t: Text) -> str {
     let spans: Vec<str> = []
     for span in t.spans { spans.push(span.__repr__()) }
     let value = rich.pretty.traverse(t.plain).value_repr.clone()
-    let style = rich.pretty.traverse(t.style).value_repr.clone()
+    let style = base_repr(t)
     let listing = std.text.join(spans,", ")
     "<text $value [$listing] $style>"
 }

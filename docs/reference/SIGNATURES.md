@@ -2,13 +2,13 @@
 
 This comparison includes inherited Rich callables. It maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. An omitted-default prompt overload requires an optional default in Blood and the same remaining parameter names in order. For positional __call__ arguments, supply .None before an explicit stream. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.
 
-- Different count — 22
+- Different count — 28
 - Field access — 30
 - No function — 4
 - Overload covered by optional default — 5
 - Positional default before stream — 5
-- Same names — 727
-- Same names with labeled options — 64
+- Same names — 722
+- Same names with labeled options — 63
 
 | Callable | Python parameters | Blood parameters | Review |
 |---|---|---|---|
@@ -35,7 +35,7 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.console.Console.height` | — | — | Field access |
 | `rich.console.Console.height` | `height` | — | Field access |
 | `rich.console.Console.status` | `status`, `spinner`, `spinner_style`, `speed`, `refresh_per_second` | `status`, `spinner`, `spinner_style`, `speed`, `refresh_per_second` | Same names with labeled options |
-| `rich.console.Console.render_str` | `text`, `style`, `justify`, `overflow`, `emoji`, `markup`, `highlight`, `highlighter` | `text`, `style`, `justify`, `overflow`, `emoji`, `markup`, `highlight`, `highlighter` | Same names with labeled options |
+| `rich.console.Console.render_str` | `text`, `style`, `justify`, `overflow`, `emoji`, `markup`, `highlight`, `highlighter` | `text`, `style`, `justify`, `overflow`, `emoji`, `markup`, `highlight`, `highlighter`, `resolved_style` | Different count |
 | `rich.console.Console.rule` | `title`, `characters`, `style`, `align` | `title`, `characters`, `style`, `align` | Same names with labeled options |
 | `rich.console.Console.out` | `objects`, `sep`, `end`, `style`, `highlight` | `objects`, `sep`, `end`, `style`, `highlight` | Same names with labeled options |
 | `rich.console.Console.print` | `objects`, `sep`, `end`, `style`, `justify`, `overflow`, `no_wrap`, `emoji`, `markup`, `highlight`, `width`, `height`, `crop`, `soft_wrap`, `new_line_start` | `objects`, `sep`, `end`, `style`, `justify`, `overflow`, `no_wrap`, `emoji`, `markup`, `highlight`, `width`, `height`, `crop`, `soft_wrap`, `new_line_start` | Same names with labeled options |
@@ -54,6 +54,7 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.live_render.LiveRender.last_render_height` | — | — | Field access |
 | `rich.logging.RichHandler.__init__` | `level`, `console`, `show_time`, `omit_repeated_times`, `show_level`, `show_path`, `enable_link_path`, `highlighter`, `markup`, `rich_tracebacks`, `tracebacks_width`, `tracebacks_code_width`, `tracebacks_extra_lines`, `tracebacks_theme`, `tracebacks_word_wrap`, `tracebacks_show_locals`, `tracebacks_suppress`, `tracebacks_max_frames`, `locals_max_length`, `locals_max_string`, `log_time_format`, `keywords` | `level`, `console`, `show_time`, `omit_repeated_times`, `show_level`, `show_path`, `enable_link_path`, `highlighter`, `markup`, `rich_tracebacks`, `tracebacks_width`, `tracebacks_code_width`, `tracebacks_extra_lines`, `tracebacks_theme`, `tracebacks_word_wrap`, `tracebacks_show_locals`, `tracebacks_suppress`, `tracebacks_max_frames`, `locals_max_length`, `locals_max_string`, `log_time_format`, `keywords` | Same names with labeled options |
 | `rich.markdown.Markdown.__init__` | `markup`, `code_theme`, `justify`, `style`, `hyperlinks`, `inline_code_lexer`, `inline_code_theme` | `markup`, `code_theme`, `justify`, `style`, `hyperlinks`, `inline_code_lexer`, `inline_code_theme` | Same names with labeled options |
+| `rich.markup.render` | `markup`, `style`, `emoji`, `emoji_variant` | `markup`, `style`, `emoji`, `emoji_variant`, `resolved_style` | Different count |
 | `rich.padding.Padding.__init__` | `renderable`, `pad`, `style`, `expand` | `renderable`, `pad`, `style`, `expand` | Same names with labeled options |
 | `rich.panel.Panel.__init__` | `renderable`, `box`, `title`, `title_align`, `subtitle`, `subtitle_align`, `safe_box`, `expand`, `style`, `border_style`, `width`, `height`, `padding`, `highlight` | `renderable`, `box`, `title`, `styled_title`, `styled_subtitle`, `title_align`, `subtitle`, `subtitle_align`, `safe_box`, `expand`, `style`, `border_style`, `width`, `height`, `padding`, `highlight` | Different count |
 | `rich.panel.Panel.fit` | `renderable`, `box`, `title`, `title_align`, `subtitle`, `subtitle_align`, `safe_box`, `style`, `border_style`, `width`, `height`, `padding`, `highlight` | `renderable`, `box`, `title`, `styled_title`, `styled_subtitle`, `title_align`, `subtitle`, `subtitle_align`, `safe_box`, `style`, `border_style`, `width`, `height`, `padding`, `highlight` | Different count |
@@ -129,7 +130,11 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.table.Table.padding` | `padding` | — | Field access |
 | `rich.table.Table.add_column` | `header`, `footer`, `header_style`, `highlight`, `footer_style`, `style`, `justify`, `vertical`, `overflow`, `width`, `min_width`, `max_width`, `ratio`, `no_wrap` | `header`, `footer`, `header_style`, `highlight`, `footer_style`, `style`, `justify`, `vertical`, `overflow`, `width`, `min_width`, `max_width`, `ratio`, `no_wrap`, `styled_header`, `styled_footer` | Different count |
 | `rich.table.Table.add_row` | `renderables`, `style`, `end_section` | `renderables`, `style`, `end_section` | Same names with labeled options |
+| `rich.text.Text.__init__` | `text`, `style`, `justify`, `overflow`, `no_wrap`, `end`, `tab_size`, `spans` | `text`, `style`, `justify`, `overflow`, `no_wrap`, `end`, `tab_size`, `spans`, `resolved_style` | Different count |
+| `rich.text.Text.from_markup` | `text`, `style`, `emoji`, `emoji_variant`, `justify`, `overflow`, `end` | `text`, `style`, `emoji`, `emoji_variant`, `justify`, `overflow`, `end`, `resolved_style` | Different count |
+| `rich.text.Text.from_ansi` | `text`, `style`, `justify`, `overflow`, `no_wrap`, `end`, `tab_size` | `text`, `style`, `justify`, `overflow`, `no_wrap`, `end`, `tab_size`, `resolved_style` | Different count |
 | `rich.text.Text.styled` | `text`, `style`, `justify`, `overflow` | `text`, `style`, `justify`, `overflow`, `resolved_style` | Different count |
+| `rich.text.Text.assemble` | `parts`, `style`, `justify`, `overflow`, `no_wrap`, `end`, `tab_size`, `meta` | `parts`, `style`, `justify`, `overflow`, `no_wrap`, `end`, `tab_size`, `meta`, `resolved_style` | Different count |
 | `rich.text.Text.plain` | — | — | Field access |
 | `rich.text.Text.spans` | — | — | Field access |
 | `rich.text.Text.spans` | `spans` | — | Field access |

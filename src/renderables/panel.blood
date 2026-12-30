@@ -110,9 +110,11 @@ priv fn edge(console: rich.console.Console, mut result: Vec<rich.segment.Segment
         center.truncate((width-4).to_i64())
         let gap = width-4-std.num.min(width-4,center.cell_len())
         let left = if align == "left" { 0 } else if align == "center" { gap/2 } else { gap }
-        if !center.style.is_empty() {
-            let base = std.mem.take(mut center.style)
-            center._stylize(console.get_style(base)?)
+        if center._has_base_style() {
+            let base = center._base_style(console)?
+            center.style = ""
+            center.resolved_style = .None
+            center._stylize(base)
         }
         let line = rich.text.Text.new()
         if left > 0 { line._append_str(std.text.repeat(parts[1],left)) }

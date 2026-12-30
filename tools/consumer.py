@@ -48,6 +48,10 @@ console.print(edited)
 active = Style(bold=True, link="url", meta={"event": "open"})
 console.print(Text.assemble(("Ａ", active), ("B", Style.null())))
 console.print(Text.assemble("start ", edited, ("!", active)))
+base = Text("download", style=active)
+console.print(base)
+console.print(Text.from_markup("[italic]open[/] file", style=active))
+console.print(Text.from_ansi("a\nb", style=active))
 label = Text.styled("run", active)
 label.append(" task", active)
 console.print(label)
@@ -375,6 +379,14 @@ pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.text.ZeroDivision
     console.print(typed_text)?
     let mixed: Vec<rich.text.Part> = [.Plain("start "),.Rich(edited.clone()),.Resolved("!",action.clone())]
     console.print(rich.text.Text.assemble(mixed)?)?
+    let base = rich.text.Text.new("download","","","",.None,"\\n",std.i64.MAX,[],.Some(action.clone()))
+    assert base.spans.is_empty()
+    assert base.get_style_at_offset(console,0)?.meta.lookup("event") == .Some("open")
+    let base_runs = console.render(base)?
+    assert base_runs[0].resolve_style(console).link == "url"
+    console.print(base)?
+    console.print(rich.text.Text.from_markup("[italic]open[/] file","",true,"","","","\\n",.Some(action.clone()))?)?
+    console.print(rich.text.Text.from_ansi("a\\nb","","","",.None,"\\n",8,.Some(action.clone())))?
     let label = rich.text.Text.styled("run","","","",.Some(action.clone()))
     let _ = label.append(" task","",.Some(action.clone()))?
     assert label.spans[0].resolve_style(console).link_id() == action.link_id()

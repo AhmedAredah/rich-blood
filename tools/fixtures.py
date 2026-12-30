@@ -3200,6 +3200,144 @@ for i, (theme, numbered) in enumerate(
     lines.extend(["        }", "    }", f"    assert seen{i}"])
 end()
 
+group("resolved base styles survive copies, slices and assembly")
+lines.extend(
+    [
+        "    let fields: Map<str,str> = Map.new()",
+        '    fields.insert("id","7")',
+        "    let c = rich.console.Console.new()",
+        '    let chunks: Vec<str> = ["a","Ｂ"]',
+    ]
+)
+for i, (layer, expression) in enumerate(
+    [
+        (Style.null(), "rich.style.Style.null()"),
+        (Style.from_meta({"id": "7"}), "rich.style.Style.from_meta(fields)"),
+        (
+            Style(bold=True, link="url", meta={"id": "7"}),
+            'rich.style.Style.new(bold: .Some(true),link: "url",meta: .Some(fields))',
+        ),
+        (Style.parse("red"), 'rich.style.Style.parse("red")?'),
+    ]
+):
+    original = Text("aＢ", style=layer)
+    saved = f".Some(base{i}.clone())"
+    lines.extend(
+        [
+            f"    let base{i} = {expression}",
+            f'    let original{i} = rich.text.Text.new("aＢ","","","",.None,"\\n",std.i64.MAX,[],{saved})',
+        ]
+    )
+    for j, (expected, native) in enumerate(
+        [
+            (original, f"original{i}"),
+            (original.copy(), f"original{i}.duplicate()"),
+            (original.blank_copy("copy"), f'original{i}.blank_copy("copy")'),
+            (original[0], f"original{i}.__getitem__(0i64)?"),
+            (
+                original[1:],
+                f"original{i}.__getitem__(rich.text.Slice {{ start: .Some(1) }})?",
+            ),
+            (original.split("a")[1], f'original{i}.split("a")?.lines[1]'),
+            (original.fit(4)[0], f"original{i}.fit(4)?.lines[0]"),
+            (
+                Text.from_markup("[italic]a[/]Ｂ", style=layer),
+                f'rich.text.Text.from_markup("[italic]a[/]Ｂ","",true,"","","","\\n",{saved})?',
+            ),
+            (
+                render("[italic]a[/]Ｂ", style=layer),
+                f'rich.markup.render("[italic]a[/]Ｂ","",true,"",{saved})?',
+            ),
+            (
+                Text.from_ansi("a\nb", style=layer),
+                f'rich.text.Text.from_ansi("a\\nb","","","",.None,"\\n",8,{saved})',
+            ),
+            (
+                Text.assemble("a", "Ｂ", style=layer),
+                f'rich.text.Text.assemble(chunks,"","","",.None,"\\n",8,Map.new(),{saved})?',
+            ),
+        ]
+    ):
+        item = f"value{i}_{j}"
+        lines.append(f"    let {item} = {native}")
+        eq(f"{item}.__repr__()", repr(expected))
+        eq(f"{item}.markup()", expected.markup)
+        if layer.link and expected.style is layer:
+            lines.append(
+                f"    assert {item}._base_style(c)?.link_id() == base{i}.link_id()"
+            )
+    for markup, highlight in ((True, False), (False, False), (True, True)):
+        native = f'c.render_str("[i]a[/]",markup: .Some({q(markup)}),highlight: .Some({q(highlight)}),resolved_style: {saved})?'
+        expected = Console().render_str(
+            "[i]a[/]", style=layer, markup=markup, highlight=highlight
+        )
+        eq(f"{native}.__repr__()", repr(expected))
+    for j, content in enumerate(("", "x")):
+        child = Text(content, style=layer)
+        target = Text("p")
+        target.append(child)
+        lines.extend(
+            [
+                f"    let child{i}_{j} = original{i}.blank_copy({q(content)})",
+                f'    let target{i}_{j} = rich.text.Text.new("p")',
+                f"    let _ = target{i}_{j}.append(child{i}_{j})?",
+            ]
+        )
+        eq(f"target{i}_{j}.__repr__()", repr(target))
+        target.append_text(child)
+        lines.append(f"    let _ = target{i}_{j}.append_text(child{i}_{j})?")
+        eq(f"target{i}_{j}.__repr__()", repr(target))
+    for j, source in enumerate((original, original.blank_copy(""))):
+        native = f"original{i}" if j == 0 else f'original{i}.blank_copy("")'
+        lines.append(f"    let runs{i}_{j} = c.render({native})?")
+        expected_runs = list(Console().render(source))
+        eq(f"runs{i}_{j}.len()", len(expected_runs))
+        for k, segment in enumerate(expected_runs):
+            name = f"runs{i}_{j}[{k}]"
+            eq(f"{name}.text", segment.text)
+            eq(f"{name}.styled", segment.style is not None)
+            if segment.style is not None:
+                eq(f"{name}.resolve_style(c).__str__()", str(segment.style))
+                if layer.link:
+                    eq(
+                        f"({name}.resolve_style(c).link_id() == base{i}.link_id())",
+                        segment.style.link_id == layer.link_id,
+                    )
+    if layer.link:
+        lines.append(f"    let members{i}: Vec<rich.text.Text> = [original{i}.clone()]")
+        grouped = next(Console().render(Group(original)))
+        eq(
+            f"(c.render(rich.console.Group.new(members{i}))?[0].resolve_style(c).link_id() == base{i}.link_id())",
+            grouped.style.link_id == layer.link_id,
+        )
+end()
+
+group("typed base colors bypass theme aliases and combine with named spans")
+alias_console = Console(theme=Theme({"red": "blue"}))
+sample = Text("abc", style=Style.parse("red"))
+sample.stylize("underline", 1, 2)
+lines.extend(
+    [
+        "    let aliases: Map<str,str> = Map.new()",
+        '    aliases.insert("red","blue")',
+        "    let c = rich.console.Console.new(theme: .Some(rich.theme.Theme.new(aliases)?))",
+        '    let red = rich.style.Style.parse("red")?',
+        '    let sample = rich.text.Text.new("abc","","","",.None,"\\n",std.i64.MAX,[],.Some(red))',
+        '    sample.stylize("underline",1,.Some(2))?',
+        "    let runs = sample.render(c)?",
+        '    let row = rich.text.Text.new("/")',
+        "    let nested = row.join([sample.clone(),sample.clone()])?",
+    ]
+)
+for i, run in enumerate(sample.render(alias_console)):
+    eq(f"runs[{i}].resolve_style(c).__str__()", str(run.style))
+    eq(
+        f"sample.get_style_at_offset(c,{i})?.__str__()",
+        str(sample.get_style_at_offset(alias_console, i)),
+    )
+eq("nested.__repr__()", repr(Text("/").join([sample, sample])))
+end()
+
 group("resolved styles retain metadata and link identity in indentation guides")
 lines.extend(
     [
