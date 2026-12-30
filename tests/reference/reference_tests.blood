@@ -975,74 +975,543 @@ test "reference screen context terminal True legacy False" {
     }
 }
 
+test "reference signed text edits and stored length" {
+    let edit0 = rich.text.Text.new("aéＷz","","","",.None,"\n",0,[rich.text.Span.new(0,4,"red"),rich.text.Span.new(1,9,"blue")])
+    edit0.right_crop(1)
+    assert edit0.__repr__() == "<text 'aéＷ' [Span(0, 3, 'red'), Span(1, 3, 'blue')] ''>"
+    assert edit0.__len__() == 3
+    assert edit0.__bool__() == true
+    assert edit0.duplicate().__len__() == 3
+    edit0.append("x","green")
+    assert edit0.__repr__() == "<text 'aéＷx' [Span(0, 3, 'red'), Span(1, 3, 'blue'), Span(3, 4, 'green')] ''>"
+    assert edit0.__len__() == 4
+    let edit1 = rich.text.Text.new("aéＷz","","","",.None,"\n",0,[rich.text.Span.new(0,4,"red"),rich.text.Span.new(1,9,"blue")])
+    edit1.right_crop(0)
+    assert edit1.__repr__() == "<text '' [Span(0, 4, 'red'), Span(1, 4, 'blue')] ''>"
+    assert edit1.__len__() == 4
+    assert edit1.__bool__() == true
+    assert edit1.duplicate().__len__() == 0
+    edit1.append("x","green")
+    assert edit1.__repr__() == "<text 'x' [Span(0, 4, 'red'), Span(1, 4, 'blue'), Span(4, 5, 'green')] ''>"
+    assert edit1.__len__() == 5
+    let edit2 = rich.text.Text.new("aéＷz","","","",.None,"\n",0,[rich.text.Span.new(0,4,"red"),rich.text.Span.new(1,9,"blue")])
+    edit2.right_crop(-2)
+    assert edit2.__repr__() == "<text 'aé' [Span(0, 4, 'red'), Span(1, 6, 'blue')] ''>"
+    assert edit2.__len__() == 6
+    assert edit2.__bool__() == true
+    assert edit2.duplicate().__len__() == 2
+    edit2.append("x","green")
+    assert edit2.__repr__() == "<text 'aéx' [Span(0, 4, 'red'), Span(1, 6, 'blue'), Span(6, 7, 'green')] ''>"
+    assert edit2.__len__() == 7
+    let edit3 = rich.text.Text.new("aéＷz","","","",.None,"\n",0,[rich.text.Span.new(0,4,"red"),rich.text.Span.new(1,9,"blue")])
+    edit3.right_crop(-9)
+    assert edit3.__repr__() == "<text 'aéＷz' [Span(0, 4, 'red'), Span(1, 9, 'blue')] ''>"
+    assert edit3.__len__() == 13
+    assert edit3.__bool__() == true
+    assert edit3.duplicate().__len__() == 4
+    edit3.append("x","green")
+    assert edit3.__repr__() == "<text 'aéＷzx' [Span(0, 4, 'red'), Span(1, 9, 'blue'), Span(13, 14, 'green')] ''>"
+    assert edit3.__len__() == 14
+    let edit4 = rich.text.Text.new("aéＷz","","","",.None,"\n",0,[rich.text.Span.new(0,4,"red"),rich.text.Span.new(1,9,"blue")])
+    edit4.right_crop(9)
+    assert edit4.__repr__() == "<text '' [] ''>"
+    assert edit4.__len__() == -5
+    assert edit4.__bool__() == true
+    assert edit4.duplicate().__len__() == 0
+    let edit5 = rich.text.Text.new("","","","",.None,"\n",0,[rich.text.Span.new(0,0,"red"),rich.text.Span.new(1,9,"blue")])
+    edit5.right_crop(1)
+    assert edit5.__repr__() == "<text '' [] ''>"
+    assert edit5.__len__() == -1
+    assert edit5.__bool__() == true
+    assert edit5.duplicate().__len__() == 0
+    let edit6 = rich.text.Text.new("abc","","","",.None,"\n",0,[rich.text.Span.new(0,3,"red"),rich.text.Span.new(1,9,"blue")])
+    edit6.set_length(0)
+    assert edit6.__repr__() == "<text '' [] ''>"
+    assert edit6.__len__() == 0
+    assert edit6.__bool__() == false
+    assert edit6.duplicate().__len__() == 0
+    edit6.append("x","green")
+    assert edit6.__repr__() == "<text 'x' [Span(0, 1, 'green')] ''>"
+    assert edit6.__len__() == 1
+    let edit7 = rich.text.Text.new("abc","","","",.None,"\n",0,[rich.text.Span.new(0,3,"red"),rich.text.Span.new(1,9,"blue")])
+    edit7.set_length(-1)
+    assert edit7.__repr__() == "<text '' [] ''>"
+    assert edit7.__len__() == -1
+    assert edit7.__bool__() == true
+    assert edit7.duplicate().__len__() == 0
+    let edit8 = rich.text.Text.new("abc","","","",.None,"\n",0,[rich.text.Span.new(0,3,"red"),rich.text.Span.new(1,9,"blue")])
+    edit8.set_length(6)
+    assert edit8.__repr__() == "<text 'abc   ' [Span(0, 3, 'red'), Span(1, 9, 'blue')] ''>"
+    assert edit8.__len__() == 6
+    assert edit8.__bool__() == true
+    assert edit8.duplicate().__len__() == 6
+    edit8.append("x","green")
+    assert edit8.__repr__() == "<text 'abc   x' [Span(0, 3, 'red'), Span(1, 9, 'blue'), Span(6, 7, 'green')] ''>"
+    assert edit8.__len__() == 7
+    let edit9 = rich.text.Text.new("a  ","","","",.None,"\n",0,[rich.text.Span.new(0,3,"red"),rich.text.Span.new(1,9,"blue")])
+    edit9.rstrip_end(-1)
+    assert edit9.__repr__() == "<text 'a' [Span(0, 1, 'red')] ''>"
+    assert edit9.__len__() == 1
+    assert edit9.__bool__() == true
+    assert edit9.duplicate().__len__() == 1
+    edit9.append("x","green")
+    assert edit9.__repr__() == "<text 'ax' [Span(0, 1, 'red'), Span(1, 2, 'green')] ''>"
+    assert edit9.__len__() == 2
+    let edit10 = rich.text.Text.new("  ","","","",.None,"\n",0,[rich.text.Span.new(0,2,"red"),rich.text.Span.new(1,9,"blue")])
+    edit10.rstrip_end(0)
+    assert edit10.__repr__() == "<text '' [] ''>"
+    assert edit10.__len__() == 0
+    assert edit10.__bool__() == false
+    assert edit10.duplicate().__len__() == 0
+    edit10.append("x","green")
+    assert edit10.__repr__() == "<text 'x' [Span(0, 1, 'green')] ''>"
+    assert edit10.__len__() == 1
+    let edit11 = rich.text.Text.new("A  ","","","",.None,"\n",0,[rich.text.Span.new(0,3,"red"),rich.text.Span.new(1,9,"blue")])
+    edit11.rstrip_end(2)
+    assert edit11.__repr__() == "<text 'A\\u2003' [Span(0, 2, 'red'), Span(1, 2, 'blue')] ''>"
+    assert edit11.__len__() == 2
+    assert edit11.__bool__() == true
+    assert edit11.duplicate().__len__() == 2
+    edit11.append("x","green")
+    assert edit11.__repr__() == "<text 'A\\u2003x' [Span(0, 2, 'red'), Span(1, 2, 'blue'), Span(2, 3, 'green')] ''>"
+    assert edit11.__len__() == 3
+    let edit12 = rich.text.Text.new("x","","","",.None,"\n",0,[rich.text.Span.new(0,1,"red"),rich.text.Span.new(1,9,"blue")])
+    edit12.extend_style(-2)
+    assert edit12.__repr__() == "<text 'x' [Span(0, 1, 'red'), Span(1, 9, 'blue')] ''>"
+    assert edit12.__len__() == 1
+    assert edit12.__bool__() == true
+    assert edit12.duplicate().__len__() == 1
+    edit12.append("x","green")
+    assert edit12.__repr__() == "<text 'xx' [Span(0, 1, 'red'), Span(1, 9, 'blue'), Span(1, 2, 'green')] ''>"
+    assert edit12.__len__() == 2
+    let edit13 = rich.text.Text.new("x","","","",.None,"\n",0,[rich.text.Span.new(0,1,"red"),rich.text.Span.new(1,9,"blue")])
+    edit13.extend_style(0)
+    assert edit13.__repr__() == "<text 'x' [Span(0, 1, 'red'), Span(1, 9, 'blue')] ''>"
+    assert edit13.__len__() == 1
+    assert edit13.__bool__() == true
+    assert edit13.duplicate().__len__() == 1
+    edit13.append("x","green")
+    assert edit13.__repr__() == "<text 'xx' [Span(0, 1, 'red'), Span(1, 9, 'blue'), Span(1, 2, 'green')] ''>"
+    assert edit13.__len__() == 2
+    let edit14 = rich.text.Text.new("x","","","",.None,"\n",0,[rich.text.Span.new(0,1,"red"),rich.text.Span.new(1,9,"blue")])
+    edit14.extend_style(3)
+    assert edit14.__repr__() == "<text 'x   ' [Span(0, 4, 'red'), Span(1, 12, 'blue')] ''>"
+    assert edit14.__len__() == 4
+    assert edit14.__bool__() == true
+    assert edit14.duplicate().__len__() == 4
+    edit14.append("x","green")
+    assert edit14.__repr__() == "<text 'x   x' [Span(0, 4, 'red'), Span(1, 12, 'blue'), Span(4, 5, 'green')] ''>"
+    assert edit14.__len__() == 5
+    let edit15 = rich.text.Text.new("abc","","","",.None,"\n",0,[rich.text.Span.new(0,3,"red"),rich.text.Span.new(1,9,"blue")])
+    edit15.remove_suffix("")
+    assert edit15.__repr__() == "<text '' [Span(0, 3, 'red'), Span(1, 3, 'blue')] ''>"
+    assert edit15.__len__() == 3
+    assert edit15.__bool__() == true
+    assert edit15.duplicate().__len__() == 0
+    edit15.append("x","green")
+    assert edit15.__repr__() == "<text 'x' [Span(0, 3, 'red'), Span(1, 3, 'blue'), Span(3, 4, 'green')] ''>"
+    assert edit15.__len__() == 4
+    let edit16 = rich.text.Text.new("aéＷz","","","",.None,"\n",0,[rich.text.Span.new(0,4,"red"),rich.text.Span.new(1,9,"blue")])
+    edit16.remove_suffix("Ｗz")
+    assert edit16.__repr__() == "<text 'aé' [Span(0, 2, 'red'), Span(1, 2, 'blue')] ''>"
+    assert edit16.__len__() == 2
+    assert edit16.__bool__() == true
+    assert edit16.duplicate().__len__() == 2
+    edit16.append("x","green")
+    assert edit16.__repr__() == "<text 'aéx' [Span(0, 2, 'red'), Span(1, 2, 'blue'), Span(2, 3, 'green')] ''>"
+    assert edit16.__len__() == 3
+    let edit17 = rich.text.Text.new("xx","","","",.None,"\n",0,[rich.text.Span.new(0,2,"red"),rich.text.Span.new(1,9,"blue")])
+    edit17.remove_suffix("z")
+    assert edit17.__repr__() == "<text 'xx' [Span(0, 2, 'red'), Span(1, 9, 'blue')] ''>"
+    assert edit17.__len__() == 2
+    assert edit17.__bool__() == true
+    assert edit17.duplicate().__len__() == 2
+    edit17.append("x","green")
+    assert edit17.__repr__() == "<text 'xxx' [Span(0, 2, 'red'), Span(1, 9, 'blue'), Span(2, 3, 'green')] ''>"
+    assert edit17.__len__() == 3
+}
+
+test "reference signed crop clipping and span boundaries" {
+    let clip0 = rich.text.Text.new("abc","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip0.truncate(0,"crop",true)
+    assert clip0.__repr__() == "<text '' [] ''>"
+    assert clip0.__len__() == 0
+    let clip1 = rich.text.Text.new("abc","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip1.truncate(-1,"crop",true)
+    assert clip1.__repr__() == "<text 'ab' [Span(0, 2, 'red'), Span(1, 2, 'blue')] ''>"
+    assert clip1.__len__() == 2
+    let clip2 = rich.text.Text.new("é─z","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip2.truncate(0,"crop",true)
+    assert clip2.__repr__() == "<text '' [] ''>"
+    assert clip2.__len__() == 0
+    let clip3 = rich.text.Text.new("abc","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip3.truncate(-6,"crop",true)
+    assert clip3.__repr__() == "<text '' [] ''>"
+    assert clip3.__len__() == 0
+    let clip4 = rich.text.Text.new("Ａ","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip4.truncate(-1,"crop",true)
+    assert clip4.__repr__() == "<text '' [] ''>"
+    assert clip4.__len__() == 0
+    let clip5 = rich.text.Text.new("Ａ","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip5.truncate(1,"crop",true)
+    assert clip5.__repr__() == "<text ' ' [Span(0, 9, 'red'), Span(1, 3, 'blue')] ''>"
+    assert clip5.__len__() == 1
+    let clip6 = rich.text.Text.new("aＡ","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip6.truncate(0,"crop",true)
+    assert clip6.__repr__() == "<text '' [] ''>"
+    assert clip6.__len__() == 0
+    let clip7 = rich.text.Text.new("é","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip7.truncate(0,"crop",true)
+    assert clip7.__repr__() == "<text '' [] ''>"
+    assert clip7.__len__() == 0
+    let clip8 = rich.text.Text.new("xＡy","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip8.truncate(2,"crop",true)
+    assert clip8.__repr__() == "<text 'x ' [Span(0, 2, 'red'), Span(1, 2, 'blue')] ''>"
+    assert clip8.__len__() == 2
+    let clip9 = rich.text.Text.new("hello","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip9.truncate(3,"crop",true)
+    assert clip9.__repr__() == "<text 'hel' [Span(0, 3, 'red'), Span(1, 3, 'blue')] ''>"
+    assert clip9.__len__() == 3
+    let clip10 = rich.text.Text.new("xy","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip10.truncate(6,"crop",true)
+    assert clip10.__repr__() == "<text 'xy    ' [Span(0, 9, 'red'), Span(1, 3, 'blue')] ''>"
+    assert clip10.__len__() == 6
+    let clip11 = rich.text.Text.new("🇺🇸","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip11.truncate(1,"crop",true)
+    assert clip11.__repr__() == "<text '🇺' [Span(0, 1, 'red')] ''>"
+    assert clip11.__len__() == 1
+    let clip12 = rich.text.Text.new("👩‍🔧","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip12.truncate(2,"crop",true)
+    assert clip12.__repr__() == "<text '👩\\u200d🔧' [Span(0, 9, 'red'), Span(1, 3, 'blue')] ''>"
+    assert clip12.__len__() == 3
+}
+
+test "reference signed ellipsis clipping and span boundaries" {
+    let clip0 = rich.text.Text.new("abc","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip0.truncate(0,"ellipsis",true)
+    assert clip0.__repr__() == "<text 'ab…' [Span(0, 9, 'red'), Span(1, 3, 'blue')] ''>"
+    assert clip0.__len__() == 3
+    let clip1 = rich.text.Text.new("abc","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip1.truncate(-1,"ellipsis",true)
+    assert clip1.__repr__() == "<text 'a…' [Span(0, 2, 'red'), Span(1, 2, 'blue')] ''>"
+    assert clip1.__len__() == 2
+    let clip2 = rich.text.Text.new("é─z","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip2.truncate(0,"ellipsis",true)
+    assert clip2.__repr__() == "<text 'é─…' [Span(0, 9, 'red'), Span(1, 3, 'blue')] ''>"
+    assert clip2.__len__() == 3
+    let clip3 = rich.text.Text.new("abc","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip3.truncate(-6,"ellipsis",true)
+    assert clip3.__repr__() == "<text '…' [Span(0, 1, 'red')] ''>"
+    assert clip3.__len__() == 1
+    let clip4 = rich.text.Text.new("Ａ","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip4.truncate(-1,"ellipsis",true)
+    assert clip4.__repr__() == "<text '…' [Span(0, 9, 'red'), Span(1, 3, 'blue')] ''>"
+    assert clip4.__len__() == 1
+    let clip5 = rich.text.Text.new("Ａ","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip5.truncate(1,"ellipsis",true)
+    assert clip5.__repr__() == "<text '…' [Span(0, 9, 'red'), Span(1, 3, 'blue')] ''>"
+    assert clip5.__len__() == 1
+    let clip6 = rich.text.Text.new("aＡ","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip6.truncate(0,"ellipsis",true)
+    assert clip6.__repr__() == "<text '…' [Span(0, 1, 'red')] ''>"
+    assert clip6.__len__() == 1
+    let clip7 = rich.text.Text.new("é","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip7.truncate(0,"ellipsis",true)
+    assert clip7.__repr__() == "<text '…' [Span(0, 1, 'red')] ''>"
+    assert clip7.__len__() == 1
+    let clip8 = rich.text.Text.new("xＡy","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip8.truncate(2,"ellipsis",true)
+    assert clip8.__repr__() == "<text 'x…' [Span(0, 2, 'red'), Span(1, 2, 'blue')] ''>"
+    assert clip8.__len__() == 2
+    let clip9 = rich.text.Text.new("hello","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip9.truncate(3,"ellipsis",true)
+    assert clip9.__repr__() == "<text 'he…' [Span(0, 3, 'red'), Span(1, 3, 'blue')] ''>"
+    assert clip9.__len__() == 3
+    let clip10 = rich.text.Text.new("xy","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip10.truncate(6,"ellipsis",true)
+    assert clip10.__repr__() == "<text 'xy    ' [Span(0, 9, 'red'), Span(1, 3, 'blue')] ''>"
+    assert clip10.__len__() == 6
+    let clip11 = rich.text.Text.new("🇺🇸","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip11.truncate(1,"ellipsis",true)
+    assert clip11.__repr__() == "<text '…' [Span(0, 1, 'red')] ''>"
+    assert clip11.__len__() == 1
+    let clip12 = rich.text.Text.new("👩‍🔧","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip12.truncate(2,"ellipsis",true)
+    assert clip12.__repr__() == "<text '👩\\u200d🔧' [Span(0, 9, 'red'), Span(1, 3, 'blue')] ''>"
+    assert clip12.__len__() == 3
+}
+
+test "reference signed ignore clipping and span boundaries" {
+    let clip0 = rich.text.Text.new("abc","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip0.truncate(0,"ignore",true)
+    assert clip0.__repr__() == "<text 'abc' [Span(0, 9, 'red'), Span(1, 3, 'blue')] ''>"
+    assert clip0.__len__() == 3
+    let clip1 = rich.text.Text.new("abc","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip1.truncate(-1,"ignore",true)
+    assert clip1.__repr__() == "<text 'abc' [Span(0, 9, 'red'), Span(1, 3, 'blue')] ''>"
+    assert clip1.__len__() == 3
+    let clip2 = rich.text.Text.new("é─z","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip2.truncate(0,"ignore",true)
+    assert clip2.__repr__() == "<text 'é─z' [Span(0, 9, 'red'), Span(1, 3, 'blue')] ''>"
+    assert clip2.__len__() == 3
+    let clip3 = rich.text.Text.new("abc","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip3.truncate(-6,"ignore",true)
+    assert clip3.__repr__() == "<text 'abc' [Span(0, 9, 'red'), Span(1, 3, 'blue')] ''>"
+    assert clip3.__len__() == 3
+    let clip4 = rich.text.Text.new("Ａ","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip4.truncate(-1,"ignore",true)
+    assert clip4.__repr__() == "<text 'Ａ' [Span(0, 9, 'red'), Span(1, 3, 'blue')] ''>"
+    assert clip4.__len__() == 1
+    let clip5 = rich.text.Text.new("Ａ","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip5.truncate(1,"ignore",true)
+    assert clip5.__repr__() == "<text 'Ａ' [Span(0, 9, 'red'), Span(1, 3, 'blue')] ''>"
+    assert clip5.__len__() == 1
+    let clip6 = rich.text.Text.new("aＡ","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip6.truncate(0,"ignore",true)
+    assert clip6.__repr__() == "<text 'aＡ' [Span(0, 9, 'red'), Span(1, 3, 'blue')] ''>"
+    assert clip6.__len__() == 2
+    let clip7 = rich.text.Text.new("é","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip7.truncate(0,"ignore",true)
+    assert clip7.__repr__() == "<text 'é' [Span(0, 9, 'red'), Span(1, 3, 'blue')] ''>"
+    assert clip7.__len__() == 2
+    let clip8 = rich.text.Text.new("xＡy","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip8.truncate(2,"ignore",true)
+    assert clip8.__repr__() == "<text 'xＡy' [Span(0, 9, 'red'), Span(1, 3, 'blue')] ''>"
+    assert clip8.__len__() == 3
+    let clip9 = rich.text.Text.new("hello","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip9.truncate(3,"ignore",true)
+    assert clip9.__repr__() == "<text 'hello' [Span(0, 9, 'red'), Span(1, 3, 'blue')] ''>"
+    assert clip9.__len__() == 5
+    let clip10 = rich.text.Text.new("xy","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip10.truncate(6,"ignore",true)
+    assert clip10.__repr__() == "<text 'xy' [Span(0, 9, 'red'), Span(1, 3, 'blue')] ''>"
+    assert clip10.__len__() == 2
+    let clip11 = rich.text.Text.new("🇺🇸","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip11.truncate(1,"ignore",true)
+    assert clip11.__repr__() == "<text '🇺🇸' [Span(0, 9, 'red'), Span(1, 3, 'blue')] ''>"
+    assert clip11.__len__() == 2
+    let clip12 = rich.text.Text.new("👩‍🔧","","","",.None,"\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])
+    clip12.truncate(2,"ignore",true)
+    assert clip12.__repr__() == "<text '👩\\u200d🔧' [Span(0, 9, 'red'), Span(1, 3, 'blue')] ''>"
+    assert clip12.__len__() == 3
+}
+
+test "reference stored length through follow-up text edits" {
+    let chain0 = rich.text.Text.new("a bc")
+    chain0.stylize("red",0,.Some(2))
+    chain0.right_crop(-2)
+    chain0.pad_left(1)?
+    assert chain0.__repr__() == "<text ' a ' [Span(1, 3, 'red')] ''>"
+    assert chain0.__len__() == 3
+    let chain1 = rich.text.Text.new("a bc")
+    chain1.stylize("red",0,.Some(2))
+    chain1.right_crop(-2)
+    chain1.pad_right(1)?
+    assert chain1.__repr__() == "<text 'a  ' [Span(0, 2, 'red')] ''>"
+    assert chain1.__len__() == 3
+    let chain2 = rich.text.Text.new("a bc")
+    chain2.stylize("red",0,.Some(2))
+    chain2.right_crop(-2)
+    chain2.pad(2)?
+    assert chain2.__repr__() == "<text '  a   ' [Span(2, 4, 'red')] ''>"
+    assert chain2.__len__() == 6
+    let chain3 = rich.text.Text.new("a bc")
+    chain3.right_crop(-2)
+    chain3.extend_style(1)
+    assert chain3.__repr__() == "<text 'a  ' [] ''>"
+    assert chain3.__len__() == 3
+    let chain4 = rich.text.Text.new("a bc")
+    chain4.stylize("red",0,.Some(2))
+    chain4.right_crop(-2)
+    chain4.extend_style(1)
+    assert chain4.__repr__() == "<text 'a  ' [Span(0, 2, 'red')] ''>"
+    assert chain4.__len__() == 7
+    let chain5 = rich.text.Text.new("a bc")
+    chain5.stylize("red",0,.Some(2))
+    chain5.right_crop(-2)
+    chain5.rstrip()
+    assert chain5.__repr__() == "<text 'a' [Span(0, 1, 'red')] ''>"
+    assert chain5.__len__() == 1
+    let chain6 = rich.text.Text.new("a bc")
+    chain6.stylize("red",0,.Some(2))
+    chain6.right_crop(-2)
+    chain6.rstrip_end(2)
+    assert chain6.__repr__() == "<text 'a' [Span(0, 1, 'red')] ''>"
+    assert chain6.__len__() == 5
+    let chain7 = rich.text.Text.new("a bc")
+    chain7.stylize("red",0,.Some(2))
+    chain7.right_crop(-2)
+    chain7.set_length(7)
+    assert chain7.__repr__() == "<text 'a  ' [Span(0, 2, 'red')] ''>"
+    assert chain7.__len__() == 3
+    let chain8 = rich.text.Text.new("a bc")
+    chain8.stylize("red",0,.Some(2))
+    chain8.right_crop(-2)
+    chain8.set_length(5)
+    assert chain8.__repr__() == "<text 'a' [Span(0, 1, 'red')] ''>"
+    assert chain8.__len__() == 5
+    let chain9 = rich.text.Text.new("a bc")
+    chain9.stylize("red",0,.Some(2))
+    chain9.right_crop(-2)
+    chain9.remove_suffix(" ")
+    assert chain9.__repr__() == "<text 'a' [Span(0, 1, 'red')] ''>"
+    assert chain9.__len__() == 5
+    let chain10 = rich.text.Text.new("a bc")
+    chain10.stylize("red",0,.Some(2))
+    chain10.right_crop(-2)
+    chain10.stylize("bold",-2)
+    assert chain10.__repr__() == "<text 'a ' [Span(0, 2, 'red'), Span(4, 6, 'bold')] ''>"
+    assert chain10.__len__() == 6
+    let chain11 = rich.text.Text.new("a bc")
+    chain11.stylize("red",0,.Some(2))
+    chain11.right_crop(-2)
+    chain11 = chain11.__add__("b")
+    assert chain11.__repr__() == "<text 'a b' [Span(0, 2, 'red')] ''>"
+    assert chain11.__len__() == 3
+    let chain12 = rich.text.Text.new("a bc")
+    chain12.stylize("red",0,.Some(2))
+    chain12.right_crop(-2)
+    chain12.append("b","red")
+    assert chain12.__repr__() == "<text 'a b' [Span(0, 2, 'red'), Span(6, 7, 'red')] ''>"
+    assert chain12.__len__() == 7
+    let chain13 = rich.text.Text.new("a bc")
+    chain13.stylize("red",0,.Some(2))
+    chain13.right_crop(-2)
+    chain13.align("center",5)?
+    assert chain13.__repr__() == "<text ' a   ' [Span(1, 3, 'red')] ''>"
+    assert chain13.__len__() == 5
+    let chain14 = rich.text.Text.new("a bc")
+    chain14.stylize("red",0,.Some(2))
+    chain14.right_crop(-2)
+    chain14.align("left",-1)?
+    assert chain14.__repr__() == "<text 'a' [Span(0, 1, 'red')] ''>"
+    assert chain14.__len__() == 1
+    let source = rich.text.Text.new("abc","red")
+    source.right_crop(0)
+    let target = rich.text.Text.new("x")
+    target.append(source)
+    assert target.__repr__() == "<text 'x' [Span(1, 4, 'red')] ''>"
+    assert target.__len__() == 4
+    let offsets = rich.text.Text.new("abc")
+    offsets.stylize("red",2,.Some(3))
+    offsets.right_crop(-1)
+    let c = rich.console.Console.new()
+    assert offsets.get_style_at_offset(c,-1)?.__str__() == "none"
+    assert offsets.get_style_at_offset(c,-2)?.__str__() == "red"
+    assert offsets.get_style_at_offset(c,-3)?.__str__() == "none"
+}
+
+test "reference control stripping during text edits" {
+    let sample = rich.text.Text.new("a","blue")
+    sample.append("\x07","red")
+    assert sample.__repr__() == "<text 'a' [Span(1, 1, 'red')] 'blue'>"
+    assert sample.blank_copy("b\x07c").__repr__() == "<text 'bc' [] 'blue'>"
+}
+
 test "reference cell width and clipping" {
     assert rich.cells.cell_len("", "auto") == 0
+    assert rich.cells.set_cell_size("", -8, "auto") == ""
+    assert rich.cells.set_cell_size("", -2, "auto") == ""
+    assert rich.cells.set_cell_size("", -1, "auto") == ""
     assert rich.cells.set_cell_size("", 0, "auto") == ""
     assert rich.cells.set_cell_size("", 1, "auto") == " "
     assert rich.cells.set_cell_size("", 2, "auto") == "  "
     assert rich.cells.set_cell_size("", 3, "auto") == "   "
     assert rich.cells.set_cell_size("", 6, "auto") == "      "
     assert rich.cells.cell_len("abc", "auto") == 3
+    assert rich.cells.set_cell_size("abc", -8, "auto") == ""
+    assert rich.cells.set_cell_size("abc", -2, "auto") == "a"
+    assert rich.cells.set_cell_size("abc", -1, "auto") == "ab"
     assert rich.cells.set_cell_size("abc", 0, "auto") == ""
     assert rich.cells.set_cell_size("abc", 1, "auto") == "a"
     assert rich.cells.set_cell_size("abc", 2, "auto") == "ab"
     assert rich.cells.set_cell_size("abc", 3, "auto") == "abc"
     assert rich.cells.set_cell_size("abc", 6, "auto") == "abc   "
     assert rich.cells.cell_len("😽😽", "auto") == 4
+    assert rich.cells.set_cell_size("😽😽", -8, "auto") == ""
+    assert rich.cells.set_cell_size("😽😽", -2, "auto") == ""
+    assert rich.cells.set_cell_size("😽😽", -1, "auto") == ""
     assert rich.cells.set_cell_size("😽😽", 0, "auto") == ""
     assert rich.cells.set_cell_size("😽😽", 1, "auto") == " "
     assert rich.cells.set_cell_size("😽😽", 2, "auto") == "😽"
     assert rich.cells.set_cell_size("😽😽", 3, "auto") == "😽 "
     assert rich.cells.set_cell_size("😽😽", 6, "auto") == "😽😽  "
     assert rich.cells.cell_len("aＷb", "auto") == 4
+    assert rich.cells.set_cell_size("aＷb", -8, "auto") == ""
+    assert rich.cells.set_cell_size("aＷb", -2, "auto") == ""
+    assert rich.cells.set_cell_size("aＷb", -1, "auto") == ""
     assert rich.cells.set_cell_size("aＷb", 0, "auto") == ""
     assert rich.cells.set_cell_size("aＷb", 1, "auto") == "a"
     assert rich.cells.set_cell_size("aＷb", 2, "auto") == "a "
     assert rich.cells.set_cell_size("aＷb", 3, "auto") == "aＷ"
     assert rich.cells.set_cell_size("aＷb", 6, "auto") == "aＷb  "
     assert rich.cells.cell_len("á", "auto") == 1
+    assert rich.cells.set_cell_size("á", -8, "auto") == ""
+    assert rich.cells.set_cell_size("á", -2, "auto") == ""
+    assert rich.cells.set_cell_size("á", -1, "auto") == ""
     assert rich.cells.set_cell_size("á", 0, "auto") == ""
     assert rich.cells.set_cell_size("á", 1, "auto") == "á"
     assert rich.cells.set_cell_size("á", 2, "auto") == "á "
     assert rich.cells.set_cell_size("á", 3, "auto") == "á  "
     assert rich.cells.set_cell_size("á", 6, "auto") == "á     "
     assert rich.cells.cell_len("👩‍🔧", "auto") == 2
+    assert rich.cells.set_cell_size("👩‍🔧", -8, "auto") == ""
+    assert rich.cells.set_cell_size("👩‍🔧", -2, "auto") == ""
+    assert rich.cells.set_cell_size("👩‍🔧", -1, "auto") == ""
     assert rich.cells.set_cell_size("👩‍🔧", 0, "auto") == ""
     assert rich.cells.set_cell_size("👩‍🔧", 1, "auto") == " "
     assert rich.cells.set_cell_size("👩‍🔧", 2, "auto") == "👩‍🔧"
     assert rich.cells.set_cell_size("👩‍🔧", 3, "auto") == "👩‍🔧 "
     assert rich.cells.set_cell_size("👩‍🔧", 6, "auto") == "👩‍🔧    "
     assert rich.cells.cell_len("ภาษาไทย", "auto") == 7
+    assert rich.cells.set_cell_size("ภาษาไทย", -8, "auto") == ""
+    assert rich.cells.set_cell_size("ภาษาไทย", -2, "auto") == ""
+    assert rich.cells.set_cell_size("ภาษาไทย", -1, "auto") == ""
     assert rich.cells.set_cell_size("ภาษาไทย", 0, "auto") == ""
     assert rich.cells.set_cell_size("ภาษาไทย", 1, "auto") == "ภ"
     assert rich.cells.set_cell_size("ภาษาไทย", 2, "auto") == "ภา"
     assert rich.cells.set_cell_size("ภาษาไทย", 3, "auto") == "ภาษ"
     assert rich.cells.set_cell_size("ภาษาไทย", 6, "auto") == "ภาษาไท"
     assert rich.cells.cell_len("🏳️‍🌈", "auto") == 2
+    assert rich.cells.set_cell_size("🏳️‍🌈", -8, "auto") == ""
+    assert rich.cells.set_cell_size("🏳️‍🌈", -2, "auto") == ""
+    assert rich.cells.set_cell_size("🏳️‍🌈", -1, "auto") == ""
     assert rich.cells.set_cell_size("🏳️‍🌈", 0, "auto") == ""
     assert rich.cells.set_cell_size("🏳️‍🌈", 1, "auto") == " "
     assert rich.cells.set_cell_size("🏳️‍🌈", 2, "auto") == "🏳️‍🌈"
     assert rich.cells.set_cell_size("🏳️‍🌈", 3, "auto") == "🏳️‍🌈 "
     assert rich.cells.set_cell_size("🏳️‍🌈", 6, "auto") == "🏳️‍🌈    "
     assert rich.cells.cell_len("❤️", "auto") == 2
+    assert rich.cells.set_cell_size("❤️", -8, "auto") == ""
+    assert rich.cells.set_cell_size("❤️", -2, "auto") == ""
+    assert rich.cells.set_cell_size("❤️", -1, "auto") == ""
     assert rich.cells.set_cell_size("❤️", 0, "auto") == ""
     assert rich.cells.set_cell_size("❤️", 1, "auto") == " "
     assert rich.cells.set_cell_size("❤️", 2, "auto") == "❤️"
     assert rich.cells.set_cell_size("❤️", 3, "auto") == "❤️ "
     assert rich.cells.set_cell_size("❤️", 6, "auto") == "❤️    "
     assert rich.cells.cell_len("‍", "auto") == 0
+    assert rich.cells.set_cell_size("‍", -8, "auto") == ""
+    assert rich.cells.set_cell_size("‍", -2, "auto") == ""
+    assert rich.cells.set_cell_size("‍", -1, "auto") == ""
     assert rich.cells.set_cell_size("‍", 0, "auto") == ""
     assert rich.cells.set_cell_size("‍", 1, "auto") == "‍ "
     assert rich.cells.set_cell_size("‍", 2, "auto") == "‍  "
     assert rich.cells.set_cell_size("‍", 3, "auto") == "‍   "
     assert rich.cells.set_cell_size("‍", 6, "auto") == "‍      "
     assert rich.cells.cell_len("👍🏼", "auto") == 2
+    assert rich.cells.set_cell_size("👍🏼", -8, "auto") == ""
+    assert rich.cells.set_cell_size("👍🏼", -2, "auto") == ""
+    assert rich.cells.set_cell_size("👍🏼", -1, "auto") == ""
     assert rich.cells.set_cell_size("👍🏼", 0, "auto") == ""
     assert rich.cells.set_cell_size("👍🏼", 1, "auto") == " "
     assert rich.cells.set_cell_size("👍🏼", 2, "auto") == "👍🏼"
     assert rich.cells.set_cell_size("👍🏼", 3, "auto") == "👍🏼 "
     assert rich.cells.set_cell_size("👍🏼", 6, "auto") == "👍🏼    "
     assert rich.cells.cell_len("🧑‍🚀", "auto") == 2
+    assert rich.cells.set_cell_size("🧑‍🚀", -8, "auto") == ""
+    assert rich.cells.set_cell_size("🧑‍🚀", -2, "auto") == ""
+    assert rich.cells.set_cell_size("🧑‍🚀", -1, "auto") == ""
     assert rich.cells.set_cell_size("🧑‍🚀", 0, "auto") == ""
     assert rich.cells.set_cell_size("🧑‍🚀", 1, "auto") == " "
     assert rich.cells.set_cell_size("🧑‍🚀", 2, "auto") == "🧑‍🚀"

@@ -600,6 +600,153 @@ for terminal, legacy in ((False, False), (True, True), (True, False)):
     )
     end()
 
+group("signed text edits and stored length")
+for i, (plain, method, amount) in enumerate(
+    [
+        ("aéＷz", "right_crop", 1),
+        ("aéＷz", "right_crop", 0),
+        ("aéＷz", "right_crop", -2),
+        ("aéＷz", "right_crop", -9),
+        ("aéＷz", "right_crop", 9),
+        ("", "right_crop", 1),
+        ("abc", "set_length", 0),
+        ("abc", "set_length", -1),
+        ("abc", "set_length", 6),
+        ("a  ", "rstrip_end", -1),
+        ("  ", "rstrip_end", 0),
+        ("A\u2003 ", "rstrip_end", 2),
+        ("x", "extend_style", -2),
+        ("x", "extend_style", 0),
+        ("x", "extend_style", 3),
+        ("abc", "remove_suffix", ""),
+        ("aéＷz", "remove_suffix", "Ｗz"),
+        ("xx", "remove_suffix", "z"),
+    ]
+):
+    text = Text(plain, spans=[Span(0, len(plain), "red"), Span(1, 9, "blue")])
+    lines.append(
+        f'    let edit{i} = rich.text.Text.new({q(plain)},"","","",.None,"\\n",0,[rich.text.Span.new(0,{len(plain)},"red"),rich.text.Span.new(1,9,"blue")])'
+    )
+    getattr(text, method)(amount)
+    lines.append(f"    edit{i}.{method}({q(amount)})")
+    eq(f"edit{i}.__repr__()", repr(text))
+    eq(f"edit{i}.__len__()", text.__len__())
+    eq(f"edit{i}.__bool__()", bool(text))
+    eq(f"edit{i}.duplicate().__len__()", text.copy().__len__())
+    if text.__len__() >= 0:
+        text.append("x", "green")
+        lines.append(f'    edit{i}.append("x","green")')
+        eq(f"edit{i}.__repr__()", repr(text))
+        eq(f"edit{i}.__len__()", text.__len__())
+end()
+
+for overflow in ("crop", "ellipsis", "ignore"):
+    group(f"signed {overflow} clipping and span boundaries")
+    for i, (plain, limit) in enumerate(
+        [
+            ("abc", 0),
+            ("abc", -1),
+            ("é─z", 0),
+            ("abc", -6),
+            ("Ａ", -1),
+            ("Ａ", 1),
+            ("aＡ", 0),
+            ("e\u0301", 0),
+            ("xＡy", 2),
+            ("hello", 3),
+            ("xy", 6),
+            ("🇺🇸", 1),
+            ("👩‍🔧", 2),
+        ]
+    ):
+        text = Text(plain, spans=[Span(0, 9, "red"), Span(1, 3, "blue")])
+        text.truncate(limit, overflow=overflow, pad=True)
+        lines.append(
+            f'    let clip{i} = rich.text.Text.new({q(plain)},"","","",.None,"\\n",0,[rich.text.Span.new(0,9,"red"),rich.text.Span.new(1,3,"blue")])'
+        )
+        lines.append(f'    clip{i}.truncate({limit},"{overflow}",true)')
+        eq(f"clip{i}.__repr__()", repr(text))
+        eq(f"clip{i}.__len__()", text.__len__())
+    end()
+
+group("stored length through follow-up text edits")
+for i, (method, args, styled) in enumerate(
+    [
+        ("pad_left", (1,), True),
+        ("pad_right", (1,), True),
+        ("pad", (2,), True),
+        ("extend_style", (1,), False),
+        ("extend_style", (1,), True),
+        ("rstrip", (), True),
+        ("rstrip_end", (2,), True),
+        ("set_length", (7,), True),
+        ("set_length", (5,), True),
+        ("remove_suffix", (" ",), True),
+        ("stylize", ("bold", -2), True),
+        ("__add__", ("b",), True),
+        ("append", ("b", "red"), True),
+        ("align", ("center", 5), True),
+        ("align", ("left", -1), True),
+    ]
+):
+    text = Text("a bc")
+    lines.append(f'    let chain{i} = rich.text.Text.new("a bc")')
+    if styled:
+        text.stylize("red", 0, 2)
+        lines.append(f'    chain{i}.stylize("red",0,.Some(2))')
+    text.right_crop(-2)
+    lines.append(f"    chain{i}.right_crop(-2)")
+    result = getattr(text, method)(*args)
+    call = f"chain{i}.{method}({','.join(map(q, args))})"
+    if method in ("pad", "pad_left", "pad_right", "align"):
+        call += "?"
+    if method == "__add__":
+        call = f"chain{i} = " + call
+        text = result
+    lines.append("    " + call)
+    eq(f"chain{i}.__repr__()", repr(text))
+    eq(f"chain{i}.__len__()", text.__len__())
+source = Text("abc", "red")
+source.right_crop(0)
+target = Text("x")
+target.append(source)
+lines.extend(
+    [
+        '    let source = rich.text.Text.new("abc","red")',
+        "    source.right_crop(0)",
+        '    let target = rich.text.Text.new("x")',
+        "    target.append(source)",
+    ]
+)
+eq("target.__repr__()", repr(target))
+eq("target.__len__()", target.__len__())
+offsets = Text("abc")
+offsets.stylize("red", 2, 3)
+offsets.right_crop(-1)
+lines.extend(
+    [
+        '    let offsets = rich.text.Text.new("abc")',
+        '    offsets.stylize("red",2,.Some(3))',
+        "    offsets.right_crop(-1)",
+        "    let c = rich.console.Console.new()",
+    ]
+)
+for offset in (-1, -2, -3):
+    eq(
+        f"offsets.get_style_at_offset(c,{offset})?.__str__()",
+        str(offsets.get_style_at_offset(Console(), offset)),
+    )
+end()
+
+group("control stripping during text edits")
+sample = Text("a", "blue")
+sample.append("\x07", "red")
+lines.append('    let sample = rich.text.Text.new("a","blue")')
+lines.append('    sample.append("\\x07","red")')
+eq("sample.__repr__()", repr(sample))
+eq('sample.blank_copy("b\\x07c").__repr__()', repr(sample.blank_copy("b\x07c")))
+end()
+
 group("cell width and clipping")
 for s in [
     "",
@@ -616,7 +763,7 @@ for s in [
     "🧑‍🚀",
 ]:
     eq(f'rich.cells.cell_len({q(s)}, "auto")', cells.cell_len(s))
-    for width in [0, 1, 2, 3, 6]:
+    for width in [-8, -2, -1, 0, 1, 2, 3, 6]:
         eq(
             f'rich.cells.set_cell_size({q(s)}, {width}, "auto")',
             cells.set_cell_size(s, width),

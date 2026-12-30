@@ -22,7 +22,7 @@ TYPE_NAMES = {
 }
 COPY_METHODS = {
     "rich.console.ConsoleOptions.copy": "clone",
-    "rich.text.Text.copy": "clone",
+    "rich.text.Text.copy": "duplicate",
     "rich.style.Style.copy": "duplicate",
     "rich.table.Column.copy": "duplicate",
 }

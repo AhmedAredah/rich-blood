@@ -268,13 +268,23 @@ pub fn split_text(text: str, cell_position: i64, unicode_version: str = "auto") 
     (text.clone(), "")
 }
 
-pub fn set_cell_size(text: str, total: u64, unicode_version: str = "auto") -> str {
+pub fn set_cell_size(text: str, total: i64, unicode_version: str = "auto") -> str {
     if total == 0 { return "" }
+    if single_count(text) is .Some(count) {
+        if total < count.to_i64() {
+            let stop = if total < 0 { std.num.max(0,count.to_i64()+total) } else { total }
+            return text[0..single_offset(text,count,stop.to_u64())].clone()
+        }
+        let out = text.clone()
+        out.push(std.text.repeat(" ",total.to_u64()-count))
+        return out
+    }
+    if total < 0 { return "" }
     // Rich measures with the default table and uses the requested version for clipping.
     let size = cell_len(text)
-    if size > total { return split_text(text, total.to_i64(), unicode_version).0 }
+    if size > total.to_u64() { return split_text(text,total,unicode_version).0 }
     let out = text.clone()
-    out.push(std.text.repeat(" ", total - size))
+    out.push(std.text.repeat(" ",total.to_u64()-size))
     out
 }
 

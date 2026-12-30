@@ -550,7 +550,7 @@ priv fn crop_output(c: Console, mut text: rich.text.Text, width: u64) {
                 if rich.segment.Segment.get_line_length(segments) > width {
                     parts.lines[i] = rich.text.from_segments(rich.segment.Segment.adjust_line_length(segments,width,"",false))
                 }
-            } else { parts.lines[i].truncate(width,"crop") }
+            } else { parts.lines[i].truncate(width.to_i64(),"crop") }
         }
         let cropped = rich.text.Text.new("\n").join(parts.lines)
         cropped.end = text.end.clone()
@@ -563,7 +563,7 @@ priv fn crop_output(c: Console, mut text: rich.text.Text, width: u64) {
         for i in 0..endings.len() {
             let limit = if i == 0 { width-std.num.min(last,width) } else { width }
             if rich.cells.cell_len(endings[i]) <= limit { result.push(endings[i].clone()) }
-            else { result.push(rich.cells.set_cell_size(endings[i],limit)) }
+            else { result.push(rich.cells.set_cell_size(endings[i],limit.to_i64())) }
         }
         text.end = std.text.join(result,"\n")
     }

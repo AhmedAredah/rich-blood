@@ -368,7 +368,7 @@ pub fn LogRender.call_with_level<T: rich.console.ConsoleRenderable>(mut log: Log
     }
     // Table cells crop each physical line after the children have justified it.
     let lines = rich._wrap.split_text(body,"\n")
-    for i in 0..lines.len() { lines.lines[i].truncate(width,"crop") }
+    for i in 0..lines.len() { lines.lines[i].truncate(width.to_i64(),"crop") }
     table.columns[index].renderables.insert(0,.Text(rich.text.Text.new("\n").join(lines.lines)))
     table
 }

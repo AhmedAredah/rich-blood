@@ -432,10 +432,10 @@ impl rich.console.ConsoleRenderable for Syntax {
                 } else if gutter > 0 { row.append(std.text.repeat(" ",gutter),text.style) }
                 let piece = parts.lines[j].clone()
                 piece.style = text.style.clone()
-                if !soft { piece.truncate(visible_width,"crop",fill && !uncropped) }
+                if !soft { piece.truncate(visible_width.to_i64(),"crop",fill && !uncropped) }
                 row.append_text(piece)
                 if pad.1 > 0 { row.append(std.text.repeat(" ",pad.1),text.style) }
-                if !soft { row.truncate(options.max_width,"crop",false) }
+                if !soft { row.truncate(options.max_width.to_i64(),"crop",false) }
                 if padded {
                     let used = row.cell_len()
                     if used < options.max_width { row.append(std.text.repeat(" ",options.max_width-used),text.style) }

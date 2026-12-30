@@ -15,7 +15,7 @@ pub fn Span.split(s: Span, offset: i64) -> (Span, Option<Span>) {
 }
 
 pub fn Span.r#move(s: Span, offset: i64) -> Span {
-    Span { start: s.start + offset, end: s.end + offset, style: s.style.clone(), meta: s.meta.clone(), resolved: s.resolved.clone(), explicit: s.explicit }
+    Span { start: s.start.saturating_add(offset), end: s.end.saturating_add(offset), style: s.style.clone(), meta: s.meta.clone(), resolved: s.resolved.clone(), explicit: s.explicit }
 }
 
 pub fn Span.right_crop(s: Span, offset: i64) -> Span {
@@ -23,7 +23,7 @@ pub fn Span.right_crop(s: Span, offset: i64) -> Span {
 }
 
 pub fn Span.extend(s: Span, cells: i64) -> Span {
-    Span { start: s.start, end: s.end + cells, style: s.style.clone(), meta: s.meta.clone(), resolved: s.resolved.clone(), explicit: s.explicit }
+    Span { start: s.start, end: s.end.saturating_add(cells), style: s.style.clone(), meta: s.meta.clone(), resolved: s.resolved.clone(), explicit: s.explicit }
 }
 
 // Segment assembly tracks scalar offsets once, including wide and combining characters.
@@ -42,6 +42,9 @@ pub fn from_segments(segments: Vec<rich.segment.Segment>) -> Text {
 
 pub struct Text {
     pub plain: str = ""
+    // Rich updates its stored length separately from the slice in right_crop.
+    // Keep the difference only, so normal direct edits still use scalar counts.
+    pub _length_adjustment: i64 = 0
     pub style: str = ""
     pub justify: str = ""
     pub overflow: str = ""
@@ -56,8 +59,14 @@ pub fn Text.new(text: str = "", style: str = "", justify: str = "", overflow: st
 }
 pub fn Text.len(t: Text) -> i64 { std.text.char_count(t.plain).to_i64() }
 pub fn Text.cell_len(t: Text) -> u64 { rich.cells.cell_len(t.plain, "auto") }
+pub fn Text.duplicate(t: Text) -> Text {
+    let result = t.clone()
+    result._length_adjustment = 0
+    result
+}
+
 pub fn Text.blank_copy(t: Text, plain: str = "") -> Text {
-    Text { plain: plain.clone(), style: t.style.clone(), justify: t.justify.clone(), overflow: t.overflow.clone(), no_wrap: t.no_wrap, end: t.end.clone(), tab_size: t.tab_size }
+    Text { plain: if plain.is_empty() { "" } else { rich.control.strip_control_codes(plain) }, style: t.style.clone(), justify: t.justify.clone(), overflow: t.overflow.clone(), no_wrap: t.no_wrap, end: t.end.clone(), tab_size: t.tab_size }
 }
 
 pub fn meta_entries(meta: Map<str,str>) -> Vec<MetaEntry> {
@@ -92,10 +101,10 @@ impl SpanStyle for rich.style.Style {
 }
 
 pub fn Text.stylize<S: SpanStyle>(mut t: Text, style: S, start: i64 = 0, end: Option<i64> = .None) {
-    let length = t.len()
-    let a = if start < 0 { length + start } else { start }
+    let length = t.__len__()
+    let a = if start < 0 { length.saturating_add(start) } else { start }
     let b = end ?? length
-    if b < 0 { b += length }
+    if b < 0 { b = b.saturating_add(length) }
     if a >= length || b <= a { return }
     let span = style.styled_span(a,std.num.min(length,b))
     let .Some(item) = move span else { return }
@@ -135,16 +144,16 @@ pub trait TextPart {
 impl TextPart for str {
     fn append_part(text: Self, mut t: Text, style: str) {
         let clean = rich.control.strip_control_codes(text)
-        if !style.is_empty() && !clean.is_empty() {
-            let start = t.len()
-            t.spans.push(Span { start, end: start + std.text.char_count(clean).to_i64(), style: style.clone() })
+        if !style.is_empty() && !text.is_empty() {
+            let start = t.__len__()
+            t.spans.push(Span { start, end: start.saturating_add(std.text.char_count(clean).to_i64()), style: style.clone() })
         }
         t.plain.push(clean)
     }
 }
 impl TextPart for Text {
     fn append_part(value: Self, mut target: Text, style: str) {
-        if !value.plain.is_empty() { let _ = target.append_text(value) }
+        if value.__bool__() { let _ = target.append_text(value) }
     }
 }
 impl TextPart for (str,str) {
@@ -159,7 +168,8 @@ pub fn Text.append<P: TextPart>(mut t: Text, text: P, style: str = "") -> view T
 
 // Keep the scalar offset across pieces so styled joins scan each input once.
 priv fn append_at(mut target: Text, piece: Text, start: i64) -> i64 {
-    let end = start + piece.len()
+    let end = start.saturating_add(piece.__len__())
+    target._length_adjustment = target._length_adjustment.saturating_add(piece._length_adjustment)
     if !piece.style.is_empty() {
         target.spans.push(Span { start, end, style: piece.style.clone() })
     }
@@ -171,8 +181,9 @@ priv fn append_at(mut target: Text, piece: Text, start: i64) -> i64 {
 pub fn Text.append_text(mut t: Text, text: Text) -> view Text from { t } {
     if text.spans.is_empty() && text.style.is_empty() {
         t.plain.push(text.plain)
+        t._length_adjustment = t._length_adjustment.saturating_add(text._length_adjustment)
     } else {
-        let start = t.len()
+        let start = t.__len__()
         let _ = append_at(mut t,text,start)
     }
     t
@@ -193,46 +204,56 @@ pub fn Text.copy_styles(mut t: Text, text: Text) {
 }
 pub fn Text.set_plain(mut t: Text, new_text: str) {
     if new_text == t.plain { return }
-    let previous = t.len()
-    t.plain = rich.control.strip_control_codes(new_text)
-    if t.len() < previous { trim_spans(mut t) }
+    replace_plain(mut t,rich.control.strip_control_codes(new_text))
 }
 
-priv fn trim_spans(mut t: Text) {
-    let n = t.len()
-    let spans: Vec<Span> = []
-    for span in t.spans {
-        if span.start < n { spans.push(span.right_crop(n)) }
+priv fn replace_plain(mut t: Text, move value: str) {
+    let previous = if t.spans.is_empty() { 0 } else { t.__len__() }
+    t.plain = move value
+    t._length_adjustment = 0
+    if !t.spans.is_empty() {
+        let length = t.len()
+        if length < previous { crop_spans(mut t,length) }
     }
-    t.spans = move spans
+}
+
+priv fn crop_spans(mut t: Text, limit: i64) {
+    if t.spans.is_empty() { return }
+    let spans = std.mem.take(mut t.spans)
+    for span in move spans {
+        if span.start >= limit { continue }
+        span.end = std.num.min(span.end,limit)
+        t.spans.push(move span)
+    }
 }
 
 pub fn Text.remove_suffix(mut t: Text, suffix: str) {
-    if t.plain.ends_with(suffix) {
-        t.plain = t.plain[0..t.plain.len() - suffix.len()].clone()
-        trim_spans(mut t)
-    }
+    if t.plain.ends_with(suffix) { t.right_crop(std.text.char_count(suffix).to_i64()) }
 }
 
-pub fn Text.right_crop(mut t: Text, amount: u64 = 1) {
-    let size = std.text.char_count(t.plain)
-    if amount >= size { t.plain = "" }
-    else if amount > 0 {
-        let index: u64 = 0
-        let stop: u64 = 0
+pub fn Text.right_crop(mut t: Text, amount: i64 = 1) {
+    let size = t.len()
+    let limit = size.saturating_sub(amount)
+    let kept = if amount > 0 { std.num.max(0,limit) } else { std.num.min(size,0i64.saturating_sub(amount)) }
+    crop_spans(mut t,limit)
+    t._length_adjustment = t._length_adjustment.saturating_add(limit-kept)
+    if kept == 0 { t.plain = ""; return }
+    if kept == size { return }
+    let stop = kept.to_u64()
+    if size.to_u64() != t.plain.len() {
+        let index: i64 = 0
         for pair in std.text.char_indices(t.plain) {
-            if index == size - amount { stop = pair.0; break }
+            if index == kept { stop = pair.0; break }
             index += 1
         }
-        t.plain = t.plain[0..stop].clone()
     }
-    trim_spans(mut t)
+    t.plain = t.plain[0..stop].clone()
 }
 
-pub fn Text.set_length(mut t: Text, new_length: u64) {
-    let current = std.text.char_count(t.plain)
-    if current > new_length { t.right_crop(current - new_length) }
-    else { rich._wrap.pad_edges(mut t,0,(new_length-current).to_i64()) }
+pub fn Text.set_length(mut t: Text, new_length: i64) {
+    let current = t.__len__()
+    if current > new_length { t.right_crop(current.saturating_sub(new_length)) }
+    else if current < new_length { pad_edges(mut t,0,new_length.saturating_sub(current)) }
 }
 
 priv fn check_padding(character: str) fails { rich.cells.InvalidCharacter } {
@@ -242,35 +263,37 @@ priv fn check_padding(character: str) fails { rich.cells.InvalidCharacter } {
 
 pub fn Text.pad_left(mut t: Text, count: i64, character: str = " ") fails { rich.cells.InvalidCharacter } {
     check_padding(character)?
-    rich._wrap.pad_edges(mut t,count,0,character)
+    pad_edges(mut t,count,0,character)
 }
 
 pub fn Text.pad_right(mut t: Text, count: i64, character: str = " ") fails { rich.cells.InvalidCharacter } {
     check_padding(character)?
-    rich._wrap.pad_edges(mut t,0,count,character)
+    pad_edges(mut t,0,count,character)
 }
 
 pub fn Text.pad(mut t: Text, count: i64, character: str = " ") fails { rich.cells.InvalidCharacter } {
     check_padding(character)?
-    rich._wrap.pad_edges(mut t,count,count,character)
+    pad_edges(mut t,count,count,character)
 }
 
-pub fn Text.truncate(mut t: Text, max_width: u64, overflow: str = "", pad: bool = false) {
+pub fn Text.truncate(mut t: Text, max_width: i64, overflow: str = "", pad: bool = false) {
     let mode = if overflow.is_empty() { t.overflow.clone() } else { overflow.clone() }
     if mode == "ignore" { return }
-    let n = t.cell_len()
+    let n = t.cell_len().to_i64()
     if n > max_width {
-        if mode == "ellipsis" && max_width > 0 {
-            t.plain = rich.cells.set_cell_size(t.plain, max_width - 1, "auto")
-            t.plain.push("…")
-        } else { t.plain = rich.cells.set_cell_size(t.plain, max_width, "auto") }
-        trim_spans(mut t)
-    } else if pad { rich._wrap.pad_edges(mut t,0,(max_width-n).to_i64()) }
+        let limit = if mode == "ellipsis" { max_width.saturating_sub(1) } else { max_width }
+        let clipped = rich.cells.set_cell_size(t.plain,limit)
+        if mode == "ellipsis" { clipped.push("…") }
+        if clipped != t.plain { replace_plain(mut t,move clipped) }
+    } else if pad && n < max_width {
+        t.plain.push(std.text.repeat(" ",(max_width-n).to_u64()))
+        t._length_adjustment = 0
+    }
 }
 
-pub fn Text.align(mut t: Text, align: str, width: u64, character: str = " ") fails { rich.cells.InvalidCharacter } {
+pub fn Text.align(mut t: Text, align: str, width: i64, character: str = " ") fails { rich.cells.InvalidCharacter } {
     t.truncate(width)
-    let extra = width.to_i64() - t.cell_len().to_i64()
+    let extra = width.saturating_sub(t.cell_len().to_i64())
     if extra == 0 { return }
     check_padding(character)?
     rich._wrap.align_padding(mut t,align,extra,character)
@@ -306,7 +329,7 @@ pub fn Text.assemble<P: TextPart>(parts: Vec<P>, style: str = "", justify: str =
 // Token producers track character positions independently of UTF-8 byte offsets.
 pub fn _append_token<S: SpanStyle>(mut t: Text, content: str, style: S, offset: i64) -> i64 {
     let clean = rich.control.strip_control_codes(content)
-    let end = offset + std.text.char_count(clean).to_i64()
+    let end = offset.saturating_add(std.text.char_count(clean).to_i64())
     let span = style.styled_span(offset,end)
     t.plain.push(clean)
     let .Some(item) = move span else { return end }
@@ -315,7 +338,7 @@ pub fn _append_token<S: SpanStyle>(mut t: Text, content: str, style: S, offset: 
 }
 
 pub fn Text.append_tokens<S: SpanStyle>(mut t: Text, tokens: Vec<(str,S)>) -> view Text from { t } {
-    let offset = t.len()
+    let offset = t.__len__()
     for item in tokens { offset = _append_token(mut t,item.0,item.1,offset) }
     t
 }
@@ -329,7 +352,7 @@ pub fn Span.resolve_style(span: Span, console: rich.console.Console) -> rich.sty
 }
 
 pub fn Text.get_style_at_offset(t: Text, console: rich.console.Console, offset: i64) -> rich.style.Style fails { rich.errors.MissingStyle } {
-    let pos = if offset < 0 { t.len() + offset } else { offset }
+    let pos = if offset < 0 { t.__len__().saturating_add(offset) } else { offset }
     let styles: Vec<rich.style.Style> = [console.get_style(t.style)?.duplicate()]
     for span in t.spans {
         if span.start <= pos && pos < span.end {
@@ -340,12 +363,14 @@ pub fn Text.get_style_at_offset(t: Text, console: rich.console.Console, offset: 
     rich.style.Style.combine(styles) ?? rich.style.Style.null()
 }
 
-pub fn Text.extend_style(mut t: Text, spaces: u64) {
-    let end = t.len()
+pub fn Text.extend_style(mut t: Text, spaces: i64) {
+    if spaces <= 0 { return }
+    let end = if t.spans.is_empty() { 0 } else { t.__len__() }
     for i in 0..t.spans.len() {
-        if t.spans[i].end >= end { t.spans[i].end += spaces.to_i64() }
+        if t.spans[i].end >= end { t.spans[i].end = t.spans[i].end.saturating_add(spaces) }
     }
-    rich._wrap.pad_edges(mut t,0,spaces.to_i64())
+    t.plain.push(std.text.repeat(" ",spaces.to_u64()))
+    if t.spans.is_empty() { t._length_adjustment = 0 }
 }
 
 @derive(Copy)
@@ -468,9 +493,9 @@ pub fn Text.__repr__(t: Text) -> str {
     let listing = std.text.join(spans,", ")
     "<text $value [$listing] $style>"
 }
-pub fn Text.__len__(t: Text) -> i64 { t.len() }
+pub fn Text.__len__(t: Text) -> i64 { t.len().saturating_add(t._length_adjustment) }
 pub fn Text.__str__(t: Text) -> str { t.plain.clone() }
-pub fn Text.__bool__(t: Text) -> bool { !t.plain.is_empty() }
+pub fn Text.__bool__(t: Text) -> bool { if t._length_adjustment == 0 { !t.plain.is_empty() } else { t.__len__() != 0 } }
 pub fn Text.__eq__(t: Text, other: Text) -> bool {
     if t.plain != other.plain || t.spans.len() != other.spans.len() { return false }
     for i in 0..t.spans.len() { if t.spans[i] != other.spans[i] { return false } }
@@ -486,7 +511,7 @@ impl TextNeedle for Text {
     fn occurs_in(value: Self, plain: str) -> bool { plain.contains(value.plain) }
 }
 pub fn Text.__contains__<N: TextNeedle>(t: Text, other: N) -> bool { other.occurs_in(t.plain) }
-pub fn Text.__add__<P: TextPart>(t: Text, other: P) -> Text { let result = t.clone(); result.append(other); result }
+pub fn Text.__add__<P: TextPart>(t: Text, other: P) -> Text { let result = t.duplicate(); result.append(other); result }
 @derive(Copy)
 pub struct Slice {
     pub start: Option<i64> = .None
@@ -576,10 +601,10 @@ test "text indexing, representation and measurement use character offsets" {
 }
 
 pub fn Text.apply_meta(mut text: Text, meta: Map<str,str>, start: i64 = 0, end: Option<i64> = .None) {
-    let length = text.len()
-    let first = if start < 0 { start+length } else { start }
+    let length = text.__len__()
+    let first = if start < 0 { start.saturating_add(length) } else { start }
     let last = end ?? length
-    if last < 0 { last += length }
+    if last < 0 { last = last.saturating_add(length) }
     if first >= length || last <= first { return }
     let entries = meta_entries(meta)
     text.spans.push(Span { start: first, end: std.num.min(length,last), style: "", meta: entries })
@@ -669,4 +694,17 @@ test "explicit styles bypass theme aliases and survive segment operations" {
     let first = words.get_style_at_offset(console,0)?
     assert first.__str__() == "red"
     assert (first.meta.lookup("id") ?? "") == "first"
+}
+
+test "extreme crop counts keep appended span offsets in range" {
+    let t = Text.new("abc")
+    t.right_crop(std.i64.MIN)
+    t.append("x","red")
+    assert t.plain == "abcx"
+    assert t.spans[0].start == std.i64.MAX && t.spans[0].end == std.i64.MAX
+    let extra = Text.new("y","blue")
+    extra.stylize("bold")
+    t.append_text(extra)
+    assert t.__len__() == std.i64.MAX && t.spans[2].end == std.i64.MAX
+    assert t.duplicate().__len__() == 5
 }

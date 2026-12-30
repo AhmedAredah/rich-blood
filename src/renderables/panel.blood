@@ -97,7 +97,7 @@ priv fn heading(markup: str, styled: Option<rich.text.Text>) -> rich.text.Text f
     let text = styled.clone() ?? rich.text.Text.from_markup(markup)?
     text.plain = text.plain.replace("\n"," ")
     text.expand_tabs()
-    if !text.plain.is_empty() || (styled.is_none() && !markup.is_empty()) { rich._wrap.pad_edges(mut text,1,1) }
+    if !text.plain.is_empty() || (styled.is_none() && !markup.is_empty()) { rich.text.pad_edges(mut text,1,1) }
     text
 }
 
@@ -107,7 +107,7 @@ priv fn edge(console: rich.console.Console, mut result: Vec<rich.segment.Segment
         result.push(rich.segment.Segment.new("${parts[0]}$rule${parts[3]}",.Some(style.clone())))
     } else {
         let center = title.clone()
-        center.truncate(width-4)
+        center.truncate((width-4).to_i64())
         let gap = width-4-std.num.min(width-4,center.cell_len())
         let left = if align == "left" { 0 } else if align == "center" { gap/2 } else { gap }
         if !center.style.is_empty() {

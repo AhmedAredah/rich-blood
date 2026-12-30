@@ -20,7 +20,7 @@ Blood reserves the method names `copy` and `clone`, including escaped spellings.
 
 | Rich operation | Blood operation | Result |
 |---|---|---|
-| `Text.copy()` | `text.clone()` | Independent text and spans |
+| `Text.copy()` | `text.duplicate()` | Independent text and spans with length recomputed from the plain string |
 | `ConsoleOptions.copy()` | `options.clone()` | Independent settings |
 | `Column.copy()` | `column.duplicate()` | Column configuration without cells |
 | `Style.copy()` | `style.duplicate()` | Equivalent style with an independent hyperlink identity |
@@ -123,7 +123,11 @@ Use `text.with_indent_guides()?`. An explicit zero indentation size raises a che
 
 `Text.append` and `Text.__add__` accept strings or styled text. Apply styling to the text object before appending it. Blood requires one failure signature across the generic implementations. The string append path is infallible, so a separate style on an existing text object is ignored instead of raising Python's `ValueError`. `Text.assemble` accepts vectors of strings, text objects or pairs of strings containing the text and style. For mixed parts, build the result with successive calls to `append`.
 
-Use signed counts for `pad`, `pad_left` and `pad_right`. They raise a checked `rich.cells.InvalidCharacter` error unless the padding string contains one Unicode scalar. The `align` method validates the character only when the width after truncation differs from the requested width.
+Use signed counts for `pad`, `pad_left`, `pad_right`, `right_crop`, `set_length`, `rstrip_end` and `extend_style`. The three padding methods raise a checked `rich.cells.InvalidCharacter` error unless the padding string contains one Unicode scalar. The `align` method validates the character only when the width after truncation differs from the requested width.
+
+The widths passed to `rich.cells.set_cell_size`, `Text.truncate` and `Text.align` are signed. At zero width, Rich’s ellipsis mode passes −1 to the cell sizing function. For ordinary single-cell letters this keeps all but the last character before adding the ellipsis.
+
+`Text.right_crop` follows Rich’s stored length even when it differs from the number of visible characters. For example, after `Text.new("abc")` and `right_crop(0)`, `plain` is empty and `__len__()` returns 3. The native `len()` helper counts the Unicode scalars in `plain`. Use `set_plain` when replacing the content so the stored length and spans follow Rich’s property setter.
 
 Use `text.__getitem__(1i64)?` for one character or `text.__getitem__(rich.text.Slice { stop: .Some(5) })?` for a slice. Blood requires the integer type on literals passed to a generic parameter. Omitted bounds and negative offsets follow Python. Use signed scalar offsets (`Vec<i64>`) for `Text.divide`. Each adjacent pair defines an independent slice, including descending and negative cuts. A zero step raises `ZeroSliceStep`, another unsupported step raises `InvalidSlice`, and an out-of-range integer raises `NotFound`. An empty separator in `Text.split` raises `EmptySeparator`.
 

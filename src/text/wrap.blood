@@ -84,15 +84,23 @@ pub fn divide_line(text: str, width: u64, fold: bool = true) -> Vec<i64> {
     breaks
 }
 
+namespace rich.text
 // A negative left count shifts spans without inserting characters.
 pub fn pad_edges(mut text: rich.text.Text, left: i64, right: i64, character: str = " ") {
     if left == 0 && right <= 0 { return }
     let fill = if character == " " { " " } else { rich.control.strip_control_codes(character) }
+    let reset = text._length_adjustment != 0 && (left > 0 || right > 0)
+    let old_length = if reset { text.__len__() } else { 0 }
     if left > 0 {
         let prefix = std.text.repeat(fill,left.to_u64())
         text.plain = "$prefix${text.plain}"
     }
     if right > 0 { text.plain.push(std.text.repeat(fill,right.to_u64())) }
+    if reset {
+        text._length_adjustment = 0
+        let length = text.len()
+        if length < old_length { crop_spans(mut text,length) }
+    }
     if left != 0 {
         for i in 0..text.spans.len() {
             text.spans[i].start = text.spans[i].start.saturating_add(left)
@@ -101,13 +109,17 @@ pub fn pad_edges(mut text: rich.text.Text, left: i64, right: i64, character: str
     }
 }
 
+namespace rich._wrap
 pub fn align_padding(mut text: rich.text.Text, align: str, extra: i64, character: str = " ") {
     let left = match align { "left" => 0, "center" => extra.div_floor(2), _ => extra }
-    pad_edges(mut text,left,extra-left,character)
+    if text._length_adjustment != 0 && align == "center" {
+        rich.text.pad_edges(mut text,left,0,character)
+        rich.text.pad_edges(mut text,0,extra-left,character)
+    } else { rich.text.pad_edges(mut text,left,extra-left,character) }
 }
 
 pub fn align_text(mut text: rich.text.Text, align: str, width: u64) {
-    text.truncate(width)
+    text.truncate(width.to_i64())
     let extra = width.to_i64()-text.cell_len().to_i64()
     align_padding(mut text,align,extra)
 }
@@ -127,10 +139,10 @@ pub fn Lines.pop(mut l: Lines, index: i64 = -1) -> rich.text.Text fails { NotFou
 
 pub fn Lines.justify(mut l: Lines, console: rich.console.Console, width: u64, justify: str = "left", overflow: str = "fold") fails { rich.errors.MissingStyle } {
     for i in 0..l.len() {
-        if justify == "left" { l.lines[i].truncate(width,overflow,true) }
+        if justify == "left" { l.lines[i].truncate(width.to_i64(),overflow,true) }
         else if justify == "center" || justify == "right" {
             l.lines[i].rstrip()
-            l.lines[i].truncate(width,overflow,false)
+            l.lines[i].truncate(width.to_i64(),overflow,false)
             let extra = width.to_i64()-l.lines[i].cell_len().to_i64()
             rich._wrap.align_padding(mut l.lines[i],justify,extra)
         } else if justify == "full" && i + 1 < l.len() {
@@ -165,14 +177,15 @@ namespace rich.text
 
 pub fn Text.rstrip(mut t: Text) {
     let stripped = rich._wrap.strip_space(t.plain)
-    if stripped.len() < t.plain.len() { t.plain = move stripped; trim_spans(mut t) }
+    if stripped.len() < t.plain.len() { replace_plain(mut t,move stripped) }
 }
-pub fn Text.rstrip_end(mut t: Text, size: u64) {
-    let n = std.text.char_count(t.plain)
-    if n > size {
-        let kept = std.num.max(size,std.text.char_count(rich._wrap.strip_space(t.plain)))
-        if kept < n { t.right_crop(n - kept) }
-    }
+pub fn Text.rstrip_end(mut t: Text, size: i64) {
+    let n = t.__len__()
+    if n <= size { return }
+    let stripped = rich._wrap.strip_space(t.plain)
+    if stripped.len() == t.plain.len() { return }
+    let trailing = std.text.char_count(t.plain[stripped.len()..t.plain.len()]).to_i64()
+    t.right_crop(std.num.min(trailing,n.saturating_sub(size)))
 }
 
 // For overlapping ranges Rich picks the first interval encountered by its
@@ -193,7 +206,7 @@ priv fn interval(bounds: Vec<i64>, offset: i64, first: u64) -> u64 {
 
 pub fn Text.divide(t: Text, offsets: Vec<i64>) -> rich.containers.Lines {
     let result = rich.containers.Lines {}
-    if offsets.is_empty() { result.lines.push(t.clone()); return result }
+    if offsets.is_empty() { result.lines.push(t.duplicate()); return result }
     let indices: Vec<u64> = []
     for item in std.text.char_indices(t.plain) { indices.push(item.0) }
     indices.push(t.plain.len())
@@ -274,7 +287,7 @@ pub fn split_text(t: rich.text.Text, separator: str, options: SplitOptions = Spl
 namespace rich.text
 pub fn Text.fit(t: Text, width: u64) -> rich.containers.Lines {
     let lines = rich._wrap.split_text(t,"\n")
-    for i in 0..lines.len() { lines.lines[i].set_length(width) }
+    for i in 0..lines.len() { lines.lines[i].set_length(width.to_i64()) }
     lines
 }
 
@@ -296,7 +309,7 @@ pub fn Text.expand_tabs(mut t: Text, tab_size: u64 = 0) {
                 position += part.cell_len()
                 if size > 0 && position%size != 0 {
                     let padding = size-position%size
-                    part.extend_style(padding)
+                    part.extend_style(padding.to_i64())
                     position += padding
                 }
             }
@@ -304,6 +317,7 @@ pub fn Text.expand_tabs(mut t: Text, tab_size: u64 = 0) {
         }
     }
     t.plain = move result.plain
+    t._length_adjustment = 0
     t.spans = move result.spans
 }
 
@@ -320,11 +334,11 @@ pub fn Text.wrap(t: Text, console: rich.console.Console, width: u64, justify: st
             rich.containers.Lines { lines: [line.clone()] }
         } else {
             let wrapped = line.divide(rich._wrap.divide_line(line.plain,width,mode == "fold"))
-            for i in 0..wrapped.len() { wrapped.lines[i].rstrip_end(width) }
+            for i in 0..wrapped.len() { wrapped.lines[i].rstrip_end(width.to_i64()) }
             wrapped
         }
         parts.justify(console,width,align,mode)?
-        for i in 0..parts.len() { parts.lines[i].truncate(width,mode,false) }
+        for i in 0..parts.len() { parts.lines[i].truncate(width.to_i64(),mode,false) }
         out.extend(parts.lines)
     }
     out

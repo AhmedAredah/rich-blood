@@ -10,6 +10,7 @@
 - [x] Compare HTML and SVG output for plain, styled Unicode and multiline text, custom templates, themes and font ratios.
 - [x] Build a separate application and compare console, emoji, panel and table output with Python Rich.
 - [x] Audit the differences in parameter names, argument order, defaults and protocols and enforce the reviewed mappings with automated checks.
+- [ ] Match Python’s length validation after a crop removes more characters than the text contains. The direct `__len__()` result can be negative. Later operations such as appending a string, applying a style or calling `set_length` then raise `ValueError` in Rich.
 - [ ] Verify all runtime edge cases in the [interface mapping](COMPATIBILITY.md) against the pinned Python implementation.
 - [x] Compare notebook MIME output and verify publication through a local IPython kernel.
 - [x] Cross-compile all ten Kernel32 bindings to Windows objects.
@@ -55,6 +56,7 @@
 - Theme checks cover full configuration round trips through memory and disk, Unicode indentation, source locations for duplicate entries, fallback style resolution, temporary contexts and full justification. They compare all default styles, custom colors and metadata, typed and named hyperlinks, and explicit empty metadata. Palette comparisons cover plain and truecolor tables with a theme override.
 - Spinner and status comparisons cover measured grids, styled and empty labels, deferred speed changes and animation replacement. Native tests exercise grouped printing, console snapshots, finished column markup and reverse playback.
 - Progress bar comparisons cover fractional cells, zero totals, fixed pulse frames and missing styles across standard, 256-color, truecolor and Windows palettes.
+- Text editing comparisons check signed cropping, padding, ellipses, span boundaries and stored lengths before and after subsequent edits. They cover combining characters, fullwidth letters, emoji sequences and stripped control characters.
 - Line container comparisons cover integer indexing, bounded and reverse slices, extreme steps, insertion, deletion, reverse replacement and failed assignments. Rendering tests compare individual segment boundaries and captured output for custom line endings, empty rows and adjacent equal styles.
 - Segment representation tests check style objects and terminal control tuples against Python, including enum names, values, numeric parameters and window titles.
 - Tracebacks use the pinned renderer as a reference for source windows, locals, missing or suppressed files, hidden frames, syntax errors, notes, exception groups and chained errors. A 12,000-line input checks that highlighting stops at the end of the context window while preserving gutter width.

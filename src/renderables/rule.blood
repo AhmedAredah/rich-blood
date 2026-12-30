@@ -12,7 +12,7 @@ pub struct Rule {
 priv fn fill(characters: str, width: u64) -> str {
     let n = rich.cells.cell_len(characters, "auto")
     if n == 0 { return std.text.repeat(" ", width) }
-    rich.cells.set_cell_size(std.text.repeat(characters, width / n + 1), width, "auto")
+    rich.cells.set_cell_size(std.text.repeat(characters, width / n + 1), width.to_i64(), "auto")
 }
 
 impl rich.console.ConsoleRenderable for Rule {
@@ -31,7 +31,7 @@ impl rich.console.ConsoleRenderable for Rule {
         }
         let title = value.styled_title.clone() ?? console.render_str(value.title.replace("\n", " "),style: "rule.text")?
         title.expand_tabs()
-        title.truncate(width - required, "ellipsis", false)
+        title.truncate((width - required).to_i64(), "ellipsis", false)
         let extra = width - title.cell_len()
         let left: u64 = match value.align { "left" => 0, "right" => extra, _ => extra / 2 }
         if left > 0 {
@@ -45,7 +45,7 @@ impl rich.console.ConsoleRenderable for Rule {
             if value.align == "center" { result.append(" $line",value.style) }
             else { result.append(" "); result.append(line,value.style) }
         }
-        result.truncate(width,"crop",true)
+        result.truncate(width.to_i64(),"crop",true)
         result
     }
 }

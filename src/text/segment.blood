@@ -175,7 +175,7 @@ priv fn crop_line(line: Vec<Segment>, length: u64) -> Vec<Segment> {
         let width = s.cell_length()
         if used + width < length || !s.control.is_empty() { out.push(s.clone()); used += width }
         else {
-            let part = with_text(s,rich.cells.set_cell_size(s.text,length-used))
+            let part = with_text(s,rich.cells.set_cell_size(s.text,(length-used).to_i64()))
             part.control_present = false
             out.push(move part)
             break
