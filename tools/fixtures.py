@@ -2345,6 +2345,84 @@ def check_text(value, actual):
             eq(f"{actual}.spans[{i}].{field}", getattr(span, field))
 
 
+group("syntax token boundaries and normalized source ranges")
+from rich.syntax import Syntax
+
+for i, (source, lexer, theme, bg, selection) in enumerate(
+    (
+        ("ab\ncd", "text", "monokai", "", None),
+        ("", "text", "monokai", "", None),
+        ("ab\ncd\nef", "text", "monokai", "", (2, 2)),
+        ("ab\ncd\nef", "text", "monokai", "", (1, 2)),
+        ("ab\ncd\nef", "text", "monokai", "", (8, 9)),
+        ("ab\ncd", "text", "ansi_dark", "red", None),
+        ("ab\ncd", "text", "monokai", "default", None),
+        ("x = 42", "python", "monokai", "", None),
+        ("x = 42", "python", "ansi_dark", "", None),
+        ("\n", "python", "ansi_dark", "", None),
+    )
+):
+    syntax = Syntax(source, lexer, theme=theme, background_color=bg or None)
+    highlighted = syntax.highlight(source, selection)
+    bounds = (
+        ".None"
+        if selection is None
+        else f".Some((.Some({selection[0]}),.Some({selection[1]})))"
+    )
+    lines.append(
+        f"    let syntax{i} = rich.syntax.Syntax.new({q(source)},{q(lexer)},theme: {q(theme)},background_color: {q(bg)})"
+    )
+    lines.append(f"    let code{i} = syntax{i}.highlight(syntax{i}.code,{bounds})")
+    eq(f"code{i}.plain", highlighted.plain)
+    eq(f"code{i}.justify", highlighted.justify)
+    eq(f"code{i}.spans.len()", len(highlighted.spans))
+    for j, span in enumerate(highlighted.spans):
+        eq(f"code{i}.spans[{j}].start", span.start)
+        eq(f"code{i}.spans[{j}].end", span.end)
+        eq(f"code{i}.spans[{j}].style", str(span.style))
+end()
+
+group("syntax custom styles span newlines and clamp columns")
+source = "Ａb\ncd"
+syntax = Syntax(source, "text", theme="ansi_dark")
+lines.append(
+    f'    let syntax = rich.syntax.Syntax.new({q(source)},"text",theme: "ansi_dark")'
+)
+for ink, start, stop, before in (
+    ("bold", (1, 1), (2, 1), False),
+    ("red", (1, 1), (9, 0), False),
+    ("green", (1, 1), (3, 0), False),
+    ("underline", (2, 0), (2, 300), True),
+    ("italic", (1, 0), (1, 1), True),
+    ("strike", (2, 1), (1, 0), True),
+):
+    syntax.stylize_range(ink, start, stop, before)
+    lines.append(f"    syntax.stylize_range({q(ink)},{start},{stop},{q(before)})")
+lines.append("    let result = syntax.highlight(syntax.code)")
+check_text(syntax.highlight(source), "result")
+lines.extend(
+    [
+        '    let ink = rich.style.Style.parse("blue")?',
+        '    ink.meta.insert("tag","source")',
+        "    syntax.stylize_range(ink,(1,0),(2,2))",
+        "    let typed = syntax.highlight(syntax.code)",
+        "    let layer = typed.get_style_at_offset(rich.console.Console.new(),2)",
+        '    assert layer.meta.lookup("tag") == .Some("source")',
+    ]
+)
+end()
+
+group("syntax measurement honors Unicode line boundaries")
+lines.append("    let c = rich.console.Console.new()")
+for i, source in enumerate(("ab\rcde", "a\tb", "a\u2028Ｂ", "\u0085abc", "a\r\nbcd")):
+    measured = Syntax(source, "text").__rich_measure__(Console(), Console().options)
+    lines.append(
+        f'    let m{i} = rich.syntax.Syntax.new({q(source)},"text").__rich_measure__(c,c.options())?'
+    )
+    eq(f"m{i}.minimum", measured.minimum)
+    eq(f"m{i}.maximum", measured.maximum)
+end()
+
 group("indent guides replace blank lines and use scalar offsets")
 for i, (markup, size, character) in enumerate(
     (

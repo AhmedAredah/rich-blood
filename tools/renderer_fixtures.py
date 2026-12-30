@@ -261,6 +261,37 @@ def syntax_case(code, **options):
 
 
 check(
+    "syntax width and empty ranges",
+    4,
+    [
+        syntax_case("abcdefghij", code_width=8, word_wrap=True),
+        syntax_case("a\nb", padding=[1, 3]),
+        syntax_case("abc", line_range=(8, 9)),
+        syntax_case("a\nb\nc", line_range=(3, 1)),
+        syntax_case("a\nb", line_range=(1, 0)),
+        syntax_case("a", background_color="default"),
+        syntax_case("a\nb", padding=[1, 3], line_numbers=True),
+        syntax_case("abcdefghij", code_width=8, word_wrap=True, padding=[0, 1]),
+        syntax_case("abc", code_width=0, line_range=(1, 1)),
+        syntax_case("abc", code_width=0),
+        syntax_case("abc", code_width=0, line_numbers=True),
+        syntax_case("abc", code_width=0, word_wrap=True),
+    ],
+)
+check(
+    "syntax selection precedes indentation guides",
+    12,
+    [
+        syntax_case("abc", line_range=(2, 2), indent_guides=True, line_numbers=True),
+        syntax_case("abc", line_range=(3, 3), indent_guides=True),
+        syntax_case("    a\n\n    b", line_range=(1, 2), indent_guides=True),
+        syntax_case(
+            "    a\n\n    b", line_range=(2, 3), indent_guides=True, line_numbers=True
+        ),
+    ],
+)
+
+check(
     "Python syntax styles",
     100,
     [

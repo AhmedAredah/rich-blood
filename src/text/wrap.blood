@@ -27,6 +27,17 @@ pub fn strip_space(text: str, leading: bool = false) -> str {
     text[std.num.min(start,end)..end].clone()
 }
 
+// For maximum-width measurement CRLF and two adjacent breaks are equivalent.
+pub fn measure_lines(plain: str) -> Vec<str> {
+    let normalized = ""
+    for cp in plain.chars() {
+        let n = cp.to_u64()
+        if n == 11 || n == 12 || n == 13 || (n >= 28 && n <= 30) || n == 133 || n == 8232 || n == 8233 { normalized.push("\n") }
+        else { std.text.push_scalar(mut normalized,cp) }
+    }
+    normalized.split("\n")
+}
+
 pub fn words(text: str) -> Vec<(u64,u64,str)> {
     let out: Vec<(u64,u64,str)> = []
     let start: u64 = 0

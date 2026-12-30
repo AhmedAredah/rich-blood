@@ -268,6 +268,68 @@ test "reference syntax layout" {
     }
 }
 
+test "reference syntax width and empty ranges" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 4
+        c.begin_capture()
+        c.print(rich.syntax.Syntax.new("abcdefghij","python", code_width: .Some(8), word_wrap: true))?
+        assert c.end_capture() == "abcd\nij  \n"
+        c.begin_capture()
+        c.print(rich.syntax.Syntax.new("a\nb","python", padding: [1, 3]))?
+        assert c.end_capture() == "    \n    \n"
+        c.begin_capture()
+        c.print(rich.syntax.Syntax.new("abc","python", line_range: .Some((.Some(8),.Some(9)))))?
+        assert c.end_capture() == ""
+        c.begin_capture()
+        c.print(rich.syntax.Syntax.new("a\nb\nc","python", line_range: .Some((.Some(3),.Some(1)))))?
+        assert c.end_capture() == ""
+        c.begin_capture()
+        c.print(rich.syntax.Syntax.new("a\nb","python", line_range: .Some((.Some(1),.Some(0)))))?
+        assert c.end_capture() == ""
+        c.begin_capture()
+        c.print(rich.syntax.Syntax.new("a","python", background_color: "default"))?
+        assert c.end_capture() == "a\n"
+        c.begin_capture()
+        c.print(rich.syntax.Syntax.new("a\nb","python", padding: [1, 3], line_numbers: true))?
+        assert c.end_capture() == "    \n    \n"
+        c.begin_capture()
+        c.print(rich.syntax.Syntax.new("abcdefghij","python", code_width: .Some(8), word_wrap: true, padding: [0, 1]))?
+        assert c.end_capture() == " ab \n ij \n"
+        c.begin_capture()
+        c.print(rich.syntax.Syntax.new("abc","python", code_width: .Some(0), line_range: .Some((.Some(1),.Some(1)))))?
+        assert c.end_capture() == "\n"
+        c.begin_capture()
+        c.print(rich.syntax.Syntax.new("abc","python", code_width: .Some(0)))?
+        assert c.end_capture() == ""
+        c.begin_capture()
+        c.print(rich.syntax.Syntax.new("abc","python", code_width: .Some(0), line_numbers: true))?
+        assert c.end_capture() == "  1 \n"
+        c.begin_capture()
+        c.print(rich.syntax.Syntax.new("abc","python", code_width: .Some(0), word_wrap: true))?
+        assert c.end_capture() == ""
+    }
+}
+
+test "reference syntax selection precedes indentation guides" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 12
+        c.begin_capture()
+        c.print(rich.syntax.Syntax.new("abc","python", line_range: .Some((.Some(2),.Some(2))), indent_guides: true, line_numbers: true))?
+        assert c.end_capture() == "  2         \n"
+        c.begin_capture()
+        c.print(rich.syntax.Syntax.new("abc","python", line_range: .Some((.Some(3),.Some(3))), indent_guides: true))?
+        assert c.end_capture() == ""
+        c.begin_capture()
+        c.print(rich.syntax.Syntax.new("    a\n\n    b","python", line_range: .Some((.Some(1),.Some(2))), indent_guides: true))?
+        assert c.end_capture() == "│   a       \n            \n"
+        c.begin_capture()
+        c.print(rich.syntax.Syntax.new("    a\n\n    b","python", line_range: .Some((.Some(2),.Some(3))), indent_guides: true, line_numbers: true))?
+        assert c.end_capture() == "  2 │       \n  3 │   b   \n"
+    }
+}
+
 test "reference Python syntax styles" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(force_terminal: .Some(true), color_system: "truecolor", highlight: false)

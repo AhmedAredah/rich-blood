@@ -530,13 +530,7 @@ pub fn Text.measure_content(t: Text, console: rich.console.Console, options: ric
     let has_words = false
     let low: u64 = 0
     let high: u64 = 0
-    let normalized = ""
-    for cp in t.plain.chars() {
-        let n = cp.to_u64()
-        if n == 11 || n == 12 || n == 13 || (n >= 28 && n <= 30) || n == 133 || n == 8232 || n == 8233 { normalized.push("\n") }
-        else { std.text.push_scalar(mut normalized,cp) }
-    }
-    for line in normalized.split("\n") {
+    for line in rich._wrap.measure_lines(t.plain) {
         high = std.num.max(high,rich.cells.cell_len(line,"auto"))
         for word in rich._wrap.words(line) { has_words = true; low = std.num.max(low,rich.cells.cell_len(rich._wrap.strip_space(word.2,true),"auto")) }
     }

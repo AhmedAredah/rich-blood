@@ -3963,6 +3963,160 @@ test "reference console wrapping and capture" {
     }
 }
 
+test "reference syntax token boundaries and normalized source ranges" {
+    let syntax0 = rich.syntax.Syntax.new("ab\ncd","text",theme: "monokai",background_color: "")
+    let code0 = syntax0.highlight(syntax0.code,.None)
+    assert code0.plain == "ab\ncd\n"
+    assert code0.justify == "left"
+    assert code0.spans.len() == 1
+    assert code0.spans[0].start == 0
+    assert code0.spans[0].end == 6
+    assert code0.spans[0].style == "not bold not italic not underline #f8f8f2 on #272822"
+    let syntax1 = rich.syntax.Syntax.new("","text",theme: "monokai",background_color: "")
+    let code1 = syntax1.highlight(syntax1.code,.None)
+    assert code1.plain == "\n"
+    assert code1.justify == "left"
+    assert code1.spans.len() == 1
+    assert code1.spans[0].start == 0
+    assert code1.spans[0].end == 1
+    assert code1.spans[0].style == "not bold not italic not underline #f8f8f2 on #272822"
+    let syntax2 = rich.syntax.Syntax.new("ab\ncd\nef","text",theme: "monokai",background_color: "")
+    let code2 = syntax2.highlight(syntax2.code,.Some((.Some(2),.Some(2))))
+    assert code2.plain == "ab\ncd\n"
+    assert code2.justify == "left"
+    assert code2.spans.len() == 1
+    assert code2.spans[0].start == 3
+    assert code2.spans[0].end == 6
+    assert code2.spans[0].style == "not bold not italic not underline #f8f8f2 on #272822"
+    let syntax3 = rich.syntax.Syntax.new("ab\ncd\nef","text",theme: "monokai",background_color: "")
+    let code3 = syntax3.highlight(syntax3.code,.Some((.Some(1),.Some(2))))
+    assert code3.plain == "ab\ncd\n"
+    assert code3.justify == "left"
+    assert code3.spans.len() == 2
+    assert code3.spans[0].start == 0
+    assert code3.spans[0].end == 3
+    assert code3.spans[0].style == "not bold not italic not underline #f8f8f2 on #272822"
+    assert code3.spans[1].start == 3
+    assert code3.spans[1].end == 6
+    assert code3.spans[1].style == "not bold not italic not underline #f8f8f2 on #272822"
+    let syntax4 = rich.syntax.Syntax.new("ab\ncd\nef","text",theme: "monokai",background_color: "")
+    let code4 = syntax4.highlight(syntax4.code,.Some((.Some(8),.Some(9))))
+    assert code4.plain == "ab\ncd\nef\n"
+    assert code4.justify == "left"
+    assert code4.spans.len() == 0
+    let syntax5 = rich.syntax.Syntax.new("ab\ncd","text",theme: "ansi_dark",background_color: "red")
+    let code5 = syntax5.highlight(syntax5.code,.None)
+    assert code5.plain == "ab\ncd\n"
+    assert code5.justify == "left"
+    assert code5.spans.len() == 1
+    assert code5.spans[0].start == 0
+    assert code5.spans[0].end == 6
+    assert code5.spans[0].style == "on red"
+    let syntax6 = rich.syntax.Syntax.new("ab\ncd","text",theme: "monokai",background_color: "default")
+    let code6 = syntax6.highlight(syntax6.code,.None)
+    assert code6.plain == "ab\ncd\n"
+    assert code6.justify == "default"
+    assert code6.spans.len() == 2
+    assert code6.spans[0].start == 0
+    assert code6.spans[0].end == 6
+    assert code6.spans[0].style == "not bold not italic not underline #f8f8f2 on #272822"
+    assert code6.spans[1].start == 0
+    assert code6.spans[1].end == 6
+    assert code6.spans[1].style == "on default"
+    let syntax7 = rich.syntax.Syntax.new("x = 42","python",theme: "monokai",background_color: "")
+    let code7 = syntax7.highlight(syntax7.code,.None)
+    assert code7.plain == "x = 42\n"
+    assert code7.justify == "left"
+    assert code7.spans.len() == 6
+    assert code7.spans[0].start == 0
+    assert code7.spans[0].end == 1
+    assert code7.spans[0].style == "not bold not italic not underline #f8f8f2 on #272822"
+    assert code7.spans[1].start == 1
+    assert code7.spans[1].end == 2
+    assert code7.spans[1].style == "not bold not italic not underline #f8f8f2 on #272822"
+    assert code7.spans[2].start == 2
+    assert code7.spans[2].end == 3
+    assert code7.spans[2].style == "not bold not italic not underline #ff4689 on #272822"
+    assert code7.spans[3].start == 3
+    assert code7.spans[3].end == 4
+    assert code7.spans[3].style == "not bold not italic not underline #f8f8f2 on #272822"
+    assert code7.spans[4].start == 4
+    assert code7.spans[4].end == 6
+    assert code7.spans[4].style == "not bold not italic not underline #ae81ff on #272822"
+    assert code7.spans[5].start == 6
+    assert code7.spans[5].end == 7
+    assert code7.spans[5].style == "not bold not italic not underline #f8f8f2 on #272822"
+    let syntax8 = rich.syntax.Syntax.new("x = 42","python",theme: "ansi_dark",background_color: "")
+    let code8 = syntax8.highlight(syntax8.code,.None)
+    assert code8.plain == "x = 42\n"
+    assert code8.justify == "default"
+    assert code8.spans.len() == 2
+    assert code8.spans[0].start == 4
+    assert code8.spans[0].end == 6
+    assert code8.spans[0].style == "bright_blue"
+    assert code8.spans[1].start == 6
+    assert code8.spans[1].end == 7
+    assert code8.spans[1].style == "bright_black"
+    let syntax9 = rich.syntax.Syntax.new("\n","python",theme: "ansi_dark",background_color: "")
+    let code9 = syntax9.highlight(syntax9.code,.None)
+    assert code9.plain == "\n"
+    assert code9.justify == "default"
+    assert code9.spans.len() == 1
+    assert code9.spans[0].start == 0
+    assert code9.spans[0].end == 1
+    assert code9.spans[0].style == "bright_black"
+}
+
+test "reference syntax custom styles span newlines and clamp columns" {
+    let syntax = rich.syntax.Syntax.new("Ａb\ncd","text",theme: "ansi_dark")
+    syntax.stylize_range("bold",(1, 1),(2, 1),false)
+    syntax.stylize_range("red",(1, 1),(9, 0),false)
+    syntax.stylize_range("green",(1, 1),(3, 0),false)
+    syntax.stylize_range("underline",(2, 0),(2, 300),true)
+    syntax.stylize_range("italic",(1, 0),(1, 1),true)
+    syntax.stylize_range("strike",(2, 1),(1, 0),true)
+    let result = syntax.highlight(syntax.code)
+    assert result.plain == "Ａb\ncd\n"
+    assert result.spans.len() == 4
+    assert result.spans[0].start == 0
+    assert result.spans[0].end == 1
+    assert result.spans[0].style == "italic"
+    assert result.spans[1].start == 3
+    assert result.spans[1].end == 5
+    assert result.spans[1].style == "underline"
+    assert result.spans[2].start == 1
+    assert result.spans[2].end == 4
+    assert result.spans[2].style == "bold"
+    assert result.spans[3].start == 1
+    assert result.spans[3].end == 6
+    assert result.spans[3].style == "green"
+    let ink = rich.style.Style.parse("blue")?
+    ink.meta.insert("tag","source")
+    syntax.stylize_range(ink,(1,0),(2,2))
+    let typed = syntax.highlight(syntax.code)
+    let layer = typed.get_style_at_offset(rich.console.Console.new(),2)
+    assert layer.meta.lookup("tag") == .Some("source")
+}
+
+test "reference syntax measurement honors Unicode line boundaries" {
+    let c = rich.console.Console.new()
+    let m0 = rich.syntax.Syntax.new("ab\rcde","text").__rich_measure__(c,c.options())?
+    assert m0.minimum == 0
+    assert m0.maximum == 3
+    let m1 = rich.syntax.Syntax.new("a\tb","text").__rich_measure__(c,c.options())?
+    assert m1.minimum == 0
+    assert m1.maximum == 2
+    let m2 = rich.syntax.Syntax.new("a Ｂ","text").__rich_measure__(c,c.options())?
+    assert m2.minimum == 0
+    assert m2.maximum == 2
+    let m3 = rich.syntax.Syntax.new("abc","text").__rich_measure__(c,c.options())?
+    assert m3.minimum == 0
+    assert m3.maximum == 3
+    let m4 = rich.syntax.Syntax.new("a\r\nbcd","text").__rich_measure__(c,c.options())?
+    assert m4.minimum == 0
+    assert m4.maximum == 3
+}
+
 test "reference indent guides replace blank lines and use scalar offsets" {
     let source0 = rich.text.Text.from_markup("for a in range(10):\n    print(a)\n\nfoo = \\[\n    1,\n    {\n        2\n    }\n]\n\n")?
     assert source0.detect_indentation() == 4
