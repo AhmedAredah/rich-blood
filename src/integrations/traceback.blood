@@ -412,7 +412,7 @@ priv fn append_detail(mut result: rich.text.Text, prefix: str, style: str, messa
     let line = rich.text.Text {}
     line._append_str(prefix,style)
     line._append_text(detail)
-    let rows = line.wrap(console,width)?
+    let rows = line._wrap(console,width)?
     let _ = result._append_text(rich.text.Text.new("\n")._join(rows.lines))
 }
 
@@ -471,7 +471,7 @@ priv fn render_trace(value: Traceback, trace: Trace, reverse: bool, console: ric
         }
         if index+1 < trace.stacks.len() {
             let message = if stack.is_cause { "The above exception was the direct cause of the following exception:" } else { "During handling of the above exception, another exception occurred:" }
-            let wrapped = rich.text.Text.new(message,"italic").wrap(console,options.max_width)?
+            let wrapped = rich.text.Text.new(message,"italic")._wrap(console,options.max_width)?
             result._append_str("\n\n")
             result._append_text(rich.text.Text.new("\n")._join(wrapped.lines))
             result._append_str("\n\n")

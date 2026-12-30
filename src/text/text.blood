@@ -566,7 +566,7 @@ pub struct ZeroDivisionError {}
 pub fn Text.with_indent_guides(t: Text, indent_size: Option<u64> = .None, character: str = "│", style: str = "dim green") -> Text fails { ZeroDivisionError } {
     let size = indent_size ?? t.detect_indentation()
     let result = t.clone()
-    result.expand_tabs(t.tab_size)
+    result._expand_tabs(t.tab_size)
     let lines = rich._wrap.split_text(result,"\n",allow_blank: true)
     let unit = character.clone()
     unit.push(std.text.repeat(" ",std.num.max(1,size)-1))
@@ -686,7 +686,22 @@ impl TextIndex for Slice {
         let length = text.len()
         let start = slice_bound(index.start ?? 0,length)
         let stop = slice_bound(index.stop ?? length,length)
-        text.divide([start.to_i64(),stop.to_i64()]).lines[1].clone()
+        let ascii = length.to_u64() == text.plain.len()
+        let first = if ascii { start } else { advance_bytes(text.plain,0,start) }
+        let last = if ascii { stop } else { advance_bytes(text.plain,first,stop.saturating_sub(start)) }
+        let result = fragment(text,first,last)
+        for span in text.spans {
+            if span.start > length || span.end > length { fail NotFound {} }
+            let left = std.num.max(span.start,start.to_i64())
+            let right = std.num.min(span.end,stop.to_i64())
+            if left < right {
+                let piece = span.clone()
+                piece.start = left-start.to_i64()
+                piece.end = right-start.to_i64()
+                result.spans.push(move piece)
+            }
+        }
+        result
     }
 }
 pub fn Text.__getitem__<I: TextIndex>(t: Text, slice: I) -> Text fails { NotFound, InvalidSlice, ZeroSliceStep } {

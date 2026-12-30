@@ -187,7 +187,7 @@ test "case insensitive prompt returns the spelling in the choices" {
 }
 test "span order survives arbitrary cuts on multibyte text" {
     let t = rich.text.Text.from_markup("[red]Ｂ[bold]abc[/]def[/]")?
-    let lines = t.divide([0,2,2,4,6,7])
+    let lines = t.divide([0,2,2,4,6,7])?
     assert lines.len() == 7
     assert lines.lines[2].plain.is_empty()
     assert lines.lines[3].markup() == "[red][bold]bc[/red][/bold]"

@@ -71,14 +71,19 @@ pub trait ConsoleRenderable {
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text from {} fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle }
 }
 
-priv fn layout_text(text: rich.text.Text, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MissingStyle } {
+priv fn layout_text(text: rich.text.Text, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MissingStyle, rich.errors.NotRenderableError } {
     if text.justify.is_empty() && options.justify.is_empty() && !text.plain.contains("\t") && !text.plain.contains("\n") && text.cell_len() <= options.max_width {
         return text.clone()
     }
     let justify = if text.justify.is_empty() { options.justify.clone() } else { text.justify.clone() }
     let overflow = if text.overflow.is_empty() { options.overflow.clone() } else { text.overflow.clone() }
     let no_wrap: Option<bool> = if text.no_wrap.is_some() { text.no_wrap } else { options.no_wrap }
-    let lines = text.wrap(console,options.max_width,justify,overflow,text.tab_size,no_wrap)?
+    let tab_size = if text.tab_size == 0 { console.tab_size } else { text.tab_size }
+    let lines = try { text.wrap(console,options.max_width,justify,overflow,tab_size.to_i64(),no_wrap)? } catch {
+        NotFound { .. } => fail rich.errors.NotRenderableError { message: "list index out of range" },
+        rich.text.ZeroDivisionError { .. } => fail rich.errors.NotRenderableError { message: "division by zero" },
+        _ => ?,
+    }
     let result = rich.text.Text.new("\n")._join(lines.lines)
     result.end = text.end.clone()
     result

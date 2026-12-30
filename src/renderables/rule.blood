@@ -30,7 +30,7 @@ impl rich.console.ConsoleRenderable for Rule {
             return result
         }
         let title = value.styled_title.clone() ?? console.render_str(value.title.replace("\n", " "),style: "rule.text")?
-        title.expand_tabs()
+        title._expand_tabs()
         title.truncate((width - required).to_i64(), "ellipsis", false)
         let extra = width - title.cell_len()
         let left: u64 = match value.align { "left" => 0, "right" => extra, _ => extra / 2 }

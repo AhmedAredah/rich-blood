@@ -67,7 +67,7 @@ pub struct Link { pub new_line: bool = true, pub style: rich.style.Style = rich.
 pub struct ImageItem { pub style: rich.style.Style = rich.style.Style.null(), pub style_name: str = "none", pub new_line: bool = false, pub link: str = "", pub hyperlinks: bool = true, pub text: rich.text.Text, pub destination: str }
 
 priv fn formatted(text: rich.text.Text, console: rich.console.Console, width: u64, justify: str) -> rich.text.Text fails { rich.errors.MissingStyle } {
-    let lines = text.wrap(console,width,justify,"fold",4,.Some(false))?
+    let lines = text._wrap(console,width,justify,"fold",4,.Some(false))?
     rich.text.Text.new("\n")._join(lines.lines)
 }
 impl rich.console.ConsoleRenderable for Paragraph {

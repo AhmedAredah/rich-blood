@@ -54,6 +54,11 @@ except ValueError as exc:
     console.print(str(exc))
 else:
     raise AssertionError("Rich accepted a second style on Text")
+parts = Text("éＡ::cat::")
+console.print(parts.split("::", allow_blank=True))
+console.print(parts.divide([1, 2]))
+console.print(parts.fit(3))
+console.print(parts[1:4])
 rows = Lines([Text("one"), Text("two"), Text("three")])
 rows[1:2] = [Text("middle"), Text("extra")]
 console.print(rows[-1])
@@ -319,7 +324,7 @@ impl rich.repr.RichReprResult for Aviary {
         [rich.repr.Argument.new(value.bird),rich.repr.Argument.new("green","label",.Some("green"))]
     }
 }
-pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.text.TextValueError, rich.text.ZeroSliceStep, rich.containers.SliceSizeMismatch, NotFound, std.sys.IoError, rich.errors.UnknownEncoding, rich.errors.StyleSyntaxError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.text.EmptySeparator, rich.text.InvalidSlice, rich.text.TextValueError, rich.text.ZeroSliceStep, rich.containers.SliceSizeMismatch, NotFound, std.sys.IoError, rich.errors.UnknownEncoding, rich.errors.StyleSyntaxError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let console = rich.console.Console.new(width: 28, highlight: false)
     console.print("[bold]Welcome[/] :rocket:")?
     console.print(rich.panel.Panel.fit("Hello, Ｗorld! 🌍"))?
@@ -366,6 +371,11 @@ pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.text.TextValueErr
         rich.text.TextValueError { message } => message.clone(),
     }
     console.print(error)?
+    let partitioned = rich.text.Text.new("éＡ::cat::")
+    console.print(partitioned.split("::",false,true)?)?
+    console.print(partitioned.divide([1,2])?)?
+    console.print(partitioned.fit(3)?)?
+    console.print(partitioned.__getitem__(rich.text.Slice { start: .Some(1),stop: .Some(4) })?)?
     let rows = rich.containers.Lines.new([rich.text.Text.new("one"),rich.text.Text.new("two"),rich.text.Text.new("three")])
     let replacement: Vec<rich.text.Text> = [rich.text.Text.new("middle"),rich.text.Text.new("extra")]
     let _ = rows.__setitem__(rich.text.Slice { start: .Some(1),stop: .Some(2) },replacement)?

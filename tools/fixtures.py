@@ -3200,7 +3200,7 @@ for i, markup in enumerate(
     lines.extend(
         [
             f"    let t{i} = rich.text.Text.from_markup({q(markup)})?",
-            f"    t{i}.expand_tabs(4)",
+            f"    t{i}.expand_tabs(4)?",
         ]
     )
     check_text(value, f"t{i}")
@@ -3283,6 +3283,174 @@ def wrap_case(index, source, width, justify="", override="", overflow="", nowrap
 for index, case in enumerate(wrap_cases):
     wrap_case(index, *case)
 
+group("splitting without a separator copies visible text before fitting")
+for i, crop in enumerate((0, -1, 5)):
+    sample = Text("abc", "bold")
+    sample.right_crop(crop)
+    lines.extend(
+        [
+            f'    let input{i} = rich.text.Text.new("abc","bold")',
+            f"    input{i}.right_crop({crop})",
+            f"    let copy{i} = input{i}.split()?",
+        ]
+    )
+    eq(f"copy{i}.lines[0].__len__()", sample.split()[0].__len__())
+    for j, width in enumerate((-1, 0, 2)):
+        fitted = sample.fit(width)[0]
+        lines.append(f"    let fit{i}_{j} = input{i}.fit({width})?")
+        eq(f"fit{i}_{j}.lines[0].__len__()", fitted.__len__())
+        eq(f"fit{i}_{j}.lines[0].__repr__()", repr(fitted))
+end()
+
+group("split spans at repeated and overlapping separator boundaries")
+for i, (plain, separator) in enumerate(
+    [
+        ("Ａ👀::é::::x::", "::"),
+        ("aaaaa", "aa"),
+        ("\n\n", "\n"),
+        ("ab🐈c🐈🐈", "🐈"),
+        ("x", "xx"),
+        ("baaba", "aba"),
+    ]
+):
+    original = Text(plain, "bold", end="!", no_wrap=True)
+    original.stylize("red", 0, len(plain))
+    original.stylize("blue", 1, len(plain) - 1)
+    lines.extend(
+        [
+            f'    let source{i} = rich.text.Text.new({q(plain)},"bold","","",.Some(true),"!")',
+            f'    source{i}.stylize("red",0,.Some({len(plain)}))?',
+            f'    source{i}.stylize("blue",1,.Some({len(plain) - 1}))?',
+        ]
+    )
+    for j, (keep, blank) in enumerate(
+        ((False, False), (True, False), (False, True), (True, True))
+    ):
+        items = original.split(separator, include_separator=keep, allow_blank=blank)
+        name = f"split{i}_{j}"
+        lines.append(
+            f"    let {name} = source{i}.split({q(separator)},{q(keep)},{q(blank)})?"
+        )
+        eq(f"{name}.len()", len(items))
+        for k, item in enumerate(items):
+            eq(f"{name}.lines[{k}].__repr__()", repr(item))
+            eq(f"{name}.lines[{k}].end", item.end)
+end()
+
+group("span outside available lines raises an index error only when partitioning")
+sample = Text("a\nb", spans=[Span(0, 9, "red")])
+lines.extend(
+    [
+        '    let sample = rich.text.Text.new("a\\nb")',
+        '    sample.spans.push(rich.text.Span.new(0,9,"red"))',
+    ]
+)
+for i, (operation, native) in enumerate(
+    [
+        (lambda: sample.divide([1]), "sample.divide([1])"),
+        (lambda: sample.split(), "sample.split()"),
+        (lambda: sample.fit(2), "sample.fit(2)"),
+        (lambda: sample[0:1], "sample.__getitem__(rich.text.Slice { stop: .Some(1) })"),
+    ]
+):
+    try:
+        operation()
+    except IndexError:
+        lines.append(f"    let failed{i} = try {{ let _ = {native}?; false }} catch {{")
+        lines.append("        NotFound { .. } => true,")
+        if i == 1:
+            lines.append("        rich.text.EmptySeparator { .. } => false,")
+        if i == 3:
+            lines.extend(
+                [
+                    "        rich.text.ZeroSliceStep { .. } => false,",
+                    "        rich.text.InvalidSlice { .. } => false,",
+                ]
+            )
+        lines.append("    }")
+        lines.append(f"    assert failed{i}")
+    else:
+        raise AssertionError(native)
+eq("sample.divide([])?.lines[0].__repr__()", repr(sample.divide([])[0]))
+eq('sample.split("x")?.lines[0].__repr__()', repr(sample.split("x")[0]))
+end()
+
+group("signed tab stops and errors while wrapping styled text")
+for i, size in enumerate((-3, 1, 3)):
+    tabbed = Text("Ａ\tx\ty", "red")
+    tabbed.stylize("bold", 0, 2)
+    tabbed.expand_tabs(size)
+    lines.extend(
+        [
+            f'    let tabbed{i} = rich.text.Text.new("Ａ\\tx\\ty","red")',
+            f'    tabbed{i}.stylize("bold",0,.Some(2))?',
+            f"    tabbed{i}.expand_tabs({size})?",
+        ]
+    )
+    eq(f"tabbed{i}.__repr__()", repr(tabbed))
+lines.append("    let c = rich.console.Console.new()")
+for i, (value, width, size, expand) in enumerate(
+    [
+        ("abc", 2, 8, False),
+        ("a\nb", 5, 8, False),
+        ("a\tb", 5, 8, True),
+        ("a\tb", 5, 8, False),
+        ("a\tb", 5, 0, True),
+        ("a\tb", 5, 0, False),
+        ("abc", 5, 0, False),
+        ("abc", 5, 0, True),
+    ]
+):
+    sample = Text(value)
+    lines.append(f"    let test{i} = rich.text.Text.new({q(value)})")
+    if size:
+        sample.spans.append(Span(0, 9, "red"))
+        lines.append(f'    test{i}.spans.push(rich.text.Span.new(0,9,"red"))')
+    operation = f"expand_tabs({size})" if expand else f'wrap(c,{width},"","",{size})'
+    try:
+        if expand:
+            sample.expand_tabs(size)
+        else:
+            sample.wrap(Console(), width, tab_size=size)
+        reason = ""
+    except (IndexError, ZeroDivisionError) as error:
+        reason = type(error).__name__
+    lines.extend(
+        [
+            f'    let why{i} = try {{ let _ = test{i}.{operation}?; "" }} catch {{',
+            '        NotFound { .. } => "IndexError",',
+            '        rich.text.ZeroDivisionError { .. } => "ZeroDivisionError",',
+        ]
+    )
+    if not expand:
+        lines.append("        _ => ?,")
+    lines.append("    }")
+    eq(f"why{i}", reason)
+    eq(f"test{i}.__repr__()", repr(sample))
+end()
+
+group("wrap checks span ranges before resolving justification styles")
+lines.append("    let c = rich.console.Console.new()")
+for i, content in enumerate(("a b cc", "a b cc\nx")):
+    sample = Text(content, "missing", spans=[Span(0, 99, "red")])
+    try:
+        sample.wrap(Console(), 4, justify="full")
+    except IndexError:
+        lines.extend(
+            [
+                f'    let invalid{i} = rich.text.Text.new({q(content)},"missing")',
+                f'    invalid{i}.spans.push(rich.text.Span.new(0,99,"red"))',
+                f'    let checked{i} = try {{ let _ = invalid{i}.wrap(c,4,"full")?; false }} catch {{',
+                "        NotFound { .. } => true,",
+                "        _ => ?,",
+                "    }",
+                f"    assert checked{i}",
+            ]
+        )
+    else:
+        raise AssertionError("Expected a range failure before checking the style")
+end()
+
 group("signed and overlapping text partitions")
 markup = "[red]Ａ[green]🐈c[/]d[/]"
 text = Text.from_markup(markup)
@@ -3291,7 +3459,7 @@ for i, cuts in enumerate(
     ([-1], [-3, -1], [3, 1], [7, 2], [2, 2, 0, 2], [-8, 8], [0, 1, 1, 3, 4])
 ):
     parts = text.divide(cuts)
-    lines.append(f"    let rows{i} = text.divide({cuts})")
+    lines.append(f"    let rows{i} = text.divide({cuts})?")
     eq(f"rows{i}.len()", len(parts))
     for j, part in enumerate(parts):
         check_text(part, f"rows{i}.lines[{j}]")
@@ -3383,7 +3551,7 @@ text = Text(
     "abcdef", "red", justify="right", overflow="fold", no_wrap=True, end="!", tab_size=3
 )
 for i, offsets in enumerate(([], [2], [0, 2, 2, 6])):
-    lines.append(f"    let rows{i} = text.divide({offsets})")
+    lines.append(f"    let rows{i} = text.divide({offsets})?")
     for j, value in enumerate(text.divide(offsets)):
         target = f"rows{i}.lines[{j}]"
         for field in ("plain", "style", "justify", "overflow", "end"):
@@ -3950,7 +4118,7 @@ lines.append("    let rendered = text.render(c)?")
 for index, segment in enumerate(sample.render(console)):
     eq(f"rendered[{index}].resolve_style(c).__str__()", str(segment.style))
 lines.append(
-    '    assert (try rich.text.Text.new("a b cc","missing").wrap(c,4,"full")).is_err()'
+    '    let failed = try { let _ = rich.text.Text.new("a b cc","missing").wrap(c,4,"full")?; false } catch { rich.errors.MissingStyle { .. } => true, _ => ? }\n    assert failed'
 )
 with console.use_theme(Theme(inherit=False), inherit=False):
     eq('ctx.console.get_style("accent")?.__str__()', str(console.get_style("accent")))

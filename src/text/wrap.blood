@@ -208,32 +208,76 @@ priv fn interval(bounds: Vec<i64>, offset: i64, first: u64) -> u64 {
     std.num.min(low,bounds.len()-2)
 }
 
-pub fn Text.divide(t: Text, offsets: Vec<i64>) -> rich.containers.Lines {
+// Advance over scalars without indexing the whole string for a single slice.
+priv fn advance_bytes(plain: str, from_byte: u64, count: u64) -> u64 {
+    let at = from_byte
+    let remaining = count
+    while remaining > 0 && at < plain.len() {
+        at += 1
+        while at < plain.len() && !plain.is_char_boundary(at) { at += 1 }
+        remaining -= 1
+    }
+    at
+}
+
+priv fn fragment(t: Text, first: u64, stop: u64) -> Text {
+    Text {
+        plain: t.plain[first..std.num.max(first,stop)].clone(),
+        style: t.style.clone(), justify: t.justify.clone(), overflow: t.overflow.clone()
+    }
+}
+
+pub fn Text.divide(t: Text, offsets: Vec<i64>) -> rich.containers.Lines fails { NotFound } {
+    let divided = partition(t,offsets)
+    if !divided.1 { fail NotFound {} }
+    move divided.0
+}
+
+// The second result records a span outside the available line ranges.
+// Public operations report IndexError. Internal layout retains valid fragments.
+priv fn partition(t: Text, offsets: Vec<i64>) -> (rich.containers.Lines,bool) {
     let result = rich.containers.Lines {}
-    if offsets.is_empty() { result.lines.push(t.duplicate()); return result }
-    let indices: Vec<u64> = []
-    for item in std.text.char_indices(t.plain) { indices.push(item.0) }
-    indices.push(t.plain.len())
-    let length = (indices.len()-1).to_i64()
+    if offsets.is_empty() { result.lines.push(t.duplicate()); return (move result,true) }
+    let length = t.len()
     let bounds: Vec<i64> = [0]
     let ordered = true
-    let start: u64 = 0
-    for i in 0..(offsets.len()+1) {
-        let cut = if i == offsets.len() { length } else { offsets[i] }
-        if cut < bounds[i] { ordered = false }
-        let end = slice_bound(cut,length)
-        result.lines.push(Text {
-            plain: t.plain[indices[start]..indices[std.num.max(start,end)]].clone(),
-            style: t.style.clone(), justify: t.justify.clone(), overflow: t.overflow.clone()
-        })
-        // String slicing normalizes endpoints, span coordinates use the original cuts.
+    for cut in offsets {
+        if cut < bounds[bounds.len()-1] || cut > length { ordered = false }
         bounds.push(cut)
-        start = end
     }
+    bounds.push(length)
+    let start: u64 = 0
+    if ordered {
+        let ascii = length.to_u64() == t.plain.len()
+        for i in 0..offsets.len() {
+            let end = if ascii { bounds[i+1].to_u64() }
+                else { advance_bytes(t.plain,start,(bounds[i+1]-bounds[i]).to_u64()) }
+            result.lines.push(fragment(t,start,end))
+            start = end
+        }
+    } else {
+        // Slice endpoints normalize negative cuts. Spans use the original cuts.
+        let indices: Vec<u64> = []
+        for item in std.text.char_indices(t.plain) { indices.push(item.0) }
+        indices.push(t.plain.len())
+        for cut in offsets {
+            let end = indices[slice_bound(cut,length)]
+            result.lines.push(fragment(t,start,end))
+            start = end
+        }
+    }
+    result.lines.push(fragment(t,start,t.plain.len()))
+    let valid = distribute_spans(t,bounds,ordered,0,mut result)
+    (move result,valid)
+}
+
+priv fn distribute_spans(t: Text, bounds: Vec<i64>, ordered: bool, trim: i64, mut result: rich.containers.Lines) -> bool {
+    let valid = true
     for span in t.spans {
         let lo: u64 = 0
         let limit = result.lines.len()
         if ordered {
+            if span.start > bounds[limit] || span.end > bounds[limit] { valid = false }
             let hi = limit
             while lo < hi {
                 let mid = (lo+hi)/2
@@ -242,10 +286,12 @@ pub fn Text.divide(t: Text, offsets: Vec<i64>) -> rich.containers.Lines {
         } else {
             lo = interval(bounds,span.start,0)
             limit = if span.end <= bounds[lo+1] { lo+1 } else { interval(bounds,span.end,lo+1)+1 }
+            if span.start > bounds[lo+1] || span.end > bounds[limit] { valid = false }
         }
         while lo < limit && (!ordered || bounds[lo] < span.end) {
             let left = std.num.max(span.start,bounds[lo])
-            let right = std.num.min(span.end,bounds[lo+1])
+            let stop = if lo+1 < result.lines.len() { bounds[lo+1]-trim } else { bounds[lo+1] }
+            let right = std.num.min(span.end,stop)
             if left < right {
                 let piece = span.clone()
                 piece.start = left.saturating_sub(bounds[lo])
@@ -255,49 +301,85 @@ pub fn Text.divide(t: Text, offsets: Vec<i64>) -> rich.containers.Lines {
             lo += 1
         }
     }
-    result
+    valid
 }
 
 pub struct EmptySeparator { pub message: str = "separator must not be empty" }
-pub fn Text.split(t: Text, separator: str = "\n", include_separator: bool = false, allow_blank: bool = false) -> rich.containers.Lines fails { EmptySeparator } {
+pub fn Text.split(t: Text, separator: str = "\n", include_separator: bool = false, allow_blank: bool = false) -> rich.containers.Lines fails { EmptySeparator, NotFound } {
     if separator.is_empty() { fail EmptySeparator {} }
-    rich._wrap.split_text(t,separator,include_separator: include_separator,allow_blank: allow_blank)
+    let divided = _split_ranges(t,separator,include_separator: include_separator,allow_blank: allow_blank)
+    if !divided.1 { fail NotFound {} }
+    move divided.0
 }
 test "text split rejects an empty separator" {
-    assert (try Text.new("text").split("")).is_err()
+    let rejected = try { let _ = Text.new("text").split("")?; false } catch {
+        EmptySeparator { .. } => true,
+        NotFound { .. } => false,
+    }
+    assert rejected
 }
 
 namespace rich._wrap
 @derive(Copy)
 pub struct SplitOptions { pub include_separator: bool = false, pub allow_blank: bool = false }
 pub fn split_text(t: rich.text.Text, separator: str, options: SplitOptions = SplitOptions {}) -> rich.containers.Lines {
-    if !t.plain.contains(separator) { return rich.containers.Lines { lines: [t.clone()] } }
-    let pieces = t.plain.split(separator)
-    let cuts: Vec<i64> = []
-    let n: u64 = 0
-    let separator_length = std.text.char_count(separator)
-    for i in 0..(pieces.len()-1) {
-        n += std.text.char_count(pieces[i]) + separator_length
-        cuts.push(n.to_i64())
-    }
-    let result = t.divide(cuts)
-    if !options.include_separator {
-        for i in 0..cuts.len() { result.lines[i].remove_suffix(separator) }
-    }
-    if !options.allow_blank && t.plain.ends_with(separator) { let _ = result.lines.pop() ?? rich.text.Text {} }
-    result
+    rich.text._split_ranges(t,separator,options).0
 }
 
 namespace rich.text
-pub fn Text.fit(t: Text, width: u64) -> rich.containers.Lines {
-    let lines = rich._wrap.split_text(t,"\n")
-    for i in 0..lines.len() { set_valid_length(mut lines.lines[i],width.to_i64()) }
+pub fn _split_ranges(t: Text, separator: str, options: rich._wrap.SplitOptions = rich._wrap.SplitOptions {}) -> (rich.containers.Lines,bool) {
+    let result = rich.containers.Lines {}
+    let start: u64 = 0
+    let bounds: Vec<i64> = [0]
+    let size = std.text.char_count(separator).to_i64()
+    let offset: i64 = 0
+    while !separator.is_empty() && start < t.plain.len() {
+        let .Ok(at) = try t.plain.find_from(separator,start) else { break }
+        let next = at + separator.len()
+        let part = fragment(t,start,if options.include_separator { next } else { at })
+        offset += part.len()
+        if !options.include_separator { offset += size }
+        bounds.push(offset)
+        result.lines.push(move part)
+        start = next
+    }
+    if start == 0 { result.lines.push(t.duplicate()); return (move result,true) }
+    let tail = fragment(t,start,t.plain.len())
+    bounds.push(offset+tail.len())
+    result.lines.push(move tail)
+    let valid = distribute_spans(t,bounds,true,if options.include_separator { 0 } else { size },mut result)
+    if !options.allow_blank && t.plain.ends_with(separator) { let _ = result.lines.pop() ?? Text {} }
+    (move result,valid)
+}
+
+pub fn Text.fit(t: Text, width: i64) -> rich.containers.Lines fails { NotFound } {
+    let divided = _split_ranges(t,"\n")
+    if !divided.1 { fail NotFound {} }
+    let lines = move divided.0
+    for i in 0..lines.len() { set_valid_length(mut lines.lines[i],width) }
     lines
 }
 
-pub fn Text.expand_tabs(mut t: Text, tab_size: u64 = 0) {
-    let size = if tab_size > 0 { tab_size } else if t.tab_size > 0 { t.tab_size } else { 8 }
+priv fn tab_bounds(t: Text, tab_size: i64) fails { NotFound, ZeroDivisionError } {
     if !t.plain.contains("\t") { return }
+    if !t.spans.is_empty() {
+        let length = t.len()
+        for span in t.spans {
+            if span.start > length || span.end > length { fail NotFound {} }
+        }
+    }
+    if tab_size == 0 { fail ZeroDivisionError {} }
+}
+
+pub fn Text.expand_tabs(mut t: Text, tab_size: i64 = std.i64.MAX) fails { NotFound, ZeroDivisionError } {
+    tab_bounds(t,tab_size)?
+    let size = if tab_size == std.i64.MAX { t.tab_size } else { std.num.max(1,tab_size).to_u64() }
+    t._expand_tabs(size)
+}
+
+pub fn Text._expand_tabs(mut t: Text, tab_size: u64 = 0) {
+    if !t.plain.contains("\t") { return }
+    let size = if tab_size > 0 { tab_size } else if t.tab_size > 0 { t.tab_size } else { 8 }
     let result = Text {}
     let offset: i64 = 0
     let rows = rich._wrap.split_text(t,"\n",include_separator: true)
@@ -305,8 +387,7 @@ pub fn Text.expand_tabs(mut t: Text, tab_size: u64 = 0) {
         if !row.plain.contains("\t") { offset = append_at(mut result,row,offset,row.__len__()); continue }
         let position: u64 = 0
         let parts = rich._wrap.split_text(row,"\t",include_separator: true)
-        for piece in parts.lines {
-            let part = piece.clone()
+        for part in move parts.lines {
             if part.plain.ends_with("\t") {
                 part.plain = part.plain[0..part.plain.len()-1].clone()
                 part.plain.push(" ")
@@ -325,27 +406,42 @@ pub fn Text.expand_tabs(mut t: Text, tab_size: u64 = 0) {
     t.spans = move result.spans
 }
 
-pub fn Text.wrap(t: Text, console: rich.console.Console, width: u64, justify: str = "", overflow: str = "", tab_size: u64 = 8, no_wrap: Option<bool> = .None) -> rich.containers.Lines fails { rich.errors.MissingStyle } {
+pub fn Text.wrap(t: Text, console: rich.console.Console, width: u64, justify: str = "", overflow: str = "", tab_size: i64 = 8, no_wrap: Option<bool> = .None) -> rich.containers.Lines fails { rich.errors.MissingStyle, NotFound, ZeroDivisionError } {
+    tab_bounds(t,tab_size)?
+    let wrapped = wrap_lines(t,console,width,justify,overflow,std.num.max(1,tab_size).to_u64(),no_wrap,true)?
+    if !wrapped.1 { fail NotFound {} }
+    move wrapped.0
+}
+
+pub fn Text._wrap(t: Text, console: rich.console.Console, width: u64, justify: str = "", overflow: str = "", tab_size: u64 = 8, no_wrap: Option<bool> = .None) -> rich.containers.Lines fails { rich.errors.MissingStyle } {
+    wrap_lines(t,console,width,justify,overflow,tab_size,no_wrap,false)?.0
+}
+
+priv fn wrap_lines(t: Text, console: rich.console.Console, width: u64, justify: str, overflow: str, tab_size: u64, no_wrap: Option<bool>, checked: bool) -> (rich.containers.Lines,bool) fails { rich.errors.MissingStyle } {
     let out = rich.containers.Lines {}
     let mode = if overflow.is_empty() { if t.overflow.is_empty() { "fold" } else { t.overflow.clone() } } else { overflow.clone() }
     let align = if justify.is_empty() { t.justify.clone() } else { justify.clone() }
-    let rows = rich._wrap.split_text(t,"\n",allow_blank: true)
-    for row in rows.lines {
-        let line = row.clone()
-        line.expand_tabs(if tab_size == 0 { console.tab_size } else { tab_size })
-        if overflow == "ignore" { out.append(line); continue }
+    let rows = _split_ranges(t,"\n",allow_blank: true)
+    if checked && !rows.1 { return (move out,false) }
+    for line in move rows.0.lines {
+        line._expand_tabs(if tab_size == 0 { console.tab_size } else { tab_size })
+        if overflow == "ignore" { out.lines.push(move line); continue }
         let parts = if no_wrap ?? (t.no_wrap ?? false) {
-            rich.containers.Lines { lines: [line.clone()] }
+            rich.containers.Lines { lines: [move line] }
         } else {
-            let wrapped = line.divide(rich._wrap.divide_line(line.plain,width,mode == "fold"))
+            let divided = partition(line,rich._wrap.divide_line(line.plain,width,mode == "fold"))
+            if checked && !divided.1 { return (move out,false) }
+            let wrapped = move divided.0
             for i in 0..wrapped.len() { wrapped.lines[i].rstrip_valid_end(width.to_i64()) }
             wrapped
         }
         parts.justify(console,width,align,mode)?
-        for i in 0..parts.len() { parts.lines[i].truncate(width.to_i64(),mode,false) }
-        out.extend(parts.lines)
+        for part in move parts.lines {
+            part.truncate(width.to_i64(),mode,false)
+            out.lines.push(move part)
+        }
     }
-    out
+    (move out,true)
 }
 
 test "wrap styles across line breaks and preserve blank lines" {
