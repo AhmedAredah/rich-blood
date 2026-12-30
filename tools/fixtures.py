@@ -3506,6 +3506,65 @@ eq("wrapped[0].resolve_style(c).__eq__(ink)", wrapped[0].style == theme_ink)
 eq('wrapped[0].resolve_style(c).render("x")', wrapped[0].style.render("x"))
 end()
 
+from io import BytesIO
+
+from rich.progress import wrap_file
+
+group("binary reader boundaries and iteration")
+payload = b"A\nB\nC\n"
+progress = Progress(disable=True)
+lines.extend(
+    [
+        "    provide { std.sys.Host } {",
+        "        let p = rich.progress.Progress.new([],disable: true)",
+        f"        let data: Vec<u8> = {list(payload)}",
+    ]
+)
+for i, hint in enumerate((-1, 0, 1, 2, 3, 4, 6)):
+    with progress.wrap_file(BytesIO(payload), len(payload)) as reader:
+        expected_lines = reader.readlines(hint)
+        lines.append(f"        let r{i} = p.wrap_file(data,.Some(6))?")
+        eq(f"    r{i}.readlines({hint})?.len()", len(expected_lines))
+        eq(f"    r{i}.tell()", reader.tell())
+        eq(f"    r{i}.progress.tasks[{i}].completed", float(reader.tell()))
+lines.append("        let stream = p.wrap_file(data,.Some(6))?")
+with progress.wrap_file(BytesIO(payload), len(payload)) as reader:
+    for line_index, line in enumerate(reader):
+        lines.append(f"        let line{line_index} = stream.__next__()? ?? []")
+        eq(f"    line{line_index}.len()", len(line))
+        eq(f"    line{line_index}[0]", line[0])
+        eq("    stream.tell()", reader.tell())
+    eq("    stream.__next__()?.is_none()", next(reader, None) is None)
+    for offset, whence in [(-9, 1), (-9, 2), (4, 0), (-1, 1), (10, 0)]:
+        eq(f"    stream.seek({offset},{whence})?", reader.seek(offset, whence))
+lines.append("    }")
+end()
+
+group("module file helpers count bytes and manage their display")
+wrapped = wrap_file(BytesIO(payload), len(payload), refresh_per_second=0)
+lines.extend(
+    [
+        "    provide { std.sys.Stdio.Capture } {",
+        f"        let stream = rich.progress.wrap_file({list(payload)},6,refresh_per_second: 0.0)",
+        "        let _ = stream.__enter__()?",
+    ]
+)
+eq(
+    "    stream.progress.refresh_per_second",
+    float(wrapped.progress.live.refresh_per_second),
+)
+eq("    stream.progress.columns.len()", len(wrapped.progress.columns))
+eq(
+    "    (stream.progress.columns[2] is .Download(_))",
+    type(wrapped.progress.columns[2]).__name__ == "DownloadColumn",
+)
+eq("    stream.progress.is_started", True)
+lines.append("        stream.__exit__()?")
+eq("    stream.progress.is_started", False)
+eq("    stream.closed", True)
+lines.append("    }")
+end()
+
 (root / "tests/reference/reference_tests.blood").write_text(
     "\n".join(lines) + "\n", encoding="utf-8", newline="\n"
 )

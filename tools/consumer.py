@@ -16,6 +16,7 @@ sys.path.insert(0, str(reference))
 from rich.console import Console
 from rich.panel import Panel
 from rich.pretty import Pretty
+from rich.progress import Progress
 from rich.repr import auto
 from rich.syntax import Syntax
 from rich.table import Table
@@ -150,6 +151,67 @@ with tempfile.TemporaryDirectory(prefix="rich-consumer-") as directory:
         '    let full = rich.theme.Theme.read("full.ini")?',
         f"    assert full.config() == {json.dumps(full_theme.config)}",
     ]
+    binary_file = workspace / "reader.data"
+    binary_file.write_bytes(b"A\nB\nC\n")
+    progress = Progress(disable=True)
+    for i, mode in enumerate(("rb", "br", "tr")):
+        with progress.open(
+            binary_file,
+            mode,
+            encoding="ignored",
+            errors="ignored",
+            newline="ignored",
+            buffering=3,
+        ) as reader:
+            source_checks.extend(
+                [
+                    f'    let file{i} = rich.progress.open("reader.data","{mode}",encoding: "ignored",errors: "ignored",newline: .Some("ignored"),buffering: 3,disable: true)?',
+                    f'    assert file{i}.mode == "{reader.mode}"',
+                    f"    assert file{i}.read(1)?[0] == {reader.read(1)[0]}",
+                    f"    assert file{i}.readline()?.len() == {len(reader.readline())}",
+                    f"    assert file{i}.read(2)?[1] == {reader.read(2)[1]}",
+                    f"    assert file{i}.seek(0)? == {reader.seek(0)}",
+                    f"    assert file{i}.readlines(2)?.len() == {len(reader.readlines(2))}",
+                    f"    assert file{i}.tell() == {reader.tell()}",
+                    f"    assert file{i}.progress.tasks[0].completed == {float(reader.tell())}",
+                    f"    file{i}.close()?",
+                ]
+            )
+    with progress.open(binary_file, "rb", buffering=0) as raw:
+        source_checks.extend(
+            [
+                '    let raw = rich.progress.open("reader.data","rb",buffering: 0,disable: true)?',
+                f"    assert raw.readlines(2)?.len() == {len(raw.readlines(2))}",
+                f"    assert raw.read(-2)?.len() == {len(raw.read(-2))}",
+                "    raw.close()?",
+            ]
+        )
+    with progress.open(binary_file, "rb") as buffered:
+        try:
+            buffered.read(-2)
+        except ValueError:
+            source_checks.extend(
+                [
+                    '    let buffered = rich.progress.open("reader.data","rb",disable: true)?',
+                    "    let invalid_size: Option<Vec<u8>> = try buffered.read(-2)",
+                    "    assert invalid_size.is_none() && buffered.tell() == 0",
+                    "    buffered.close()?",
+                ]
+            )
+        else:
+            raise ValueError("Unexpected successful negative read")
+    for i, mode in enumerate(("r", "rt")):
+        with progress.open(binary_file, mode) as reader:
+            source_checks.extend(
+                [
+                    f'    let text_file{i} = rich.progress.open("reader.data","{mode}",disable: true)?',
+                    f"    let relative{i}: Option<u64> = try text_file{i}.seek(1,1)",
+                    f"    assert relative{i}.is_none() && text_file{i}.tell() == 0",
+                    f"    assert text_file{i}.read_text()? == {json.dumps(reader.read())}",
+                    f"    text_file{i}.close()?",
+                    f"    assert text_file{i}.closed",
+                ]
+            )
     for index, encoding in enumerate(
         (
             "utf-8-sig",
@@ -235,7 +297,7 @@ impl rich.repr.RichReprResult for Aviary {
         [rich.repr.Argument.new(value.bird),rich.repr.Argument.new("green","label",.Some("green"))]
     }
 }
-pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, rich.errors.UnknownEncoding, rich.errors.StyleSyntaxError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { NotFound, std.sys.IoError, rich.errors.UnknownEncoding, rich.errors.StyleSyntaxError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let console = rich.console.Console.new(width: 28, highlight: false)
     console.print("[bold]Welcome[/] :rocket:")?
     console.print(rich.panel.Panel.fit("Hello, World! 🌍"))?

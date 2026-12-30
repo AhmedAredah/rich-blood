@@ -6451,3 +6451,71 @@ test "reference link identity across overlapping spans" {
     assert wrapped[0].resolve_style(c).__eq__(ink) == true
     assert wrapped[0].resolve_style(c).render("x") == "\x1b[1;35mx\x1b[0m"
 }
+
+test "reference binary reader boundaries and iteration" {
+    provide { std.sys.Host } {
+        let p = rich.progress.Progress.new([],disable: true)
+        let data: Vec<u8> = [65, 10, 66, 10, 67, 10]
+        let r0 = p.wrap_file(data,.Some(6))?
+        assert r0.readlines(-1)?.len() == 3
+        assert r0.tell() == 6
+        assert r0.progress.tasks[0].completed == 6.0
+        let r1 = p.wrap_file(data,.Some(6))?
+        assert r1.readlines(0)?.len() == 3
+        assert r1.tell() == 6
+        assert r1.progress.tasks[1].completed == 6.0
+        let r2 = p.wrap_file(data,.Some(6))?
+        assert r2.readlines(1)?.len() == 1
+        assert r2.tell() == 2
+        assert r2.progress.tasks[2].completed == 2.0
+        let r3 = p.wrap_file(data,.Some(6))?
+        assert r3.readlines(2)?.len() == 1
+        assert r3.tell() == 2
+        assert r3.progress.tasks[3].completed == 2.0
+        let r4 = p.wrap_file(data,.Some(6))?
+        assert r4.readlines(3)?.len() == 2
+        assert r4.tell() == 4
+        assert r4.progress.tasks[4].completed == 4.0
+        let r5 = p.wrap_file(data,.Some(6))?
+        assert r5.readlines(4)?.len() == 2
+        assert r5.tell() == 4
+        assert r5.progress.tasks[5].completed == 4.0
+        let r6 = p.wrap_file(data,.Some(6))?
+        assert r6.readlines(6)?.len() == 3
+        assert r6.tell() == 6
+        assert r6.progress.tasks[6].completed == 6.0
+        let stream = p.wrap_file(data,.Some(6))?
+        let line0 = stream.__next__()? ?? []
+        assert line0.len() == 2
+        assert line0[0] == 65
+        assert stream.tell() == 2
+        let line1 = stream.__next__()? ?? []
+        assert line1.len() == 2
+        assert line1[0] == 66
+        assert stream.tell() == 4
+        let line2 = stream.__next__()? ?? []
+        assert line2.len() == 2
+        assert line2[0] == 67
+        assert stream.tell() == 6
+        assert stream.__next__()?.is_none() == true
+        assert stream.seek(-9,1)? == 0
+        assert stream.seek(-9,2)? == 0
+        assert stream.seek(4,0)? == 4
+        assert stream.seek(-1,1)? == 3
+        assert stream.seek(10,0)? == 10
+    }
+}
+
+test "reference module file helpers count bytes and manage their display" {
+    provide { std.sys.Stdio.Capture } {
+        let stream = rich.progress.wrap_file([65, 10, 66, 10, 67, 10],6,refresh_per_second: 0.0)
+        let _ = stream.__enter__()?
+        assert stream.progress.refresh_per_second == 10.0
+        assert stream.progress.columns.len() == 4
+        assert (stream.progress.columns[2] is .Download(_)) == true
+        assert stream.progress.is_started == true
+        stream.__exit__()?
+        assert stream.progress.is_started == false
+        assert stream.closed == true
+    }
+}

@@ -147,17 +147,20 @@ pub struct WrapOptions {
     pub pulse_style: str = "bar.pulse"
     pub disable: bool = false
 }
+priv fn download_progress(options: WrapOptions) -> Progress {
+    let columns: Vec<ColumnSpec> = []
+    if !options.description.is_empty() { columns.push(.Text(TextColumn.new("[progress.description]{task.description}"))) }
+    columns.push(.Bar(BarColumn { style: options.style.clone(), complete_style: options.complete_style.clone(), finished_style: options.finished_style.clone(), pulse_style: options.pulse_style.clone() }))
+    columns.push(.Download(DownloadColumn {}))
+    columns.push(.Remaining(TimeRemainingColumn {}))
+    let refresh = if options.refresh_per_second == 0.0 { 10.0 } else { options.refresh_per_second }
+    Progress.new(columns,auto_refresh: options.auto_refresh,console: options.console.clone(),transient: options.transient,get_time: options.get_time,refresh_per_second: refresh,disable: options.disable)
+}
 pub fn wrap_file(file: Vec<u8>, total: u64, options: WrapOptions = WrapOptions {}) -> Reader {
     let description = options.description.clone()
-    let bar = BarColumn { style: options.style.clone(), complete_style: options.complete_style.clone(), finished_style: options.finished_style.clone(), pulse_style: options.pulse_style.clone() }
-    let columns: Vec<ColumnSpec> = []
-    if !description.is_empty() { columns.push(.Format("[progress.description]{task.description}")) }
-    columns.push(.Bar(bar))
-    columns.push(.Progress(TaskProgressColumn { show_speed: false }))
-    columns.push(.Remaining(TimeRemainingColumn {}))
-    let p = Progress.new(columns,auto_refresh: options.auto_refresh,console: options.console.clone(),transient: options.transient,get_time: options.get_time,refresh_per_second: options.refresh_per_second,disable: options.disable)
+    let p = download_progress(options)
     let id = create_task(mut p,description,true,.Some(total.to_f64()))
-    Reader { progress: p, task_id: id, length: file.len(), data: file.clone() }
+    Reader { owns_display: true, progress: p, task_id: id, length: file.len(), data: file.clone() }
 }
 pub struct ReaderOptions {
     pub buffering: i64 = -1
@@ -169,17 +172,26 @@ pub struct ReaderOptions {
     pub description: str = "Reading..."
 }
 pub fn Progress.open(mut p: Progress, file: str, mode: str = "r", options: ReaderOptions = ReaderOptions {}) -> Reader needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    if mode != "rb" && mode != "r" && mode != "rt" { fail std.sys.io(.Invalid,file) }
-    if mode == "rb" && (!options.encoding.is_empty() || !options.errors.is_empty() || options.newline.is_some()) { fail std.sys.io(.Invalid,file) }
-    if mode != "rb" {
-        if options.buffering == 0 || (try rich._encoding.codec(options.encoding)).is_err() { fail std.sys.io(.Invalid,file) }
+    // Rich validates sorted mode letters, then wraps only "r" and "rt" in text I/O.
+    let text = mode == "r" || mode == "rt"
+    if !text && mode != "rb" && mode != "br" && mode != "tr" { fail std.sys.io(.Invalid,file) }
+    if (text || mode == "tr") && options.buffering == 0 { fail std.sys.io(.Invalid,file) }
+    if text {
+        if (try rich._encoding.codec(options.encoding)).is_err() { fail std.sys.io(.Invalid,file) }
         if options.newline is .Some(nl) && !nl.is_empty() && nl != "\n" && nl != "\r" && nl != "\r\n" { fail std.sys.io(.Invalid,file) }
     }
     let fd = std.sys.Fs.open(file,.Read)?
     defer std.sys.Fs.close_quiet(move fd)
     let length = std.sys.Fs.stat_fd(fd)?.len
     let id = reader_task(mut p,.Some(options.total ?? length),options.task_id,options.description)?
-    Reader { progress: p.clone(), task_id: id, length, path: .Some(file.clone()), mode: mode.clone(), name: file.clone(), encoding: options.encoding.clone(), errors: options.errors.clone(), newline: options.newline.clone(), buffering: options.buffering }
+    Reader {
+        progress: p.clone(), task_id: id, length, path: .Some(file.clone()), name: file.clone(),
+        mode: if text { mode.clone() } else { "rb" },
+        encoding: if text { options.encoding.clone() } else { "" },
+        errors: if text { options.errors.clone() } else { "" },
+        newline: if text { options.newline.clone() } else { .None },
+        buffering: if options.buffering == 1 { -1 } else { options.buffering }
+    }
 }
 pub struct OpenOptions {
     pub buffering: i64 = -1
@@ -201,57 +213,70 @@ pub struct OpenOptions {
 }
 pub fn open(file: str, mode: str = "r", options: OpenOptions = OpenOptions {}) -> Reader needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let description = options.description.clone()
-    let bar = BarColumn { style: options.style.clone(), complete_style: options.complete_style.clone(), finished_style: options.finished_style.clone(), pulse_style: options.pulse_style.clone() }
-    let columns: Vec<ColumnSpec> = []
-    if !description.is_empty() { columns.push(.Format("[progress.description]{task.description}")) }
-    columns.push(.Bar(bar))
-    columns.push(.Progress(TaskProgressColumn { show_speed: false }))
-    columns.push(.Remaining(TimeRemainingColumn {}))
-    let p = Progress.new(columns,auto_refresh: options.auto_refresh,console: options.console.clone(),transient: options.transient,get_time: options.get_time,refresh_per_second: options.refresh_per_second,disable: options.disable)
-    p.open(file,mode,buffering: options.buffering,encoding: options.encoding.clone(),errors: options.errors.clone(),newline: options.newline.clone(),total: options.total,description: description.clone())?
+    let p = download_progress(WrapOptions {
+        description: description.clone(), auto_refresh: options.auto_refresh, console: options.console.clone(),
+        transient: options.transient, get_time: options.get_time, refresh_per_second: options.refresh_per_second,
+        style: options.style.clone(), complete_style: options.complete_style.clone(),
+        finished_style: options.finished_style.clone(), pulse_style: options.pulse_style.clone(), disable: options.disable
+    })
+    let reader = p.open(file,mode,buffering: options.buffering,encoding: options.encoding.clone(),errors: options.errors.clone(),newline: options.newline.clone(),total: options.total,description: description.clone())?
+    reader.owns_display = true
+    reader
 }
 pub fn Reader.tell(r: Reader) -> u64 { r.position }
 pub fn Reader.close(mut r: Reader) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if r.closed { return }
     r.closed = true
+    r.pending = []
+    r.data = []
+    r.cursor = 0
     if r.owns_display { r.progress.stop()? }
 }
 pub fn Reader.readable(r: Reader) -> bool { !r.closed }
 pub fn Reader.seekable(r: Reader) -> bool { !r.closed }
 pub fn Reader.seek(mut r: Reader, offset: i64, whence: i64 = 0) -> u64 fails { std.sys.IoError,NotFound } {
-    if r.closed || whence < 0 || whence > 2 { fail std.sys.io(.Invalid,"seek") }
+    if r.closed || whence < 0 || whence > 2 || (r.mode != "rb" && whence != 0 && offset != 0) { fail std.sys.io(.Invalid,"seek") }
     let start: i64 = match whence { 1 => r.position.to_i64(), 2 => r.length.to_i64(), _ => 0 }
-    if offset < -start { fail std.sys.io(.Invalid,"seek") }
+    if offset > std.i64.MAX-start { fail std.sys.io(.Invalid,"seek") }
+    if offset < -start && (r.path.is_some() || whence == 0) { fail std.sys.io(.Invalid,"seek") }
+    let target = std.num.max(0,start+offset).to_u64()
+    let id = r.task_id
+    apply_changes(mut r.progress,id,Update { completed: .Some(target.to_f64()) })?
     r.pending.clear()
     r.cursor = 0
-    r.position = (start+offset).to_u64()
-    let id = r.task_id
-    let target = r.position.to_f64()
-    apply_changes(mut r.progress,id,Update { completed: .Some(target) })?
+    r.position = target
     r.position
 }
 pub fn Reader.read(mut r: Reader, size: i64 = -1) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError,rich.errors.NotRenderableError, rich.errors.MissingStyle,NotFound } {
-    let start = r.position
-    errdefer {
-        r.position = start
-        r.pending.clear()
-        r.cursor = 0
-    }
-    if r.closed { fail std.sys.io(.Invalid,"read") }
+    if r.closed || (size < -1 && r.mode == "rb" && r.path.is_some() && r.buffering != 0) { fail std.sys.io(.Invalid,"read") }
     if r.position >= r.length || size == 0 { let id = r.task_id; r.progress.advance(id,0.0)?; return [] }
     let available = r.length - r.position
     let n = if size < 0 { available } else { std.num.min(available,size.to_u64()) }
     let bytes: Vec<u8> = []
     let buffered = std.num.min(n,r.pending.len()-r.cursor)
     for i in 0..buffered { bytes.push(r.pending[r.cursor+i]) }
+    let refill: Vec<u8> = []
     if buffered < n {
-        let rest = r.block(n-buffered,buffered)?
-        if buffered == 0 { bytes = move rest } else { for byte in rest { bytes.push(byte) } }
+        let need = n-buffered
+        let chunk = r.chunk_size()
+        if r.path.is_some() && need < chunk {
+            let count = std.num.min(chunk,available-buffered)
+            refill = r.block(count,buffered)?
+            for i in 0..need { bytes.push(refill[i]) }
+        } else {
+            let rest = r.block(need,buffered)?
+            if buffered == 0 { bytes = move rest } else { for byte in rest { bytes.push(byte) } }
+        }
     }
-    r.cursor += buffered
+    // Keep the current block available if the task or display update fails.
     let id = r.task_id
-    r.position += bytes.len()
     r.progress.advance(id,bytes.len().to_f64())?
+    if refill.is_empty() { r.cursor += buffered }
+    else {
+        r.pending = move refill
+        r.cursor = n-buffered
+    }
+    r.position += bytes.len()
     bytes
 }
 
@@ -298,20 +323,35 @@ priv fn Reader.block_at(r: Reader, start: u64, n: u64) -> Vec<u8> needs { std.sy
 pub fn Reader.writable(r: Reader) -> bool { false }
 pub fn Reader.isatty(r: Reader) -> bool { false }
 pub fn Reader.__enter__(mut r: Reader) -> view Reader from { r } needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    if !r.progress.is_started { r.progress.start()?; r.owns_display = r.progress.is_started }
+    if r.closed { fail std.sys.io(.Invalid,"closed reader") }
+    if r.owns_display { r.progress.start()? }
     r
 }
 pub fn Reader.__exit__(mut r: Reader) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } { r.close()? }
 pub fn Reader.readinto(mut r: Reader, mut b: Vec<u8>) -> u64 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError,rich.errors.NotRenderableError, rich.errors.MissingStyle,NotFound } {
+    if !r.closed && b.len() <= r.pending.len()-r.cursor {
+        let id = r.task_id
+        r.progress.advance(id,b.len().to_f64())?
+        for i in 0..b.len() { b[i] = r.pending[r.cursor+i] }
+        r.cursor += b.len()
+        r.position += b.len()
+        return b.len()
+    }
     let bytes = r.read(b.len().to_i64())?
     for i in 0..bytes.len() { b[i] = bytes[i] }
     bytes.len()
+}
+priv fn Reader.chunk_size(r: Reader) -> u64 {
+    if r.buffering == 0 { return 1 }
+    if r.buffering > 1 { return std.num.min(65536,r.buffering.to_u64()) }
+    8192
 }
 priv fn Reader.read_line_bytes(mut r: Reader, size: i64) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
     if r.closed { fail std.sys.io(.Invalid,"readline") }
     let output: Vec<u8> = []
     let limit = if size < 0 { r.length } else { size.to_u64() }
-    let chunk = if r.buffering > 1 { r.buffering.to_u64() } else { 8192 }
+    // A positional scan can discard the suffix without advancing the reader.
+    let chunk = if r.buffering == 0 { std.num.min(8192,limit) } else { r.chunk_size() }
     let done = false
     while !done && output.len() < limit && r.position < r.length {
         if r.cursor == r.pending.len() {
@@ -338,9 +378,16 @@ pub fn Reader.readline(mut r: Reader, size: i64 = -1) -> Vec<u8> needs { std.sys
         r.cursor = 0
     }
     let output = r.read_line_bytes(size)?
+    if r.buffering == 0 { r.pending.clear(); r.cursor = 0 }
     let id = r.task_id
     r.progress.advance(id,output.len().to_f64())?
     output
+}
+pub fn Reader.__iter__(r: Reader) -> view Reader from { r } { r }
+pub fn Reader.__next__(mut r: Reader) -> Option<Vec<u8>> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError,rich.errors.NotRenderableError,rich.errors.MissingStyle,NotFound } {
+    if !r.closed && r.position >= r.length { return .None }
+    let line = r.readline()?
+    .Some(move line)
 }
 pub fn Reader.readlines(mut r: Reader, hint: i64 = -1) -> Vec<Vec<u8>> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError,rich.errors.MarkupError,rich.errors.NotRenderableError, rich.errors.MissingStyle,NotFound } {
     let start = r.position
@@ -356,8 +403,9 @@ pub fn Reader.readlines(mut r: Reader, hint: i64 = -1) -> Vec<Vec<u8>> needs { s
         if line.is_empty() { break }
         size += line.len()
         lines.push(move line)
-        if hint > 0 && size > hint.to_u64() { break }
+        if hint > 0 && (size > hint.to_u64() || (r.path.is_none() && size == hint.to_u64())) { break }
     }
+    if r.buffering == 0 { r.pending.clear(); r.cursor = 0 }
     let id = r.task_id
     r.progress.advance(id,size.to_f64())?
     lines
@@ -502,5 +550,57 @@ test "a failed display refresh leaves the tracked input available for retry" {
         assert buffer[0] == 65 && buffer[1] == 66
         reader.close()?
         let _ = reader.progress.console.end_capture()
+    }
+}
+
+test "instance readers never start the progress display" {
+    provide { std.sys.Stdio.Capture } {
+        let p = Progress.new()
+        let reader = p.wrap_file([65,66],.Some(2))?
+        let _ = reader.__enter__()?
+        assert !reader.progress.is_started
+        reader.__exit__()?
+        assert reader.closed
+        let closed = try { let _ = reader.__enter__()?; false } catch {
+            std.sys.IoError { .. } => true,
+            rich.errors.MarkupError { .. } => false,
+            rich.errors.MissingStyle { .. } => false,
+            rich.errors.NotRenderableError { .. } => false,
+        }
+        assert closed
+    }
+}
+
+test "failed seeks preserve the byte position and read ahead" {
+    provide { std.sys.Host } {
+        let r = wrap_file([65,10,66,10],4)
+        assert r.readline()?.len() == 2
+        let overflow: Option<u64> = try r.seek(std.i64.MAX,1)
+        assert overflow.is_none() && r.tell() == 2
+        assert r.progress.tasks[0].completed == 2.0
+        let id = r.task_id
+        r.progress.remove_task(id)?
+        let missing: Option<u64> = try r.seek(0)
+        assert missing.is_none() && r.tell() == 2
+        assert r.pending[r.cursor] == 66
+    }
+}
+
+test "rejected reads leave prefetched bytes available after unlink" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.Fs.write("/input",[65,66,67,68,69])?
+        let r = open("/input","rb",buffering: 4,disable: true)?
+        assert r.read(1)?[0] == 65
+        std.sys.Fs.remove("/input")?
+        let invalid: Option<Vec<u8>> = try r.read(-2)
+        assert invalid.is_none() && r.tell() == 1
+        let failed: Option<Vec<u8>> = try r.read(4)
+        assert failed.is_none() && r.tell() == 1
+        let target: Vec<u8> = [0,0]
+        assert r.readinto(mut target)? == 2
+        assert target[0] == 66 && target[1] == 67
+        assert r.read(1)?[0] == 68
+        assert r.progress.tasks[0].completed == 4.0
+        r.close()?
     }
 }
