@@ -2,7 +2,7 @@ namespace rich.console
 
 test "non-terminal live displays only the final frame" {
     provide { std.sys.Host } {
-        let live = rich.live.Live.new("waiting")
+        let live = rich.live.Live.new("waiting")?
         live.console.begin_capture()
         live.start(true)?
         live.update("done",true)?
@@ -15,10 +15,57 @@ namespace rich.live
 
 priv fn current_frame() -> str { "callback" }
 
+priv fn changing_frame() -> str { "frame${std.sync.next_unique_id()}" }
+
+test "live providers run on construction and refresh and stay deferred during updates" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(force_terminal: .Some(true),highlight: false)
+        let outer = Live.new("",console: c,auto_refresh: false,get_renderable: .Some(changing_frame))?
+        let first = outer.renderable.clone()
+        assert first.starts_with("frame")
+        outer.console.begin_capture()
+        outer.refresh()?
+        let second = outer.renderable.clone()
+        assert first != second && outer.console.end_capture() == ""
+        outer.console.begin_capture()
+        outer.start()?
+        outer.update("ignored")?
+        assert outer.renderable == second
+        let inner = Live.new("inner",console: outer.console.clone(),auto_refresh: false)?
+        inner.start(true)?
+        assert inner.console.end_capture() == "\x1b[?25l"
+        inner.console.begin_capture()
+        inner.refresh()?
+        let output = inner.console.end_capture()
+        assert output.starts_with("frame") && output.ends_with("\ninner")
+        assert output != "$second\ninner"
+        inner.console.begin_capture()
+        inner.stop()?
+        let _ = inner.console.end_capture()
+        outer.stop()?
+        let _ = outer.console.end_capture()
+    }
+}
+
+test "unpainted live markup can be replaced before the first refresh" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(force_terminal: .Some(true))
+        let display = Live.new("[/]",console: c,auto_refresh: false)?
+        display.console.begin_capture()
+        display.start()?
+        display.update("fixed",true)?
+        assert display.console.end_capture() == "\x1b[?25lfixed"
+        display.console.begin_capture()
+        display.stop()?
+        let _ = display.console.end_capture()
+    }
+}
+
+
 test "live provider, refresh interval and stream redirection" {
     provide { std.sys.Host } {
         let console = rich.console.Console.new(force_terminal: .Some(true))
-        let live = Live.new("initial",console: console.clone(),get_renderable: .Some(current_frame))
+        let live = Live.new("initial",console: console.clone(),get_renderable: .Some(current_frame))?
         assert live.get_renderable() == "callback"
         live.console.begin_capture()
         live.start()?
@@ -35,10 +82,62 @@ test "live provider, refresh interval and stream redirection" {
     }
 }
 
+test "live defers panel validation until the first paint" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(force_terminal: .Some(true))
+        let display = Live.new(rich.panel.Panel.new("[/]"),console: c,auto_refresh: false)?
+        display.console.begin_capture()
+        display.start()?
+        display.update(rich.panel.Panel.new("valid"),true)?
+        display.stop()?
+        assert display.console.end_capture().contains("valid")
+    }
+}
+
+test "nested paint reports a deferred parent markup error" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(force_terminal: .Some(true))
+        let outer = Live.new(rich.panel.Panel.new("[/]"),console: c,auto_refresh: false)?
+        outer.console.begin_capture()
+        outer.start()?
+        let inner = Live.new("inner",console: outer.console.clone(),auto_refresh: false,transient: true)?
+        inner.start()?
+        let rejected = try { inner.refresh()?; false } catch {
+            rich.errors.MarkupError { .. } => true,
+            rich.errors.MissingStyle { .. } => false,
+            rich.errors.NotRenderableError { .. } => false,
+            std.sys.IoError { .. } => false,
+        }
+        assert rejected
+        inner.stop()?
+        outer.update(rich.panel.Panel.new("valid"))?
+        outer.stop()?
+        let _ = outer.console.end_capture()
+    }
+}
+
+test "nested progress refreshes the outer live provider" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(force_terminal: .Some(true),highlight: false)
+        let outer = Live.new("",console: c,auto_refresh: false,get_renderable: .Some(changing_frame))?
+        let first = outer.renderable.clone()
+        outer.console.begin_capture()
+        outer.start()?
+        let p = rich.progress.Progress.new([],console: outer.console.clone(),auto_refresh: false,transient: true)?
+        p.start()?
+        p.refresh()?
+        p.stop()?
+        let output = p.console.end_capture()
+        assert output.contains("frame") && !output.contains("$first\n")
+        outer.stop()?
+        let _ = outer.console.end_capture()
+    }
+}
+
 test "invalid live markup unwinds terminal state" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(force_terminal: .Some(true))
-        let display = Live.new("[/bad]",console: c)
+        let display = Live.new("[/bad]",console: c)?
         display.console.begin_capture()
         let started: Option<()> = try display.start(true)
         assert started.is_none()
@@ -53,7 +152,7 @@ test "live preserves an existing alternate screen" {
         let c = rich.console.Console.new(force_terminal: .Some(true))
         c.begin_capture()
         assert c.set_alt_screen(true)?
-        let display = Live.new("x",console: c)
+        let display = Live.new("x",console: c)?
         display.start()?
         display.stop()?
         assert display.console.is_alt_screen()
@@ -63,10 +162,10 @@ test "live preserves an existing alternate screen" {
 
 test "nested live leaves cursor and terminal ownership with the outer display" {
     provide { std.sys.Host } {
-        let first = Live.empty()
+        let first = Live.empty()?
         let c = rich.console.Console.new(force_terminal: .Some(true))
         assert c.set_live(first)
-        let second = Live.new("inner",console: c)
+        let second = Live.new("inner",console: c)?
         second.console.begin_capture()
         second.start(true)?
         second.refresh()?
@@ -79,10 +178,10 @@ test "nested live leaves cursor and terminal ownership with the outer display" {
 test "inner refresh redraws the captured outer frame and its updated content" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(force_terminal: .Some(true),highlight: false)
-        let outer = Live.new("outer",console: c)
+        let outer = Live.new("outer",console: c)?
         outer.console.begin_capture()
         outer.start(true)?
-        let inner = Live.new("inner",console: outer.console.clone())
+        let inner = Live.new("inner",console: outer.console.clone())?
         inner.start(true)?
         inner.update("changed",true)?
         assert inner.console.end_capture().ends_with("\r\x1b[2Kouter\nchanged")
@@ -97,10 +196,10 @@ test "inner refresh redraws the captured outer frame and its updated content" {
 test "first nested update paints an outer display started without refresh" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(force_terminal: .Some(true),highlight: false)
-        let outer = Live.new("outer",console: c)
+        let outer = Live.new("outer",console: c)?
         outer.console.begin_capture()
         outer.start()?
-        let inner = Live.new("inner",console: outer.console.clone())
+        let inner = Live.new("inner",console: outer.console.clone())?
         inner.start(true)?
         inner.update("changed",true)?
         assert inner.console.end_capture() == "\x1b[?25louter\nchanged"
@@ -113,12 +212,12 @@ test "deferred outer updates, empty frames and providers participate in nested r
     provide { std.sys.Host } {
         for mode in 0..3 {
             let c = rich.console.Console.new(force_terminal: .Some(true),highlight: false)
-            let outer = Live.new("",console: c,auto_refresh: false)
-            if mode == 2 { outer.provider = .Some(current_frame) }
+            let callback: Option<fn() -> str> = if mode == 2 { .Some(current_frame) } else { .None }
+            let outer = Live.new("",console: c,auto_refresh: false,get_renderable: callback)?
             outer.console.begin_capture()
             outer.start()?
             if mode == 1 { outer.update("new")? }
-            let inner = Live.new("inner",console: outer.console.clone(),auto_refresh: false)
+            let inner = Live.new("inner",console: outer.console.clone(),auto_refresh: false)?
             inner.start(true)?
             inner.update("changed")?
             assert inner.console.end_capture() == "\x1b[?25l"
@@ -135,14 +234,14 @@ test "deferred outer updates, empty frames and providers participate in nested r
 test "three nested levels preserve the middle frame and reject malformed updates" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(force_terminal: .Some(true),highlight: false)
-        let outer = Live.new("outer",console: c,auto_refresh: false)
+        let outer = Live.new("outer",console: c,auto_refresh: false)?
         outer.console.begin_capture()
         outer.start()?
-        let middle = Live.new("middle",console: outer.console.clone(),auto_refresh: false)
+        let middle = Live.new("middle",console: outer.console.clone(),auto_refresh: false)?
         middle.start()?
         let invalid: Option<()> = try middle.update("[/bad]")
         assert invalid.is_none() && middle.renderable == "middle"
-        let inner = Live.new("inner",console: middle.console.clone(),auto_refresh: false)
+        let inner = Live.new("inner",console: middle.console.clone(),auto_refresh: false)?
         inner.start()?
         inner.refresh()?
         assert inner.console.end_capture() == "\x1b[?25louter\nmiddle\ninner"

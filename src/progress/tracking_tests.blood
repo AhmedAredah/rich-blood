@@ -2,7 +2,7 @@ namespace rich.progress
 
 test "tracked reads, seeking and end of file" {
     provide { std.sys.Host } {
-        let reader = wrap_file([65,66,67],3,description: "bytes")
+        let reader = wrap_file([65,66,67],3,description: "bytes")?
         assert reader.read(2)?.len() == 2
         assert reader.progress.tasks[0].completed == 2.0
         assert reader.seek(-1,1)? == 1
@@ -16,7 +16,7 @@ test "tracked reads, seeking and end of file" {
 
 test "reader line boundaries, byte totals and reused task IDs" {
     provide { std.sys.Host } {
-        let progress = Progress.new()
+        let progress = Progress.new()?
         let id = provide { std.sys.Stdio.Capture } { progress.add_task("read",true,.Some(6.0))? }
         let reader = progress.wrap_file([65,13,10,66,10,67],.None,.Some(id))?
         assert reader.readline()?.len() == 3
@@ -36,7 +36,7 @@ test "reader line boundaries, byte totals and reused task IDs" {
 
 test "readline shares read ahead with binary reads and seek invalidates it" {
     provide { std.sys.Host } {
-        let r = wrap_file([65,10,66,67,10,68],6)
+        let r = wrap_file([65,10,66,67,10,68],6)?
         assert r.readline()?.len() == 2
         assert r.read(1)?[0] == 66
         assert r.readline()?[0] == 67
@@ -49,7 +49,7 @@ test "readline shares read ahead with binary reads and seek invalidates it" {
 test "manual tracking refreshes after each completed item even at a fixed time" {
     provide { std.sys.Stdio.Capture } {
         let values: Vec<str> = ["a","b"]
-        let cursor = track(values,"items",auto_refresh: false,get_time: .Some(sample_time),update_period: 60.0)
+        let cursor = track(values,"items",auto_refresh: false,get_time: .Some(sample_time),update_period: 60.0)?
         assert cursor.next_with_refresh()? == .Some("a")
         assert cursor.progress.live.renderable.plain.contains("0%")
         assert cursor.next_with_refresh()? == .Some("b")
@@ -61,7 +61,7 @@ test "manual tracking refreshes after each completed item even at a fixed time" 
 
 test "decoding tracks consumed bytes including signatures and malformed sequences" {
     provide { std.sys.Host } {
-        let p = Progress.new()
+        let p = Progress.new()?
         let reader = provide { std.sys.Stdio.Capture } { p.wrap_file([254,255,0,65,0,13,0,10,216,61,222,0],.Some(12))? }
         reader.encoding = "utf_16"
         assert reader.read_text()? == "A\n😀"
@@ -87,7 +87,7 @@ test "decoding tracks consumed bytes including signatures and malformed sequence
 test "a failed display refresh leaves the tracked input available for retry" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(force_terminal: .Some(true))
-        let reader = wrap_file([65,66,67],3,console: c)
+        let reader = wrap_file([65,66,67],3,console: c)?
         reader.progress.console.begin_capture()
         let _ = reader.__enter__()?
         reader.progress.live.last_refresh = -1.0
@@ -108,7 +108,7 @@ test "a failed display refresh leaves the tracked input available for retry" {
 
 test "failed seeks preserve the byte position and read ahead" {
     provide { std.sys.Host } {
-        let r = wrap_file([65,10,66,10],4)
+        let r = wrap_file([65,10,66,10],4)?
         assert r.readline()?.len() == 2
         let overflow: Option<u64> = try r.seek(std.i64.MAX,1)
         assert overflow.is_none() && r.tell() == 2
@@ -123,7 +123,7 @@ test "failed seeks preserve the byte position and read ahead" {
 
 test "progress opening orders mode, file size, task creation and decoding errors" {
     provide { std.sys.Host } {
-        let p = Progress.new([],disable: true)
+        let p = Progress.new([],disable: true)?
         let missing = "tests/nonexistent-progress-input"
         let invalid_mode: Option<Reader> = try p.open(missing,"w",total: .Some(1))
         assert invalid_mode.is_none()
@@ -149,12 +149,12 @@ test "progress opening orders mode, file size, task creation and decoding errors
 
 test "display cleanup after mixed iteration and early close is idempotent" {
     provide { std.sys.Stdio.Capture } {
-        let mixed = track(["a","b"],"items",auto_refresh: false)
+        let mixed = track(["a","b"],"items",auto_refresh: false)?
         assert mixed.next_with_refresh()?.is_some()
         assert mixed.next().is_some() && mixed.next().is_none()
         assert mixed.next_with_refresh()?.is_none()
         assert !mixed.progress.is_started && mixed.progress.finished()
-        let early = track(["a","b","c"],"items",update_period: 60.0)
+        let early = track(["a","b","c"],"items",update_period: 60.0)?
         assert early.next_with_refresh()?.is_some()
         assert early.next_with_refresh()?.is_some()
         early.close()?

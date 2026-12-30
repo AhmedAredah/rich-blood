@@ -329,7 +329,7 @@ test "notebook MIME representation honors includes and excludes" {
         let metadata: Map<str,std.json.Value> = Map.new()
         metadata.insert("isolated",std.json.Value.parse("true")?)
         assert panel._repr_mimebundle_(["text/html"],[],metadata)?.len() == 1
-        let live = rich.live.Live.new("")
+        let live = rich.live.Live.new("")?
         let rejected: Option<Map<str,str>> = try live._repr_mimebundle_()
         assert rejected.is_none()
         let wrapper = JupyterMixin<str> { renderable: "[bold]a < b[/]" }

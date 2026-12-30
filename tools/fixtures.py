@@ -5456,7 +5456,7 @@ for terminal in (False, True):
                 "    provide { std.sys.Stdio.Capture } {",
                 f'        let c = rich.console.Console.new(width: 14,force_terminal: .Some({str(terminal).lower()}),highlight: false,color_system: "")',
                 '        let columns: Vec<rich.progress.ColumnSpec> = [.Text(rich.progress.TextColumn.new("{task.description}"))]',
-                f"        let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: {str(transient).lower()})",
+                f"        let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: {str(transient).lower()})?",
                 '        let task = p.add_task("ready",true,.Some(2.0))?',
                 "        p.start()?",
                 '        p.update(task,description: .Some("done"),refresh: true)?',
@@ -5587,7 +5587,7 @@ for mode in (
         [
             "    provide { std.sys.Stdio.Capture } {",
             '        let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)',
-            f"        let live = rich.live.Live.new({native},console: c,auto_refresh: false,screen: {str(screen).lower()},vertical_overflow: {q(overflow)},transient: {str(mode == 'empty').lower()})",
+            f"        let live = rich.live.Live.new({native},console: c,auto_refresh: false,screen: {str(screen).lower()},vertical_overflow: {q(overflow)},transient: {str(mode == 'empty').lower()})?",
             "        live.console.begin_capture()",
         ]
     )
@@ -5610,7 +5610,7 @@ for mode in (
         inner.start(refresh=True)
         lines.extend(
             [
-                f'        let inner = rich.live.Live.new("inner",console: live.console.clone(),auto_refresh: false,transient: {str(mode == "transient").lower()})',
+                f'        let inner = rich.live.Live.new("inner",console: live.console.clone(),auto_refresh: false,transient: {str(mode == "transient").lower()})?',
                 "        inner.start(true)?",
             ]
         )
@@ -5677,7 +5677,7 @@ for mode in ("normal", "transient", "ellipsis", "crop", "visible", "file", "redi
         [
             "    provide { std.sys.Stdio.Capture } {",
             f'        let c = rich.console.Console.new(width: 60,height: {height},force_terminal: .Some({str(terminal).lower()}),color_system: "",highlight: false)',
-            f'        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "{overflow}",transient: {str(transient).lower()})',
+            f'        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "{overflow}",transient: {str(transient).lower()})?',
             "        live.console.begin_capture()",
             "        let _ = live.__enter__()?",
             '        let display = ""',
@@ -6017,7 +6017,7 @@ try:
     Status("invalid", refresh_per_second=0)
 except AssertionError as exc:
     lines.append(
-        '        let rate = try { let _ = c.status("invalid",refresh_per_second: 0.0)?; "" } catch { NotFound { .. } => "name", rich.errors.MarkupError { .. } => "markup", rich.status.AssertionError { message } => message.clone() }'
+        '        let rate = try { let _ = c.status("invalid",refresh_per_second: 0.0)?; "" } catch { NotFound { .. } => "name", rich.errors.MarkupError { .. } => "markup", rich.errors.AssertionError { message } => message.clone() }'
     )
     eq("    rate", str(exc))
 else:
@@ -6358,7 +6358,7 @@ progress = Progress(disable=True)
 lines.extend(
     [
         "    provide { std.sys.Host } {",
-        "        let p = rich.progress.Progress.new([],disable: true)",
+        "        let p = rich.progress.Progress.new([],disable: true)?",
         f"        let data: Vec<u8> = {list(payload)}",
     ]
 )
@@ -6387,7 +6387,7 @@ wrapped = wrap_file(BytesIO(payload), len(payload), refresh_per_second=0)
 lines.extend(
     [
         "    provide { std.sys.Stdio.Capture } {",
-        f"        let stream = rich.progress.wrap_file({list(payload)},6,refresh_per_second: 0.0)",
+        f"        let stream = rich.progress.wrap_file({list(payload)},6,refresh_per_second: 0.0)?",
         "        let _ = stream.__enter__()?",
     ]
 )
@@ -6418,6 +6418,71 @@ from rich.progress import (
     track,
 )
 
+group("live and progress validate refresh rates at construction")
+for i, (construct, expression) in enumerate(
+    [
+        (
+            lambda: Live("x", refresh_per_second=0, auto_refresh=False),
+            'rich.live.Live.new("x",refresh_per_second: 0.0,auto_refresh: false)',
+        ),
+        (
+            lambda: Progress(disable=True, refresh_per_second=-1),
+            "rich.progress.Progress.new([],disable: true,refresh_per_second: -1.0)",
+        ),
+        (
+            lambda: wrap_file(BytesIO(b"x"), 1, refresh_per_second=-1),
+            "rich.progress.wrap_file([120],1,refresh_per_second: -1.0)",
+        ),
+        (
+            lambda: list(track(["x"], refresh_per_second=-1)),
+            'rich.progress.track(["x"],"Working...",refresh_per_second: -1.0)',
+        ),
+    ]
+):
+    try:
+        construct()
+    except AssertionError as error:
+        lines.append(
+            f'    let error{i} = try {{ let _ = {expression}?; "" }} catch {{ rich.errors.AssertionError {{ message }} => message.clone() }}'
+        )
+        eq(f"error{i}", str(error))
+    else:
+        raise RuntimeError(f"expected invalid refresh rate for {expression}")
+end()
+
+group("progress configures its live display before start and stops repeatedly")
+console = Console(width=43, force_terminal=False)
+progress = Progress(
+    console=console,
+    auto_refresh=False,
+    transient=True,
+    refresh_per_second=2.5,
+    redirect_stdout=False,
+    redirect_stderr=False,
+)
+lines.extend(
+    [
+        "    provide { std.sys.Stdio.Capture } {",
+        "        let c = rich.console.Console.new(width: 43,force_terminal: .Some(false))",
+        "        let p = rich.progress.Progress.new([],console: c,auto_refresh: false,transient: true,refresh_per_second: 2.5,redirect_stdout: false,redirect_stderr: false)?",
+    ]
+)
+eq("    p.live.console.width", progress.live.console.width)
+eq("    p.live.auto_refresh", progress.live.auto_refresh)
+eq("    p.live.transient", progress.live.transient)
+eq("    p.live.refresh_per_second", progress.live.refresh_per_second)
+eq("    p.live.redirect_stdout", progress.live._redirect_stdout)
+eq("    p.live.redirect_stderr", progress.live._redirect_stderr)
+with console.capture() as capture:
+    progress.stop()
+    progress.stop()
+lines.extend(
+    ["        p.console.begin_capture()", "        p.stop()?", "        p.stop()?"]
+)
+eq("    p.console.end_capture()", capture.get())
+lines.append("    }")
+end()
+
 group("tracking waits for iteration and publishes the final count")
 lines.append("    provide { std.sys.Stdio.Capture } {")
 for i, automatic in enumerate((False, True)):
@@ -6428,7 +6493,7 @@ for i, automatic in enumerate((False, True)):
     )
     lines.extend(
         [
-            f"        let p{i} = rich.progress.Progress.new([],auto_refresh: {q(automatic)},disable: true,get_time: .Some(bar_clock))",
+            f"        let p{i} = rich.progress.Progress.new([],auto_refresh: {q(automatic)},disable: true,get_time: .Some(bar_clock))?",
             f'        let id{i} = p{i}.add_task("original",false,.Some(99.0),12.0)?',
             f'        let cursor{i} = p{i}.track(["a","b"],.Some(10.0),3.0,.Some(id{i}),"unused",60.0)?',
         ]
@@ -6469,8 +6534,8 @@ wrapped = wrap_file(BytesIO(b"abc"), 3, refresh_per_second=0, disable=True, **st
 options = 'refresh_per_second: 0.0,disable: true,resolved_style: .Some(rich.style.Style.parse("red")?),resolved_complete_style: .Some(rich.style.Style.parse("blue")?),resolved_finished_style: .Some(rich.style.Style.parse("green")?),resolved_pulse_style: .Some(rich.style.Style.parse("yellow")?)'
 lines.extend(
     [
-        f'    let cursor = rich.progress.track(["a"],"work",{options})',
-        f"    let wrapped = rich.progress.wrap_file([97,98,99],3,{options})",
+        f'    let cursor = rich.progress.track(["a"],"work",{options})?',
+        f"    let wrapped = rich.progress.wrap_file([97,98,99],3,{options})?",
     ]
 )
 eq("cursor.progress.tasks.len()", 0)
@@ -6583,7 +6648,7 @@ existing = progress.add_task("read", total=3, completed=3)
 lines.extend(
     [
         "    provide { std.sys.Stdio.Capture } {",
-        "        let p = rich.progress.Progress.new([],disable: true,get_time: .Some(bar_clock))",
+        "        let p = rich.progress.Progress.new([],disable: true,get_time: .Some(bar_clock))?",
         '        let id = p.add_task("read",true,.Some(3.0),3.0)?',
     ]
 )

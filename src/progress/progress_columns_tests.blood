@@ -49,7 +49,7 @@ test "inherited column options, refresh periods and task eviction" {
     assert !TimeRemainingColumn.new().get_table_column().no_wrap
     let label = RenderableColumn.new("heading")
     assert label.__call__(task) == "heading"
-    let p = Progress.new([.Text(column)],get_time: .Some(sample_time),auto_refresh: false)
+    let p = Progress.new([.Text(column)],get_time: .Some(sample_time),auto_refresh: false)?
     provide { std.sys.Stdio.Capture } {
         p.start()?
         let id = p.add_task("ready")?
@@ -91,7 +91,7 @@ test "replacing a custom progress renderer invalidates the previous task cells" 
     let second = ProgressColumn.new()
     second.renderer = .Some(second_label)
     second.max_refresh = .Some(12.0)
-    let p = Progress.new([.Custom(first)],get_time: .Some(sample_time),auto_refresh: false)
+    let p = Progress.new([.Custom(first)],get_time: .Some(sample_time),auto_refresh: false)?
     provide { std.sys.Stdio.Capture } {
         let _ = p.add_task("first")?
         p.start()?

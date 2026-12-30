@@ -32,10 +32,11 @@ pub struct LiveOptions<T> {
     pub get_renderable: Option<fn() -> T> = .None
 }
 priv fn default_options<T>() -> LiveOptions<T> { LiveOptions<T> {} }
-pub fn Live.new<T: std.Clone>(renderable: T, options: LiveOptions<T> = default_options()) -> Live<T> {
-    assert options.refresh_per_second > 0.0
+pub fn Live.new<T: std.Clone>(renderable: T, options: LiveOptions<T> = default_options()) -> Live<T> fails { rich.errors.AssertionError } {
+    if !(options.refresh_per_second > 0.0) { fail rich.errors.AssertionError { message: "refresh_per_second must be > 0" } }
+    let initial = if options.get_renderable is .Some(callback) { callback() } else { renderable.clone() }
     Live<T> {
-        renderable: renderable.clone(),
+        renderable: move initial,
         console: options.console.clone(),
         screen: options.screen,
         auto_refresh: options.auto_refresh,
@@ -79,17 +80,25 @@ pub fn Live.write<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<
 }
 
 pub fn Live.refresh<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    if !live.is_started { return }
+    if !live.is_started {
+        if live.provider is .Some(callback) { live.renderable = callback() }
+        return
+    }
     paint(mut live)?
 }
 priv fn paint<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, prefix: str = "") needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    if live.nested && !live.console.has_live_frame() { return }
+    if live.nested {
+        if live.provider is .Some(callback) { live.renderable = callback() }
+        live.console._refresh_live_parents()?
+    }
     if live.console.has_painted_frame() {
         live.last_render_height = live.console.live_height()
         live.has_rendered = true
     }
     live.last_refresh = live.console.get_time()
-    let render = rich.live_render.LiveRender<T> { renderable: live.get_renderable(), last_render_height: live.last_render_height, has_rendered: live.has_rendered, vertical_overflow: live.vertical_overflow.clone() }
+    if live.provider is .Some(callback) { live.renderable = callback() }
+    if live.nested && !live.console.has_live_frame() { return }
+    let render = rich.live_render.LiveRender<T> { renderable: live.renderable.clone(), last_render_height: live.last_render_height, has_rendered: live.has_rendered, vertical_overflow: live.vertical_overflow.clone() }
     render.prepare_frame(mut live.console)
     defer { live.console._end_frame() }
     if live.console.is_terminal() && !live.console.is_dumb_terminal() && live.console.is_interactive() {
@@ -106,15 +115,13 @@ priv fn paint<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, 
 pub fn Live.start<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, refresh: bool = false) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if live.is_started { return }
     live.nested = !live.console.push_live()
+    if live.provider is .Some(callback) {
+        if live.renderable._live_provider(callback) is .Some(provider) { live.console._register_live_provider(provider) }
+    }
     if live.nested {
         live.last_render_height = live.console.live_height()
         live.is_started = true
-        errdefer {
-            live.is_started = false
-            live.nested = false
-            if (try live.console.clear_live()).is_err() { live.last_render_height = 0 }
-        }
-        stage_pending(mut live)?
+        stage_pending(mut live)
         return
     }
     live.last_refresh = live.console.get_time()
@@ -129,28 +136,38 @@ pub fn Live.start<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<
     let _ = live.console.show_cursor(false)?
     live.is_started = true
     if refresh { live.refresh()? }
-    else { stage_pending(mut live)? }
+    else { stage_pending(mut live) }
 }
-priv fn stage_pending<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+priv fn stage_pending<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) {
     if !live.is_started || !live.console.is_terminal() || !live.console.is_interactive() { return }
-    let pending = rich.live_render.LiveRender<T> { renderable: live.get_renderable(), vertical_overflow: "visible" }
+    if live.renderable._live_markup() is .Some(markup) {
+        live.console.stage_frame(rich.console.LiveFrame { markup: .Some(markup.clone()), lines: [], overflow: live.vertical_overflow.clone(), layouts: rich.console.LayoutFrames.new() })
+        return
+    }
+    let pending = rich.live_render.LiveRender<T> { renderable: live.renderable.clone(), vertical_overflow: "visible" }
     pending.prepare_frame(mut live.console)
     defer { live.console._end_frame() }
     let layouts = rich.console.LayoutFrames.new(true)
-    let lines = rich.live_render._source_lines(pending,live.console,mut layouts)?
-    live.console.stage_frame(rich.console.LiveFrame { lines: move lines, overflow: live.vertical_overflow.clone(), layouts: move layouts })
+    // An unpainted parent may be replaced before the first nested refresh.
+    let failure: Option<rich.console.LiveFailure> = .None
+    let lines = rich.live_render._source_lines(pending,live.console,mut layouts) catch {
+        rich.errors.MarkupError { message } => { failure = .Some(.Markup(message)); [] }
+        rich.errors.NotRenderableError { message } => { failure = .Some(.Render(message)); [] }
+        rich.errors.MissingStyle { message } => { failure = .Some(.Style(message)); [] }
+    }
+    live.console.stage_frame(rich.console.LiveFrame { failure: move failure, lines: move lines, overflow: live.vertical_overflow.clone(), layouts: move layouts })
 }
 pub fn Live.update<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, renderable: T, refresh: bool = false) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if renderable.render_kind() is .String {
         let _ = renderable.__rich_console__(live.console,live.console.options())?
     }
     live.supplied = true
-    live.renderable = renderable.clone()
+    if live.provider.is_none() { live.renderable = renderable.clone() }
     if refresh { live.refresh()? }
     else {
         let previous = live.last_refresh
         live.tick()?
-        if live.last_refresh == previous { stage_pending(mut live)? }
+        if live.last_refresh == previous { stage_pending(mut live) }
     }
 }
 // Preserve the original failure while attempting both independent cleanup operations.
@@ -208,7 +225,6 @@ pub fn Live.stop<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T
 }
 
 namespace rich.status
-pub struct AssertionError { pub message: str }
 pub struct Status {
     pub status: str
     priv empty_label: bool = false
@@ -228,16 +244,12 @@ pub struct StatusOptions {
     pub speed: f64 = 1.0
     pub refresh_per_second: f64 = 12.5
 }
-pub fn Status.new<T: rich.table.CellContent>(status: T, options: StatusOptions = StatusOptions {}) -> Status fails { NotFound, rich.errors.MarkupError, AssertionError } {
+pub fn Status.new<T: rich.table.CellContent>(status: T, options: StatusOptions = StatusOptions {}) -> Status fails { NotFound, rich.errors.MarkupError, rich.errors.AssertionError } {
     let label = status.as_cell()
     let markup = if label is .Raw(raw) { raw.clone() } else { "" }
     let animation = rich.spinner.Spinner.new(options.spinner,markup,style: options.spinner_style.clone(),speed: options.speed,resolved_style: options.resolved_spinner_style.clone())?
     if !(label is .Raw(_)) { animation.update_renderable(label)? }
-    if !(options.refresh_per_second > 0.0) { fail AssertionError { message: "refresh_per_second must be > 0" } }
-    let live = rich.live.Live.new(animation)
-    live.transient = true
-    live.refresh_per_second = options.refresh_per_second
-    live.console = options.console.clone()
+    let live = rich.live.Live.new(animation,console: options.console.clone(),transient: true,refresh_per_second: options.refresh_per_second)?
     Status { raw_label: label is .Raw(_), resolved_spinner_style: options.resolved_spinner_style.clone(), status: if label is .Text(text) { text.plain.clone() } else { markup.clone() }, spinner_style: options.spinner_style.clone(), speed: options.speed, renderable: animation, live }
 }
 pub fn Status.start(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
@@ -299,7 +311,7 @@ pub struct ConsoleStatusOptions {
     pub speed: f64 = 1.0
     pub refresh_per_second: f64 = 12.5
 }
-pub fn Console.status<T: rich.table.CellContent>(c: Console, status: T, options: ConsoleStatusOptions = ConsoleStatusOptions {}) -> rich.status.Status fails { NotFound, rich.errors.MarkupError, rich.status.AssertionError } {
+pub fn Console.status<T: rich.table.CellContent>(c: Console, status: T, options: ConsoleStatusOptions = ConsoleStatusOptions {}) -> rich.status.Status fails { NotFound, rich.errors.MarkupError, rich.errors.AssertionError } {
     rich.status.Status.new(status,console: c.clone(),spinner: options.spinner.clone(),
         spinner_style: options.spinner_style.clone(),resolved_spinner_style: options.resolved_spinner_style.clone(),speed: options.speed,refresh_per_second: options.refresh_per_second)?
 }
@@ -370,7 +382,7 @@ test "terminal compatibility, interactivity and final live frames" {
         env.insert("NO_COLOR","")
         let file = rich.console.Console.new(_environ: env.clone())
         assert !file.is_terminal() && !file.no_color
-        let first = Live.new("x",console: file,auto_refresh: false)
+        let first = Live.new("x",console: file,auto_refresh: false)?
         first.console.begin_capture()
         first.start(true)?
         first.stop()?
@@ -381,20 +393,20 @@ test "terminal compatibility, interactivity and final live frames" {
         env.insert("TERM","xterm-kitty")
         let tty = rich.console.Console.new(_environ: env.clone(),no_color: .Some(false))
         assert tty.is_terminal() && !tty.is_interactive() && !tty.no_color && tty.color_system == "256"
-        let second = Live.new("x",console: tty,auto_refresh: false)
+        let second = Live.new("x",console: tty,auto_refresh: false)?
         second.console.begin_capture()
         second.start(true)?
         second.stop()?
         assert second.console.end_capture() == "\x1b[?25lx\n\x1b[?25h"
         env.insert("TERM","dumb")
         let dumb = rich.console.Console.new(_environ: env.clone())
-        let third = Live.new("x",console: dumb,auto_refresh: false)
+        let third = Live.new("x",console: dumb,auto_refresh: false)?
         third.console.begin_capture()
         third.start(true)?
         third.stop()?
         assert third.console.end_capture() == "x\n"
         let interactive = rich.console.Console.new(_environ: env.clone(),force_interactive: .Some(true))
-        let redirected = Live.new("x",console: interactive,auto_refresh: false)
+        let redirected = Live.new("x",console: interactive,auto_refresh: false)?
         redirected.start()?
         redirected.console.begin_capture()
         redirected.write("event")?
@@ -408,8 +420,8 @@ test "terminal compatibility, interactivity and final live frames" {
     }
 }
 
-pub fn Live.empty(options: LiveOptions<str> = default_options()) -> Live<str> {
-    let live = Live.new("",options)
+pub fn Live.empty(options: LiveOptions<str> = default_options()) -> Live<str> fails { rich.errors.AssertionError } {
+    let live = Live.new("",options)?
     live.supplied = false
     live
 }
@@ -419,7 +431,7 @@ test "live redraws retain controls in terminal output and styled recordings" {
     provide { std.sys.Stdio.Capture } {
         let parts: Vec<rich.segment.Segment> = [rich.segment.Segment { text: "A" },rich.control.Control.bell().segment(),rich.segment.Segment { text: "B" }]
         let c = rich.console.Console.new(width: 9,height: 3,force_terminal: .Some(true),record: true)
-        let live = Live.new(rich.segment.Segments.new(parts),console: c,auto_refresh: false)
+        let live = Live.new(rich.segment.Segments.new(parts),console: c,auto_refresh: false)?
         live.start()?
         live.refresh()?
         assert live.console.export_text(false,false)? == "AB"
@@ -434,9 +446,9 @@ test "live redraws retain controls in terminal output and styled recordings" {
 test "redirected nested writes redraw both live frames" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(force_terminal: .Some(true),highlight: false)
-        let outer = Live.new("outer",console: c,auto_refresh: false)
+        let outer = Live.new("outer",console: c,auto_refresh: false)?
         outer.start()?
-        let inner = Live.new("inner",console: outer.console.clone(),auto_refresh: false)
+        let inner = Live.new("inner",console: outer.console.clone(),auto_refresh: false)?
         inner.start()?
         inner.console.begin_capture()
         inner.write("event\n")?
@@ -451,9 +463,9 @@ test "nested live joins unterminated rows before clipping to terminal width" {
         for width in [3u64,9u64] {
             let c = rich.console.Console.new(width: width,force_terminal: .Some(true),highlight: false)
             let parts: Vec<rich.segment.Segment> = [rich.segment.Segment { text: "A" },rich.control.Control.bell().segment(),rich.segment.Segment { text: "B" }]
-            let outer = Live.new(rich.segment.Segments.new(parts),console: c,auto_refresh: false)
+            let outer = Live.new(rich.segment.Segments.new(parts),console: c,auto_refresh: false)?
             outer.start()?
-            let inner = Live.new("in",console: outer.console.clone(),auto_refresh: false)
+            let inner = Live.new("in",console: outer.console.clone(),auto_refresh: false)?
             inner.start()?
             inner.console.begin_capture()
             inner.refresh()?

@@ -68,7 +68,7 @@ priv fn select_frame(mut live: Live<rich.text.Text>, frames: Frames, start: f64)
 priv fn worker(settings: Settings, mut frames: Frames, commands: std.sync.Channel<Command>, painted: std.sync.Sink<()>) -> rich.console.ConsoleSnapshot needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let live = Live.new(frames.items[frame_index(frames,0.0)],console: settings.console.restore(),screen: settings.screen,
         transient: settings.transient,redirect_stdout: settings.redirect_stdout,redirect_stderr: settings.redirect_stderr,
-        vertical_overflow: settings.vertical_overflow.clone(),auto_refresh: settings.automatic,refresh_per_second: settings.rate)
+        vertical_overflow: settings.vertical_overflow.clone(),auto_refresh: settings.automatic,refresh_per_second: settings.rate) catch { rich.errors.AssertionError { message } => fail rich.errors.NotRenderableError { message: message.clone() } }
     live.start(settings.supplied)?
     errdefer { let _: Option<()> = try live.stop() }
     let start = live.console.get_time()

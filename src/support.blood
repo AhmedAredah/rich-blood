@@ -159,6 +159,7 @@ pub fn Timer.__exit__(timer: Timer) needs { std.sys.Stdio } fails { std.sys.IoEr
 }
 
 namespace rich.errors
+pub struct AssertionError { pub message: str }
 pub struct UnknownEncoding { pub encoding: str }
 
 namespace rich

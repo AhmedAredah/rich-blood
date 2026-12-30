@@ -68,6 +68,7 @@ pub struct Console {
     pub encoding: str = "utf-8"
     priv buffer: str = ""
     priv buffer_index: u64 = 0
+    priv live_providers: Map<u64,LiveProvider> = Map.new()
     priv live_stack: Vec<Option<LiveFrame>> = []
     priv displayed_height: u64 = 0
     priv painted_frame: Option<Vec<rich.segment.Segment>> = .None

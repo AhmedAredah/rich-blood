@@ -1,7 +1,7 @@
 namespace rich.progress
 
 test "reset replaces supplied fields without finishing or sampling" {
-    let p = Progress.new([],get_time: .Some(sample_time))
+    let p = Progress.new([],get_time: .Some(sample_time))?
     let fields: Map<str,str> = Map.new()
     fields.insert("old","old")
     let id = provide { std.sys.Stdio.Capture } { p.add_task("x",true,.Some(1.0),1.0,true,fields)? }
@@ -20,7 +20,7 @@ test "reset replaces supplied fields without finishing or sampling" {
 priv fn sample_time() -> f64 { 27.0 }
 
 test "custom columns, task fields and a supplied clock" {
-    let progress = Progress.new([.Format("{task.description} {task.fields[unit]}"),.Count(MofNCompleteColumn {})],get_time: .Some(sample_time))
+    let progress = Progress.new([.Format("{task.description} {task.fields[unit]}"),.Count(MofNCompleteColumn {})],get_time: .Some(sample_time))?
     let fields: Map<str,str> = Map.new()
     fields.insert("unit","files")
     let id = provide { std.sys.Stdio.Capture } { progress.add_task("Copy",true,.Some(10.0),2.0,true,fields)? }
@@ -59,7 +59,7 @@ test "sample retention prunes expired entries and reserves capacity only on inse
 test "progress restores the console on failure of the final frame" {
     provide { std.sys.Host } {
         let columns: Vec<ColumnSpec> = [.Text(TextColumn.new("{task.description}"))]
-        let p = Progress.new(columns,console: rich.console.Console.new(force_terminal: .Some(true)))
+        let p = Progress.new(columns,console: rich.console.Console.new(force_terminal: .Some(true)))?
         p.console.begin_capture()
         let _ = provide { std.sys.Stdio.Capture } { p.add_task("valid")? }
         p.start()?
@@ -80,7 +80,7 @@ test "progress restores the console on failure of the final frame" {
 test "progress rebuilds due frames and reset refreshes manual displays" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(get_time: .Some(sample_time),force_terminal: .Some(true),force_interactive: .Some(true))
-        let p = Progress.new([.Count(MofNCompleteColumn {})],console: c)
+        let p = Progress.new([.Count(MofNCompleteColumn {})],console: c)?
         p.console.begin_capture()
         let id = p.add_task("work",true,.Some(3.0))?
         p.start()?

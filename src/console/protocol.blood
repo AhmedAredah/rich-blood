@@ -3,11 +3,16 @@ namespace rich.console
 @derive(Copy)
 pub enum RenderKind { Protocol, String, Fallback }
 
+@derive(Copy)
+pub enum LiveProvider { Raw(fn() -> str), Text(fn() -> rich.text.Text) }
+
 pub enum PrintFrame { Text(rich.text.Text), Segments(Vec<rich.segment.Segment>) }
 
 /// The native equivalent of Rich's renderable protocol.
 @deriver(rich.console.derive_renderable, uses: [rich.console.cast_text, rich.console.cast_measure, rich.console.cast_segments, rich.console.repeated, rich.console.fallback, rich.protocol.rich_cast, rich.console.cast_item, rich.console.cast_validate, rich.console.cast_frame, rich.console.cast_member, rich.console.cast_nested])
 pub trait ConsoleRenderable {
+    fn _live_markup(value: Self) -> Option<str> from {} { .None }
+    fn _live_provider(value: Self, callback: fn() -> Self) -> Option<LiveProvider> from {} { .None }
     fn fallback_repr(value: Self) -> str from {} { "<object>" }
     fn conversion_type(value: Self) -> str from {} { "" }
     fn render_kind(value: Self) -> RenderKind { .Protocol }
@@ -127,6 +132,8 @@ priv fn wrap_text(text: rich.text.Text, console: Console, options: ConsoleOption
 }
 
 impl ConsoleRenderable for str {
+    fn _live_markup(value: Self) -> Option<str> { .Some(value.clone()) }
+    fn _live_provider(value: Self, callback: fn() -> Self) -> Option<LiveProvider> { .Some(.Raw(callback)) }
     fn print_item(value: Self, console: Console, options: ConsoleOptions) -> (rich.text.Text,bool) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         (console.render_str(value,markup: options.markup,highlight: options.highlight)?,true)
     }
@@ -144,6 +151,7 @@ impl ConsoleRenderable for str {
 }
 
 impl ConsoleRenderable for rich.text.Text {
+    fn _live_provider(value: Self, callback: fn() -> Self) -> Option<LiveProvider> { .Some(.Text(callback)) }
     fn has_invalid_text(value: Self) -> bool { value._length_adjustment < 0 && value.__len__() < 0 }
     fn validate_print(value: Self, console: Console, options: ConsoleOptions) -> bool fails { rich.errors.MarkupError } {
         !value.has_invalid_text()

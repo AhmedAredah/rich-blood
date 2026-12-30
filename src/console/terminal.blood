@@ -328,7 +328,7 @@ test "live refresh publishes the displayed layout dimensions" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 8,height: 3,force_terminal: .Some(true))
         let root = rich.layout.Layout.new("hello",name: "body")
-        let live = rich.live.Live.new(root,console: c,auto_refresh: false)
+        let live = rich.live.Live.new(root,console: c,auto_refresh: false)?
         live.start()?
         assert root.displayed_map(live.console).entries.is_empty()
         live.refresh()?

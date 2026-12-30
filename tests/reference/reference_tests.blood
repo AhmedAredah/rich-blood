@@ -9661,7 +9661,7 @@ test "reference progress lifecycle terminal False transient False" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 14,force_terminal: .Some(false),highlight: false,color_system: "")
         let columns: Vec<rich.progress.ColumnSpec> = [.Text(rich.progress.TextColumn.new("{task.description}"))]
-        let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: false)
+        let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: false)?
         let task = p.add_task("ready",true,.Some(2.0))?
         p.start()?
         p.update(task,description: .Some("done"),refresh: true)?
@@ -9674,7 +9674,7 @@ test "reference progress lifecycle terminal False transient True" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 14,force_terminal: .Some(false),highlight: false,color_system: "")
         let columns: Vec<rich.progress.ColumnSpec> = [.Text(rich.progress.TextColumn.new("{task.description}"))]
-        let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: true)
+        let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: true)?
         let task = p.add_task("ready",true,.Some(2.0))?
         p.start()?
         p.update(task,description: .Some("done"),refresh: true)?
@@ -9687,7 +9687,7 @@ test "reference progress lifecycle terminal True transient False" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 14,force_terminal: .Some(true),highlight: false,color_system: "")
         let columns: Vec<rich.progress.ColumnSpec> = [.Text(rich.progress.TextColumn.new("{task.description}"))]
-        let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: false)
+        let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: false)?
         let task = p.add_task("ready",true,.Some(2.0))?
         p.start()?
         p.update(task,description: .Some("done"),refresh: true)?
@@ -9700,7 +9700,7 @@ test "reference progress lifecycle terminal True transient True" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 14,force_terminal: .Some(true),highlight: false,color_system: "")
         let columns: Vec<rich.progress.ColumnSpec> = [.Text(rich.progress.TextColumn.new("{task.description}"))]
-        let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: true)
+        let p = rich.progress.Progress.new(columns,console: c.clone(),auto_refresh: false,transient: true)?
         let task = p.add_task("ready",true,.Some(2.0))?
         p.start()?
         p.update(task,description: .Some("done"),refresh: true)?
@@ -9856,7 +9856,7 @@ test "reference FloatPrompt transcript 15" {
 test "reference live terminal output for inactive" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)
-        let live = rich.live.Live.new("outer",console: c,auto_refresh: false,screen: false,vertical_overflow: "ellipsis",transient: false)
+        let live = rich.live.Live.new("outer",console: c,auto_refresh: false,screen: false,vertical_overflow: "ellipsis",transient: false)?
         live.console.begin_capture()
         live.refresh()?
         live.update("new",true)?
@@ -9870,10 +9870,10 @@ test "reference live terminal output for inactive" {
 test "reference live terminal output for nested crop" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)
-        let live = rich.live.Live.new("outer",console: c,auto_refresh: false,screen: false,vertical_overflow: "crop",transient: false)
+        let live = rich.live.Live.new("outer",console: c,auto_refresh: false,screen: false,vertical_overflow: "crop",transient: false)?
         live.console.begin_capture()
         live.start(true)?
-        let inner = rich.live.Live.new("inner",console: live.console.clone(),auto_refresh: false,transient: false)
+        let inner = rich.live.Live.new("inner",console: live.console.clone(),auto_refresh: false,transient: false)?
         inner.start(true)?
         inner.update("a\nb",true)?
         inner.stop()?
@@ -9886,10 +9886,10 @@ test "reference live terminal output for nested crop" {
 test "reference live terminal output for nested ellipsis" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)
-        let live = rich.live.Live.new("outer",console: c,auto_refresh: false,screen: false,vertical_overflow: "ellipsis",transient: false)
+        let live = rich.live.Live.new("outer",console: c,auto_refresh: false,screen: false,vertical_overflow: "ellipsis",transient: false)?
         live.console.begin_capture()
         live.start(true)?
-        let inner = rich.live.Live.new("inner",console: live.console.clone(),auto_refresh: false,transient: false)
+        let inner = rich.live.Live.new("inner",console: live.console.clone(),auto_refresh: false,transient: false)?
         inner.start(true)?
         inner.update("a\nb",true)?
         inner.stop()?
@@ -9902,10 +9902,10 @@ test "reference live terminal output for nested ellipsis" {
 test "reference live terminal output for nested deferred" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)
-        let live = rich.live.Live.new("outer",console: c,auto_refresh: false,screen: false,vertical_overflow: "ellipsis",transient: false)
+        let live = rich.live.Live.new("outer",console: c,auto_refresh: false,screen: false,vertical_overflow: "ellipsis",transient: false)?
         live.console.begin_capture()
         live.start(false)?
-        let inner = rich.live.Live.new("inner",console: live.console.clone(),auto_refresh: false,transient: false)
+        let inner = rich.live.Live.new("inner",console: live.console.clone(),auto_refresh: false,transient: false)?
         inner.start(true)?
         inner.stop()?
         live.console = inner.console.clone()
@@ -9917,7 +9917,7 @@ test "reference live terminal output for nested deferred" {
 test "reference live terminal output for screen overflow" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)
-        let live = rich.live.Live.new("a\nb\nc",console: c,auto_refresh: false,screen: true,vertical_overflow: "ellipsis",transient: false)
+        let live = rich.live.Live.new("a\nb\nc",console: c,auto_refresh: false,screen: true,vertical_overflow: "ellipsis",transient: false)?
         live.console.begin_capture()
         live.start(true)?
         live.stop()?
@@ -9928,7 +9928,7 @@ test "reference live terminal output for screen overflow" {
 test "reference live terminal output for screen" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)
-        let live = rich.live.Live.new("a",console: c,auto_refresh: false,screen: true,vertical_overflow: "ellipsis",transient: false)
+        let live = rich.live.Live.new("a",console: c,auto_refresh: false,screen: true,vertical_overflow: "ellipsis",transient: false)?
         live.console.begin_capture()
         live.start(true)?
         live.refresh()?
@@ -9940,7 +9940,7 @@ test "reference live terminal output for screen" {
 test "reference live terminal output for empty" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)
-        let live = rich.live.Live.new(rich.console.Group<str> { renderables: [] },console: c,auto_refresh: false,screen: false,vertical_overflow: "ellipsis",transient: true)
+        let live = rich.live.Live.new(rich.console.Group<str> { renderables: [] },console: c,auto_refresh: false,screen: false,vertical_overflow: "ellipsis",transient: true)?
         live.console.begin_capture()
         live.start(true)?
         live.stop()?
@@ -9951,10 +9951,10 @@ test "reference live terminal output for empty" {
 test "reference live terminal output for nested" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)
-        let live = rich.live.Live.new("outer",console: c,auto_refresh: false,screen: false,vertical_overflow: "ellipsis",transient: false)
+        let live = rich.live.Live.new("outer",console: c,auto_refresh: false,screen: false,vertical_overflow: "ellipsis",transient: false)?
         live.console.begin_capture()
         live.start(true)?
-        let inner = rich.live.Live.new("inner",console: live.console.clone(),auto_refresh: false,transient: false)
+        let inner = rich.live.Live.new("inner",console: live.console.clone(),auto_refresh: false,transient: false)?
         inner.start(true)?
         inner.update("other",true)?
         inner.stop()?
@@ -9967,10 +9967,10 @@ test "reference live terminal output for nested" {
 test "reference live terminal output for transient" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)
-        let live = rich.live.Live.new("outer",console: c,auto_refresh: false,screen: false,vertical_overflow: "ellipsis",transient: false)
+        let live = rich.live.Live.new("outer",console: c,auto_refresh: false,screen: false,vertical_overflow: "ellipsis",transient: false)?
         live.console.begin_capture()
         live.start(true)?
-        let inner = rich.live.Live.new("inner",console: live.console.clone(),auto_refresh: false,transient: true)
+        let inner = rich.live.Live.new("inner",console: live.console.clone(),auto_refresh: false,transient: true)?
         inner.start(true)?
         inner.update("other",true)?
         inner.stop()?
@@ -9983,7 +9983,7 @@ test "reference live terminal output for transient" {
 test "reference live terminal output for wrapped" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)
-        let live = rich.live.Live.new("outer",console: c,auto_refresh: false,screen: false,vertical_overflow: "ellipsis",transient: false)
+        let live = rich.live.Live.new("outer",console: c,auto_refresh: false,screen: false,vertical_overflow: "ellipsis",transient: false)?
         live.console.begin_capture()
         live.start(true)?
         live.update("alpha beta",true)?
@@ -9995,7 +9995,7 @@ test "reference live terminal output for wrapped" {
 test "reference live terminal output for ellipsis" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)
-        let live = rich.live.Live.new("outer",console: c,auto_refresh: false,screen: false,vertical_overflow: "ellipsis",transient: false)
+        let live = rich.live.Live.new("outer",console: c,auto_refresh: false,screen: false,vertical_overflow: "ellipsis",transient: false)?
         live.console.begin_capture()
         live.start(true)?
         live.update("a\nb\nc",true)?
@@ -10007,7 +10007,7 @@ test "reference live terminal output for ellipsis" {
 test "reference growing live display normal" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 60,height: 80,force_terminal: .Some(true),color_system: "",highlight: false)
-        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "ellipsis",transient: false)
+        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "ellipsis",transient: false)?
         live.console.begin_capture()
         let _ = live.__enter__()?
         let display = ""
@@ -10023,7 +10023,7 @@ test "reference growing live display normal" {
 test "reference growing live display transient" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 60,height: 80,force_terminal: .Some(true),color_system: "",highlight: false)
-        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "ellipsis",transient: true)
+        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "ellipsis",transient: true)?
         live.console.begin_capture()
         let _ = live.__enter__()?
         let display = ""
@@ -10039,7 +10039,7 @@ test "reference growing live display transient" {
 test "reference growing live display ellipsis" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 60,height: 5,force_terminal: .Some(true),color_system: "",highlight: false)
-        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "ellipsis",transient: false)
+        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "ellipsis",transient: false)?
         live.console.begin_capture()
         let _ = live.__enter__()?
         let display = ""
@@ -10055,7 +10055,7 @@ test "reference growing live display ellipsis" {
 test "reference growing live display crop" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 60,height: 5,force_terminal: .Some(true),color_system: "",highlight: false)
-        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "crop",transient: false)
+        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "crop",transient: false)?
         live.console.begin_capture()
         let _ = live.__enter__()?
         let display = ""
@@ -10071,7 +10071,7 @@ test "reference growing live display crop" {
 test "reference growing live display visible" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 60,height: 5,force_terminal: .Some(true),color_system: "",highlight: false)
-        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "visible",transient: false)
+        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "visible",transient: false)?
         live.console.begin_capture()
         let _ = live.__enter__()?
         let display = ""
@@ -10087,7 +10087,7 @@ test "reference growing live display visible" {
 test "reference growing live display file" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 60,height: 80,force_terminal: .Some(false),color_system: "",highlight: false)
-        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "ellipsis",transient: false)
+        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "ellipsis",transient: false)?
         live.console.begin_capture()
         let _ = live.__enter__()?
         let display = ""
@@ -10103,7 +10103,7 @@ test "reference growing live display file" {
 test "reference growing live display redirect" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 60,height: 80,force_terminal: .Some(true),color_system: "",highlight: false)
-        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "ellipsis",transient: false)
+        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "ellipsis",transient: false)?
         live.console.begin_capture()
         let _ = live.__enter__()?
         let display = ""
@@ -10615,7 +10615,7 @@ test "reference status validates styles and resolves the animation before markup
         assert problem == "name"
         assert status.status == "[/]"
         assert status.renderable.text.plain == "old"
-        let rate = try { let _ = c.status("invalid",refresh_per_second: 0.0)?; "" } catch { NotFound { .. } => "name", rich.errors.MarkupError { .. } => "markup", rich.status.AssertionError { message } => message.clone() }
+        let rate = try { let _ = c.status("invalid",refresh_per_second: 0.0)?; "" } catch { NotFound { .. } => "name", rich.errors.MarkupError { .. } => "markup", rich.errors.AssertionError { message } => message.clone() }
         assert rate == "refresh_per_second must be > 0"
     }
 }
@@ -10868,7 +10868,7 @@ test "reference link identity across overlapping spans" {
 
 test "reference binary reader boundaries and iteration" {
     provide { std.sys.Host } {
-        let p = rich.progress.Progress.new([],disable: true)
+        let p = rich.progress.Progress.new([],disable: true)?
         let data: Vec<u8> = [65, 10, 66, 10, 67, 10]
         let r0 = p.wrap_file(data,.Some(6))?
         assert r0.readlines(-1)?.len() == 3
@@ -10922,7 +10922,7 @@ test "reference binary reader boundaries and iteration" {
 
 test "reference module file helpers count bytes and manage their display" {
     provide { std.sys.Stdio.Capture } {
-        let stream = rich.progress.wrap_file([65, 10, 66, 10, 67, 10],6,refresh_per_second: 0.0)
+        let stream = rich.progress.wrap_file([65, 10, 66, 10, 67, 10],6,refresh_per_second: 0.0)?
         let _ = stream.__enter__()?
         assert stream.progress.refresh_per_second == 10.0
         assert stream.progress.columns.len() == 4
@@ -10934,9 +10934,37 @@ test "reference module file helpers count bytes and manage their display" {
     }
 }
 
+test "reference live and progress validate refresh rates at construction" {
+    let error0 = try { let _ = rich.live.Live.new("x",refresh_per_second: 0.0,auto_refresh: false)?; "" } catch { rich.errors.AssertionError { message } => message.clone() }
+    assert error0 == "refresh_per_second must be > 0"
+    let error1 = try { let _ = rich.progress.Progress.new([],disable: true,refresh_per_second: -1.0)?; "" } catch { rich.errors.AssertionError { message } => message.clone() }
+    assert error1 == "refresh_per_second must be > 0"
+    let error2 = try { let _ = rich.progress.wrap_file([120],1,refresh_per_second: -1.0)?; "" } catch { rich.errors.AssertionError { message } => message.clone() }
+    assert error2 == "refresh_per_second must be > 0"
+    let error3 = try { let _ = rich.progress.track(["x"],"Working...",refresh_per_second: -1.0)?; "" } catch { rich.errors.AssertionError { message } => message.clone() }
+    assert error3 == "refresh_per_second must be > 0"
+}
+
+test "reference progress configures its live display before start and stops repeatedly" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 43,force_terminal: .Some(false))
+        let p = rich.progress.Progress.new([],console: c,auto_refresh: false,transient: true,refresh_per_second: 2.5,redirect_stdout: false,redirect_stderr: false)?
+        assert p.live.console.width == 43
+        assert p.live.auto_refresh == false
+        assert p.live.transient == true
+        assert p.live.refresh_per_second == 2.5
+        assert p.live.redirect_stdout == false
+        assert p.live.redirect_stderr == false
+        p.console.begin_capture()
+        p.stop()?
+        p.stop()?
+        assert p.console.end_capture() == "\n\n"
+    }
+}
+
 test "reference tracking waits for iteration and publishes the final count" {
     provide { std.sys.Stdio.Capture } {
-        let p0 = rich.progress.Progress.new([],auto_refresh: false,disable: true,get_time: .Some(bar_clock))
+        let p0 = rich.progress.Progress.new([],auto_refresh: false,disable: true,get_time: .Some(bar_clock))?
         let id0 = p0.add_task("original",false,.Some(99.0),12.0)?
         let cursor0 = p0.track(["a","b"],.Some(10.0),3.0,.Some(id0),"unused",60.0)?
         assert cursor0.progress.tasks[0].completed == 12.0
@@ -10958,7 +10986,7 @@ test "reference tracking waits for iteration and publishes the final count" {
         assert (cursor0.progress.tasks[0].total ?? -1.0) == 10.0
         assert cursor0.progress.tasks[0].started() == false
         assert cursor0.progress.tasks[0].description == "original"
-        let p1 = rich.progress.Progress.new([],auto_refresh: true,disable: true,get_time: .Some(bar_clock))
+        let p1 = rich.progress.Progress.new([],auto_refresh: true,disable: true,get_time: .Some(bar_clock))?
         let id1 = p1.add_task("original",false,.Some(99.0),12.0)?
         let cursor1 = p1.track(["a","b"],.Some(10.0),3.0,.Some(id1),"unused",60.0)?
         assert cursor1.progress.tasks[0].completed == 12.0
@@ -10984,8 +11012,8 @@ test "reference tracking waits for iteration and publishes the final count" {
 }
 
 test "reference track and file helpers forward resolved bar styles" {
-    let cursor = rich.progress.track(["a"],"work",refresh_per_second: 0.0,disable: true,resolved_style: .Some(rich.style.Style.parse("red")?),resolved_complete_style: .Some(rich.style.Style.parse("blue")?),resolved_finished_style: .Some(rich.style.Style.parse("green")?),resolved_pulse_style: .Some(rich.style.Style.parse("yellow")?))
-    let wrapped = rich.progress.wrap_file([97,98,99],3,refresh_per_second: 0.0,disable: true,resolved_style: .Some(rich.style.Style.parse("red")?),resolved_complete_style: .Some(rich.style.Style.parse("blue")?),resolved_finished_style: .Some(rich.style.Style.parse("green")?),resolved_pulse_style: .Some(rich.style.Style.parse("yellow")?))
+    let cursor = rich.progress.track(["a"],"work",refresh_per_second: 0.0,disable: true,resolved_style: .Some(rich.style.Style.parse("red")?),resolved_complete_style: .Some(rich.style.Style.parse("blue")?),resolved_finished_style: .Some(rich.style.Style.parse("green")?),resolved_pulse_style: .Some(rich.style.Style.parse("yellow")?))?
+    let wrapped = rich.progress.wrap_file([97,98,99],3,refresh_per_second: 0.0,disable: true,resolved_style: .Some(rich.style.Style.parse("red")?),resolved_complete_style: .Some(rich.style.Style.parse("blue")?),resolved_finished_style: .Some(rich.style.Style.parse("green")?),resolved_pulse_style: .Some(rich.style.Style.parse("yellow")?))?
     assert cursor.progress.tasks.len() == 0
     assert cursor.progress.refresh_per_second == 10.0
     assert wrapped.progress.refresh_per_second == 10.0
@@ -11066,7 +11094,7 @@ test "reference text and percentage columns retain resolved styles" {
 
 test "reference inherited reader totals update finished state" {
     provide { std.sys.Stdio.Capture } {
-        let p = rich.progress.Progress.new([],disable: true,get_time: .Some(bar_clock))
+        let p = rich.progress.Progress.new([],disable: true,get_time: .Some(bar_clock))?
         let id = p.add_task("read",true,.Some(3.0),3.0)?
         assert p.tasks[0].finished() == false
         let _ = p.wrap_file([97,98,99],.None,.Some(id))?

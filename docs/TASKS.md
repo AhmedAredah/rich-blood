@@ -26,6 +26,7 @@
 - [x] Compare signed progress widths, empty and half-cell segments, pulse slices, resolved styles, theme fallbacks and task-clock animation in bar columns.
 - [x] Compare lazy tracking, manual and automatic counts, resolved column styles, signed time estimates and file task updates. Test early display cleanup and file error order.
 - [x] Compare spinner wrapping, controls, literal finished labels, style updates and invalid replacement order. Check deferred status refresh and repeated table animation.
+- [x] Check Live and Progress refresh-rate errors, provider timing, deferred markup, nested Progress refresh, initial display settings and repeated stops.
 - [ ] Verify all runtime edge cases in the [interface mapping](COMPATIBILITY.md) against the pinned Python implementation.
 - [x] Compare notebook MIME output and verify publication through a local IPython kernel.
 - [x] Cross-compile all ten Kernel32 bindings to Windows objects.

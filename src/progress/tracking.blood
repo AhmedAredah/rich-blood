@@ -80,7 +80,7 @@ pub struct TrackOptions {
     pub disable: bool = false
     pub show_speed: bool = true
 }
-pub fn track<T: std.Clone>(sequence: [T], description: str = "Working...", options: TrackOptions = TrackOptions {}) -> Track<T> {
+pub fn track<T: std.Clone>(sequence: [T], description: str = "Working...", options: TrackOptions = TrackOptions {}) -> Track<T> fails { rich.errors.AssertionError } {
     let bar = BarColumn { style: options.style.clone(), complete_style: options.complete_style.clone(), finished_style: options.finished_style.clone(), pulse_style: options.pulse_style.clone(), resolved_style: options.resolved_style.clone(), resolved_complete_style: options.resolved_complete_style.clone(), resolved_finished_style: options.resolved_finished_style.clone(), resolved_pulse_style: options.resolved_pulse_style.clone() }
     let columns: Vec<ColumnSpec> = []
     if !description.is_empty() { columns.push(.Text(TextColumn.new("[progress.description]{task.description}"))) }
@@ -88,7 +88,7 @@ pub fn track<T: std.Clone>(sequence: [T], description: str = "Working...", optio
     columns.push(.Progress(TaskProgressColumn { show_speed: options.show_speed }))
     columns.push(.Remaining(TimeRemainingColumn { elapsed_when_finished: true }))
     let refresh = if options.refresh_per_second == 0.0 { 10.0 } else { options.refresh_per_second }
-    let p = Progress.new(columns,auto_refresh: options.auto_refresh,console: options.console.clone(),transient: options.transient,get_time: options.get_time,refresh_per_second: refresh,disable: options.disable)
+    let p = Progress.new(columns,auto_refresh: options.auto_refresh,console: options.console.clone(),transient: options.transient,get_time: options.get_time,refresh_per_second: refresh,disable: options.disable)?
     let size = options.total
     if size.is_none() && !sequence.is_empty() { size = .Some(sequence.len().to_f64()) }
     let initial = TrackStart { description: description.clone(), total: size, completed: options.completed, existing: false }
@@ -214,18 +214,18 @@ pub struct WrapOptions {
     pub resolved_pulse_style: Option<rich.style.Style> = .None
     pub disable: bool = false
 }
-priv fn download_progress(options: WrapOptions) -> Progress {
+priv fn download_progress(options: WrapOptions) -> Progress fails { rich.errors.AssertionError } {
     let columns: Vec<ColumnSpec> = []
     if !options.description.is_empty() { columns.push(.Text(TextColumn.new("[progress.description]{task.description}"))) }
     columns.push(.Bar(BarColumn { style: options.style.clone(), complete_style: options.complete_style.clone(), finished_style: options.finished_style.clone(), pulse_style: options.pulse_style.clone(), resolved_style: options.resolved_style.clone(), resolved_complete_style: options.resolved_complete_style.clone(), resolved_finished_style: options.resolved_finished_style.clone(), resolved_pulse_style: options.resolved_pulse_style.clone() }))
     columns.push(.Download(DownloadColumn {}))
     columns.push(.Remaining(TimeRemainingColumn {}))
     let refresh = if options.refresh_per_second == 0.0 { 10.0 } else { options.refresh_per_second }
-    Progress.new(columns,auto_refresh: options.auto_refresh,console: options.console.clone(),transient: options.transient,get_time: options.get_time,refresh_per_second: refresh,disable: options.disable)
+    Progress.new(columns,auto_refresh: options.auto_refresh,console: options.console.clone(),transient: options.transient,get_time: options.get_time,refresh_per_second: refresh,disable: options.disable)?
 }
-pub fn wrap_file(file: Vec<u8>, total: u64, options: WrapOptions = WrapOptions {}) -> Reader {
+pub fn wrap_file(file: Vec<u8>, total: u64, options: WrapOptions = WrapOptions {}) -> Reader fails { rich.errors.AssertionError } {
     let description = options.description.clone()
-    let p = download_progress(options)
+    let p = download_progress(options)?
     let id = create_task(mut p,description,true,.Some(total.to_f64()))
     Reader { owns_display: true, progress: p, task_id: id, length: file.len(), data: file.clone() }
 }
@@ -283,7 +283,7 @@ pub struct OpenOptions {
     pub resolved_pulse_style: Option<rich.style.Style> = .None
     pub disable: bool = false
 }
-pub fn open(file: str, mode: str = "r", options: OpenOptions = OpenOptions {}) -> Reader needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+pub fn open(file: str, mode: str = "r", options: OpenOptions = OpenOptions {}) -> Reader needs { std.sys.Fs, std.sys.Stdio } fails { rich.errors.AssertionError, std.sys.IoError, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let description = options.description.clone()
     let p = download_progress(WrapOptions {
         description: description.clone(), auto_refresh: options.auto_refresh, console: options.console.clone(),
@@ -291,7 +291,7 @@ pub fn open(file: str, mode: str = "r", options: OpenOptions = OpenOptions {}) -
         style: options.style.clone(), complete_style: options.complete_style.clone(),
         finished_style: options.finished_style.clone(), pulse_style: options.pulse_style.clone(),
         resolved_style: options.resolved_style.clone(), resolved_complete_style: options.resolved_complete_style.clone(), resolved_finished_style: options.resolved_finished_style.clone(), resolved_pulse_style: options.resolved_pulse_style.clone(), disable: options.disable
-    })
+    })?
     let reader = p.open(file,mode,buffering: options.buffering,encoding: options.encoding.clone(),errors: options.errors.clone(),newline: options.newline.clone(),total: options.total,description: description.clone())?
     reader.owns_display = true
     reader
@@ -355,7 +355,7 @@ pub fn Reader.read(mut r: Reader, size: i64 = -1) -> Vec<u8> needs { std.sys.Fs,
 
 test "tracked iteration advances only after each item is consumed" {
     let values: Vec<str> = ["one","two"]
-    let cursor = track(values,"items")
+    let cursor = track(values,"items")?
     assert (cursor.next() ?? "") == "one"
     assert cursor.progress.tasks[0].completed == 0.0
     assert (cursor.next() ?? "") == "two"
@@ -491,7 +491,7 @@ pub fn Reader.writelines(r: Reader, lines: Vec<Vec<u8>>) fails { std.sys.IoError
 
 test "removing the progress task does not interrupt iteration" {
     let values: Vec<str> = ["first","second"]
-    let cursor = track(values,"items")
+    let cursor = track(values,"items")?
     assert (cursor.next() ?? "") == "first"
     let id = cursor.task_id
     cursor.progress.remove_task(id)?
@@ -502,7 +502,7 @@ test "removing the progress task does not interrupt iteration" {
 test "adding a tracked reader to an active progress updates its display" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(force_terminal: .Some(true),force_interactive: .Some(true))
-        let p = Progress.new([.Format("{task.description}")],auto_refresh: false,console: c)
+        let p = Progress.new([.Format("{task.description}")],auto_refresh: false,console: c)?
         p.start()?
         let reader = p.wrap_file([65,66],.Some(2))?
         assert p.live.renderable.plain == "Reading..."
@@ -522,7 +522,7 @@ test "adding a tracked reader to an active progress updates its display" {
 
 test "instance readers never start the progress display" {
     provide { std.sys.Stdio.Capture } {
-        let p = Progress.new()
+        let p = Progress.new()?
         let reader = p.wrap_file([65,66],.Some(2))?
         let _ = reader.__enter__()?
         assert !reader.progress.is_started

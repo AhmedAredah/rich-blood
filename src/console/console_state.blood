@@ -59,11 +59,47 @@ pub fn Console.live_height(c: Console) -> u64 { c.displayed_height }
 pub fn Console.has_live_frame(c: Console) -> bool {
     !c.live_stack.is_empty() && c.live_stack[0].is_some()
 }
+pub enum LiveFailure { Markup(str), Render(str), Style(str) }
+
 pub struct LiveFrame {
+    pub failure: Option<LiveFailure> = .None
+    pub markup: Option<str> = .None
     pub lines: Vec<(Vec<rich.segment.Segment>,bool)>
     pub overflow: str
     pub layouts: LayoutFrames
 }
+pub fn Console._register_live_provider(mut c: Console, provider: LiveProvider) {
+    if !c.live_stack.is_empty() { c.live_providers.insert(c.live_stack.len()-1,provider) }
+}
+
+// A nested refresh asks each parent for its current renderable in stack order.
+pub fn Console._refresh_live_parents(mut c: Console) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    if c.live_stack.len() < 2 || c.live_providers.is_empty() { return }
+    for i in 0..(c.live_stack.len()-1) {
+        let saved: Option<LiveProvider> = try c.live_providers.get(i)
+        if saved is .Some(provider) {
+            let overflow = if c.live_stack[i] is .Some(frame) { frame.overflow.clone() } else { "ellipsis" }
+            let layouts = LayoutFrames.new(true)
+            match provider {
+                .Raw(callback) => {
+                    let markup = callback()
+                    if c.live_stack[i].is_some() {
+                        c.live_stack[i] = .Some(LiveFrame { markup: .Some(move markup), lines: [], overflow: move overflow, layouts: move layouts })
+                    }
+                }
+                .Text(callback) => {
+                    let text = callback()
+                    if c.live_stack[i].is_some() {
+                        let render = rich.live_render.LiveRender<rich.text.Text> { renderable: move text, vertical_overflow: "visible" }
+                        let lines = rich.live_render._source_lines(render,c,mut layouts)?
+                        c.live_stack[i] = .Some(LiveFrame { lines: move lines, overflow: move overflow, layouts: move layouts })
+                    }
+                }
+            }
+        }
+    }
+}
+
 pub fn Console.stage_frame(mut c: Console, move frame: LiveFrame) {
     if !c.live_stack.is_empty() { c.live_stack[c.live_stack.len()-1] = .Some(move frame) }
 }
@@ -94,7 +130,19 @@ pub fn Console.combined_frame(c: Console) -> Vec<Vec<rich.segment.Segment>> fail
             let limit = if c.is_alt_screen() || overflow == "crop" { c.height }
                 else if overflow == "ellipsis" && c.height != 0 && c.height != std.u64.MAX { c.height+1 }
                 else { std.u64.MAX }
-            terminated = append_live_rows(mut rows,frame.lines,terminated,limit)
+            if frame.failure is .Some(error) {
+                match error {
+                    .Markup(message) => fail rich.errors.MarkupError { message: message.clone() }
+                    .Render(message) => fail rich.errors.NotRenderableError { message: message.clone() }
+                    .Style(message) => fail rich.errors.MissingStyle { message: message.clone() }
+                }
+            }
+            if frame.markup is .Some(markup) {
+                let layouts = LayoutFrames.new()
+                let render = rich.live_render.LiveRender<str> { renderable: markup.clone(), vertical_overflow: "visible" }
+                let lines = rich.live_render._source_lines(render,c,mut layouts)?
+                terminated = append_live_rows(mut rows,lines,terminated,limit)
+            } else { terminated = append_live_rows(mut rows,frame.lines,terminated,limit) }
         }
     }
     shape_live(c,move rows,overflow)?
@@ -154,6 +202,7 @@ pub fn Console._paint_live(mut c: Console, move rows: Vec<Vec<rich.segment.Segme
 pub fn Console.nested_live(c: Console) -> bool { c.live_stack.len() > 1 }
 pub fn Console.clear_live(mut c: Console) fails { NotFound } {
     let _ = c.live_stack.pop()?
+    let _ = c.live_providers.remove(c.live_stack.len())
     if c.live_stack.is_empty() { c.displayed_height = 0; c.painted_frame = .None }
 }
 
