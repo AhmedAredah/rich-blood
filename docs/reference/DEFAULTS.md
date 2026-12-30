@@ -2,8 +2,8 @@
 
 Each Python default is compared with the Blood parameter or its labeled option. Overloads are counted separately. Matching literals have identical types and values after unwrapping an optional value. Expressions and alternative representations such as an empty style string for None need manual review. A required Blood argument can also indicate an overload or a typed context parameter.
 
-- Different literal — 169
-- Expression — 90
+- Different literal — 160
+- Expression — 99
 - Matching literal — 824
 - No named parameter — 3
 - Required in Blood — 3
@@ -12,15 +12,15 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 |---|---|---|---|---|
 | `rich.print_json` | `data` | `None` | `.Null` | `Expression` |
 | `rich.inspect` | `title` | `None` | `""` | `Different literal` |
-| `rich.align.Align.__init__` | `style` | `None` | `""` | `Different literal` |
-| `rich.align.Align.__init__` | `vertical` | `None` | `""` | `Different literal` |
-| `rich.align.Align.left` | `style` | `None` | `""` | `Different literal` |
-| `rich.align.Align.left` | `vertical` | `None` | `""` | `Different literal` |
-| `rich.align.Align.center` | `style` | `None` | `""` | `Different literal` |
-| `rich.align.Align.center` | `vertical` | `None` | `""` | `Different literal` |
-| `rich.align.Align.right` | `style` | `None` | `""` | `Different literal` |
-| `rich.align.Align.right` | `vertical` | `None` | `""` | `Different literal` |
-| `rich.align.VerticalCenter.__init__` | `style` | `None` | `""` | `Different literal` |
+| `rich.align.Align.__init__` | `style` | `None` | `OMITTED_STYLE` | `Expression` |
+| `rich.align.Align.__init__` | `vertical` | `None` | `OMITTED_VERTICAL` | `Expression` |
+| `rich.align.Align.left` | `style` | `None` | `OMITTED_STYLE` | `Expression` |
+| `rich.align.Align.left` | `vertical` | `None` | `OMITTED_VERTICAL` | `Expression` |
+| `rich.align.Align.center` | `style` | `None` | `OMITTED_STYLE` | `Expression` |
+| `rich.align.Align.center` | `vertical` | `None` | `OMITTED_VERTICAL` | `Expression` |
+| `rich.align.Align.right` | `style` | `None` | `OMITTED_STYLE` | `Expression` |
+| `rich.align.Align.right` | `vertical` | `None` | `OMITTED_VERTICAL` | `Expression` |
+| `rich.align.VerticalCenter.__init__` | `style` | `None` | `OMITTED_STYLE` | `Expression` |
 | `rich.color.Color.get_truecolor` | `theme` | `None` | `rich.terminal_theme.DEFAULT_TERMINAL_THEME()` | `Expression` |
 | `rich.columns.Columns.__init__` | `padding` | `(0, 1)` | `[0,1]` | `Different literal` |
 | `rich.columns.Columns.__init__` | `renderables` | `None` | `[]` | `Different literal` |

@@ -491,10 +491,10 @@ test "ANSI theme lookup uses the nearest parent token" {
 @derive(Copy)
 pub struct PaddingProperty {}
 pub fn PaddingProperty.__get__(property: PaddingProperty, obj: Syntax) -> (u64,u64,u64,u64) fails { rich.padding.InvalidPadding } {
-    rich.padding.Padding.unpack(obj.padding)?
+    rich.padding._unpack_sides<u64>(obj.padding)?
 }
 pub fn PaddingProperty.__set__(property: PaddingProperty, mut obj: Syntax, padding: Vec<u64>) fails { rich.padding.InvalidPadding } {
-    let p = rich.padding.Padding.unpack(padding)?
+    let p = rich.padding._unpack_sides<u64>(padding)?
     obj.padding = [p.0,p.1,p.2,p.3]
 }
 

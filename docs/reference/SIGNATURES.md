@@ -2,13 +2,13 @@
 
 This comparison includes inherited Rich callables. It maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. An omitted-default prompt overload requires an optional default in Blood and the same remaining parameter names in order. For positional __call__ arguments, supply .None before an explicit stream. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.
 
-- Different count — 33
+- Different count — 39
 - Field access — 30
 - No function — 4
 - Overload covered by optional default — 5
 - Positional default before stream — 5
-- Same names — 721
-- Same names with labeled options — 59
+- Same names — 720
+- Same names with labeled options — 54
 
 | Callable | Python parameters | Blood parameters | Review |
 |---|---|---|---|
@@ -16,10 +16,11 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.print` | `objects`, `sep`, `end`, `file`, `flush` | `objects`, `sep`, `end`, `file`, `flush` | Same names with labeled options |
 | `rich.print_json` | `json`, `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | `json`, `data`, `indent`, `highlight`, `skip_keys`, `ensure_ascii`, `check_circular`, `allow_nan`, `default`, `sort_keys` | Same names with labeled options |
 | `rich.inspect` | `obj`, `console`, `title`, `help`, `methods`, `docs`, `private`, `dunder`, `sort`, `all`, `value` | `obj`, `attributes`, `doc`, `console`, `title`, `help`, `method_names`, `methods`, `docs`, `private`, `dunder`, `sort`, `all`, `value` | Different count |
-| `rich.align.Align.__init__` | `renderable`, `align`, `style`, `vertical`, `pad`, `width`, `height` | `renderable`, `align`, `style`, `vertical`, `pad`, `width`, `height` | Same names with labeled options |
-| `rich.align.Align.left` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | Same names with labeled options |
-| `rich.align.Align.center` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | Same names with labeled options |
-| `rich.align.Align.right` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | Same names with labeled options |
+| `rich.align.Align.__init__` | `renderable`, `align`, `style`, `vertical`, `pad`, `width`, `height` | `renderable`, `align`, `style`, `vertical`, `pad`, `width`, `height`, `resolved_style` | Different count |
+| `rich.align.Align.left` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | `renderable`, `style`, `vertical`, `pad`, `width`, `height`, `resolved_style` | Different count |
+| `rich.align.Align.center` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | `renderable`, `style`, `vertical`, `pad`, `width`, `height`, `resolved_style` | Different count |
+| `rich.align.Align.right` | `renderable`, `style`, `vertical`, `pad`, `width`, `height` | `renderable`, `style`, `vertical`, `pad`, `width`, `height`, `resolved_style` | Different count |
+| `rich.align.VerticalCenter.__init__` | `renderable`, `style` | `renderable`, `style`, `resolved_style` | Different count |
 | `rich.columns.Columns.__init__` | `renderables`, `padding`, `width`, `expand`, `equal`, `column_first`, `right_to_left`, `align`, `title` | `renderables`, `padding`, `width`, `expand`, `equal`, `column_first`, `right_to_left`, `align`, `title`, `styled_title` | Different count |
 | `rich.console.ConsoleOptions.copy` | — | — | No function |
 | `rich.console.ConsoleOptions.update` | `width`, `min_width`, `max_width`, `justify`, `overflow`, `no_wrap`, `highlight`, `markup`, `height` | `width`, `min_width`, `max_width`, `justify`, `overflow`, `no_wrap`, `highlight`, `markup`, `height` | Same names with labeled options |
@@ -55,7 +56,7 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.logging.RichHandler.__init__` | `level`, `console`, `show_time`, `omit_repeated_times`, `show_level`, `show_path`, `enable_link_path`, `highlighter`, `markup`, `rich_tracebacks`, `tracebacks_width`, `tracebacks_code_width`, `tracebacks_extra_lines`, `tracebacks_theme`, `tracebacks_word_wrap`, `tracebacks_show_locals`, `tracebacks_suppress`, `tracebacks_max_frames`, `locals_max_length`, `locals_max_string`, `log_time_format`, `keywords` | `level`, `console`, `show_time`, `omit_repeated_times`, `show_level`, `show_path`, `enable_link_path`, `highlighter`, `markup`, `rich_tracebacks`, `tracebacks_width`, `tracebacks_code_width`, `tracebacks_extra_lines`, `tracebacks_theme`, `tracebacks_word_wrap`, `tracebacks_show_locals`, `tracebacks_suppress`, `tracebacks_max_frames`, `locals_max_length`, `locals_max_string`, `log_time_format`, `keywords` | Same names with labeled options |
 | `rich.markdown.Markdown.__init__` | `markup`, `code_theme`, `justify`, `style`, `hyperlinks`, `inline_code_lexer`, `inline_code_theme` | `markup`, `code_theme`, `justify`, `style`, `hyperlinks`, `inline_code_lexer`, `inline_code_theme` | Same names with labeled options |
 | `rich.markup.render` | `markup`, `style`, `emoji`, `emoji_variant` | `markup`, `style`, `emoji`, `emoji_variant`, `resolved_style` | Different count |
-| `rich.padding.Padding.__init__` | `renderable`, `pad`, `style`, `expand` | `renderable`, `pad`, `style`, `expand` | Same names with labeled options |
+| `rich.padding.Padding.__init__` | `renderable`, `pad`, `style`, `expand` | `renderable`, `pad`, `style`, `expand`, `resolved_style` | Different count |
 | `rich.panel.Panel.__init__` | `renderable`, `box`, `title`, `title_align`, `subtitle`, `subtitle_align`, `safe_box`, `expand`, `style`, `border_style`, `width`, `height`, `padding`, `highlight` | `renderable`, `box`, `title`, `styled_title`, `styled_subtitle`, `title_align`, `subtitle`, `subtitle_align`, `safe_box`, `expand`, `style`, `border_style`, `width`, `height`, `padding`, `highlight` | Different count |
 | `rich.panel.Panel.fit` | `renderable`, `box`, `title`, `title_align`, `subtitle`, `subtitle_align`, `safe_box`, `style`, `border_style`, `width`, `height`, `padding`, `highlight` | `renderable`, `box`, `title`, `styled_title`, `styled_subtitle`, `title_align`, `subtitle`, `subtitle_align`, `safe_box`, `style`, `border_style`, `width`, `height`, `padding`, `highlight` | Different count |
 | `rich.pretty.install` | `console`, `overflow`, `crop`, `indent_guides`, `max_length`, `max_string`, `max_depth`, `expand_all` | `console`, `overflow`, `crop`, `indent_guides`, `max_length`, `max_string`, `max_depth`, `expand_all` | Same names with labeled options |

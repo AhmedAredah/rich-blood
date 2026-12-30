@@ -4070,6 +4070,304 @@ test "reference span precedence and theme names that are also colors" {
     }
 }
 
+test "reference padding and alignment retain resolved styles and signed dimensions" {
+    let c = rich.console.Console.new(width: 5,height: 3)
+    let fields: Map<str,str> = Map.new()
+    fields.insert("id","7")
+    let linked = rich.style.Style.new(bold: .Some(true),link: "url",meta: .Some(fields))
+    let obj0 = rich.padding.Padding.new("x",[-1],resolved_style: .Some(linked.clone()))?
+    let direct0 = obj0.__rich_measure__(c,c.options())?
+    let measured0 = c.measure(obj0)?
+    let parts0: Vec<Vec<rich.segment.Segment>> = [c.render(obj0)?]
+    assert obj0.__repr__() == "Padding('x', (-1,-1,-1,-1))"
+    assert direct0.minimum == -1
+    assert direct0.maximum == -1
+    assert measured0.minimum == 0
+    assert measured0.maximum == 0
+    assert parts0.len() == 1
+    assert parts0[0].len() == 4
+    assert rich.repr.auto("Segment",parts0[0][0]) == "Segment('x', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts0[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts0[0][1]) == "Segment('      ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts0[0][1].resolve_style(c).link_id() == linked.link_id()) == true
+    assert rich.repr.auto("Segment",parts0[0][2]) == "Segment('', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts0[0][2].resolve_style(c).link_id() == linked.link_id()) == true
+    assert rich.repr.auto("Segment",parts0[0][3]) == "Segment('\\n')"
+    let obj1 = rich.padding.Padding.indent("x",-2)
+    let direct1 = obj1.__rich_measure__(c,c.options())?
+    let measured1 = c.measure(obj1)?
+    let parts1: Vec<Vec<rich.segment.Segment>> = [c.render(obj1)?]
+    assert obj1.__repr__() == "Padding('x', (0,0,0,-2))"
+    assert direct1.minimum == -1
+    assert direct1.maximum == -1
+    assert measured1.minimum == 0
+    assert measured1.maximum == 0
+    assert parts1.len() == 1
+    assert parts1[0].len() == 2
+    assert rich.repr.auto("Segment",parts1[0][0]) == "Segment('x')"
+    assert rich.repr.auto("Segment",parts1[0][1]) == "Segment('\\n')"
+    let obj2 = rich.padding.Padding.new("x",[1,-1,0,2],expand: false,resolved_style: .Some(linked.clone()))?
+    let direct2 = obj2.__rich_measure__(c,c.options())?
+    let measured2 = c.measure(obj2)?
+    let parts2: Vec<Vec<rich.segment.Segment>> = [c.render(obj2)?]
+    assert obj2.__repr__() == "Padding('x', (1,-1,0,2))"
+    assert direct2.minimum == 2
+    assert direct2.maximum == 2
+    assert measured2.minimum == 2
+    assert measured2.maximum == 2
+    assert parts2.len() == 1
+    assert parts2[0].len() == 5
+    assert rich.repr.auto("Segment",parts2[0][0]) == "Segment('  \\n', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts2[0][0].resolve_style(c).link_id() == linked.link_id()) == true
+    assert rich.repr.auto("Segment",parts2[0][1]) == "Segment('  ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts2[0][1].resolve_style(c).link_id() == linked.link_id()) == true
+    assert rich.repr.auto("Segment",parts2[0][2]) == "Segment('x', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts2[0][2].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts2[0][3]) == "Segment('', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts2[0][3].resolve_style(c).link_id() == linked.link_id()) == true
+    assert rich.repr.auto("Segment",parts2[0][4]) == "Segment('\\n')"
+    let obj3 = rich.padding.Padding.new("x",[0,2],resolved_style: .Some(linked.clone()))?
+    let direct3 = obj3.__rich_measure__(c,c.options())?
+    let measured3 = c.measure(obj3)?
+    let parts3: Vec<Vec<rich.segment.Segment>> = [c.render(obj3)?]
+    assert obj3.__repr__() == "Padding('x', (0,2,0,2))"
+    assert direct3.minimum == 5
+    assert direct3.maximum == 5
+    assert measured3.minimum == 5
+    assert measured3.maximum == 5
+    assert parts3.len() == 1
+    assert parts3[0].len() == 4
+    assert rich.repr.auto("Segment",parts3[0][0]) == "Segment('  ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts3[0][0].resolve_style(c).link_id() == linked.link_id()) == true
+    assert rich.repr.auto("Segment",parts3[0][1]) == "Segment('x', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts3[0][1].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts3[0][2]) == "Segment('  ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts3[0][2].resolve_style(c).link_id() == linked.link_id()) == true
+    assert rich.repr.auto("Segment",parts3[0][3]) == "Segment('\\n')"
+    let obj4 = rich.padding.Padding.new("x",[0,3])?
+    let direct4 = obj4.__rich_measure__(c,c.options())?
+    let measured4 = c.measure(obj4)?
+    let parts4: Vec<Vec<rich.segment.Segment>> = [c.render(obj4)?]
+    assert obj4.__repr__() == "Padding('x', (0,3,0,3))"
+    assert direct4.minimum == 5
+    assert direct4.maximum == 5
+    assert measured4.minimum == 5
+    assert measured4.maximum == 5
+    assert parts4.len() == 1
+    assert parts4[0].len() == 0
+    let obj5 = rich.padding.Padding.new("x",[1,0],resolved_style: .Some(rich.style.Style.null()))?
+    let direct5 = obj5.__rich_measure__(c,c.options())?
+    let measured5 = c.measure(obj5)?
+    let parts5: Vec<Vec<rich.segment.Segment>> = [c.render(obj5)?]
+    assert obj5.__repr__() == "Padding('x', (1,0,1,0))"
+    assert direct5.minimum == 1
+    assert direct5.maximum == 1
+    assert measured5.minimum == 1
+    assert measured5.maximum == 1
+    assert parts5.len() == 1
+    assert parts5[0].len() == 5
+    assert rich.repr.auto("Segment",parts5[0][0]) == "Segment('     \\n', Style())"
+    assert rich.repr.auto("Segment",parts5[0][1]) == "Segment('x')"
+    assert rich.repr.auto("Segment",parts5[0][2]) == "Segment('    ', Style())"
+    assert rich.repr.auto("Segment",parts5[0][3]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts5[0][4]) == "Segment('     \\n', Style())"
+    let obj6 = rich.align.Align.center("x",vertical: "middle",height: .Some(3),resolved_style: .Some(linked.clone()))?
+    let direct6 = obj6.__rich_measure__(c,c.options())?
+    let measured6 = c.measure(obj6)?
+    let parts6: Vec<Vec<rich.segment.Segment>> = [c.render(obj6)?]
+    assert obj6.__repr__() == "Align('x', 'center')"
+    assert direct6.minimum == 1
+    assert direct6.maximum == 1
+    assert measured6.minimum == 1
+    assert measured6.maximum == 1
+    assert parts6.len() == 1
+    assert parts6[0].len() == 6
+    assert rich.repr.auto("Segment",parts6[0][0]) == "Segment('     \\n', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts6[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts6[0][1]) == "Segment('  ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts6[0][1].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts6[0][2]) == "Segment('x', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts6[0][2].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts6[0][3]) == "Segment('  ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts6[0][3].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts6[0][4]) == "Segment('\\n', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts6[0][4].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts6[0][5]) == "Segment('     \\n', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts6[0][5].resolve_style(c).link_id() == linked.link_id()) == false
+    let obj7 = rich.align.Align.center("x",vertical: "middle",height: .Some(3),resolved_style: .Some(rich.style.Style.null()))?
+    let direct7 = obj7.__rich_measure__(c,c.options())?
+    let measured7 = c.measure(obj7)?
+    let parts7: Vec<Vec<rich.segment.Segment>> = [c.render(obj7)?]
+    assert obj7.__repr__() == "Align('x', 'center')"
+    assert direct7.minimum == 1
+    assert direct7.maximum == 1
+    assert measured7.minimum == 1
+    assert measured7.maximum == 1
+    assert parts7.len() == 1
+    assert parts7[0].len() == 6
+    assert rich.repr.auto("Segment",parts7[0][0]) == "Segment('     \\n', Style())"
+    assert rich.repr.auto("Segment",parts7[0][1]) == "Segment('  ', Style())"
+    assert rich.repr.auto("Segment",parts7[0][2]) == "Segment('x')"
+    assert rich.repr.auto("Segment",parts7[0][3]) == "Segment('  ', Style())"
+    assert rich.repr.auto("Segment",parts7[0][4]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts7[0][5]) == "Segment('     \\n', Style())"
+    let obj8 = rich.align.Align.center("x",width: .Some(-1),height: .Some(3),vertical: "middle")?
+    let direct8 = obj8.__rich_measure__(c,c.options())?
+    let measured8 = c.measure(obj8)?
+    let parts8: Vec<Vec<rich.segment.Segment>> = [c.render(obj8)?]
+    assert obj8.__repr__() == "Align('x', 'center')"
+    assert direct8.minimum == 1
+    assert direct8.maximum == 1
+    assert measured8.minimum == 1
+    assert measured8.maximum == 1
+    assert parts8.len() == 1
+    assert parts8[0].len() == 3
+    assert rich.repr.auto("Segment",parts8[0][0]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts8[0][1]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts8[0][2]) == "Segment('\\n')"
+    let obj9 = rich.align.Align.right("x",height: .Some(-1),vertical: "bottom",resolved_style: .Some(linked.clone()))?
+    let direct9 = obj9.__rich_measure__(c,c.options())?
+    let measured9 = c.measure(obj9)?
+    let parts9: Vec<Vec<rich.segment.Segment>> = [c.render(obj9)?]
+    assert obj9.__repr__() == "Align('x', 'right')"
+    assert direct9.minimum == 1
+    assert direct9.maximum == 1
+    assert measured9.minimum == 1
+    assert measured9.maximum == 1
+    assert parts9.len() == 1
+    assert parts9[0].len() == 3
+    assert rich.repr.auto("Segment",parts9[0][0]) == "Segment('    ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts9[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts9[0][1]) == "Segment('x', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts9[0][1].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts9[0][2]) == "Segment('\\n', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts9[0][2].resolve_style(c).link_id() == linked.link_id()) == false
+    let obj10 = rich.align.Align.left("x",vertical: "top",height: .Some(2),pad: false,resolved_style: .Some(linked.clone()))?
+    let direct10 = obj10.__rich_measure__(c,c.options())?
+    let measured10 = c.measure(obj10)?
+    let parts10: Vec<Vec<rich.segment.Segment>> = [c.render(obj10)?]
+    assert obj10.__repr__() == "Align('x', 'left')"
+    assert direct10.minimum == 1
+    assert direct10.maximum == 1
+    assert measured10.minimum == 1
+    assert measured10.maximum == 1
+    assert parts10.len() == 1
+    assert parts10[0].len() == 3
+    assert rich.repr.auto("Segment",parts10[0][0]) == "Segment('x', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts10[0][0].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts10[0][1]) == "Segment('\\n', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts10[0][1].resolve_style(c).link_id() == linked.link_id()) == false
+    assert rich.repr.auto("Segment",parts10[0][2]) == "Segment('\\n', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts10[0][2].resolve_style(c).link_id() == linked.link_id()) == false
+    let obj11 = rich.align.VerticalCenter.new("x","",.Some(linked.clone()))
+    let direct11 = obj11.__rich_measure__(c,c.options())?
+    let measured11 = c.measure(obj11)?
+    let parts11: Vec<Vec<rich.segment.Segment>> = [c.render(obj11)?]
+    assert obj11.__repr__() == "VerticalCenter('x')"
+    assert direct11.minimum == 1
+    assert direct11.maximum == 1
+    assert measured11.minimum == 1
+    assert measured11.maximum == 1
+    assert parts11.len() == 1
+    assert parts11[0].len() == 6
+    assert rich.repr.auto("Segment",parts11[0][0]) == "Segment(' ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts11[0][0].resolve_style(c).link_id() == linked.link_id()) == true
+    assert rich.repr.auto("Segment",parts11[0][1]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts11[0][2]) == "Segment('x')"
+    assert rich.repr.auto("Segment",parts11[0][3]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts11[0][4]) == "Segment(' ', Style(bold=True, link='url', meta={'id': '7'}))"
+    assert (parts11[0][4].resolve_style(c).link_id() == linked.link_id()) == true
+    assert rich.repr.auto("Segment",parts11[0][5]) == "Segment('\\n')"
+    let obj12 = rich.align.VerticalCenter.new("x","",.Some(rich.style.Style.null()))
+    let direct12 = obj12.__rich_measure__(c,c.options())?
+    let measured12 = c.measure(obj12)?
+    let parts12: Vec<Vec<rich.segment.Segment>> = [c.render(obj12)?]
+    assert obj12.__repr__() == "VerticalCenter('x')"
+    assert direct12.minimum == 1
+    assert direct12.maximum == 1
+    assert measured12.minimum == 1
+    assert measured12.maximum == 1
+    assert parts12.len() == 1
+    assert parts12[0].len() == 6
+    assert rich.repr.auto("Segment",parts12[0][0]) == "Segment(' ', Style())"
+    assert rich.repr.auto("Segment",parts12[0][1]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts12[0][2]) == "Segment('x')"
+    assert rich.repr.auto("Segment",parts12[0][3]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts12[0][4]) == "Segment(' ', Style())"
+    assert rich.repr.auto("Segment",parts12[0][5]) == "Segment('\\n')"
+}
+
+test "reference empty alignment style names apply only to added spaces" {
+    let aliases: Map<str,str> = Map.new()
+    aliases.insert("","red")
+    let c = rich.console.Console.new(width: 5,height: 3,theme: .Some(rich.theme.Theme.new(aliases)?))
+    let parts0: Vec<Vec<rich.segment.Segment>> = [c.render(rich.align.Align.center("x")?)?]
+    assert parts0.len() == 1
+    assert parts0[0].len() == 4
+    assert rich.repr.auto("Segment",parts0[0][0]) == "Segment('  ')"
+    assert rich.repr.auto("Segment",parts0[0][1]) == "Segment('x')"
+    assert rich.repr.auto("Segment",parts0[0][2]) == "Segment('  ')"
+    assert rich.repr.auto("Segment",parts0[0][3]) == "Segment('\\n')"
+    let parts1: Vec<Vec<rich.segment.Segment>> = [c.render(rich.align.Align.center("x",style: "")?)?]
+    assert parts1.len() == 1
+    assert parts1[0].len() == 4
+    assert rich.repr.auto("Segment",parts1[0][0]) == "Segment('  ', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",parts1[0][1]) == "Segment('x')"
+    assert rich.repr.auto("Segment",parts1[0][2]) == "Segment('  ', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",parts1[0][3]) == "Segment('\\n')"
+    let parts2: Vec<Vec<rich.segment.Segment>> = [c.render(rich.align.VerticalCenter.new("x",""))?]
+    assert parts2.len() == 1
+    assert parts2[0].len() == 6
+    assert rich.repr.auto("Segment",parts2[0][0]) == "Segment(' ', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",parts2[0][1]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts2[0][2]) == "Segment('x')"
+    assert rich.repr.auto("Segment",parts2[0][3]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts2[0][4]) == "Segment(' ', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",parts2[0][5]) == "Segment('\\n')"
+    let parts3: Vec<Vec<rich.segment.Segment>> = [c.render(rich.align.VerticalCenter.new("x"))?]
+    assert parts3.len() == 1
+    assert parts3[0].len() == 6
+    assert rich.repr.auto("Segment",parts3[0][0]) == "Segment(' ')"
+    assert rich.repr.auto("Segment",parts3[0][1]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts3[0][2]) == "Segment('x')"
+    assert rich.repr.auto("Segment",parts3[0][3]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts3[0][4]) == "Segment(' ')"
+    assert rich.repr.auto("Segment",parts3[0][5]) == "Segment('\\n')"
+}
+
+test "reference alignment validation and layout style error order" {
+    let invalid0 = try { let _ = rich.align.Align.new("x","bad","",vertical: "wrong")?; "" } catch { rich.align.InvalidAlignment { message, .. } => message.clone() }
+    assert invalid0 == "invalid value for align, expected \"left\", \"center\", or \"right\" (not 'bad')"
+    let invalid1 = try { let _ = rich.align.Align.new("x","left","",vertical: "")?; "" } catch { rich.align.InvalidAlignment { message, .. } => message.clone() }
+    assert invalid1 == "invalid value for vertical, expected \"top\", \"middle\", or \"bottom\" (not '')"
+    let invalid2 = try { let _ = rich.align.Align.new("x","right","",vertical: "center")?; "" } catch { rich.align.InvalidAlignment { message, .. } => message.clone() }
+    assert invalid2 == "invalid value for vertical, expected \"top\", \"middle\", or \"bottom\" (not 'center')"
+    let invalid3 = try { let _ = rich.align.Align.new("x","center","",vertical: "b'ottom")?; "" } catch { rich.align.InvalidAlignment { message, .. } => message.clone() }
+    assert invalid3 == "invalid value for vertical, expected \"top\", \"middle\", or \"bottom\" (not \"b'ottom\")"
+    let c = rich.console.Console.new(width: 5)
+    let obj0 = rich.padding.Padding.new("[/]",[1],style: "bad.style",expand: false)?
+    let failure0 = try { let _ = c.render(obj0)?; "" } catch {
+        rich.errors.MarkupError { message } => "MarkupError $message",
+        rich.errors.MissingStyle { message } => "MissingStyle $message",
+        _ => ?
+    }
+    assert failure0 == "MissingStyle Failed to get style 'bad.style'; unable to parse 'bad.style' as color; 'bad.style' is not a valid color"
+    let obj1 = rich.align.Align.new("[/]","left","bad.style")?
+    let failure1 = try { let _ = c.render(obj1)?; "" } catch {
+        rich.errors.MarkupError { message } => "MarkupError $message",
+        rich.errors.MissingStyle { message } => "MissingStyle $message",
+        _ => ?
+    }
+    assert failure1 == "MarkupError closing tag '[/]' at position 0 has nothing to close"
+    let obj2 = rich.align.VerticalCenter.new("[/]","bad.style")
+    let failure2 = try { let _ = c.render(obj2)?; "" } catch {
+        rich.errors.MarkupError { message } => "MarkupError $message",
+        rich.errors.MissingStyle { message } => "MissingStyle $message",
+        _ => ?
+    }
+    assert failure2 == "MissingStyle Failed to get style 'bad.style'; unable to parse 'bad.style' as color; 'bad.style' is not a valid color"
+}
+
 test "reference renderers resolve required styles" {
     let c = rich.console.Console.new(width: 18,height: 2)
     let obj0 = rich.align.Align.new("x","left","bad")?

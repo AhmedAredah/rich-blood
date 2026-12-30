@@ -41,10 +41,11 @@ pub fn _nested_segments<T: ConsoleRenderable + ?Discard>(c: Console, value: T, o
     value._render_nested(c,options,mut frames)?
 }
 
-pub fn _nested_lines<T: ConsoleRenderable>(c: Console, value: T, options: ConsoleOptions, style: str, pad: bool, mut frames: LayoutFrames) -> Vec<Vec<rich.segment.Segment>> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+pub fn _nested_lines<T: ConsoleRenderable>(c: Console, value: T, options: ConsoleOptions, style: str, pad: bool, mut frames: LayoutFrames, resolved_style: Option<rich.style.Style> = .None) -> Vec<Vec<rich.segment.Segment>> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if options.height == .Some(0) { return [] }
     let parts = _nested_segments(c,value,options,mut frames)?
-    shape_lines(c,move parts,options,line_style(c,style),pad,false)
+    let layer = if resolved_style.is_some() { resolved_style.clone() } else { line_style(c,style) }
+    shape_lines(c,move parts,options,layer,pad,false)
 }
 
 pub fn _padded_lines(c: Console, move segments: Vec<rich.segment.Segment>, active: ConsoleOptions, style: str) -> Vec<Vec<rich.segment.Segment>> {

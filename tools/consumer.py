@@ -13,8 +13,10 @@ from project import pinned_reference
 
 reference = pinned_reference()
 sys.path.insert(0, str(reference))
+from rich.align import Align
 from rich.console import Console
 from rich.containers import Lines
+from rich.padding import Padding
 from rich.panel import Panel
 from rich.pretty import Pretty
 from rich.progress import Progress
@@ -52,6 +54,8 @@ console.print(Text.assemble("start ", edited, ("!", active)))
 base = Text("download", style=active)
 console.print(base)
 console.print(Styled("wrapped", active))
+console.print(Align.center(Padding("box", (0, 1), style=active, expand=False), style=active))
+console.print(Padding.indent("signed", -1))
 console.rule(Text("ready", "italic"), style=active)
 console.out("[literal] :rocket:", style=active)
 console.print("go", style=active)
@@ -341,7 +345,7 @@ impl rich.repr.RichReprResult for Aviary {
         [rich.repr.Argument.new(value.bird),rich.repr.Argument.new("green","label",.Some("green"))]
     }
 }
-pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.rule.InvalidRule, rich.text.ZeroDivisionError, rich.text.EmptySeparator, rich.text.InvalidSlice, rich.text.TextValueError, rich.text.ZeroSliceStep, rich.containers.SliceSizeMismatch, NotFound, std.sys.IoError, rich.errors.UnknownEncoding, rich.errors.StyleSyntaxError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.align.InvalidAlignment, rich.padding.InvalidPadding, rich.rule.InvalidRule, rich.text.ZeroDivisionError, rich.text.EmptySeparator, rich.text.InvalidSlice, rich.text.TextValueError, rich.text.ZeroSliceStep, rich.containers.SliceSizeMismatch, NotFound, std.sys.IoError, rich.errors.UnknownEncoding, rich.errors.StyleSyntaxError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let console = rich.console.Console.new(width: 28, highlight: false)
     console.print("[bold]Welcome[/] :rocket:")?
     console.print(rich.panel.Panel.fit("Hello, Ｗorld! 🌍"))?
@@ -398,6 +402,9 @@ pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.rule.InvalidRule,
     assert applied[0].resolve_style(console).link_id() == action.link_id()
     console.print(base)?
     console.print(rich.styled.Styled.new("wrapped",action))?
+    let padded_box = rich.padding.Padding.new("box",[0,1],expand: false,resolved_style: .Some(action.clone()))?
+    console.print(rich.align.Align.center(padded_box,resolved_style: .Some(action.clone()))?)?
+    console.print(rich.padding.Padding.indent("signed",-1))?
     console.rule("",styled_title: .Some(rich.text.Text.new("ready","italic")),resolved_style: .Some(action.clone()))?
     console.out("[literal] :rocket:",resolved_style: .Some(action.clone()))?
     console.print("go",resolved_style: .Some(action.clone()))?

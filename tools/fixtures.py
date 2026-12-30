@@ -2208,6 +2208,156 @@ eq("    themed.end_capture()", captured.get())
 lines.append("    }")
 end()
 
+group("padding and alignment retain resolved styles and signed dimensions")
+lines.extend(
+    [
+        "    let c = rich.console.Console.new(width: 5,height: 3)",
+        "    let fields: Map<str,str> = Map.new()",
+        '    fields.insert("id","7")',
+        '    let linked = rich.style.Style.new(bold: .Some(true),link: "url",meta: .Some(fields))',
+    ]
+)
+layout_console = Console(width=5, height=3)
+layout_style = Style(bold=True, link="url", meta={"id": "7"})
+for i, (obj, expr) in enumerate(
+    [
+        (
+            Padding("x", -1, style=layout_style),
+            'rich.padding.Padding.new("x",[-1],resolved_style: .Some(linked.clone()))?',
+        ),
+        (Padding.indent("x", -2), 'rich.padding.Padding.indent("x",-2)'),
+        (
+            Padding("x", (1, -1, 0, 2), expand=False, style=layout_style),
+            'rich.padding.Padding.new("x",[1,-1,0,2],expand: false,resolved_style: .Some(linked.clone()))?',
+        ),
+        (
+            Padding("x", (0, 2), style=layout_style),
+            'rich.padding.Padding.new("x",[0,2],resolved_style: .Some(linked.clone()))?',
+        ),
+        (Padding("x", (0, 3)), 'rich.padding.Padding.new("x",[0,3])?'),
+        (
+            Padding("x", (1, 0), style=Style.null()),
+            'rich.padding.Padding.new("x",[1,0],resolved_style: .Some(rich.style.Style.null()))?',
+        ),
+        (
+            Align.center("x", layout_style, vertical="middle", height=3),
+            'rich.align.Align.center("x",vertical: "middle",height: .Some(3),resolved_style: .Some(linked.clone()))?',
+        ),
+        (
+            Align.center("x", Style.null(), vertical="middle", height=3),
+            'rich.align.Align.center("x",vertical: "middle",height: .Some(3),resolved_style: .Some(rich.style.Style.null()))?',
+        ),
+        (
+            Align.center("x", width=-1, height=3, vertical="middle"),
+            'rich.align.Align.center("x",width: .Some(-1),height: .Some(3),vertical: "middle")?',
+        ),
+        (
+            Align.right("x", layout_style, vertical="bottom", height=-1),
+            'rich.align.Align.right("x",height: .Some(-1),vertical: "bottom",resolved_style: .Some(linked.clone()))?',
+        ),
+        (
+            Align.left("x", layout_style, vertical="top", height=2, pad=False),
+            'rich.align.Align.left("x",vertical: "top",height: .Some(2),pad: false,resolved_style: .Some(linked.clone()))?',
+        ),
+        (
+            VerticalCenter("x", layout_style),
+            'rich.align.VerticalCenter.new("x","",.Some(linked.clone()))',
+        ),
+        (
+            VerticalCenter("x", Style.null()),
+            'rich.align.VerticalCenter.new("x","",.Some(rich.style.Style.null()))',
+        ),
+    ]
+):
+    lines.extend(
+        [
+            f"    let obj{i} = {expr}",
+            f"    let direct{i} = obj{i}.__rich_measure__(c,c.options())?",
+            f"    let measured{i} = c.measure(obj{i})?",
+            f"    let parts{i}: Vec<Vec<rich.segment.Segment>> = [c.render(obj{i})?]",
+        ]
+    )
+    eq(f"obj{i}.__repr__()", repr(obj))
+    for name, measurement in [
+        ("direct", obj.__rich_measure__(layout_console, layout_console.options)),
+        ("measured", layout_console.measure(obj)),
+    ]:
+        eq(f"{name}{i}.minimum", measurement.minimum)
+        eq(f"{name}{i}.maximum", measurement.maximum)
+    check_segment_rows(f"parts{i}", [list(layout_console.render(obj))], layout_style)
+end()
+
+group("empty alignment style names apply only to added spaces")
+lines.extend(
+    [
+        "    let aliases: Map<str,str> = Map.new()",
+        '    aliases.insert("","red")',
+        "    let c = rich.console.Console.new(width: 5,height: 3,theme: .Some(rich.theme.Theme.new(aliases)?))",
+    ]
+)
+alias_layout = Console(width=5, height=3, theme=Theme({"": "red"}))
+for i, (obj, expr) in enumerate(
+    [
+        (Align.center("x"), 'rich.align.Align.center("x")?'),
+        (Align.center("x", style=""), 'rich.align.Align.center("x",style: "")?'),
+        (VerticalCenter("x", style=""), 'rich.align.VerticalCenter.new("x","")'),
+        (VerticalCenter("x"), 'rich.align.VerticalCenter.new("x")'),
+    ]
+):
+    lines.append(
+        f"    let parts{i}: Vec<Vec<rich.segment.Segment>> = [c.render({expr})?]"
+    )
+    check_segment_rows(f"parts{i}", [list(alias_layout.render(obj))])
+end()
+
+group("alignment validation and layout style error order")
+for i, (align, vertical) in enumerate(
+    [("bad", "wrong"), ("left", ""), ("right", "center"), ("center", "b'ottom")]
+):
+    try:
+        Align("x", align, vertical=vertical)
+    except ValueError as error:
+        lines.append(
+            f'    let invalid{i} = try {{ let _ = rich.align.Align.new("x",{q(align)},"",vertical: {q(vertical)})?; "" }} catch {{ rich.align.InvalidAlignment {{ message, .. }} => message.clone() }}'
+        )
+        eq(f"invalid{i}", str(error))
+    else:
+        raise AssertionError(vertical)
+lines.append("    let c = rich.console.Console.new(width: 5)")
+for i, (obj, expr) in enumerate(
+    [
+        (
+            Padding("[/]", 1, style="bad.style", expand=False),
+            'rich.padding.Padding.new("[/]",[1],style: "bad.style",expand: false)?',
+        ),
+        (
+            Align("[/]", style="bad.style"),
+            'rich.align.Align.new("[/]","left","bad.style")?',
+        ),
+        (
+            VerticalCenter("[/]", style="bad.style"),
+            'rich.align.VerticalCenter.new("[/]","bad.style")',
+        ),
+    ]
+):
+    try:
+        list(layout_console.render(obj))
+    except (MarkupError, MissingStyle) as error:
+        lines.extend(
+            [
+                f"    let obj{i} = {expr}",
+                f'    let failure{i} = try {{ let _ = c.render(obj{i})?; "" }} catch {{',
+                '        rich.errors.MarkupError { message } => "MarkupError $message",',
+                '        rich.errors.MissingStyle { message } => "MissingStyle $message",',
+                "        _ => ?",
+                "    }",
+            ]
+        )
+        eq(f"failure{i}", f"{type(error).__name__} {error}")
+    else:
+        raise AssertionError(expr)
+end()
+
 group("renderers resolve required styles")
 lines.append("    let c = rich.console.Console.new(width: 18,height: 2)")
 for i, (obj, expr) in enumerate(

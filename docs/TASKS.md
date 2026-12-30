@@ -15,6 +15,7 @@
 - [x] Compare console and per-call styles in captured output from `print` and `out`, including snapshots, custom endings, highlighting, links and render hooks.
 - [x] Compare signed segment dimensions, link identity, explicit empty styles, fixed-height padding and zero-height rendering against the pinned implementation.
 - [x] Compare styled wrappers and rules with named and resolved styles, styled titles, ASCII output, narrow widths, multi-character patterns and validation errors.
+- [x] Compare signed padding, indentation and alignment dimensions, typed styles, vertical spacing, measurement normalization and precedence of markup and style errors.
 - [ ] Verify all runtime edge cases in the [interface mapping](COMPATIBILITY.md) against the pinned Python implementation.
 - [x] Compare notebook MIME output and verify publication through a local IPython kernel.
 - [x] Cross-compile all ten Kernel32 bindings to Windows objects.

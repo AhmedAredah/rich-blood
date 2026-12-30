@@ -56,6 +56,12 @@ REQUIRED = {
     ("rich.traceback.Traceback.__init__", "trace"),
 }
 EXTRA = {
+    "rich.align.Align.__init__": {"resolved_style"},
+    "rich.align.Align.left": {"resolved_style"},
+    "rich.align.Align.center": {"resolved_style"},
+    "rich.align.Align.right": {"resolved_style"},
+    "rich.align.VerticalCenter.__init__": {"resolved_style"},
+    "rich.padding.Padding.__init__": {"resolved_style"},
     "rich.columns.Columns.__init__": {"styled_title"},
     "rich.console.Console.__init__": {"resolved_style"},
     "rich.console.Console.out": {"resolved_style"},
