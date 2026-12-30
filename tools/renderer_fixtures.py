@@ -1661,6 +1661,124 @@ for width in (13, 24, 41):
 from rich.align import VerticalCenter
 from rich.box import SQUARE
 from rich.constrain import Constrain
+from rich.containers import Renderables
+
+
+def layout_grid(item):
+    grid = Table.grid(padding=(0, 1), pad_edge=True)
+    grid.add_column(width=6)
+    grid.add_row(item)
+    return grid
+
+
+for case, wrap, expr in [
+    ("direct", lambda item: item, "root.clone()"),
+    ("group", lambda item: Group(item), "rich.console.Group.new(batch)"),
+    (
+        "renderables",
+        lambda item: Renderables([item]),
+        "rich.containers.Renderables.new(batch)",
+    ),
+    (
+        "panel",
+        lambda item: Panel(item, height=4),
+        "rich.panel.Panel.new(root,height: .Some(4))",
+    ),
+    (
+        "panel group",
+        lambda item: Panel(Group(item), height=4),
+        "rich.panel.Panel.new(rich.console.Group.new(batch),height: .Some(4))",
+    ),
+    (
+        "aligned",
+        lambda item: Align.center(item, width=8, height=2),
+        "rich.align.Align.center(root,width: .Some(8),height: .Some(2))?",
+    ),
+    ("grid", layout_grid, "grid"),
+    (
+        "panel grid",
+        lambda item: Panel(layout_grid(item), height=5),
+        "rich.panel.Panel.new(grid,height: .Some(5))",
+    ),
+    (
+        "constrained",
+        lambda item: Constrain(item, 9),
+        "rich.constrain.Constrain.new(root,.Some(9))",
+    ),
+    (
+        "styled padding",
+        lambda item: Styled(Padding(item, (0, 2)), "bold"),
+        'rich.styled.Styled.new(rich.padding.Padding.new(root,[0,2])?,"bold")',
+    ),
+    ("screen", lambda item: Screen(item), "rich.screen.Screen.new(root)"),
+    ("tree", lambda item: Tree(item), "rich.tree.Tree.new(root)"),
+    (
+        "columns",
+        lambda item: Columns([item]),
+        "rich.columns.Columns.from_renderables([root.clone()])",
+    ),
+]:
+    console = Console(
+        file=io.StringIO(),
+        width=14,
+        height=5,
+        force_terminal=True,
+        highlight=False,
+        color_system=None,
+        _environ={},
+    )
+    layout = Layout()
+    layout.split_row(Layout("A", name="left", size=3), Layout("B", name="right"))
+    item = wrap(layout)
+    height = 2 if case in ("direct", "group", "renderables") else None
+    with console.capture() as body:
+        console.print(item, height=height)
+    region = layout.map[layout["right"]].region
+    layout["right"].update("Z")
+    with console.screen(), console.capture() as refreshed:
+        layout.refresh_screen(console, "right")
+    lines.extend(
+        [
+            "",
+            f'test "reference {case} layout display and refresh" {{',
+            "    provide { std.sys.Stdio.Capture } {",
+            '        let c = rich.console.Console.new(width: 14,height: 5,force_terminal: .Some(true),highlight: false,color_system: "")',
+            "        let root = rich.layout.Layout.new()",
+            '        root.split_row([rich.layout.Layout.new("A",name: "left",size: .Some(3)),rich.layout.Layout.new("B",name: "right")])',
+        ]
+    )
+    if "batch" in expr:
+        lines.append("        let batch: Vec<rich.layout.Layout> = [root.clone()]")
+    if "grid" in expr:
+        lines.extend(
+            [
+                "        let grid = rich.table.Table.grid([],[0,1],true,true)",
+                '        grid.add_column("",width: .Some(6))',
+                "        grid.add_row([root.clone()])",
+            ]
+        )
+    lines.extend(
+        [
+            f"        let item = {expr}",
+            "        let _ = c.render(item)?",
+            "        assert root.displayed_map(c).entries.is_empty()",
+            "        c.begin_capture()",
+            "        c.print(item" + (",height: .Some(2)" if height else "") + ")?",
+            f"        assert c.end_capture() == {quote(body.get())}",
+            "        let displayed = root.displayed_map(c)",
+            "        assert displayed.entries.len() == 2",
+            "        let area = displayed.entries[1].1.r#region",
+            f"        assert area.x == {region.x} && area.y == {region.y} && area.width == {region.width} && area.height == {region.height}",
+            '        assert root.update_named("right","Z")',
+            "        assert c.set_alt_screen(true)?",
+            "        c.begin_capture()",
+            '        root.refresh_screen(mut c,"right")?',
+            f"        assert c.end_capture() == {quote(refreshed.get())}",
+            "    }",
+            "}",
+        ]
+    )
+
 
 for mode in (None, "left", "center", "right"):
     panel = Panel.fit("foo", box=SQUARE, padding=0)

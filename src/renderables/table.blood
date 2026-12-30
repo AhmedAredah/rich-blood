@@ -102,29 +102,36 @@ impl rich.console.ConsoleRenderable for Cell {
         }
     }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let frames = rich.console.LayoutFrames.new()
+        value._render_nested(console,options,mut frames)?
+    }
+    fn print_frame(value: Self, mut console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.console.PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        rich.console._print_nested(value,mut console,options)?
+    }
+    fn _render_nested(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         match value {
-            .Renderables(items) => items.render_segments(console,options)?
-            .Traceback(item) => item.view().render_segments(console,options)?
-            .Segments(item) => item.render_segments(console,options)?
-            .SegmentLines(item) => item.render_segments(console,options)?
-            .Raw(item) => item.render_segments(console,options)?
-            .Text(item) => item.render_segments(console,options)?
-            .Grid(item) => item.render_segments(console,options)?
-            .Panel(item) => item.render_segments(console,options)?
-            .TextPanel(item) => item.render_segments(console,options)?
-            .TablePanel(item) => item.render_segments(console,options)?
-            .Syntax(item) => item.render_segments(console,options)?
-            .Markdown(item) => item.render_segments(console,options)?
-            .Tree(item) => item.render_segments(console,options)?
-            .Layout(item) => item.view().render_segments(console,options)?
-            .Aligned(item) => item.view().render_segments(console,options)?
-            .Constrained(item) => item.view().render_segments(console,options)?
-            .Rule(item) => item.render_segments(console,options)?
-            .Bar(item) => item.render_segments(console,options)?
-            .Emoji(item) => item.render_segments(console,options)?
-            .Json(item) => item.render_segments(console,options)?
-            .Pretty(item) => item.render_segments(console,options)?
-            .Colors(item) => item.render_segments(console,options)?
+            .Renderables(items) => items._render_nested(console,options,mut frames)?
+            .Traceback(item) => item.view()._render_nested(console,options,mut frames)?
+            .Segments(item) => item._render_nested(console,options,mut frames)?
+            .SegmentLines(item) => item._render_nested(console,options,mut frames)?
+            .Raw(item) => item._render_nested(console,options,mut frames)?
+            .Text(item) => item._render_nested(console,options,mut frames)?
+            .Grid(item) => item._render_nested(console,options,mut frames)?
+            .Panel(item) => item._render_nested(console,options,mut frames)?
+            .TextPanel(item) => item._render_nested(console,options,mut frames)?
+            .TablePanel(item) => item._render_nested(console,options,mut frames)?
+            .Syntax(item) => item._render_nested(console,options,mut frames)?
+            .Markdown(item) => item._render_nested(console,options,mut frames)?
+            .Tree(item) => item._render_nested(console,options,mut frames)?
+            .Layout(item) => item.view()._render_nested(console,options,mut frames)?
+            .Aligned(item) => item.view()._render_nested(console,options,mut frames)?
+            .Constrained(item) => item.view()._render_nested(console,options,mut frames)?
+            .Rule(item) => item._render_nested(console,options,mut frames)?
+            .Bar(item) => item._render_nested(console,options,mut frames)?
+            .Emoji(item) => item._render_nested(console,options,mut frames)?
+            .Json(item) => item._render_nested(console,options,mut frames)?
+            .Pretty(item) => item._render_nested(console,options,mut frames)?
+            .Colors(item) => item._render_nested(console,options,mut frames)?
         }
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
@@ -577,11 +584,11 @@ pub fn Table._cell_width(t: Table, console: rich.console.Console, index: u64) ->
     widths[index]-std.num.min(widths[index],padding.0+padding.1)
 }
 
-priv fn cell_lines<T: rich.console.ConsoleRenderable>(console: rich.console.Console, item: T, options: rich.console.ConsoleOptions, pad: (u64,u64,u64,u64), style: rich.style.Style) -> Vec<Vec<rich.segment.Segment>> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+priv fn cell_lines<T: rich.console.ConsoleRenderable>(console: rich.console.Console, item: T, options: rich.console.ConsoleOptions, pad: (u64,u64,u64,u64), style: rich.style.Style, mut frames: rich.console.LayoutFrames) -> Vec<Vec<rich.segment.Segment>> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if options.max_width == 0 { return [] }
     let segments = if pad.0 > 0 || pad.1 > 0 || pad.2 > 0 || pad.3 > 0 {
-        rich.padding._padded_segments(console,item,options,pad,"none")?
-    } else { console.render(item,.Some(options.clone()))? }
+        rich.padding._padded_segments(console,item,options,pad,"none",mut frames)?
+    } else { rich.console._nested_segments(console,item,options,mut frames)? }
     let lines = rich.console._padded_lines(console,move segments,options,"")
     if style.__bool__() {
         for line in mut lines { rich.segment._apply_resolved(console,mut line,style,rich.style.Style.null()) }
@@ -589,7 +596,7 @@ priv fn cell_lines<T: rich.console.ConsoleRenderable>(console: rich.console.Cons
     lines
 }
 
-priv fn emit_row(t: Table, border: Option<rich.box.Box>, border_style: rich.style.Style, console: rich.console.Console, options: rich.console.ConsoleOptions, widths: Vec<u64>, column_styles: Vec<rich.style.Style>, row: u64, level: str, mut result: Vec<rich.segment.Segment>) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+priv fn emit_row(t: Table, border: Option<rich.box.Box>, border_style: rich.style.Style, console: rich.console.Console, options: rich.console.ConsoleOptions, widths: Vec<u64>, column_styles: Vec<rich.style.Style>, row: u64, level: str, mut result: Vec<rich.segment.Segment>, mut frames: rich.console.LayoutFrames) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let first = level == "head" || (!t.show_header && (level == "row" && row == 0 || t.rows.is_empty()))
     let last = level == "foot" || (!t.show_footer && (level == "row" && row + 1 == t.rows.len() || t.rows.is_empty()))
     let layer = if level == "row" { row_style(t,console,row,row.to_i64())? } else { rich.style.Style.null() }
@@ -618,15 +625,15 @@ priv fn emit_row(t: Table, border: Option<rich.box.Box>, border_style: rich.styl
             else { column_styles[i].__add__(layer) }
         let vertical = match level { "head" => "bottom", "foot" => "top", _ => col.vertical.clone() }
         let lines = if level == "head" {
-            if col.styled_header is .Some(text) { cell_lines(console,text,child,pad,style)? }
-            else { cell_lines(console,col.header,child,pad,style)? }
+            if col.styled_header is .Some(text) { cell_lines(console,text,child,pad,style,mut frames)? }
+            else { cell_lines(console,col.header,child,pad,style,mut frames)? }
         } else if level == "foot" {
-            if col.styled_footer is .Some(text) { cell_lines(console,text,child,pad,style)? }
-            else { cell_lines(console,col.footer,child,pad,style)? }
+            if col.styled_footer is .Some(text) { cell_lines(console,text,child,pad,style,mut frames)? }
+            else { cell_lines(console,col.footer,child,pad,style,mut frames)? }
         } else if col.renderables.get_view(row) is .Some(item) {
             if item is .Aligned(aligned) && !aligned.view().vertical.is_empty() { vertical = aligned.view().vertical.clone() }
-            cell_lines(console,item,child,pad,style)?
-        } else { cell_lines(console,col.cells[row],child,pad,style)? }
+            cell_lines(console,item,child,pad,style,mut frames)?
+        } else { cell_lines(console,col.cells[row],child,pad,style,mut frames)? }
         height = std.num.max(height,lines.len())
         columns.push(move lines)
         styles.push(move style)
@@ -695,6 +702,13 @@ impl rich.console.ConsoleRenderable for Table {
         rich.measure.Measurement { minimum: std.num.max(minimum,low).to_i64(), maximum: std.num.max(minimum.to_i64(),value.width ?? high.to_i64()) }
     }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let frames = rich.console.LayoutFrames.new()
+        value._render_nested(console,options,mut frames)?
+    }
+    fn print_frame(value: Self, mut console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.console.PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        rich.console._print_nested(value,mut console,options)?
+    }
+    fn _render_nested(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let _ = rich.padding._render_dimensions(value.padding)?
         if value.columns.is_empty() { return [rich.segment.Segment.line()] }
         let border: Option<rich.box.Box> = if value.box is .Some(box) {
@@ -714,11 +728,11 @@ impl rich.console.ConsoleRenderable for Table {
         for col in value.columns { column_styles.push(console.get_style(col.style)?) }
         if border is .Some(b) && value.show_edge { emit_border(mut result,b.get_top(widths),style) }
         if value.show_header {
-            emit_row(value,border,style,console,child,widths,column_styles,0,"head",mut result)?
+            emit_row(value,border,style,console,child,widths,column_styles,0,"head",mut result,mut frames)?
             if border is .Some(b) { emit_border(mut result,b.get_row(widths,"head",value.show_edge) ?? "",style) }
         }
         for i in 0..value.rows.len() {
-            emit_row(value,border,style,console,child,widths,column_styles,i,"row",mut result)?
+            emit_row(value,border,style,console,child,widths,column_styles,i,"row",mut result,mut frames)?
             if i+1 < value.rows.len() && border is .Some(b) {
                 if value.leading > 0 {
                     let separator = b.get_row(widths,"mid",value.show_edge) ?? ""
@@ -730,7 +744,7 @@ impl rich.console.ConsoleRenderable for Table {
         }
         if value.show_footer {
             if border is .Some(b) { emit_border(mut result,b.get_row(widths,"foot",value.show_edge) ?? "",style) }
-            emit_row(value,border,style,console,child,widths,column_styles,0,"foot",mut result)?
+            emit_row(value,border,style,console,child,widths,column_styles,0,"foot",mut result,mut frames)?
         }
         if border is .Some(b) && value.show_edge { emit_border(mut result,b.get_bottom(widths),style) }
         emit_label(mut result,console,child,value.caption,value.styled_caption,value.caption_justify,value.caption_style)?

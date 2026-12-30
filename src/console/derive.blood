@@ -36,6 +36,16 @@ pub fn derive_renderable(schema: std.meta.Schema) -> std.meta.DerivePlan {
         }
         outputs.push(std.meta.ImplFn { name: frames[i].clone(), overflow: .Default, body })
     }
+    let maps = std.meta.param(mut b,3u32)
+    let nested = schema.uses[10]
+    let nested_body = quote {
+        if $seen($options,$name) {
+            $nested($cycle($value,$name),$console,$options,$name,mut $maps)?
+        } else {
+            $nested($cast($value),$console,$options,$name,mut $maps)?
+        }
+    }
+    outputs.push(std.meta.ImplFn { name: "_render_nested", overflow: .Default, body: nested_body })
     outputs.push(std.meta.ImplFn { name: "conversion_type", overflow: .Default, body: name })
     std.meta.emit(b,outputs)
 }
@@ -101,4 +111,9 @@ pub fn cast_frame<R: ConsoleRenderable>(inner: R, mut console: Console, options:
 
 pub fn cast_member<R: ConsoleRenderable>(inner: R, mut console: Console, options: ConsoleOptions, name: str) -> (PrintFrame,bool) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     inner.print_member(mut console,next_cast(inner,options,name))?
+}
+
+pub fn cast_nested<R: ConsoleRenderable>(inner: R, console: Console, options: ConsoleOptions, name: str, mut frames: LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    if repeated(options,name) || inner.render_kind() is .Fallback { fail rich.errors.NotRenderableError { message: "Unable to render the result of $name.__rich__" } }
+    inner._render_nested(console,next_cast(inner,options,name),mut frames)?
 }

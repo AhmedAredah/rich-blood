@@ -120,8 +120,15 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Style
     fn prepare_frame(value: Self, mut console: rich.console.Console) { value.renderable.prepare_frame(mut console) }
     fn has_controls(value: Self) -> bool { value.renderable.has_controls() }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let frames = rich.console.LayoutFrames.new()
+        value._render_nested(console,options,mut frames)?
+    }
+    fn print_frame(value: Self, mut console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.console.PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        rich.console._print_nested(value,mut console,options)?
+    }
+    fn _render_nested(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         if !value.style.is_empty() { let _ = console.get_style(value.style)? }
-        rich.segment.apply_style_in(console,console.render(value.renderable,.Some(options.clone()))?,value.style)
+        rich.segment.apply_style_in(console,rich.console._nested_segments(console,value.renderable,options,mut frames)?,value.style)
     }
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         rich.measure.Measurement.get(console,options,value.renderable)?

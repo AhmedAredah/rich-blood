@@ -33,6 +33,17 @@ pub fn Console.render_lines<T: ConsoleRenderable>(c: Console, renderable: T, opt
     shape_lines(c,move segments,active,style,pad,new_lines)
 }
 
+pub fn _nested_segments<T: ConsoleRenderable + ?Discard>(c: Console, value: T, options: ConsoleOptions, mut frames: LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    if options.max_width == 0 { return [] }
+    _require_renderable(value)?
+    value._render_nested(c,options,mut frames)?
+}
+
+pub fn _nested_lines<T: ConsoleRenderable>(c: Console, value: T, options: ConsoleOptions, style: str, pad: bool, mut frames: LayoutFrames) -> Vec<Vec<rich.segment.Segment>> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    let parts = _nested_segments(c,value,options,mut frames)?
+    shape_lines(c,move parts,options,style,pad,false)
+}
+
 pub fn _padded_lines(c: Console, move segments: Vec<rich.segment.Segment>, active: ConsoleOptions, style: str) -> Vec<Vec<rich.segment.Segment>> {
     shape_lines(c,move segments,active,style,true,false)
 }
@@ -67,10 +78,14 @@ pub fn Console.update_screen_lines(mut c: Console, lines: Vec<Vec<rich.segment.S
 }
 
 pub fn Console.update_screen<T: ConsoleRenderable>(mut c: Console, renderable: T, r#region: Option<rich.region.Region> = .None, options: Option<ConsoleOptions> = .None) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.NoAltScreen, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    if !c.alt_screen { fail rich.errors.NoAltScreen { message: "Alt screen must be enabled to call update_screen" } }
     let base = options ?? c.options()
-    let area = r#region ?? rich.region.Region { x: 0, y: 0, width: base.max_width.to_i64(), height: (base.height ?? c.height).to_i64() }
+    let height = if (base.height ?? 0) == 0 { c.height } else { base.height ?? c.height }
+    let area = r#region ?? rich.region.Region { x: 0, y: 0, width: base.max_width.to_i64(), height: height.to_i64() }
     let opts = base.update_dimensions(area.width.to_u64(),area.height.to_u64())
-    let lines = c.render_lines(renderable,.Some(opts))?
+    let frames = LayoutFrames.new(true)
+    let lines = _nested_lines(c,renderable,opts,"",true,mut frames)?
+    LayoutFrames._publish(move frames,mut c)
     c.update_screen_lines(lines,area.x.to_u64(),area.y.to_u64())?
 }
 
@@ -80,9 +95,16 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Scree
     fn prepare_frame(value: Self, mut console: rich.console.Console) { value.renderable.prepare_frame(mut console) }
     fn has_controls(value: Self) -> bool { value.renderable.group_has_controls() }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let frames = rich.console.LayoutFrames.new()
+        value._render_nested(console,options,mut frames)?
+    }
+    fn print_frame(value: Self, mut console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.console.PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        rich.console._print_nested(value,mut console,options)?
+    }
+    fn _render_nested(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let opts = options.update_dimensions(options.size.width,options.size.height)
         if !value.style.is_empty() { let _ = console.get_style(value.style)? }
-        let segments = value.renderable.group_segments(console,opts.reset_height())?
+        let segments = value.renderable.group_segments(console,opts.reset_height(),mut frames)?
         let lines = rich.console._padded_lines(console,move segments,opts,value.style)
         let result: Vec<rich.segment.Segment> = []
         for i in 0..lines.len() {

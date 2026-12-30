@@ -6,7 +6,7 @@ pub enum RenderKind { Protocol, String, Fallback }
 pub enum PrintFrame { Text(rich.text.Text), Segments(Vec<rich.segment.Segment>) }
 
 /// The native equivalent of Rich's renderable protocol.
-@deriver(rich.console.derive_renderable, uses: [rich.console.cast_text, rich.console.cast_measure, rich.console.cast_segments, rich.console.repeated, rich.console.fallback, rich.protocol.rich_cast, rich.console.cast_item, rich.console.cast_validate, rich.console.cast_frame, rich.console.cast_member])
+@deriver(rich.console.derive_renderable, uses: [rich.console.cast_text, rich.console.cast_measure, rich.console.cast_segments, rich.console.repeated, rich.console.fallback, rich.protocol.rich_cast, rich.console.cast_item, rich.console.cast_validate, rich.console.cast_frame, rich.console.cast_member, rich.console.cast_nested])
 pub trait ConsoleRenderable {
     fn fallback_repr(value: Self) -> str from {} { "<object>" }
     fn conversion_type(value: Self) -> str from {} { "" }
@@ -18,6 +18,10 @@ pub trait ConsoleRenderable {
     fn group_has_controls(value: Self) -> bool { value.has_controls() }
     fn uses_print_end(value: Self) -> bool { !(value.render_kind() is .Protocol) }
     fn prepare_frame(value: Self, mut console: Console) {}
+    // Display maps travel with the recursive render, independently of the borrowed console.
+    fn _render_nested(value: Self, console: Console, options: ConsoleOptions, mut frames: LayoutFrames) -> Vec<rich.segment.Segment> from {} fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        value.render_segments(console,options)?
+    }
     // Direct prints may save frame state on the owning console.
     fn print_frame(value: Self, mut console: Console, options: ConsoleOptions) -> PrintFrame from {} fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         if value.has_controls() { return .Segments(value.render_segments(console,options)?) }
@@ -52,8 +56,8 @@ pub trait ConsoleRenderable {
         (value.__rich_console__(console,child)?,inline)
     }
     // Variadic renderable groups keep each child's own line ending.
-    fn group_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> from {} fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        console.render(value,.Some(options.clone()))?
+    fn group_segments(value: Self, console: Console, options: ConsoleOptions, mut frames: LayoutFrames) -> Vec<rich.segment.Segment> from {} fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        _nested_segments(console,value,options,mut frames)?
     }
     fn render_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> from {} fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let text = value.__rich_console__(console,options)?
@@ -105,6 +109,10 @@ impl ConsoleRenderable for rich.text.Text {
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         layout_text(value,console,options)?
     }
+}
+
+priv fn append_parts(mut items: Vec<rich.segment.Segment>, move parts: Vec<rich.segment.Segment>) {
+    for part in move parts { items.push(move part) }
 }
 
 impl ConsoleRenderable for rich.emoji.Emoji {
@@ -217,16 +225,20 @@ impl<T: ConsoleRenderable> ConsoleRenderable for Group<T> {
         let items = PrintedItems {}
         for item in value.renderables {
             _require_renderable(item)?
-            let frame = item.print_frame(mut console,options)?
+            let frame = item.print_frame(mut console,options.reset_height())?
             append_frame(mut items,move frame,console,options,false)?
         }
         finish_items(move items)
     }
-    fn render_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let frames = rich.console.LayoutFrames.new()
+        value._render_nested(console,options,mut frames)?
+    }
+    fn _render_nested(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let result: Vec<rich.segment.Segment> = []
         for item in value.renderables {
             if options.max_width == 0 { break }
-            let parts = console.render(item,.Some(options.clone()))?
+            let parts = _nested_segments(console,item,options.reset_height(),mut frames)?
             for part in move parts { result.push(move part) }
         }
         result
@@ -240,7 +252,7 @@ impl<T: ConsoleRenderable> ConsoleRenderable for Group<T> {
         let out = rich.text.Text { end: "" }
         for item in value.renderables {
             _require_renderable(item)?
-            let text = item.__rich_console__(console,options)?
+            let text = item.__rich_console__(console,options.reset_height())?
             out.append_text(text)
             out.append(text.end,"")
         }
@@ -251,10 +263,10 @@ impl<T: ConsoleRenderable> ConsoleRenderable for Group<T> {
 impl<A: ConsoleRenderable, B: ConsoleRenderable> ConsoleRenderable for (A,B) {
     fn prepare_frame(value: Self, mut console: Console) { value.0.prepare_frame(mut console); value.1.prepare_frame(mut console) }
     fn group_has_controls(value: Self) -> bool { value.0.has_controls() || value.1.has_controls() }
-    fn group_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    fn group_segments(value: Self, console: Console, options: ConsoleOptions, mut frames: LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let items: Vec<rich.segment.Segment> = []
-        items.append_cloned(console.render(value.0,.Some(options.clone()))?)
-        items.append_cloned(console.render(value.1,.Some(options.clone()))?)
+        append_parts(mut items,_nested_segments(console,value.0,options,mut frames)?)
+        append_parts(mut items,_nested_segments(console,value.1,options,mut frames)?)
         items
     }
     fn validate_print(value: Self, console: Console, options: ConsoleOptions) fails { rich.errors.MarkupError } {
@@ -282,11 +294,11 @@ impl<A: ConsoleRenderable, B: ConsoleRenderable> ConsoleRenderable for (A,B) {
 impl<A: ConsoleRenderable, B: ConsoleRenderable, C: ConsoleRenderable> ConsoleRenderable for (A,B,C) {
     fn prepare_frame(value: Self, mut console: Console) { value.0.prepare_frame(mut console); value.1.prepare_frame(mut console); value.2.prepare_frame(mut console) }
     fn group_has_controls(value: Self) -> bool { value.0.has_controls() || value.1.has_controls() || value.2.has_controls() }
-    fn group_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    fn group_segments(value: Self, console: Console, options: ConsoleOptions, mut frames: LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let items: Vec<rich.segment.Segment> = []
-        items.append_cloned(console.render(value.0,.Some(options.clone()))?)
-        items.append_cloned(console.render(value.1,.Some(options.clone()))?)
-        items.append_cloned(console.render(value.2,.Some(options.clone()))?)
+        append_parts(mut items,_nested_segments(console,value.0,options,mut frames)?)
+        append_parts(mut items,_nested_segments(console,value.1,options,mut frames)?)
+        append_parts(mut items,_nested_segments(console,value.2,options,mut frames)?)
         items
     }
     fn validate_print(value: Self, console: Console, options: ConsoleOptions) fails { rich.errors.MarkupError } {
@@ -317,12 +329,12 @@ impl<A: ConsoleRenderable, B: ConsoleRenderable, C: ConsoleRenderable> ConsoleRe
 impl<A: ConsoleRenderable, B: ConsoleRenderable, C: ConsoleRenderable, D: ConsoleRenderable> ConsoleRenderable for (A,B,C,D) {
     fn prepare_frame(value: Self, mut console: Console) { value.0.prepare_frame(mut console); value.1.prepare_frame(mut console); value.2.prepare_frame(mut console); value.3.prepare_frame(mut console) }
     fn group_has_controls(value: Self) -> bool { value.0.has_controls() || value.1.has_controls() || value.2.has_controls() || value.3.has_controls() }
-    fn group_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    fn group_segments(value: Self, console: Console, options: ConsoleOptions, mut frames: LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let items: Vec<rich.segment.Segment> = []
-        items.append_cloned(console.render(value.0,.Some(options.clone()))?)
-        items.append_cloned(console.render(value.1,.Some(options.clone()))?)
-        items.append_cloned(console.render(value.2,.Some(options.clone()))?)
-        items.append_cloned(console.render(value.3,.Some(options.clone()))?)
+        append_parts(mut items,_nested_segments(console,value.0,options,mut frames)?)
+        append_parts(mut items,_nested_segments(console,value.1,options,mut frames)?)
+        append_parts(mut items,_nested_segments(console,value.2,options,mut frames)?)
+        append_parts(mut items,_nested_segments(console,value.3,options,mut frames)?)
         items
     }
     fn validate_print(value: Self, console: Console, options: ConsoleOptions) fails { rich.errors.MarkupError } {
@@ -357,9 +369,9 @@ impl<A: ConsoleRenderable, B: ConsoleRenderable, C: ConsoleRenderable, D: Consol
 impl<T: ConsoleRenderable> ConsoleRenderable for Vec<T> {
     fn prepare_frame(value: Self, mut console: Console) { for child in value { child.prepare_frame(mut console) } }
     fn group_has_controls(value: Self) -> bool { for child in value { if child.has_controls() { return true } }; false }
-    fn group_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    fn group_segments(value: Self, console: Console, options: ConsoleOptions, mut frames: LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let items: Vec<rich.segment.Segment> = []
-        for item in value { items.append_cloned(console.render(item,.Some(options.clone()))?) }
+        for item in value { append_parts(mut items,_nested_segments(console,item,options,mut frames)?) }
         items
     }
     fn validate_print(value: Self, console: Console, options: ConsoleOptions) fails { rich.errors.MarkupError } {

@@ -64,7 +64,7 @@ priv fn guide_text(index: u64, ink: rich.style.Style, options: rich.console.Cons
     LIGHT[index].clone()
 }
 
-priv fn visit(t: Tree, mut prefix: Vec<rich.segment.Segment>, parent_style: rich.style.Style, parent_guide: rich.style.Style, depth: u64, last: bool, hidden: bool, options: rich.console.ConsoleOptions, console: rich.console.Console, mut output: Vec<rich.segment.Segment>) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+priv fn visit(t: Tree, mut prefix: Vec<rich.segment.Segment>, parent_style: rich.style.Style, parent_guide: rich.style.Style, depth: u64, last: bool, hidden: bool, options: rich.console.ConsoleOptions, console: rich.console.Console, mut output: Vec<rich.segment.Segment>, mut frames: rich.console.LayoutFrames) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let style = parent_style.__add__(console.get_style(t.style)?)
     let guide_style = parent_guide.__add__(console.get_style(t.guide_style)?)
     let branch = depth > (if hidden { 1 } else { 0 })
@@ -77,7 +77,7 @@ priv fn visit(t: Tree, mut prefix: Vec<rich.segment.Segment>, parent_style: rich
         let label_options = options.update_width(options.max_width-used).reset_height()
         let pad = !options.justify.is_empty()
         let lines = if t.content.is_empty() { console.render_lines(t.label,.Some(label_options),"",pad)? }
-            else { console.render_lines(t.content[0],.Some(label_options),"",pad)? }
+            else { rich.console._nested_lines(console,t.content[0],label_options,"",pad,mut frames)? }
         if depth > 0 || !hidden {
             let guides = prefix.clone()
             let background = style.background_style()
@@ -102,7 +102,7 @@ priv fn visit(t: Tree, mut prefix: Vec<rich.segment.Segment>, parent_style: rich
             prefix[tail].text = guide_text(if last { 0 } else { 1 },parent_guide,options)
         }
         for i in 0..t.children.len() {
-            visit(t.children[i],mut prefix,style,guide_style,depth+1,i+1 == t.children.len(),hidden,options,console,mut output)?
+            visit(t.children[i],mut prefix,style,guide_style,depth+1,i+1 == t.children.len(),hidden,options,console,mut output,mut frames)?
         }
     }
     if branch { let _ = prefix.pop() ?? rich.segment.Segment.line() }
@@ -113,11 +113,18 @@ impl rich.console.ConsoleRenderable for Tree {
         tree_size(value,console,options,0)?
     }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let frames = rich.console.LayoutFrames.new()
+        value._render_nested(console,options,mut frames)?
+    }
+    fn print_frame(value: Self, mut console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.console.PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        rich.console._print_nested(value,mut console,options)?
+    }
+    fn _render_nested(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let output: Vec<rich.segment.Segment> = []
         let prefix: Vec<rich.segment.Segment> = []
         let active = options.clone()
         active.highlight = .Some(value.highlight)
-        visit(value,mut prefix,rich.style.Style.null(),rich.style.Style.null(),0,true,value.hide_root,active,console,mut output)?
+        visit(value,mut prefix,rich.style.Style.null(),rich.style.Style.null(),0,true,value.hide_root,active,console,mut output,mut frames)?
         output
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {

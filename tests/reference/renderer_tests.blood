@@ -2459,6 +2459,314 @@ test "reference table balanced at 41" {
     }
 }
 
+test "reference direct layout display and refresh" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 14,height: 5,force_terminal: .Some(true),highlight: false,color_system: "")
+        let root = rich.layout.Layout.new()
+        root.split_row([rich.layout.Layout.new("A",name: "left",size: .Some(3)),rich.layout.Layout.new("B",name: "right")])
+        let item = root.clone()
+        let _ = c.render(item)?
+        assert root.displayed_map(c).entries.is_empty()
+        c.begin_capture()
+        c.print(item,height: .Some(2))?
+        assert c.end_capture() == "A  B          \n              \n"
+        let displayed = root.displayed_map(c)
+        assert displayed.entries.len() == 2
+        let area = displayed.entries[1].1.r#region
+        assert area.x == 3 && area.y == 0 && area.width == 11 && area.height == 2
+        assert root.update_named("right","Z")
+        assert c.set_alt_screen(true)?
+        c.begin_capture()
+        root.refresh_screen(mut c,"right")?
+        assert c.end_capture() == "\x1b[1;4HZ          \x1b[2;4H           "
+    }
+}
+
+test "reference group layout display and refresh" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 14,height: 5,force_terminal: .Some(true),highlight: false,color_system: "")
+        let root = rich.layout.Layout.new()
+        root.split_row([rich.layout.Layout.new("A",name: "left",size: .Some(3)),rich.layout.Layout.new("B",name: "right")])
+        let batch: Vec<rich.layout.Layout> = [root.clone()]
+        let item = rich.console.Group.new(batch)
+        let _ = c.render(item)?
+        assert root.displayed_map(c).entries.is_empty()
+        c.begin_capture()
+        c.print(item,height: .Some(2))?
+        assert c.end_capture() == "A  B          \n              \n              \n              \n              \n"
+        let displayed = root.displayed_map(c)
+        assert displayed.entries.len() == 2
+        let area = displayed.entries[1].1.r#region
+        assert area.x == 3 && area.y == 0 && area.width == 11 && area.height == 5
+        assert root.update_named("right","Z")
+        assert c.set_alt_screen(true)?
+        c.begin_capture()
+        root.refresh_screen(mut c,"right")?
+        assert c.end_capture() == "\x1b[1;4HZ          \x1b[2;4H           \x1b[3;4H           \x1b[4;4H           \x1b[5;4H           "
+    }
+}
+
+test "reference renderables layout display and refresh" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 14,height: 5,force_terminal: .Some(true),highlight: false,color_system: "")
+        let root = rich.layout.Layout.new()
+        root.split_row([rich.layout.Layout.new("A",name: "left",size: .Some(3)),rich.layout.Layout.new("B",name: "right")])
+        let batch: Vec<rich.layout.Layout> = [root.clone()]
+        let item = rich.containers.Renderables.new(batch)
+        let _ = c.render(item)?
+        assert root.displayed_map(c).entries.is_empty()
+        c.begin_capture()
+        c.print(item,height: .Some(2))?
+        assert c.end_capture() == "A  B          \n              \n              \n              \n              \n"
+        let displayed = root.displayed_map(c)
+        assert displayed.entries.len() == 2
+        let area = displayed.entries[1].1.r#region
+        assert area.x == 3 && area.y == 0 && area.width == 11 && area.height == 5
+        assert root.update_named("right","Z")
+        assert c.set_alt_screen(true)?
+        c.begin_capture()
+        root.refresh_screen(mut c,"right")?
+        assert c.end_capture() == "\x1b[1;4HZ          \x1b[2;4H           \x1b[3;4H           \x1b[4;4H           \x1b[5;4H           "
+    }
+}
+
+test "reference panel layout display and refresh" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 14,height: 5,force_terminal: .Some(true),highlight: false,color_system: "")
+        let root = rich.layout.Layout.new()
+        root.split_row([rich.layout.Layout.new("A",name: "left",size: .Some(3)),rich.layout.Layout.new("B",name: "right")])
+        let item = rich.panel.Panel.new(root,height: .Some(4))
+        let _ = c.render(item)?
+        assert root.displayed_map(c).entries.is_empty()
+        c.begin_capture()
+        c.print(item)?
+        assert c.end_capture() == "╭────────────╮\n│ A  B       │\n│            │\n╰────────────╯\n"
+        let displayed = root.displayed_map(c)
+        assert displayed.entries.len() == 2
+        let area = displayed.entries[1].1.r#region
+        assert area.x == 3 && area.y == 0 && area.width == 7 && area.height == 2
+        assert root.update_named("right","Z")
+        assert c.set_alt_screen(true)?
+        c.begin_capture()
+        root.refresh_screen(mut c,"right")?
+        assert c.end_capture() == "\x1b[1;4HZ      \x1b[2;4H       "
+    }
+}
+
+test "reference panel group layout display and refresh" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 14,height: 5,force_terminal: .Some(true),highlight: false,color_system: "")
+        let root = rich.layout.Layout.new()
+        root.split_row([rich.layout.Layout.new("A",name: "left",size: .Some(3)),rich.layout.Layout.new("B",name: "right")])
+        let batch: Vec<rich.layout.Layout> = [root.clone()]
+        let item = rich.panel.Panel.new(rich.console.Group.new(batch),height: .Some(4))
+        let _ = c.render(item)?
+        assert root.displayed_map(c).entries.is_empty()
+        c.begin_capture()
+        c.print(item)?
+        assert c.end_capture() == "╭────────────╮\n│ A  B       │\n│            │\n╰────────────╯\n"
+        let displayed = root.displayed_map(c)
+        assert displayed.entries.len() == 2
+        let area = displayed.entries[1].1.r#region
+        assert area.x == 3 && area.y == 0 && area.width == 7 && area.height == 5
+        assert root.update_named("right","Z")
+        assert c.set_alt_screen(true)?
+        c.begin_capture()
+        root.refresh_screen(mut c,"right")?
+        assert c.end_capture() == "\x1b[1;4HZ      \x1b[2;4H       \x1b[3;4H       \x1b[4;4H       \x1b[5;4H       "
+    }
+}
+
+test "reference aligned layout display and refresh" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 14,height: 5,force_terminal: .Some(true),highlight: false,color_system: "")
+        let root = rich.layout.Layout.new()
+        root.split_row([rich.layout.Layout.new("A",name: "left",size: .Some(3)),rich.layout.Layout.new("B",name: "right")])
+        let item = rich.align.Align.center(root,width: .Some(8),height: .Some(2))?
+        let _ = c.render(item)?
+        assert root.displayed_map(c).entries.is_empty()
+        c.begin_capture()
+        c.print(item)?
+        assert c.end_capture() == "   A  B       \n              \n              \n              \n              \n"
+        let displayed = root.displayed_map(c)
+        assert displayed.entries.len() == 2
+        let area = displayed.entries[1].1.r#region
+        assert area.x == 3 && area.y == 0 && area.width == 5 && area.height == 5
+        assert root.update_named("right","Z")
+        assert c.set_alt_screen(true)?
+        c.begin_capture()
+        root.refresh_screen(mut c,"right")?
+        assert c.end_capture() == "\x1b[1;4HZ    \x1b[2;4H     \x1b[3;4H     \x1b[4;4H     \x1b[5;4H     "
+    }
+}
+
+test "reference grid layout display and refresh" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 14,height: 5,force_terminal: .Some(true),highlight: false,color_system: "")
+        let root = rich.layout.Layout.new()
+        root.split_row([rich.layout.Layout.new("A",name: "left",size: .Some(3)),rich.layout.Layout.new("B",name: "right")])
+        let grid = rich.table.Table.grid([],[0,1],true,true)
+        grid.add_column("",width: .Some(6))
+        grid.add_row([root.clone()])
+        let item = grid
+        let _ = c.render(item)?
+        assert root.displayed_map(c).entries.is_empty()
+        c.begin_capture()
+        c.print(item)?
+        assert c.end_capture() == " A  B  \n       \n       \n       \n       \n"
+        let displayed = root.displayed_map(c)
+        assert displayed.entries.len() == 2
+        let area = displayed.entries[1].1.r#region
+        assert area.x == 3 && area.y == 0 && area.width == 2 && area.height == 5
+        assert root.update_named("right","Z")
+        assert c.set_alt_screen(true)?
+        c.begin_capture()
+        root.refresh_screen(mut c,"right")?
+        assert c.end_capture() == "\x1b[1;4HZ \x1b[2;4H  \x1b[3;4H  \x1b[4;4H  \x1b[5;4H  "
+    }
+}
+
+test "reference panel grid layout display and refresh" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 14,height: 5,force_terminal: .Some(true),highlight: false,color_system: "")
+        let root = rich.layout.Layout.new()
+        root.split_row([rich.layout.Layout.new("A",name: "left",size: .Some(3)),rich.layout.Layout.new("B",name: "right")])
+        let grid = rich.table.Table.grid([],[0,1],true,true)
+        grid.add_column("",width: .Some(6))
+        grid.add_row([root.clone()])
+        let item = rich.panel.Panel.new(grid,height: .Some(5))
+        let _ = c.render(item)?
+        assert root.displayed_map(c).entries.is_empty()
+        c.begin_capture()
+        c.print(item)?
+        assert c.end_capture() == "╭────────────╮\n│  A  B      │\n│            │\n│            │\n╰────────────╯\n"
+        let displayed = root.displayed_map(c)
+        assert displayed.entries.len() == 2
+        let area = displayed.entries[1].1.r#region
+        assert area.x == 3 && area.y == 0 && area.width == 2 && area.height == 5
+        assert root.update_named("right","Z")
+        assert c.set_alt_screen(true)?
+        c.begin_capture()
+        root.refresh_screen(mut c,"right")?
+        assert c.end_capture() == "\x1b[1;4HZ \x1b[2;4H  \x1b[3;4H  \x1b[4;4H  \x1b[5;4H  "
+    }
+}
+
+test "reference constrained layout display and refresh" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 14,height: 5,force_terminal: .Some(true),highlight: false,color_system: "")
+        let root = rich.layout.Layout.new()
+        root.split_row([rich.layout.Layout.new("A",name: "left",size: .Some(3)),rich.layout.Layout.new("B",name: "right")])
+        let item = rich.constrain.Constrain.new(root,.Some(9))
+        let _ = c.render(item)?
+        assert root.displayed_map(c).entries.is_empty()
+        c.begin_capture()
+        c.print(item)?
+        assert c.end_capture() == "A  B     \n         \n         \n         \n         \n"
+        let displayed = root.displayed_map(c)
+        assert displayed.entries.len() == 2
+        let area = displayed.entries[1].1.r#region
+        assert area.x == 3 && area.y == 0 && area.width == 6 && area.height == 5
+        assert root.update_named("right","Z")
+        assert c.set_alt_screen(true)?
+        c.begin_capture()
+        root.refresh_screen(mut c,"right")?
+        assert c.end_capture() == "\x1b[1;4HZ     \x1b[2;4H      \x1b[3;4H      \x1b[4;4H      \x1b[5;4H      "
+    }
+}
+
+test "reference styled padding layout display and refresh" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 14,height: 5,force_terminal: .Some(true),highlight: false,color_system: "")
+        let root = rich.layout.Layout.new()
+        root.split_row([rich.layout.Layout.new("A",name: "left",size: .Some(3)),rich.layout.Layout.new("B",name: "right")])
+        let item = rich.styled.Styled.new(rich.padding.Padding.new(root,[0,2])?,"bold")
+        let _ = c.render(item)?
+        assert root.displayed_map(c).entries.is_empty()
+        c.begin_capture()
+        c.print(item)?
+        assert c.end_capture() == "  A  B        \n              \n              \n              \n              \n"
+        let displayed = root.displayed_map(c)
+        assert displayed.entries.len() == 2
+        let area = displayed.entries[1].1.r#region
+        assert area.x == 3 && area.y == 0 && area.width == 7 && area.height == 5
+        assert root.update_named("right","Z")
+        assert c.set_alt_screen(true)?
+        c.begin_capture()
+        root.refresh_screen(mut c,"right")?
+        assert c.end_capture() == "\x1b[1;4HZ      \x1b[2;4H       \x1b[3;4H       \x1b[4;4H       \x1b[5;4H       "
+    }
+}
+
+test "reference screen layout display and refresh" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 14,height: 5,force_terminal: .Some(true),highlight: false,color_system: "")
+        let root = rich.layout.Layout.new()
+        root.split_row([rich.layout.Layout.new("A",name: "left",size: .Some(3)),rich.layout.Layout.new("B",name: "right")])
+        let item = rich.screen.Screen.new(root)
+        let _ = c.render(item)?
+        assert root.displayed_map(c).entries.is_empty()
+        c.begin_capture()
+        c.print(item)?
+        assert c.end_capture() == "A  B          \n              \n              \n              \n              "
+        let displayed = root.displayed_map(c)
+        assert displayed.entries.len() == 2
+        let area = displayed.entries[1].1.r#region
+        assert area.x == 3 && area.y == 0 && area.width == 11 && area.height == 5
+        assert root.update_named("right","Z")
+        assert c.set_alt_screen(true)?
+        c.begin_capture()
+        root.refresh_screen(mut c,"right")?
+        assert c.end_capture() == "\x1b[1;4HZ          \x1b[2;4H           \x1b[3;4H           \x1b[4;4H           \x1b[5;4H           "
+    }
+}
+
+test "reference tree layout display and refresh" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 14,height: 5,force_terminal: .Some(true),highlight: false,color_system: "")
+        let root = rich.layout.Layout.new()
+        root.split_row([rich.layout.Layout.new("A",name: "left",size: .Some(3)),rich.layout.Layout.new("B",name: "right")])
+        let item = rich.tree.Tree.new(root)
+        let _ = c.render(item)?
+        assert root.displayed_map(c).entries.is_empty()
+        c.begin_capture()
+        c.print(item)?
+        assert c.end_capture() == "A  B          \n              \n              \n              \n              \n"
+        let displayed = root.displayed_map(c)
+        assert displayed.entries.len() == 2
+        let area = displayed.entries[1].1.r#region
+        assert area.x == 3 && area.y == 0 && area.width == 11 && area.height == 5
+        assert root.update_named("right","Z")
+        assert c.set_alt_screen(true)?
+        c.begin_capture()
+        root.refresh_screen(mut c,"right")?
+        assert c.end_capture() == "\x1b[1;4HZ          \x1b[2;4H           \x1b[3;4H           \x1b[4;4H           \x1b[5;4H           "
+    }
+}
+
+test "reference columns layout display and refresh" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 14,height: 5,force_terminal: .Some(true),highlight: false,color_system: "")
+        let root = rich.layout.Layout.new()
+        root.split_row([rich.layout.Layout.new("A",name: "left",size: .Some(3)),rich.layout.Layout.new("B",name: "right")])
+        let item = rich.columns.Columns.from_renderables([root.clone()])
+        let _ = c.render(item)?
+        assert root.displayed_map(c).entries.is_empty()
+        c.begin_capture()
+        c.print(item)?
+        assert c.end_capture() == "A  B          \n              \n              \n              \n              \n"
+        let displayed = root.displayed_map(c)
+        assert displayed.entries.len() == 2
+        let area = displayed.entries[1].1.r#region
+        assert area.x == 3 && area.y == 0 && area.width == 11 && area.height == 5
+        assert root.update_named("right","Z")
+        assert c.set_alt_screen(true)?
+        c.begin_capture()
+        root.refresh_screen(mut c,"right")?
+        assert c.end_capture() == "\x1b[1;4HZ          \x1b[2;4H           \x1b[3;4H           \x1b[4;4H           \x1b[5;4H           "
+    }
+}
+
 test "reference panel columns with alignment None" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new()

@@ -149,12 +149,12 @@ priv fn divide(children: Vec<Layout>, area: rich.region.Region, horizontal: bool
     result
 }
 
-priv fn collect(l: Layout, c: rich.console.Console, options: rich.console.ConsoleOptions, area: rich.region.Region, mut map: RenderMap) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+priv fn collect(l: Layout, c: rich.console.Console, options: rich.console.ConsoleOptions, area: rich.region.Region, mut map: RenderMap, mut frames: rich.console.LayoutFrames) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let parts = regions(l.nodes,area,l.splitter == "row",true)
     if parts.is_empty() {
         let opts = options.update_dimensions(area.width.to_u64(),area.height.to_u64())
         let lines = if l.content is .Some(cell) {
-                c.render_lines(cell,.Some(opts))?
+                rich.console._nested_lines(c,cell,opts,"",true,mut frames)?
             }
             else if l.placeholder && l.renderable.is_empty() {
                 let dimensions = "(${area.width} x ${area.height})"
@@ -169,14 +169,18 @@ priv fn collect(l: Layout, c: rich.console.Console, options: rich.console.Consol
             } else { c.render_lines(l.renderable,.Some(opts))? }
         map.entries.push((l.name.clone(),LayoutRender { node_id: l.identity, r#region: area, render: lines }))
     } else {
-        for part in parts { collect(l.nodes[part.0],c,options,part.1,mut map)? }
+        for part in parts { collect(l.nodes[part.0],c,options,part.1,mut map,mut frames)? }
     }
 }
 pub fn Layout.render(l: Layout, console: rich.console.Console, options: rich.console.ConsoleOptions) -> RenderMap fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    let frames = rich.console.LayoutFrames.new()
+    render_map(l,console,options,mut frames)?
+}
+priv fn render_map(l: Layout, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> RenderMap fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let map = RenderMap { root_id: l.identity, revision: std.sync.next_unique_id() }
     let height = options.height ?? 0
     let area = rich.region.Region { x: 0, y: 0, width: options.max_width.to_i64(), height: if height == 0 { console.height.to_i64() } else { height.to_i64() } }
-    collect(l,console,options,area,mut map)?
+    collect(l,console,options,area,mut map,mut frames)?
     map.entries.sort_by(|a: (str,LayoutRender), b: (str,LayoutRender)| -> std.Ordering {
         let left = a.1.r#region
         let right = b.1.r#region
@@ -206,8 +210,10 @@ pub fn Layout.refresh_screen(mut l: Layout, mut console: rich.console.Console, l
         if l.map.entries[i].1.node_id != part.identity { continue }
         let area = l.map.entries[i].1.r#region
         let options = console.options().update_dimensions(area.width.to_u64(),area.height.to_u64())
-        let lines = console.render_lines(part,.Some(options))?
+        let frames = rich.console.LayoutFrames.new(true)
+        let lines = rich.console._nested_lines(console,part,options,"",true,mut frames)?
         l.map.entries[i].1.render = move lines
+        rich.console.LayoutFrames._publish(move frames,mut console,l.identity)
         console.update_screen_lines(l.map.entries[i].1.render,area.x.to_u64(),area.y.to_u64())?
         return
     }
@@ -236,13 +242,17 @@ priv fn frame_height(console: rich.console.Console, options: rich.console.Consol
     if height == 0 { console.height } else { height }
 }
 
-priv fn frame_segments(map: RenderMap, height: u64) -> Vec<rich.segment.Segment> {
+priv fn frame_segments(mut map: RenderMap, height: u64, retain: bool) -> Vec<rich.segment.Segment> {
     let rows: Vec<Vec<rich.segment.Segment>> = Vec.filled(height,[])
-    for item in map.entries {
-        let offset = item.1.r#region.y.to_u64()
-        for i in 0..item.1.render.len() {
+    for j in 0..map.entries.len() {
+        let offset = map.entries[j].1.r#region.y.to_u64()
+        for i in 0..map.entries[j].1.render.len() {
             if offset+i >= height { break }
-            rows[offset+i].append_cloned(item.1.render[i])
+            if retain { rows[offset+i].append_cloned(map.entries[j].1.render[i]) }
+            else {
+                let line = std.mem.replace(mut map.entries[j].1.render[i],[])
+                for part in move line { rows[offset+i].push(move part) }
+            }
         }
     }
     let result: Vec<rich.segment.Segment> = []
@@ -254,9 +264,6 @@ priv fn frame_segments(map: RenderMap, height: u64) -> Vec<rich.segment.Segment>
     result
 }
 
-priv fn frame_text(map: RenderMap, height: u64) -> rich.text.Text {
-    segments_text(frame_segments(map,height))
-}
 priv fn segments_text(segments: Vec<rich.segment.Segment>) -> rich.text.Text {
     let text = rich.text.from_segments(segments)
     text.remove_suffix("\n")
@@ -275,19 +282,21 @@ impl rich.console.ConsoleRenderable for Layout {
         leaf && (if value.content is .Some(item) { item.has_controls() } else { false })
     }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        let map = value.render(console,options)?
-        frame_segments(map,frame_height(console,options))
+        let frames = rich.console.LayoutFrames.new()
+        value._render_nested(console,options,mut frames)?
     }
     fn print_frame(value: Self, mut console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.console.PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        let map = value.render(console,options)?
-        let segments = frame_segments(map,frame_height(console,options))
-        console._save_layout(move map)
-        let controls = for part in segments { if !part.control.is_empty() { break true } } else { false }
-        if controls { .Segments(move segments) } else { .Text(segments_text(segments)) }
+        rich.console._print_nested(value,mut console,options)?
+    }
+    fn _render_nested(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let map = render_map(value,console,options,mut frames)?
+        let parts = frame_segments(mut map,frame_height(console,options),frames._enabled())
+        frames._remember_layout(move map)
+        parts
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let map = value.render(console,options)?
-        frame_text(map,frame_height(console,options))
+        segments_text(frame_segments(mut map,frame_height(console,options),false))
     }
 }
 
@@ -431,16 +440,42 @@ test "layout render map is ordered by region coordinates" {
 }
 
 namespace rich.console
-pub fn Console._save_layout(mut c: Console, move frame: rich.layout.RenderMap) {
+pub struct LayoutFrames {
+    priv enabled: bool
+    priv pending: Vec<rich.layout.RenderMap> = []
+}
+
+pub fn LayoutFrames.new(enabled: bool = false) -> LayoutFrames { LayoutFrames { enabled } }
+
+pub fn LayoutFrames._enabled(frames: LayoutFrames) -> bool { frames.enabled }
+
+pub fn LayoutFrames._publish(move frames: LayoutFrames, mut console: Console, owner: u64 = 0) {
+    for map in move frames.pending {
+        if !map._belongs_to(owner) { remember(mut console.layout_frames,move map) }
+    }
+}
+
+pub fn LayoutFrames._remember_layout(mut frames: LayoutFrames, move map: rich.layout.RenderMap) {
+    if frames.enabled { remember(mut frames.pending,move map) }
+}
+
+pub fn _print_nested<T: ConsoleRenderable>(value: T, mut console: Console, options: ConsoleOptions) -> PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    let frames = LayoutFrames.new(true)
+    let parts = value._render_nested(console,options,mut frames)?
+    LayoutFrames._publish(move frames,mut console)
+    .Segments(move parts)
+}
+
+priv fn remember(mut pending: Vec<rich.layout.RenderMap>, move frame: rich.layout.RenderMap) {
     // Keep recently printed roots until refresh transfers the frame to its owner.
-    for i in 0..c.layout_frames.len() {
-        if c.layout_frames[i]._same_root(frame) {
-            let _ = c.layout_frames.try_remove(i)
+    for i in 0..pending.len() {
+        if pending[i]._same_root(frame) {
+            let _ = pending.try_remove(i)
             break
         }
     }
-    if c.layout_frames.len() >= 16 { let _ = c.layout_frames.try_remove(0) }
-    c.layout_frames.push(move frame)
+    if pending.len() >= 16 { let _ = pending.try_remove(0) }
+    pending.push(move frame)
 }
 pub fn Console._restore_layout(mut c: Console, id: u64, mut frame: rich.layout.RenderMap) {
     for i in 0..c.layout_frames.len() {
@@ -457,6 +492,7 @@ pub fn Console._layout_snapshot(c: Console, id: u64, frame: rich.layout.RenderMa
 }
 
 namespace rich.layout
+pub fn RenderMap._belongs_to(m: RenderMap, id: u64) -> bool { m.root_id == id }
 pub fn RenderMap._same_root(m: RenderMap, other: RenderMap) -> bool { m.root_id == other.root_id }
 pub fn RenderMap._newer(m: RenderMap, id: u64, previous: RenderMap) -> bool {
     m.root_id == id && m.revision > previous.revision
@@ -537,5 +573,55 @@ test "direct layout printing preserves cursor controls" {
         c.print(root)?
         assert c.end_capture() == "a\x1b[2;3Hb\n"
         assert root.displayed_map(c).entries.len() == 1
+    }
+}
+
+namespace rich.layout
+test "screen updates store layout geometry and check screen mode before rendering" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 14,height: 5,force_terminal: .Some(true),highlight: false)
+        let root = Layout.new("[/bad]",name: "body")
+        let rejected = try { c.update_screen(root)?; false } catch {
+            rich.errors.NoAltScreen { .. } => true,
+            rich.errors.MarkupError { .. } => false,
+            rich.errors.NotRenderableError { .. } => false,
+            rich.errors.MissingStyle { .. } => false,
+            std.sys.IoError { .. } => false,
+        }
+        assert rejected && root.displayed_map(c).entries.is_empty()
+        root.update("A")
+        assert c.set_alt_screen(true)?
+        let area = rich.region.Region { x: 2,y: 1,width: 5,height: 2 }
+        c.begin_capture()
+        c.update_screen(root,.Some(area))?
+        assert c.end_capture() == "\x1b[2;3HA    \x1b[3;3H     "
+        let saved = root.displayed_map(c)
+        assert saved.entries.len() == 1 && saved.entries[0].1.r#region.width == 5
+        root.update("B")
+        c.begin_capture()
+        root.refresh_screen(mut c,"body")?
+        assert c.end_capture() == "\x1b[1;1HB    \x1b[2;1H     "
+    }
+}
+
+test "refresh records the nested layout introduced by an update" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 14,height: 5,force_terminal: .Some(true))
+        let root = Layout.new()
+        root.split_row([Layout.new("a",name: "left",size: .Some(5)),Layout.new("b")])
+        c.print(root)?
+        let inner = Layout.new("x",name: "inner")
+        assert root.update_named("left",inner)
+        // Rich caches the rendered lines before attempting terminal output.
+        let rejected: Option<()> = try root.refresh_screen(mut c,"left")
+        assert rejected.is_none()
+        let area = inner.displayed_map(c).entries[0].1.r#region
+        assert area.x == 0 && area.y == 0 && area.width == 5 && area.height == 5
+        assert root.map.entries[0].1.render[0][0].text == "x"
+        let replacement = Layout.new("y",name: "replacement")
+        assert root.update_named("left",replacement)
+        assert c.set_alt_screen(true)?
+        root.refresh_screen(mut c,"left")?
+        assert replacement.displayed_map(c).entries[0].1.r#region.width == 5
     }
 }

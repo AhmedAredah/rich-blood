@@ -148,6 +148,13 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Panel
         rich.measure.Measurement.new(width,width)
     }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let frames = rich.console.LayoutFrames.new()
+        value._render_nested(console,options,mut frames)?
+    }
+    fn print_frame(value: Self, mut console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.console.PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        rich.console._print_nested(value,mut console,options)?
+    }
+    fn _render_nested(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let pad = rich.padding._render_dimensions(value.padding)?
         let style = console.get_style(value.style)?
         let border_style = style.__add__(console.get_style(value.border_style)?)
@@ -168,9 +175,9 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Panel
         if height > 0 { child = child.update_height(height-std.num.min(height,2)) }
         child.highlight = .Some(value.highlight)
         let lines = if inside > 0 && (margin > 0 || pad.0 > 0 || pad.2 > 0) {
-            let parts = rich.padding._padded_segments(console,value.renderable,child,pad,"none")?
+            let parts = rich.padding._padded_segments(console,value.renderable,child,pad,"none",mut frames)?
             rich.console._padded_lines(console,move parts,child,value.style)
-        } else { console.render_lines(value.renderable,.Some(child),value.style)? }
+        } else { rich.console._nested_lines(console,value.renderable,child,value.style,true,mut frames)? }
         let result: Vec<rich.segment.Segment> = []
         edge(console,mut result,border.parts(0),inside+2,title,value.title_align,border_style)?
         let middle = border.parts(3)

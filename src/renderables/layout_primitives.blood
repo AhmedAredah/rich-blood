@@ -119,10 +119,17 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Paddi
         m.with_maximum(width)
     }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let frames = rich.console.LayoutFrames.new()
+        value._render_nested(console,options,mut frames)?
+    }
+    fn print_frame(value: Self, mut console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.console.PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        rich.console._print_nested(value,mut console,options)?
+    }
+    fn _render_nested(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let margin = value.left + value.right
         let width = if value.expand { options.max_width }
             else { std.num.min(options.max_width,rich.measure.Measurement.get(console,options,value.renderable)?.maximum.to_u64()+margin) }
-        _padded_segments(console,value.renderable,options.update_width(width),(value.top,value.right,value.bottom,value.left),value.style)?
+        _padded_segments(console,value.renderable,options.update_width(width),(value.top,value.right,value.bottom,value.left),value.style,mut frames)?
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let text = rich.text.from_segments(value.render_segments(console,options)?)
@@ -131,13 +138,13 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Paddi
     }
 }
 
-pub fn _padded_segments<T: rich.console.ConsoleRenderable>(console: rich.console.Console, renderable: T, options: rich.console.ConsoleOptions, pad: (u64,u64,u64,u64), style: str) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+pub fn _padded_segments<T: rich.console.ConsoleRenderable>(console: rich.console.Console, renderable: T, options: rich.console.ConsoleOptions, pad: (u64,u64,u64,u64), style: str, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let layer = console.get_style(style)?
     let width = options.max_width
     let margin = pad.1+pad.3
     let child = options.update_width(width-std.num.min(width,margin))
     if options.height is .Some(h) { child = child.update_height(h-std.num.min(h,pad.0+pad.2)) }
-    let lines = console.render_lines(renderable,.Some(child),style,true,false)?
+    let lines = rich.console._nested_lines(console,renderable,child,style,true,mut frames)?
     let result: Vec<rich.segment.Segment> = []
     let spaces = if pad.0 == 0 && pad.2 == 0 { "" } else { std.text.repeat(" ",width) }
     let blank = rich.segment.Segment.new("$spaces\n",.Some(layer.clone()))
@@ -217,10 +224,17 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Align
         rich.measure.Measurement.get(console,options,value.renderable)?
     }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let frames = rich.console.LayoutFrames.new()
+        value._render_nested(console,options,mut frames)?
+    }
+    fn print_frame(value: Self, mut console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.console.PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        rich.console._print_nested(value,mut console,options)?
+    }
+    fn _render_nested(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let measured = console.measure(value.renderable,.Some(options.clone()))?.maximum.to_u64()
         let child = options.update_width(std.num.min(measured,value.width ?? measured))
         child.height = .None
-        let segments: Vec<rich.segment.Segment> = if child.max_width == 0 { [] } else { value.renderable.render_segments(console,child)? }
+        let segments: Vec<rich.segment.Segment> = if child.max_width == 0 { [] } else { value.renderable._render_nested(console,child,mut frames)? }
         align_segments(console,segments,options,value.align,AlignOptions {
             style: value.style.clone(), vertical: value.vertical.clone(),
             pad: value.pad, width: value.width, height: value.height
@@ -243,9 +257,16 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Const
         rich.measure.Measurement.get(console,child,value.renderable)?
     }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let frames = rich.console.LayoutFrames.new()
+        value._render_nested(console,options,mut frames)?
+    }
+    fn print_frame(value: Self, mut console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.console.PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        rich.console._print_nested(value,mut console,options)?
+    }
+    fn _render_nested(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let width = std.num.min(options.max_width,value.width ?? options.max_width)
         let child = if value.width.is_none() { options.clone() } else { options.update_width(width) }
-        console.render(value.renderable,.Some(move child))?
+        rich.console._nested_segments(console,value.renderable,child,mut frames)?
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let width = std.num.min(options.max_width, value.width ?? options.max_width)
@@ -294,8 +315,15 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Verti
         rich.measure.Measurement.get(console,options,value.renderable)?
     }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let frames = rich.console.LayoutFrames.new()
+        value._render_nested(console,options,mut frames)?
+    }
+    fn print_frame(value: Self, mut console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.console.PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        rich.console._print_nested(value,mut console,options)?
+    }
+    fn _render_nested(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let style: Option<rich.style.Style> = if value.style.is_empty() { .None } else { .Some(console.get_style(value.style)?) }
-        let rows = console.render_lines(value.renderable,.Some(options.reset_height()),"",false,false)?
+        let rows = rich.console._nested_lines(console,value.renderable,options.reset_height(),"",false,mut frames)?
         let height = options.height ?? 0
         if height == 0 { height = options.size.height }
         let gap = height - std.num.min(height,rows.len())
