@@ -121,7 +121,21 @@ Use `text.with_indent_guides()?`. An explicit zero indentation size raises a che
 
 `Text.stylize`, `Text.stylize_before` and `Text.highlight_words` accept either a string or a `rich.style.Style`. For an object, the span stores the style definition and its metadata separately. The resolved style at a character includes both.
 
-`Text.append` and `Text.__add__` accept strings or styled text. Use `text.append("word","red")?` for a styled string or `text.append(other)?` for an existing `Text`. A separate style on a nonempty `Text`, even an empty style string, raises `rich.text.TextValueError`. Blood requires one failure signature across generic implementations, so both forms use `?`. The string parameter reserves a single NUL for an omitted style. `Text.assemble` accepts vectors of strings, text objects or pairs of strings containing the text and style. For mixed parts, build the result with successive calls to `append`.
+`Text.append` and `Text.__add__` accept strings or styled text. Use `text.append("word","red")?` for a styled string or `text.append(other)?` for an existing `Text`. A separate style on a nonempty `Text`, even an empty style string, raises `rich.text.TextValueError`. Blood requires one failure signature across generic implementations, so both forms use `?`. The string parameter reserves a single NUL for an omitted style.
+
+`Text.assemble` accepts vectors of strings, text objects, or pairs of text and either a style name or a resolved `Style`. Blood requires one element type per vector. Use `rich.text.Part` to mix these forms in one call. For example, the following preserves the nested spans and the link identity of an existing `action` style.
+
+```blood
+let parts: Vec<rich.text.Part> = [
+    .Plain("Open "),
+    .Rich(label),
+    .Styled(" in ", "dim"),
+    .Resolved("browser", action),
+]
+let message = rich.text.Text.assemble(parts)?
+```
+
+Use a resolved pair in `Text.assemble` or `append_tokens` for a style object. The optional style argument to `Text.append` takes a string because Blood cannot infer a generic parameter from an omitted default.
 
 When a crop leaves a negative stored length, Rich raises `ValueError` wherever an edit calls Python’s `len()`. Blood reports `rich.text.TextValueError` with the same message. Appending a nonempty string in this state adds the sanitized characters before raising the error. The stored length stays negative. A join validates its separator only between items and only if the separator has visible text. When collecting print arguments, the console maps the same failure to `rich.errors.NotRenderableError` because the render protocol has a fixed error set. The console parses markup in each consecutive run of strings and text before checking lengths. A control or panel ends the run. Collection finishes before panels render. Direct rendering and rendering a child of `Group` skip this collection step.
 

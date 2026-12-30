@@ -1554,6 +1554,61 @@ test "reference length checks after cropping beyond the start" {
     assert sample17.__len__() == 3
 }
 
+test "reference assembly preserves styled pairs, nested spans, metadata and stored lengths" {
+    let nested = rich.text.Text.new("Ａ","red")
+    nested.stylize("underline")?
+    let fields: Map<str,str> = Map.new()
+    fields.insert("event","open")
+    let action = rich.style.Style.new(bold: .Some(true),link: "url",meta: .Some(fields))
+    let meta: Map<str,str> = Map.new()
+    meta.insert("row","1")
+    let parts: Vec<rich.text.Part> = [.Plain("é"),.Rich(nested),.Styled("","bold"),.Styled("\x07","blue"),.Resolved("👀",action),.Resolved("!",rich.style.Style.null())]
+    let combined = rich.text.Text.assemble(parts,"","","",.None,"\n",8,meta)?
+    let layer = combined.get_style_at_offset(rich.console.Console.new(),2)?
+    assert combined.__repr__() == "<text 'éＡ👀!' [Span(1, 2, 'red'), Span(1, 2, 'underline'), Span(2, 2, 'blue'), Span(2, 3, Style(bold=True, link='url', meta={'event': 'open'})), Span(0, 4, Style(meta={'row': '1'}))] ''>"
+    assert combined.markup() == "[none]é[red][underline]Ａ[blue][bold link url][/red][/underline][/blue]👀[/bold link url]![/none]"
+    assert combined.__len__() == 4
+    assert (layer.meta.lookup("event") ?? "") == "open"
+    assert (layer.meta.lookup("row") ?? "") == "1"
+    assert layer.link == "url"
+    let cropped = rich.text.Text.new("abc","red")
+    cropped.right_crop(0)
+    let shifted: Vec<rich.text.Part> = [.Plain("é"),.Rich(cropped),.Styled("👀","bold")]
+    let result = rich.text.Text.assemble(shifted)?
+    assert result.__repr__() == "<text 'é👀' [Span(1, 4, 'red'), Span(4, 5, 'bold')] ''>"
+    assert result.__len__() == 5
+    assert result.markup() == "é[red]👀[bold][/red][/bold]"
+}
+
+test "reference markup includes outlying spans and splits escapes at unstyled boundaries" {
+    let item0 = rich.text.Text.new("é👀","dim")
+    item0.spans.push(rich.text.Span.new(-3,6,"blue"))
+    item0.spans.push(rich.text.Span.new(-1,1,"italic"))
+    assert item0.markup() == "[blue][italic][dim]e[/italic]́👀[/dim][/blue]"
+    let item1 = rich.text.Text.new("[red]","dim")
+    item1.spans.push(rich.text.Span.new(1,2,""))
+    assert item1.markup() == "[dim][red][/dim]"
+    let item2 = rich.text.Text.new("a\\[red]","dim")
+    item2.spans.push(rich.text.Span.new(2,3,"bold"))
+    assert item2.markup() == "[dim]a\\\\[bold][[/bold]red][/dim]"
+    let item3 = rich.text.Text.new("","dim")
+    item3.spans.push(rich.text.Span.new(0,0,"red"))
+    item3.spans.push(rich.text.Span.new(1,2,"green"))
+    assert item3.markup() == "[dim][red][/red][/dim][green][/green]"
+    let item4 = rich.text.Text.new("a","dim")
+    item4.spans.push(rich.text.Span.new(0,1,"bold"))
+    item4.spans.push(rich.text.Span.new(1,1,"red"))
+    assert item4.markup() == "[dim][bold]a[red][/bold][/red][/dim]"
+    let item5 = rich.text.Text.new("[bold]Ａ","dim")
+    assert item5.markup() == "[dim]\\[bold]Ａ[/dim]"
+    let null_case0 = rich.text.Text.new("[red]")
+    null_case0.spans.push(rich.text.Span.new(1,2,rich.style.Style.null()))
+    assert null_case0.markup() == "[red]"
+    let null_case1 = rich.text.Text.new("[red]")
+    null_case1.spans.push(rich.text.Span.new(1,2,"none"))
+    assert null_case1.markup() == "[[none]r[/none]ed]"
+}
+
 test "reference appending Text validates the source and explicit style" {
     let target0 = rich.text.Text.new("start")
     let source0 = rich.text.Text.new("x","red")

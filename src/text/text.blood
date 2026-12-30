@@ -200,19 +200,14 @@ impl TextPart for Text {
         let _ = target._append_text(value)
     }
 }
-impl TextPart for (str,str) {
-    fn append_part(value: Self, mut target: Text, style: str) fails { TextValueError } {
-        value.0.append_part(mut target,value.1)?
-    }
-}
 pub fn Text.append<P: TextPart>(mut t: Text, text: P, style: str = OMITTED_STYLE) -> view Text from { t } fails { TextValueError } {
     text.append_part(mut t,style)?
     t
 }
 
 // Keep the scalar offset across pieces so styled joins scan each input once.
-priv fn append_at(mut target: Text, piece: Text, start: i64) -> i64 {
-    let end = start.saturating_add(piece.__len__())
+priv fn append_at(mut target: Text, piece: Text, start: i64, length: i64) -> i64 {
+    let end = start.saturating_add(length)
     target._length_adjustment = target._length_adjustment.saturating_add(piece._length_adjustment)
     if !piece.style.is_empty() {
         target.spans.push(Span { start, end, style: piece.style.clone() })
@@ -241,7 +236,7 @@ pub fn Text._append_text(mut t: Text, text: Text) -> view Text from { t } {
         t._length_adjustment = t._length_adjustment.saturating_add(text._length_adjustment)
     } else {
         let start = t.__len__()
-        let _ = append_at(mut t,text,start)
+        let _ = append_at(mut t,text,start,text.__len__())
     }
     t
 }
@@ -255,9 +250,10 @@ pub fn Text.join(t: Text, lines: Vec<Text>) -> Text fails { TextValueError } {
 pub fn Text._join(t: Text, lines: Vec<Text>) -> Text {
     let result = t.blank_copy("")
     let offset: i64 = 0
+    let separator_length = if lines.len() > 1 { t.__len__() } else { 0 }
     for i in 0..lines.len() {
-        if i > 0 && !t.plain.is_empty() { offset = append_at(mut result,t,offset) }
-        offset = append_at(mut result,lines[i],offset)
+        if i > 0 && !t.plain.is_empty() { offset = append_at(mut result,t,offset,separator_length) }
+        offset = append_at(mut result,lines[i],offset,lines[i].__len__())
     }
     result
 }
@@ -388,9 +384,48 @@ pub fn Text.styled(text: str, style: str = "", justify: str = "", overflow: str 
     t
 }
 
-pub fn Text.assemble<P: TextPart>(parts: Vec<P>, style: str = "", justify: str = "", overflow: str = "", no_wrap: Option<bool> = .None, end: str = "\n", tab_size: u64 = 8, meta: Map<str,str> = Map.new()) -> Text fails { TextValueError } {
+// Blood vectors have one element type. Part allows unlike arguments to
+// share a vector without resolving style names or flattening nested text.
+pub enum Part { Plain(str), Rich(Text), Styled(str,str), Resolved(str,rich.style.Style) }
+
+pub trait AssemblyPart {
+    fn assemble_into(value: Self, mut target: Text, offset: i64) -> i64 fails { TextValueError }
+}
+
+impl AssemblyPart for str {
+    fn assemble_into(value: Self, mut target: Text, offset: i64) -> i64 fails { TextValueError } {
+        _append_token(mut target,value,"",offset)
+    }
+}
+impl AssemblyPart for Text {
+    fn assemble_into(value: Self, mut target: Text, offset: i64) -> i64 fails { TextValueError } {
+        let length = value.__len__()
+        if length < 0 { fail TextValueError {} }
+        if length == 0 { return offset }
+        append_at(mut target,value,offset,length)
+    }
+}
+impl<S: SpanStyle> AssemblyPart for (str,S) {
+    fn assemble_into(value: Self, mut target: Text, offset: i64) -> i64 fails { TextValueError } {
+        if value.0.is_empty() { return offset }
+        _append_token(mut target,value.0,value.1,offset)
+    }
+}
+impl AssemblyPart for Part {
+    fn assemble_into(value: Self, mut target: Text, offset: i64) -> i64 fails { TextValueError } {
+        match value {
+            .Plain(content) => content.assemble_into(mut target,offset)?,
+            .Rich(text) => text.assemble_into(mut target,offset)?,
+            .Styled(content,style) => if content.is_empty() { offset } else { _append_token(mut target,content,style,offset) },
+            .Resolved(content,style) => if content.is_empty() { offset } else { _append_token(mut target,content,style,offset) },
+        }
+    }
+}
+
+pub fn Text.assemble<P: AssemblyPart>(parts: Vec<P>, style: str = "", justify: str = "", overflow: str = "", no_wrap: Option<bool> = .None, end: str = "\n", tab_size: u64 = 8, meta: Map<str,str> = Map.new()) -> Text fails { TextValueError } {
     let result = Text.new("",style,justify,overflow,no_wrap,end,tab_size)
-    for part in parts { result.append(part)? }
+    let offset: i64 = 0
+    for part in parts { offset = part.assemble_into(mut result,offset)? }
     if !meta.is_empty() { result.apply_meta(meta,0,.None)? }
     result
 }
@@ -467,32 +502,47 @@ pub fn Text.render(t: Text, console: rich.console.Console, end: str = "") -> Vec
 
 pub fn Text.markup(t: Text) -> str {
     let result = ""
-    if !t.style.is_empty() { result.push("[${t.style}]") }
-    let boundaries: Vec<(i64,u64)> = []
-    for i in 0..t.spans.len() {
-        if t.spans[i].style.is_empty() { continue }
-        if t.spans[i].start >= 0 { boundaries.push((t.spans[i].start,i)) }
-        if t.spans[i].end >= 0 { boundaries.push((t.spans[i].end,i+t.spans.len())) }
+    if t.spans.is_empty() {
+        let escaped = rich.markup.escape(t.plain)
+        if t.style.is_empty() { return escaped }
+        return "[${t.style}]$escaped[/${t.style}]"
+    }
+    // Sort starts before ends at equal offsets, retaining insertion order.
+    // Even an unstyled boundary splits the substring passed to escape.
+    let count = t.spans.len()
+    let last = count * 2 + 1
+    let boundaries: Vec<(i64,u64)> = [(0,0),(t.len(),last)]
+    for i in 0..count {
+        boundaries.push((t.spans[i].start,i+1))
+        boundaries.push((t.spans[i].end,i+1+count))
     }
     boundaries.sort_by(|a: (i64,u64), b: (i64,u64)| -> std.Ordering {
         if a.0 == b.0 { a.1.cmp(b.1) } else { a.0.cmp(b.0) }
     })
     let offset: u64 = 0
     let index: i64 = 0
-    let start: u64 = 0
     for boundary in boundaries {
+        let start = offset
         while index < boundary.0 && offset < t.plain.len() {
             offset += 1
             while offset < t.plain.len() && !t.plain.is_char_boundary(offset) { offset += 1 }
             index += 1
         }
-        if index < boundary.0 { break }
-        if start < offset { result.push(rich.markup.escape(t.plain[start..offset].clone())); start = offset }
-        if boundary.1 < t.spans.len() { result.push("[${t.spans[boundary.1].style}]") }
-        else { result.push("[/${t.spans[boundary.1-t.spans.len()].style}]") }
+        if start < offset { result.push(rich.markup.escape(t.plain[start..offset].clone())) }
+        let id = boundary.1
+        if id == 0 || id == last {
+            if !t.style.is_empty() {
+                if id == 0 { result.push("[${t.style}]") } else { result.push("[/${t.style}]") }
+            }
+        } else {
+            let i = (id-1) % count
+            if t.spans[i].style.is_empty() { continue }
+            if t.spans[i].resolved is .Some(saved) {
+                if !saved.view().__bool__() { continue }
+            }
+            if id <= count { result.push("[${t.spans[i].style}]") } else { result.push("[/${t.spans[i].style}]") }
+        }
     }
-    result.push(rich.markup.escape(t.plain[start..t.plain.len()].clone()))
-    if !t.style.is_empty() { result.push("[/${t.style}]") }
     result
 }
 
@@ -681,18 +731,10 @@ test "text indexing, representation and measurement use character offsets" {
 
 pub fn Text.apply_meta(mut text: Text, meta: Map<str,str>, start: i64 = 0, end: Option<i64> = .None) fails { TextValueError } {
     if meta.is_empty() { return }
-    check_length(text)?
-    let length = text.__len__()
-    let first = if start < 0 { start.saturating_add(length) } else { start }
-    let last = end ?? length
-    if last < 0 { last = last.saturating_add(length) }
-    if first >= length || last <= first { return }
-    let entries = meta_entries(meta)
-    text.spans.push(Span { start: first, end: std.num.min(length,last), style: "", meta: entries })
+    text.stylize(rich.style.Style.from_meta(meta),start,end)?
 }
 pub fn Text.on(mut text: Text, meta: Map<str,str> = Map.new(), handlers: Map<str,str> = Map.new()) -> view Text from { text } fails { TextValueError } {
-    let style = rich.style.Style.on(meta,handlers)
-    text.apply_meta(style.meta,0,.None)?
+    text.stylize(rich.style.Style.on(meta,handlers))?
     text
 }
 test "metadata survives Unicode slicing and joining" {

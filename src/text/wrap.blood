@@ -302,7 +302,7 @@ pub fn Text.expand_tabs(mut t: Text, tab_size: u64 = 0) {
     let offset: i64 = 0
     let rows = rich._wrap.split_text(t,"\n",include_separator: true)
     for row in rows.lines {
-        if !row.plain.contains("\t") { offset = append_at(mut result,row,offset); continue }
+        if !row.plain.contains("\t") { offset = append_at(mut result,row,offset,row.__len__()); continue }
         let position: u64 = 0
         let parts = rich._wrap.split_text(row,"\t",include_separator: true)
         for piece in parts.lines {
@@ -317,7 +317,7 @@ pub fn Text.expand_tabs(mut t: Text, tab_size: u64 = 0) {
                     position += padding
                 }
             }
-            offset = append_at(mut result,part,offset)
+            offset = append_at(mut result,part,offset,part.__len__())
         }
     }
     t.plain = move result.plain

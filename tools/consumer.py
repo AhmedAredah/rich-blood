@@ -19,6 +19,7 @@ from rich.panel import Panel
 from rich.pretty import Pretty
 from rich.progress import Progress
 from rich.repr import auto
+from rich.style import Style
 from rich.syntax import Syntax
 from rich.table import Table
 from rich.text import Text
@@ -44,6 +45,9 @@ edited.append(Text("body", "red"))
 edited.append(" end", "bold")
 edited.stylize("italic", 0, 3)
 console.print(edited)
+active = Style(bold=True, link="url", meta={"event": "open"})
+console.print(Text.assemble(("Ａ", active), ("B", Style.null())))
+console.print(Text.assemble("start ", edited, ("!", active)))
 try:
     edited.append(Text("rejected"), style="")
 except ValueError as exc:
@@ -351,6 +355,13 @@ pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.text.TextValueErr
     let _ = edited.append(" end","bold")?
     edited.stylize("italic",0,.Some(3))?
     console.print(edited)?
+    let pairs: Vec<(str,rich.style.Style)> = [("Ａ",action.clone()),("B",rich.style.Style.null())]
+    let typed_text = rich.text.Text.assemble(pairs)?
+    assert typed_text.spans.len() == 1
+    assert typed_text.spans[0].resolve_style(console).link_id() == action.link_id()
+    console.print(typed_text)?
+    let mixed: Vec<rich.text.Part> = [.Plain("start "),.Rich(edited.clone()),.Resolved("!",action)]
+    console.print(rich.text.Text.assemble(mixed)?)?
     let error = try { let _ = edited.append(rich.text.Text.new("rejected"),"")?; "" } catch {
         rich.text.TextValueError { message } => message.clone(),
     }

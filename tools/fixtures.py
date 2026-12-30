@@ -810,6 +810,70 @@ for i, (method, args, native) in enumerate(
     eq(f"sample{i}.__len__()", source.__len__())
 end()
 
+group("assembly preserves styled pairs, nested spans, metadata and stored lengths")
+nested = Text("Ａ", "red")
+nested.stylize("underline")
+action = Style(bold=True, link="url", meta={"event": "open"})
+assembled = Text.assemble(
+    "é", nested, ("", "bold"), ("\x07", "blue"), ("👀", action),
+    ("!", Style.null()), meta={"row": "1"},
+)
+lines.extend([
+    '    let nested = rich.text.Text.new("Ａ","red")',
+    '    nested.stylize("underline")?',
+    '    let fields: Map<str,str> = Map.new()',
+    '    fields.insert("event","open")',
+    '    let action = rich.style.Style.new(bold: .Some(true),link: "url",meta: .Some(fields))',
+    '    let meta: Map<str,str> = Map.new()',
+    '    meta.insert("row","1")',
+    '    let parts: Vec<rich.text.Part> = [.Plain("é"),.Rich(nested),.Styled("","bold"),.Styled("\\x07","blue"),.Resolved("👀",action),.Resolved("!",rich.style.Style.null())]',
+    '    let combined = rich.text.Text.assemble(parts,"","","",.None,"\\n",8,meta)?',
+    '    let layer = combined.get_style_at_offset(rich.console.Console.new(),2)?',
+])
+eq("combined.__repr__()", repr(assembled))
+eq("combined.markup()", assembled.markup)
+eq("combined.__len__()", len(assembled))
+layer = assembled.get_style_at_offset(Console(), 2)
+for key, value in layer.meta.items():
+    eq(f'(layer.meta.lookup({q(key)}) ?? "")', value)
+eq("layer.link", layer.link)
+cropped = Text("abc", "red")
+cropped.right_crop(0)
+combined = Text.assemble("é", cropped, ("👀", "bold"))
+lines.extend([
+    '    let cropped = rich.text.Text.new("abc","red")',
+    "    cropped.right_crop(0)",
+    '    let shifted: Vec<rich.text.Part> = [.Plain("é"),.Rich(cropped),.Styled("👀","bold")]',
+    "    let result = rich.text.Text.assemble(shifted)?",
+])
+eq("result.__repr__()", repr(combined))
+eq("result.__len__()", len(combined))
+eq("result.markup()", combined.markup)
+end()
+
+group("markup includes outlying spans and splits escapes at unstyled boundaries")
+for i, (value, spans) in enumerate([
+    ("é👀", [Span(-3, 6, "blue"), Span(-1, 1, "italic")]),
+    ("[red]", [Span(1, 2, "")]),
+    ("a\\[red]", [Span(2, 3, "bold")]),
+    ("", [Span(0, 0, "red"), Span(1, 2, "green")]),
+    ("a", [Span(0, 1, "bold"), Span(1, 1, "red")]),
+    ("[bold]Ａ", []),
+]):
+    source = Text(value, style="dim", spans=spans)
+    lines.append(f'    let item{i} = rich.text.Text.new({q(value)},"dim")')
+    for span in spans:
+        lines.append(
+            f"    item{i}.spans.push(rich.text.Span.new({span.start},{span.end},{q(span.style)}))"
+        )
+    eq(f"item{i}.markup()", source.markup)
+for i, (style, expr) in enumerate([(Style.null(), "rich.style.Style.null()"), ("none", '"none"')]):
+    sample = Text("[red]", spans=[Span(1, 2, style)])
+    lines.append(f'    let null_case{i} = rich.text.Text.new("[red]")')
+    lines.append(f"    null_case{i}.spans.push(rich.text.Span.new(1,2,{expr}))")
+    eq(f"null_case{i}.markup()", sample.markup)
+end()
+
 group("appending Text validates the source and explicit style")
 for i, (content, style, crop, method) in enumerate(
     [
