@@ -215,7 +215,7 @@ pub fn Console.log<T: ConsoleRenderable>(mut c: Console, objects: T, config: Log
         let outer = c.get_style(config.style)?
         rich.style._overlay(mut outer,c.get_style(content.style) ?? rich.style.Style.null())
         content.style = ""
-        content.stylize_before(outer)
+        content._stylize_before(outer)
     }
     let messages: Vec<rich.text.Text> = [content]
     if config.log_locals && number.is_some() {
@@ -234,7 +234,7 @@ pub fn Console.log<T: ConsoleRenderable>(mut c: Console, objects: T, config: Log
             if i+1 < endings.len() || !endings[i].is_empty() { messages.push(rich.text.Text.new(endings[i])) }
         }
     }
-    table.columns[index].renderables.insert(0,.Text(rich.text.Text.new("\n").join(messages)))
+    table.columns[index].renderables.insert(0,.Text(rich.text.Text.new("\n")._join(messages)))
     c.last_log_time = log.timestamp()
     c.print(table)?
 }
@@ -276,10 +276,10 @@ test "level formatting and repeated log times" {
 namespace rich._log_render
 pub fn source_path(path: str, line_no: u64, link_path: str) -> rich.text.Text {
     let text = rich.text.Text.new()
-    text.append(path,if link_path.is_empty() { "" } else { "link file://$link_path" })
+    text._append_str(path,if link_path.is_empty() { "" } else { "link file://$link_path" })
     if line_no != 0 {
-        text.append(":")
-        text.append("$line_no",if link_path.is_empty() { "" } else { "link file://$link_path#$line_no" })
+        text._append_str(":")
+        text._append_str("$line_no",if link_path.is_empty() { "" } else { "link file://$link_path#$line_no" })
     }
     text
 }
@@ -363,13 +363,13 @@ pub fn LogRender.call_with_level<T: rich.console.ConsoleRenderable>(mut log: Log
     let body = rich.text.Text.new()
     for item in renderables {
         let part = item.__rich_console__(console,options)?
-        body.append_text(part)
-        body.append(part.end)
+        body._append_text(part)
+        body._append_str(part.end)
     }
     // Table cells crop each physical line after the children have justified it.
     let lines = rich._wrap.split_text(body,"\n")
     for i in 0..lines.len() { lines.lines[i].truncate(width.to_i64(),"crop") }
-    table.columns[index].renderables.insert(0,.Text(rich.text.Text.new("\n").join(lines.lines)))
+    table.columns[index].renderables.insert(0,.Text(rich.text.Text.new("\n")._join(lines.lines)))
     table
 }
 

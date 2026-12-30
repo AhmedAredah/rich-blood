@@ -76,13 +76,14 @@ pub fn fallback<R,T: RichCast<R>>(value: T, name: str) -> rich.text.Text {
 
 pub fn cast_text<R: ConsoleRenderable>(inner: R, console: Console, options: ConsoleOptions, name: str) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if options.cast_end.is_none() && (repeated(options,name) || inner.render_kind() is .Fallback) { fail rich.errors.NotRenderableError { message: "Unable to render the result of $name.__rich__" } }
+    if options.cast_end.is_some() { check_print_text(inner,console,options)? }
     let text = inner.__rich_console__(console,next_cast(inner,options,name))?
     if inner.uses_print_end() {
         if options.cast_end is .Some(end) { text.end = end.clone() }
     }
     text
 }
-pub fn cast_validate<R: ConsoleRenderable>(inner: R, console: Console, options: ConsoleOptions, name: str) fails { rich.errors.MarkupError } {
+pub fn cast_validate<R: ConsoleRenderable>(inner: R, console: Console, options: ConsoleOptions, name: str) -> bool fails { rich.errors.MarkupError } {
     inner.validate_print(console,next_cast(inner,options,name))?
 }
 pub fn cast_item<R: ConsoleRenderable>(inner: R, console: Console, options: ConsoleOptions, name: str) -> (rich.text.Text,bool) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
@@ -90,6 +91,7 @@ pub fn cast_item<R: ConsoleRenderable>(inner: R, console: Console, options: Cons
 }
 pub fn cast_measure<R: ConsoleRenderable>(inner: R, console: Console, options: ConsoleOptions, name: str) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if options.cast_end.is_some() && inner.uses_print_end() {
+        check_print_text(inner,console,options)?
         let text = inner.__rich_console__(console,next_cast(inner,options,name))?
         return text.measure_content(console,options)
     }

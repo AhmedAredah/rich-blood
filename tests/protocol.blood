@@ -236,3 +236,54 @@ test "converted block arguments retain controls and layout frames" {
         assert root.displayed_map(c).entries[0].1.r#region.width == 5
     }
 }
+
+@derive(rich.console.ConsoleRenderable)
+priv struct CroppedText { text: rich.text.Text }
+impl rich.console.RichCast<rich.text.Text> for CroppedText {
+    fn __rich__(value: Self) -> rich.text.Text { value.text.clone() }
+}
+
+test "printing checks collected text lengths while pure rendering allows empty content" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 10,highlight: false)
+        let bad = rich.text.Text.new("x")
+        bad.right_crop(2)
+        let rendered = c.render(bad)?
+        assert rendered.len() == 2 && rendered[0].text == "" && rendered[1].text == "\n"
+        c.begin_capture()
+        let children: Vec<rich.text.Text> = [bad.clone()]
+        let group = rich.console.Group.new(children)
+        c.print(group)?
+        assert c.end_capture() == "\n"
+        c.begin_capture()
+        for i in 0..11 {
+            let reason = try {
+                if i == 0 { c.print(bad)? }
+                else if i == 1 { c.print(("a",bad.clone()))? }
+                else if i == 2 { c.print((bad.clone(),"tail"))? }
+                else if i == 3 { c.print(children,style: "missing.style")? }
+                else if i == 4 { c.print(bad,width: 0)? }
+                else if i == 5 { c.print(CroppedText { text: bad.clone() })? }
+                else if i == 6 { c.print(("a",bad.clone()),width: 0)? }
+                else if i == 7 { c.print(bad,justify: "center")? }
+                else if i == 8 { c.print((bad.clone(),rich.panel.Panel.new("[/oops]")))? }
+                else if i == 9 { c.print((rich.panel.Panel.new("[/oops]"),bad.clone()))? }
+                else { c.print((bad.clone(),rich.control.Control.bell(),"[/oops]"),style: "missing.style")? }
+                ""
+            } catch {
+                rich.errors.NotRenderableError { message } => message.clone(),
+                rich.errors.MarkupError { message } => fail rich.errors.MarkupError { message },
+                rich.errors.MissingStyle { message } => fail rich.errors.MissingStyle { message },
+                std.sys.IoError { .. } => "unexpected write failure",
+            }
+            assert reason == "__len__() should return >= 0"
+        }
+        let markup = try { c.print((bad.clone(),"[/oops]"))?; false } catch {
+            rich.errors.MarkupError { .. } => true,
+            rich.errors.NotRenderableError { .. } => false,
+            rich.errors.MissingStyle { .. } => false,
+            std.sys.IoError { .. } => false,
+        }
+        assert markup && c.end_capture().is_empty()
+    }
+}

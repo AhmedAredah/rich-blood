@@ -119,7 +119,7 @@ priv fn parse_inline(mut s: InlineState, event: md.Inline) {
                 let syntax = rich.syntax.Syntax.new(content,s.lexer,theme: s.theme.clone())
                 let code = syntax.highlight(content)
                 code.rstrip()
-                code.stylize_before("markdown.code")
+                code._stylize_before("markdown.code")
                 let start = s.length
                 token_text(mut s,code.plain,code.style)
                 for span in code.spans { s.text.spans.push(span.r#move(start)) }
@@ -169,8 +169,8 @@ priv fn parse_inline(mut s: InlineState, event: md.Inline) {
                 s.unsafe_link = false
             } else if !s.hyperlinks {
                 s.text.spans.truncate(s.link_span)
-                s.text.stylize("markdown.link",s.link_start)
-                for name in s.stack { s.text.stylize(name,s.link_start) }
+                s.text._stylize("markdown.link",s.link_start)
+                for name in s.stack { s.text._stylize(name,s.link_start) }
                 link_suffix(mut s,address)
             } else {
                 let start = s.link_start
@@ -184,7 +184,7 @@ priv fn parse_inline(mut s: InlineState, event: md.Inline) {
                 let image = ImageItem.new(address,s.hyperlinks)
                 if !s.links.is_empty() && s.hyperlinks { image.link = s.links[s.links.len()-1].clone() }
                 image.text = rich.text.Text.new(alt)
-                for name in s.stack { image.text.stylize(name) }
+                for name in s.stack { image.text._stylize(name) }
                 s.images.push(move image)
             } else { token_text(mut s,"![$alt]($address)","") }
             s.image_depth = 1
@@ -202,7 +202,7 @@ priv fn inlines_for(mut inlines: md.Inlines, source: [u8], value: Markdown, cell
 
 priv fn emit_images(mut doc: Document, mut inline: InlineState, style: str = "") {
     for image in mut inline.images {
-        if !style.is_empty() { image.text.stylize_before(style) }
+        if !style.is_empty() { image.text._stylize_before(style) }
         if doc.new_line { doc.roots.push(.LineBreak) }
         doc.roots.push(.ImageItem(image.clone()))
         doc.new_line = false
@@ -325,12 +325,12 @@ priv fn blocks_for(value: Markdown, console: rich.console.Console) -> Vec<Elemen
                         let i = doc.frames.len()-1
                         if !doc.frames[i].task.is_empty() {
                             let marked = rich.text.Text.new(doc.frames[i].task)
-                            marked.append_text(content)
+                            marked._append_text(content)
                             content = move marked
                             doc.frames[i].task = ""
                         }
                     }
-                    content.stylize_before("markdown.paragraph")
+                    content._stylize_before("markdown.paragraph")
                     emit(mut doc,.Paragraph(Paragraph { text: move content, justify: value.justify.clone() }))
                 }
                 .Heading { level, text } => {

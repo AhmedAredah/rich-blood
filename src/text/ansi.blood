@@ -132,7 +132,7 @@ pub fn AnsiDecoder.decode(mut decoder: AnsiDecoder, terminal_text: str) -> Vec<r
 namespace rich.text
 pub fn Text.from_ansi(text: str, style: str = "", justify: str = "", overflow: str = "", no_wrap: Option<bool> = .None, end: str = "\n", tab_size: u64 = 8) -> Text {
     let decoder = rich.ansi.AnsiDecoder.new()
-    Text.new("\n",style,justify,overflow,no_wrap,end,tab_size).join(decoder.decode(text))
+    Text.new("\n",style,justify,overflow,no_wrap,end,tab_size)._join(decoder.decode(text))
 }
 
 test "ANSI decoder preserves blank lines, SGR, OSC and carriage returns" {
@@ -153,7 +153,7 @@ test "decoded color bypasses theme aliases and typed tokens preserve metadata" {
     let ink = rich.style.Style.parse("bold")?
     ink.meta.insert("id","first")
     let tokens: Vec<(str,rich.style.Style)> = [("a\x07",ink.clone()),("b",rich.style.Style.null()),("🐈",ink.clone())]
-    let _ = t.append_tokens(tokens)
+    let _ = t.append_tokens(tokens)?
     assert t.plain == "Ａab🐈" && t.spans.len() == 3
     assert t.spans[2].start == 3 && t.spans[2].end == 4
     assert t.get_style_at_offset(c,3)?.meta.lookup("id") == .Some("first")

@@ -50,7 +50,7 @@ pub fn MarkdownContext.on_text(mut context: MarkdownContext, text: str, node_typ
         let syntax = rich.syntax.Syntax.new(text,context.inline_code_lexer,theme: context.inline_code_theme.clone())
         let code = syntax.highlight(text)
         code.rstrip()
-        code.stylize_before(context.current_style())
+        code._stylize_before(context.current_style())
         dispatch_text(mut context,code)
     } else { dispatch_text(mut context,text) }
 }
@@ -68,7 +68,7 @@ pub struct ImageItem { pub style: rich.style.Style = rich.style.Style.null(), pu
 
 priv fn formatted(text: rich.text.Text, console: rich.console.Console, width: u64, justify: str) -> rich.text.Text fails { rich.errors.MissingStyle } {
     let lines = text.wrap(console,width,justify,"fold",4,.Some(false))?
-    rich.text.Text.new("\n").join(lines.lines)
+    rich.text.Text.new("\n")._join(lines.lines)
 }
 impl rich.console.ConsoleRenderable for Paragraph {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
@@ -78,7 +78,7 @@ impl rich.console.ConsoleRenderable for Paragraph {
 impl rich.console.ConsoleRenderable for Heading {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let title = value.text.clone()
-        title.stylize_before("markdown.${value.tag}")
+        title._stylize_before("markdown.${value.tag}")
         formatted(title,console,options.max_width,if value.tag == "h1" { "center" } else { "left" })?
     }
 }
@@ -101,12 +101,12 @@ priv fn list_lines(item: ListItem, console: rich.console.Console, options: rich.
     let padding = std.text.repeat(" ",indent)
     for line in lines {
         let row = rich.text.Text {}
-        if rows.is_empty() { let _ = row.append(prefix,style) }
-        else { let _ = row.append(padding,style) }
-        row.append_text(rich.text.from_segments(line))
+        if rows.is_empty() { let _ = row._append_str(prefix,style) }
+        else { let _ = row._append_str(padding,style) }
+        row._append_text(rich.text.from_segments(line))
         rows.push(move row)
     }
-    rich.text.Text.new("\n").join(rows)
+    rich.text.Text.new("\n")._join(rows)
 }
 pub fn ListItem.render_bullet(item: ListItem, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     list_lines(item,console,options," • ","markdown.item.bullet")?
@@ -125,11 +125,11 @@ impl rich.console.ConsoleRenderable for Markdown {
             if !text.style.is_empty() && text.plain.contains("\n") {
                 let lines = rich._wrap.split_text(text,"\n",allow_blank: true)
                 for i in 0..lines.len() {
-                    if i > 0 { result.append("\n","") }
-                    result.append_text(lines.lines[i])
+                    if i > 0 { result._append_str("\n","") }
+                    result._append_text(lines.lines[i])
                 }
-            } else { result.append_text(text) }
-            if !text.end.is_empty() { result.append(text.end,"") }
+            } else { result._append_text(text) }
+            if !text.end.is_empty() { result._append_str(text.end,"") }
         }
         result
     }

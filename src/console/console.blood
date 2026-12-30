@@ -439,8 +439,8 @@ pub fn Console.render_spans(c: Console, text: rich.text.Text) -> Vec<rich.segmen
 test "span boundaries keep insertion order across multibyte characters" {
     let c = Console {}
     let t = rich.text.Text.new("xＢéab","bold")
-    t.stylize("red",2,.Some(4))
-    t.stylize("blue",1,.Some(3))
+    t.stylize("red",2,.Some(4))?
+    t.stylize("blue",1,.Some(3))?
     let segments = c.render_spans(t)
     assert segments.len() == 5
     assert segments[2].text == "é"
@@ -552,7 +552,7 @@ priv fn crop_output(c: Console, mut text: rich.text.Text, width: u64) {
                 }
             } else { parts.lines[i].truncate(width.to_i64(),"crop") }
         }
-        let cropped = rich.text.Text.new("\n").join(parts.lines)
+        let cropped = rich.text.Text.new("\n")._join(parts.lines)
         cropped.end = text.end.clone()
         text = move cropped
     }
@@ -644,11 +644,24 @@ priv fn emit_frame(mut c: Console, move segments: Vec<rich.segment.Segment>, opt
     print_segments(mut c,move segments,config.crop && !soft_wrap)?
 }
 
+priv fn check_print_text<T: ConsoleRenderable>(objects: T, c: Console, options: ConsoleOptions) fails { rich.errors.MarkupError, rich.errors.NotRenderableError } {
+    if objects.render_kind() is .Protocol && objects.uses_print_end() && !objects.validate_print(c,options)? {
+        fail rich.errors.NotRenderableError { message: rich.text.TextValueError {}.message }
+    }
+}
+
 pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: PrintOptions = PrintOptions {}) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let options = c.options()
     if config.width != std.u64.MAX { options = options.update_width(std.num.min(c.width,config.width)) }
     if config.height is .Some(h) { options = options.update_height(h) }
     options.sep = config.sep.clone()
+    options.markup = config.markup
+    check_print_text(objects,c,options)?
+    // Collect all inline runs before rendering any blocks.
+    if objects.is_sequence() && objects.has_invalid_text() {
+        let _ = objects.validate_print(c,options)?
+        fail rich.errors.NotRenderableError { message: rich.text.TextValueError {}.message }
+    }
     if objects.is_sequence() || !objects.conversion_type().is_empty() { options.cast_end = .Some(config.end.clone()) }
     options.justify = config.justify.clone()
     options.overflow = config.overflow.clone()
@@ -665,15 +678,15 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
             let checked = try c.get_style(name)
             if checked is .Err(error) {
                 // Top-level markup errors take precedence over a missing print style.
-                options.markup = config.markup
-                objects.validate_print(c,options)?
+                if !objects.validate_print(c,options)? {
+                    fail rich.errors.NotRenderableError { message: rich.text.TextValueError {}.message }
+                }
                 fail rich.errors.MissingStyle { message: error.message.clone() }
             }
             if checked is .Ok(style) { outer = style.__add__(outer) }
         }
     }
     let align = !objects.is_sequence() && (config.justify == "left" || config.justify == "center" || config.justify == "right")
-    options.markup = config.markup
     options.highlight = config.highlight
     let previous_time = c.animation_time
     defer { c.animation_time = previous_time }
@@ -721,7 +734,7 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
     if outer.__bool__() {
         rich.style._overlay(mut outer,c.get_style(rendered.style) ?? rich.style.Style.null())
         rendered.style = ""
-        rendered.stylize_before(outer)
+        rendered._stylize_before(outer)
     }
     if config.new_line_start {
         let output = "${rendered.plain}${rendered.end}"

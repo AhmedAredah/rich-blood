@@ -78,10 +78,12 @@ pub fn meta_entries(meta: Map<str,str>) -> Vec<MetaEntry> {
 }
 
 pub trait SpanStyle {
+    fn has_style(style: Self) -> bool from {} { style.styled_span(0,1).is_some() }
     fn make_span(style: Self, start: i64, end: i64) -> Span
     fn styled_span(style: Self, start: i64, end: i64) -> Option<Span>
 }
 impl SpanStyle for str {
+    fn has_style(style: Self) -> bool { !style.is_empty() }
     fn styled_span(style: Self, start: i64, end: i64) -> Option<Span> {
         if style.is_empty() { return .None }
         .Some(style.make_span(start,end))
@@ -91,6 +93,7 @@ impl SpanStyle for str {
     }
 }
 impl SpanStyle for rich.style.Style {
+    fn has_style(style: Self) -> bool { style.__bool__() }
     fn styled_span(style: Self, start: i64, end: i64) -> Option<Span> {
         if !style.__bool__() { return .None }
         .Some(style.make_span(start,end))
@@ -100,7 +103,27 @@ impl SpanStyle for rich.style.Style {
     }
 }
 
-pub fn Text.stylize<S: SpanStyle>(mut t: Text, style: S, start: i64 = 0, end: Option<i64> = .None) {
+pub struct TextValueError { pub message: str = "__len__() should return >= 0" }
+
+priv fn check_length(t: Text) fails { TextValueError } {
+    if t._length_adjustment < 0 && t.__len__() < 0 { fail TextValueError {} }
+}
+
+priv fn check_span<S: SpanStyle>(text: Text, style: S) fails { TextValueError } {
+    if text._length_adjustment < 0 && style.has_style() { check_length(text)? }
+}
+
+pub fn Text.stylize<S: SpanStyle>(mut t: Text, style: S, start: i64 = 0, end: Option<i64> = .None) fails { TextValueError } {
+    check_span(t,style)?
+    t._stylize(style,start,end)
+}
+
+pub fn Text.stylize_before<S: SpanStyle>(mut t: Text, style: S, start: i64 = 0, end: Option<i64> = .None) fails { TextValueError } {
+    check_span(t,style)?
+    t._stylize_before(style,start,end)
+}
+
+pub fn Text._stylize<S: SpanStyle>(mut t: Text, style: S, start: i64 = 0, end: Option<i64> = .None) {
     let length = t.__len__()
     let a = if start < 0 { length.saturating_add(start) } else { start }
     let b = end ?? length
@@ -111,9 +134,9 @@ pub fn Text.stylize<S: SpanStyle>(mut t: Text, style: S, start: i64 = 0, end: Op
     t.spans.push(move item)
 }
 
-pub fn Text.stylize_before<S: SpanStyle>(mut t: Text, style: S, start: i64 = 0, end: Option<i64> = .None) {
+pub fn Text._stylize_before<S: SpanStyle>(mut t: Text, style: S, start: i64 = 0, end: Option<i64> = .None) {
     let position = t.spans.len()
-    t.stylize(style,start,end)
+    t._stylize(style,start,end)
     if position == t.spans.len() { return }
     while position > 0 {
         t.spans.swap(position,position-1)
@@ -123,12 +146,12 @@ pub fn Text.stylize_before<S: SpanStyle>(mut t: Text, style: S, start: i64 = 0, 
 
 test "style objects preserve metadata, explicit negation and precedence" {
     let t = Text.new("aＡc")
-    t.stylize("bold red")
+    t.stylize("bold red")?
     let layer = rich.style.Style.parse("not bold blue")?
     layer.meta.insert("id","7")
-    t.stylize(layer,-2,.Some(-1))
-    t.stylize_before(rich.style.Style.parse("italic green")?)
-    t.stylize(rich.style.Style.null())
+    t.stylize(layer,-2,.Some(-1))?
+    t.stylize_before(rich.style.Style.parse("italic green")?)?
+    t.stylize(rich.style.Style.null())?
     assert t.spans.len() == 3
     let c = rich.console.Console.new()
     let middle = t.get_style_at_offset(c,1)?
@@ -139,30 +162,51 @@ test "style objects preserve metadata, explicit negation and precedence" {
 }
 
 pub trait TextPart {
-    fn append_part(value: Self, mut target: Text, style: str)
+    fn append_part(value: Self, mut target: Text, style: str) fails { TextValueError }
+}
+
+// A NUL is outside the style grammar. Distinguish omission from an explicit
+// empty style, which Rich rejects for a nonempty Text argument.
+priv const OMITTED_STYLE: str = "\x00"
+
+pub fn Text._append_str(mut t: Text, text: str, style: str = "") -> view Text from { t } {
+    let clean = rich.control.strip_control_codes(text)
+    if !style.is_empty() && !text.is_empty() {
+        let start = t.__len__()
+        t.spans.push(Span { start, end: start.saturating_add(std.text.char_count(clean).to_i64()), style: style.clone() })
+    }
+    t.plain.push(clean)
+    t
 }
 impl TextPart for str {
-    fn append_part(text: Self, mut t: Text, style: str) {
-        let clean = rich.control.strip_control_codes(text)
-        if !style.is_empty() && !text.is_empty() {
-            let start = t.__len__()
-            t.spans.push(Span { start, end: start.saturating_add(std.text.char_count(clean).to_i64()), style: style.clone() })
+    fn append_part(text: Self, mut t: Text, style: str) fails { TextValueError } {
+        if text.is_empty() { return }
+        if t._length_adjustment < 0 && t.__len__() < 0 {
+            // Rich appends the sanitized string before consulting len(self).
+            let clean = rich.control.strip_control_codes(text)
+            t._length_adjustment = t._length_adjustment.saturating_sub(std.text.char_count(clean).to_i64())
+            t.plain.push(clean)
+            fail TextValueError {}
         }
-        t.plain.push(clean)
+        if style == OMITTED_STYLE { let _ = t._append_str(text) }
+        else { let _ = t._append_str(text,style) }
     }
 }
 impl TextPart for Text {
-    fn append_part(value: Self, mut target: Text, style: str) {
-        if value.__bool__() { let _ = target.append_text(value) }
+    fn append_part(value: Self, mut target: Text, style: str) fails { TextValueError } {
+        check_length(value)?
+        if !value.__bool__() { return }
+        if style != OMITTED_STYLE { fail TextValueError { message: "style must not be set when appending Text instance" } }
+        let _ = target._append_text(value)
     }
 }
 impl TextPart for (str,str) {
-    fn append_part(value: Self, mut target: Text, style: str) {
-        value.0.append_part(mut target,value.1)
+    fn append_part(value: Self, mut target: Text, style: str) fails { TextValueError } {
+        value.0.append_part(mut target,value.1)?
     }
 }
-pub fn Text.append<P: TextPart>(mut t: Text, text: P, style: str = "") -> view Text from { t } {
-    text.append_part(mut t,style)
+pub fn Text.append<P: TextPart>(mut t: Text, text: P, style: str = OMITTED_STYLE) -> view Text from { t } fails { TextValueError } {
+    text.append_part(mut t,style)?
     t
 }
 
@@ -178,7 +222,20 @@ priv fn append_at(mut target: Text, piece: Text, start: i64) -> i64 {
     end
 }
 
-pub fn Text.append_text(mut t: Text, text: Text) -> view Text from { t } {
+pub fn Text.append_text(mut t: Text, text: Text) -> view Text from { t } fails { TextValueError } {
+    if text._length_adjustment < 0 && text.__len__() < 0 {
+        if text.style.is_empty() {
+            let start = t.__len__()
+            t.plain.push(text.plain)
+            t._length_adjustment = t._length_adjustment.saturating_sub(text.len())
+            for span in text.spans { t.spans.push(span.r#move(start)) }
+        }
+        fail TextValueError {}
+    }
+    t._append_text(text)
+}
+
+pub fn Text._append_text(mut t: Text, text: Text) -> view Text from { t } {
     if text.spans.is_empty() && text.style.is_empty() {
         t.plain.push(text.plain)
         t._length_adjustment = t._length_adjustment.saturating_add(text._length_adjustment)
@@ -189,7 +246,13 @@ pub fn Text.append_text(mut t: Text, text: Text) -> view Text from { t } {
     t
 }
 
-pub fn Text.join(t: Text, lines: Vec<Text>) -> Text {
+pub fn Text.join(t: Text, lines: Vec<Text>) -> Text fails { TextValueError } {
+    if lines.len() > 1 && !t.plain.is_empty() { check_length(t)? }
+    for line in lines { check_length(line)? }
+    t._join(lines)
+}
+
+pub fn Text._join(t: Text, lines: Vec<Text>) -> Text {
     let result = t.blank_copy("")
     let offset: i64 = 0
     for i in 0..lines.len() {
@@ -250,7 +313,12 @@ pub fn Text.right_crop(mut t: Text, amount: i64 = 1) {
     t.plain = t.plain[0..stop].clone()
 }
 
-pub fn Text.set_length(mut t: Text, new_length: i64) {
+pub fn Text.set_length(mut t: Text, new_length: i64) fails { TextValueError } {
+    check_length(t)?
+    set_valid_length(mut t,new_length)
+}
+
+priv fn set_valid_length(mut t: Text, new_length: i64) {
     let current = t.__len__()
     if current > new_length { t.right_crop(current.saturating_sub(new_length)) }
     else if current < new_length { pad_edges(mut t,0,new_length.saturating_sub(current)) }
@@ -301,7 +369,7 @@ pub fn Text.align(mut t: Text, align: str, width: i64, character: str = " ") fai
 
 test "Text offsets count codepoints while alignment counts terminal cells" {
     let text = Text.new("Ｗ")
-    text.append("ab", "red")
+    text.append("ab", "red")?
     assert text.spans[0].start == 1
     text.align("center", 8, " ")?
     assert text.plain == "  Ｗab  "
@@ -316,14 +384,14 @@ pub const DEFAULT_OVERFLOW: str = "fold"
 
 pub fn Text.styled(text: str, style: str = "", justify: str = "", overflow: str = "") -> Text {
     let t = Text.new(text,"",justify,overflow)
-    t.stylize(style,0,.None)
+    t._stylize(style,0,.None)
     t
 }
 
-pub fn Text.assemble<P: TextPart>(parts: Vec<P>, style: str = "", justify: str = "", overflow: str = "", no_wrap: Option<bool> = .None, end: str = "\n", tab_size: u64 = 8, meta: Map<str,str> = Map.new()) -> Text {
+pub fn Text.assemble<P: TextPart>(parts: Vec<P>, style: str = "", justify: str = "", overflow: str = "", no_wrap: Option<bool> = .None, end: str = "\n", tab_size: u64 = 8, meta: Map<str,str> = Map.new()) -> Text fails { TextValueError } {
     let result = Text.new("",style,justify,overflow,no_wrap,end,tab_size)
-    for part in parts { result.append(part) }
-    if !meta.is_empty() { result.apply_meta(meta,0,.None) }
+    for part in parts { result.append(part)? }
+    if !meta.is_empty() { result.apply_meta(meta,0,.None)? }
     result
 }
 // Token producers track character positions independently of UTF-8 byte offsets.
@@ -337,7 +405,8 @@ pub fn _append_token<S: SpanStyle>(mut t: Text, content: str, style: S, offset: 
     end
 }
 
-pub fn Text.append_tokens<S: SpanStyle>(mut t: Text, tokens: Vec<(str,S)>) -> view Text from { t } {
+pub fn Text.append_tokens<S: SpanStyle>(mut t: Text, tokens: Vec<(str,S)>) -> view Text from { t } fails { TextValueError } {
+    check_length(t)?
     let offset = t.__len__()
     for item in tokens { offset = _append_token(mut t,item.0,item.1,offset) }
     t
@@ -351,7 +420,12 @@ pub fn Span.resolve_style(span: Span, console: rich.console.Console) -> rich.sty
     layer
 }
 
-pub fn Text.get_style_at_offset(t: Text, console: rich.console.Console, offset: i64) -> rich.style.Style fails { rich.errors.MissingStyle } {
+pub fn Text.get_style_at_offset(t: Text, console: rich.console.Console, offset: i64) -> rich.style.Style fails { rich.errors.MissingStyle, TextValueError } {
+    if offset < 0 { check_length(t)? }
+    t._style_at(console,offset)?
+}
+
+pub fn Text._style_at(t: Text, console: rich.console.Console, offset: i64) -> rich.style.Style fails { rich.errors.MissingStyle } {
     let pos = if offset < 0 { t.__len__().saturating_add(offset) } else { offset }
     let styles: Vec<rich.style.Style> = [console.get_style(t.style)?.duplicate()]
     for span in t.spans {
@@ -363,7 +437,12 @@ pub fn Text.get_style_at_offset(t: Text, console: rich.console.Console, offset: 
     rich.style.Style.combine(styles) ?? rich.style.Style.null()
 }
 
-pub fn Text.extend_style(mut t: Text, spaces: i64) {
+pub fn Text.extend_style(mut t: Text, spaces: i64) fails { TextValueError } {
+    if spaces > 0 && !t.spans.is_empty() { check_length(t)? }
+    extend_valid_style(mut t,spaces)
+}
+
+priv fn extend_valid_style(mut t: Text, spaces: i64) {
     if spaces <= 0 { return }
     let end = if t.spans.is_empty() { 0 } else { t.__len__() }
     for i in 0..t.spans.len() {
@@ -463,12 +542,12 @@ pub fn Text.with_indent_guides(t: Text, indent_size: Option<u64> = .None, charac
         for j in (i-pending)..i { lines.lines[j] = Text.new(indent,style) }
         let tail = plain[cut..plain.len()].clone()
         lines.lines[i].set_plain("$indent$tail")
-        lines.lines[i].stylize(style,0,.Some(length.to_i64()))
+        lines.lines[i]._stylize(style,0,.Some(length.to_i64()))
         pending = 0
     }
     let count = lines.len()
     for j in (count-pending)..count { lines.lines[j] = Text.new("",style) }
-    t.blank_copy("\n").join(lines.lines)
+    t.blank_copy("\n")._join(lines.lines)
 }
 
 test "markup reconstruction and indentation guides" {
@@ -511,7 +590,7 @@ impl TextNeedle for Text {
     fn occurs_in(value: Self, plain: str) -> bool { plain.contains(value.plain) }
 }
 pub fn Text.__contains__<N: TextNeedle>(t: Text, other: N) -> bool { other.occurs_in(t.plain) }
-pub fn Text.__add__<P: TextPart>(t: Text, other: P) -> Text { let result = t.duplicate(); result.append(other); result }
+pub fn Text.__add__<P: TextPart>(t: Text, other: P) -> Text fails { TextValueError } { let result = t.duplicate(); result.append(other)?; result }
 @derive(Copy)
 pub struct Slice {
     pub start: Option<i64> = .None
@@ -600,7 +679,9 @@ test "text indexing, representation and measurement use character offsets" {
     assert m.minimum == 2 && m.maximum == 4
 }
 
-pub fn Text.apply_meta(mut text: Text, meta: Map<str,str>, start: i64 = 0, end: Option<i64> = .None) {
+pub fn Text.apply_meta(mut text: Text, meta: Map<str,str>, start: i64 = 0, end: Option<i64> = .None) fails { TextValueError } {
+    if meta.is_empty() { return }
+    check_length(text)?
     let length = text.__len__()
     let first = if start < 0 { start.saturating_add(length) } else { start }
     let last = end ?? length
@@ -609,37 +690,37 @@ pub fn Text.apply_meta(mut text: Text, meta: Map<str,str>, start: i64 = 0, end: 
     let entries = meta_entries(meta)
     text.spans.push(Span { start: first, end: std.num.min(length,last), style: "", meta: entries })
 }
-pub fn Text.on(mut text: Text, meta: Map<str,str> = Map.new(), handlers: Map<str,str> = Map.new()) -> Text {
+pub fn Text.on(mut text: Text, meta: Map<str,str> = Map.new(), handlers: Map<str,str> = Map.new()) -> view Text from { text } fails { TextValueError } {
     let style = rich.style.Style.on(meta,handlers)
-    text.apply_meta(style.meta,0,.None)
-    text.clone()
+    text.apply_meta(style.meta,0,.None)?
+    text
 }
 test "metadata survives Unicode slicing and joining" {
     let text = Text.new("aＡＢ")
     let meta: Map<str,str> = Map.new()
     meta.insert("id","row-3")
-    text.apply_meta(meta,-2,.None)
+    text.apply_meta(meta,-2,.None)?
     let c = rich.console.Console.new()
     assert text.get_style_at_offset(c,0)?.meta.is_empty()
     let item = text.__getitem__(1i64)?
     assert (item.get_style_at_offset(c,0)?.meta.lookup("id") ?? "") == "row-3"
     let handlers: Map<str,str> = Map.new()
     handlers.insert("click","open")
-    let _ = text.on(Map.new(),handlers)
+    let _ = text.on(Map.new(),handlers)?
     assert (text.get_style_at_offset(c,-1)?.meta.lookup("@click") ?? "") == "open"
 }
 
 test "append returns the receiver and copy_styles keeps prior spans" {
     let text = Text.new()
-    assert text.append("Hello","bold").plain == "Hello"
+    assert text.append("Hello","bold")?.plain == "Hello"
     let extra = Text.new("12345")
-    extra.stylize("red",1,.Some(4))
+    extra.stylize("red",1,.Some(4))?
     text.copy_styles(extra)
     assert text.spans.len() == 2
     assert text.spans[0].style == "bold" && text.spans[1].style == "red"
-    assert text.append_text(Text.new("!")).len() == 6
+    assert text.append_text(Text.new("!"))?.len() == 6
     let tokens: Vec<(str,str)> = [(" ＡＢ","blue")]
-    assert text.append_tokens(tokens).plain == "Hello! ＡＢ"
+    assert text.append_tokens(tokens)?.plain == "Hello! ＡＢ"
     text.set_plain("Hi\x07")
     assert text.plain == "Hi"
     assert text.spans.len() == 2
@@ -649,17 +730,17 @@ test "append returns the receiver and copy_styles keeps prior spans" {
 namespace rich.text
 test "text composition preserves nested spans and accepts pairs" {
     let text = Text.new("A")
-    text.append(Text.new("B","red"))
-    let joined = text.__add__("C")
+    text.append(Text.new("B","red"))?
+    let joined = text.__add__("C")?
     assert joined.plain == "ABC" && text.plain == "AB"
     assert joined.spans.len() == 1 && joined.spans[0].style == "red"
     assert joined.spans[0].start == 1 && joined.spans[0].end == 2
     let pairs: Vec<(str,str)> = [("A","blue"),("Ｗ","red")]
-    let assembled = Text.assemble(pairs)
+    let assembled = Text.assemble(pairs)?
     assert assembled.plain == "AＷ" && assembled.spans.len() == 2
     assert assembled.spans[1].start == 1 && assembled.spans[1].end == 2
     let strings: Vec<str> = ["A","B"]
-    assert Text.assemble(strings).plain == "AB"
+    assert Text.assemble(strings)?.plain == "AB"
 }
 
 test "explicit styles bypass theme aliases and survive segment operations" {
@@ -671,8 +752,8 @@ test "explicit styles bypass theme aliases and survive segment operations" {
     let explicit = rich.style.Style.parse("red")?
     explicit.meta.insert("id","first")
     let text = Text.new("aＡ\nzz")
-    text.stylize("red",0,.Some(1))
-    text.stylize(explicit,1)
+    text.stylize("red",0,.Some(1))?
+    text.stylize(explicit,1)?
     assert text.get_style_at_offset(console,0)?.__str__() == "blue"
     assert text.get_style_at_offset(console,1)?.__str__() == "red"
     let segments = text.render(console)?
@@ -699,12 +780,12 @@ test "explicit styles bypass theme aliases and survive segment operations" {
 test "extreme crop counts keep appended span offsets in range" {
     let t = Text.new("abc")
     t.right_crop(std.i64.MIN)
-    t.append("x","red")
+    t.append("x","red")?
     assert t.plain == "abcx"
     assert t.spans[0].start == std.i64.MAX && t.spans[0].end == std.i64.MAX
     let extra = Text.new("y","blue")
-    extra.stylize("bold")
-    t.append_text(extra)
+    extra.stylize("bold")?
+    t.append_text(extra)?
     assert t.__len__() == std.i64.MAX && t.spans[2].end == std.i64.MAX
     assert t.duplicate().__len__() == 5
 }

@@ -141,7 +141,7 @@ impl rich.console.RichCast<rich.table.Table> for Palette {
         for i in 0..palette.colors.len() {
             let rgb = palette.colors[i]
             let sample = rich.text.Text.new("                ")
-            sample.stylize(rich.style.Style.from_color(.None,.Some(rich.color.Color.from_triplet(rgb))))
+            sample._stylize(rich.style.Style.from_color(.None,.Some(rich.color.Color.from_triplet(rgb))))
             let row: Vec<rich.table.Cell> = [
                 .Raw("$i"),.Raw("(${rgb.red}, ${rgb.green}, ${rgb.blue})"),
                 .Text(move sample)

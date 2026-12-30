@@ -214,9 +214,9 @@ priv fn color_text(color: Color) -> rich.text.Text {
     let label = rich.pretty.traverse(color.name).value_repr.clone()
     let result = rich.text.Text.new("<color $label ($kind)")
     let start = result.len()
-    result.append("⬤","")
-    result.stylize(rich.style.Style.from_color(.Some(color.clone())),start,.Some(start+1))
-    result.append(" >","")
+    result._append_str("⬤","")
+    result._stylize(rich.style.Style.from_color(.Some(color.clone())),start,.Some(start+1))
+    result._append_str(" >","")
     result
 }
 impl rich.console.RichCast<rich.text.Text> for Color {

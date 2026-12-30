@@ -10,12 +10,12 @@ pub trait InlineText {
 }
 impl InlineText for str {
     fn append_inline(text: Self, mut target: rich.text.Text, context: MarkdownContext) {
-        let _ = target.append(text,context.current_style().__str__())
+        let _ = target._append_str(text,context.current_style().__str__())
     }
 }
 impl InlineText for rich.text.Text {
     fn append_inline(text: Self, mut target: rich.text.Text, context: MarkdownContext) {
-        let _ = target.append_text(text)
+        let _ = target._append_text(text)
     }
 }
 

@@ -33,9 +33,9 @@ pub fn Spinner._frame_text(s: Spinner, frame: f64) -> rich.text.Text {
     let index = ((frame.to_i64() % count + count) % count).to_u64()
     if s.text.plain.is_empty() { return rich.text.Text.new(s.frames[index],s.style) }
     let result = rich.text.Text {}
-    result.append(s.frames[index],s.style)
-    result.append(" ")
-    result.append_text(s.text)
+    result._append_str(s.frames[index],s.style)
+    result._append_str(" ")
+    result._append_text(s.text)
     result
 }
 

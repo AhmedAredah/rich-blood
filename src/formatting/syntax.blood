@@ -316,15 +316,15 @@ priv fn highlight_code(s: Syntax, code: str, line_range: Option<(Option<u64>,Opt
         }
         row.plain.push("\n")
         if i+1 >= (bounds.0 ?? 1) {
-            if language is .Plain && line_range.is_some() { row.stylize(plain_style) }
-            else if !newline_style.is_empty() { row.stylize(newline_style,-1) }
+            if language is .Plain && line_range.is_some() { row._stylize(plain_style) }
+            else if !newline_style.is_empty() { row._stylize(newline_style,-1) }
         }
         rows.push(move row)
     }
-    let result = rich.text.Text.new().join(rows)
-    if language is .Plain && line_range.is_none() { result.stylize(plain_style) }
+    let result = rich.text.Text.new()._join(rows)
+    if language is .Plain && line_range.is_none() { result._stylize(plain_style) }
     result.style = if s.background_color.is_empty() { theme.get_background_style() } else { "on ${s.background_color}" }
-    if !s.background_color.is_empty() { result.stylize(result.style) }
+    if !s.background_color.is_empty() { result._stylize(result.style) }
     apply_ranges(s,mut result)
     result
 }
@@ -391,7 +391,7 @@ impl rich.console.ConsoleRenderable for Syntax {
         if value.indent_guides && !options.ascii_only() && !past_end {
             let comment = theme.get_style_for_token(.Comment)
             let upright = if value.line_numbers || value.word_wrap || value.line_range is .Some(_) { " not italic" } else { "" }
-            let selected = rich.text.Text.new("\n").join(lines.lines)
+            let selected = rich.text.Text.new("\n")._join(lines.lines)
             let .Ok(guided) = try selected.with_indent_guides(.Some(value.tab_size),"│","$comment dim$upright") else { fail rich.errors.NotRenderableError { message: "indent size must be positive" } }
             lines = rich._wrap.split_text(guided,"\n",allow_blank: true)
         }
@@ -420,32 +420,32 @@ impl rich.console.ConsoleRenderable for Syntax {
                 else { line.wrap(console,width,"","fold",value.tab_size,.Some(!value.word_wrap || (options.no_wrap ?? false)))? }
             for j in 0..parts.len() {
                 let row = rich.text.Text.new()
-                if pad.3 > 0 { row.append(std.text.repeat(" ",pad.3),text.style) }
+                if pad.3 > 0 { row._append_str(std.text.repeat(" ",pad.3),text.style) }
                 if value.line_numbers && j == 0 {
                     let selected = value.highlight_lines.contains(n)
-                    if selected { row.append(if options.legacy_windows { "> " } else { "❱ " },"red") }
-                    else { row.append("  ",inks.1) }
+                    if selected { row._append_str(if options.legacy_windows { "> " } else { "❱ " },"red") }
+                    else { row._append_str("  ",inks.1) }
                     let prefix = ""
                     std.text.push_u64_pad_start(mut prefix,n,numbers-2,std.text.Char(' '))
-                    if selected { row.append("$prefix ",inks.1) }
-                    else { row.append("$prefix ",inks.0) }
-                } else if gutter > 0 { row.append(std.text.repeat(" ",gutter),text.style) }
+                    if selected { row._append_str("$prefix ",inks.1) }
+                    else { row._append_str("$prefix ",inks.0) }
+                } else if gutter > 0 { row._append_str(std.text.repeat(" ",gutter),text.style) }
                 let piece = parts.lines[j].clone()
                 piece.style = text.style.clone()
                 if !soft { piece.truncate(visible_width.to_i64(),"crop",fill && !uncropped) }
-                row.append_text(piece)
-                if pad.1 > 0 { row.append(std.text.repeat(" ",pad.1),text.style) }
+                row._append_text(piece)
+                if pad.1 > 0 { row._append_str(std.text.repeat(" ",pad.1),text.style) }
                 if !soft { row.truncate(options.max_width.to_i64(),"crop",false) }
                 if padded {
                     let used = row.cell_len()
-                    if used < options.max_width { row.append(std.text.repeat(" ",options.max_width-used),text.style) }
+                    if used < options.max_width { row._append_str(std.text.repeat(" ",options.max_width-used),text.style) }
                 }
                 result.push(move row)
             }
         }
         for y in 0..pad.2 { result.push(blank.clone()) }
         if result.is_empty() { return rich.text.Text { end: "" } }
-        rich.text.Text.new("\n").join(result)
+        rich.text.Text.new("\n")._join(result)
     }
 }
 

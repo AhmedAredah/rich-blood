@@ -97,7 +97,7 @@ impl rich.console.ConsoleRenderable for ProgressBar {
             let bg = (back.color.clone() ?? rich.color.Color.from_rgb(0u8,0u8,0u8)).get_truecolor(theme,true) ?? theme.background_color
             for i in 0..width {
                 let pos = (i+20-phase.to_u64())%20
-                result.append(bar,rich.color.blend_rgb(fg,bg,fade[pos]).hex())
+                result._append_str(bar,rich.color.blend_rgb(fg,bg,fade[pos]).hex())
             }
             return result
         }
@@ -107,12 +107,12 @@ impl rich.console.ConsoleRenderable for ProgressBar {
         let style = if done { value.finished_style.clone() } else { value.complete_style.clone() }
         let _ = console.get_style(value.style)?
         let _ = console.get_style(style)?
-        result.append(std.text.repeat(bar,halves/2),style)
-        if halves%2 != 0 { result.append(if ascii { " " } else { "╸" },style) }
+        result._append_str(std.text.repeat(bar,halves/2),style)
+        if halves%2 != 0 { result._append_str(if ascii { " " } else { "╸" },style) }
         let remaining = width - (halves+1)/2
         if !console.no_color && !console.color_system.is_empty() && remaining > 0 {
-            if halves%2 == 0 && halves > 0 { result.append(if ascii { " " } else { "╺" },value.style); remaining -= 1 }
-            result.append(std.text.repeat(bar,remaining),value.style)
+            if halves%2 == 0 && halves > 0 { result._append_str(if ascii { " " } else { "╺" },value.style); remaining -= 1 }
+            result._append_str(std.text.repeat(bar,remaining),value.style)
         }
         result
     }

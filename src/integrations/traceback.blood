@@ -367,40 +367,40 @@ priv fn stack_text(t: Traceback, stack: Stack, width: u64, console: rich.console
             if i == limit/2 {
                 let notice = rich.text.Text.new("... ${count-limit/2*2} frames hidden ...","traceback.error")
                 rich._wrap.align_text(mut notice,"center",width)
-                result.append("\n\n")
-                result.append_text(notice)
+                result._append_str("\n\n")
+                result._append_text(notice)
             }
             continue
         }
         let frame = stack.frames[i]
         let pseudo = frame.filename.starts_with("<")
         let available = !pseudo && (!frame.source.is_empty() || !frame.line.is_empty())
-        if i > 0 { result.append(if pseudo { "\n" } else { "\n\n" }) }
+        if i > 0 { result._append_str(if pseudo { "\n" } else { "\n\n" }) }
         if available {
             let filename = rich.text.Text.new(frame.filename,theme.get_style_for_token(.StringLit))
             let _ = filename.highlight_regex("(?P<dim>.*/)(?P<bold>.+)") ?? 0
-            result.append_text(filename)
-            result.append(":"); result.append("${frame.lineno}",theme.get_style_for_token(.Number))
-            result.append(" in ")
-        } else { result.append("in ") }
-        result.append(frame.name,theme.get_style_for_token(.Function))
-        if !available { result.append(":"); result.append("${frame.lineno}",theme.get_style_for_token(.Number)) }
+            result._append_text(filename)
+            result._append_str(":"); result._append_str("${frame.lineno}",theme.get_style_for_token(.Number))
+            result._append_str(" in ")
+        } else { result._append_str("in ") }
+        result._append_str(frame.name,theme.get_style_for_token(.Function))
+        if !available { result._append_str(":"); result._append_str("${frame.lineno}",theme.get_style_for_token(.Number)) }
         if pseudo && !frame.locals.is_empty() {
-            result.append("\n")
-            result.append_text(frame_locals(t,frame).__rich_console__(console,options)?)
+            result._append_str("\n")
+            result._append_text(frame_locals(t,frame).__rich_console__(console,options)?)
         }
         if !available { continue }
         let hidden = for path in t.suppress { if frame.filename.starts_with(path) { break true } } else { false }
         if hidden { continue }
-        result.append("\n\n")
+        result._append_str("\n\n")
         let syntax = frame_syntax(t,frame)
         if frame.locals.is_empty() {
-            result.append_text(syntax.__rich_console__(console,options)?)
+            result._append_text(syntax.__rich_console__(console,options)?)
         } else {
             let columns = rich.columns.Columns.new([],padding: [1])
             columns.add_renderable(syntax)
             columns.add_renderable(frame_locals(t,frame))
-            result.append_text(columns.__rich_console__(console,options)?)
+            result._append_text(columns.__rich_console__(console,options)?)
         }
     }
     result
@@ -410,10 +410,10 @@ priv fn append_detail(mut result: rich.text.Text, prefix: str, style: str, messa
     let detail = rich.text.Text.new(message)
     rich.highlighter.highlight_repr(mut detail)
     let line = rich.text.Text {}
-    line.append(prefix,style)
-    line.append_text(detail)
+    line._append_str(prefix,style)
+    line._append_text(detail)
     let rows = line.wrap(console,width)?
-    let _ = result.append_text(rich.text.Text.new("\n").join(rows.lines))
+    let _ = result._append_text(rich.text.Text.new("\n")._join(rows.lines))
 }
 
 impl rich.console.ConsoleRenderable for Traceback {
@@ -430,8 +430,8 @@ priv fn render_trace(value: Traceback, trace: Trace, reverse: bool, console: ric
         if !stack.frames.is_empty() {
             let body = stack_text(value,stack,std.num.max(1,width-std.num.min(width,4)),console)?
             let panel = rich.panel.Panel.new(body,title: "[traceback.title]Traceback [dim](most recent call last)",border_style: "traceback.border")
-            result.append_text(panel.__rich_console__(console,options.update_width(width))?)
-            result.append("\n","")
+            result._append_text(panel.__rich_console__(console,options.update_width(width))?)
+            result._append_str("\n","")
         }
         if stack.syntax_error is .Some(error) {
             let line = std.text.trim_end(error.line)
@@ -439,24 +439,24 @@ priv fn render_trace(value: Traceback, trace: Trace, reverse: bool, console: ric
             rich.highlighter.highlight_repr(mut code)
             let offset = std.num.min(std.text.char_count(line),std.num.max(error.offset,1)-1)
             let spaces = std.text.repeat(" ",offset)
-            code.append("\n$spaces","")
-            code.append("▲","traceback.offset")
+            code._append_str("\n$spaces","")
+            code._append_str("▲","traceback.offset")
             if error.source_available && error.filename != "<stdin>" {
                 let header = rich.text.Text.new(" ${error.filename}:${error.lineno}\n")
                 let _ = header.highlight_regex("(?P<dim>.*/)(?P<bold>[^:]+)") ?? 0
-                header.append_text(code)
+                header._append_text(code)
                 code = move header
             }
             code.no_wrap = .Some(true)
             let panel = rich.panel.Panel.new(code,border_style: "traceback.border.syntax_error")
-            result.append_text(panel.__rich_console__(console,options.update_width(width))?)
-            result.append("\n","")
+            result._append_text(panel.__rich_console__(console,options.update_width(width))?)
+            result._append_str("\n","")
         }
         let message = if stack.syntax_error is .Some(error) { error.msg.clone() } else { stack.exc_value.clone() }
         let prefix = if !message.is_empty() || stack.syntax_error.is_some() { "${stack.exc_type}: " } else { stack.exc_type.clone() }
         append_detail(mut result,prefix,"traceback.exc_type",message,console,options.max_width)?
         for note in stack.notes {
-            result.append("\n")
+            result._append_str("\n")
             append_detail(mut result,"[NOTE] ","traceback.note",note,console,options.max_width)?
         }
         if stack.is_group {
@@ -465,16 +465,16 @@ priv fn render_trace(value: Traceback, trace: Trace, reverse: bool, console: ric
                 let body = render_trace(value,stack.exceptions[i],false,console,options.update_width(inner))?
                 let number = i+1
                 let panel = rich.panel.Panel.new(body,title: "Sub-exception #$number",border_style: "traceback.group.border")
-                result.append("\n\n","")
-                result.append_text(panel.__rich_console__(console,options.update_width(width))?)
+                result._append_str("\n\n","")
+                result._append_text(panel.__rich_console__(console,options.update_width(width))?)
             }
         }
         if index+1 < trace.stacks.len() {
             let message = if stack.is_cause { "The above exception was the direct cause of the following exception:" } else { "During handling of the above exception, another exception occurred:" }
             let wrapped = rich.text.Text.new(message,"italic").wrap(console,options.max_width)?
-            result.append("\n\n")
-            result.append_text(rich.text.Text.new("\n").join(wrapped.lines))
-            result.append("\n\n")
+            result._append_str("\n\n")
+            result._append_text(rich.text.Text.new("\n")._join(wrapped.lines))
+            result._append_str("\n\n")
         }
     }
     result

@@ -156,19 +156,19 @@ pub fn Lines.justify(mut l: Lines, console: rich.console.Console, width: u64, ju
             for j in 0..pieces.len() {
                 if j > 0 {
                     let extra: u64 = if j > gaps - spaces % gaps { 1 } else { 0 }
-                    let prev = pieces.lines[j-1].get_style_at_offset(console,-1)?
-                    let next = pieces.lines[j].get_style_at_offset(console,0)?
+                    let prev = pieces.lines[j-1]._style_at(console,-1)?
+                    let next = pieces.lines[j]._style_at(console,0)?
                     let gap = std.text.repeat(" ",spaces/gaps+extra)
                     if prev.__eq__(next) {
                         let space = rich.text.Text.new(gap)
-                        space.stylize(prev)
+                        space._stylize(prev)
                         tokens.push(move space)
                     }
                     else { tokens.push(rich.text.Text.new(gap,l.lines[i].style)) }
                 }
                 tokens.push(pieces.lines[j].clone())
             }
-            l.lines[i] = rich.text.Text.new().join(tokens)
+            l.lines[i] = rich.text.Text.new()._join(tokens)
         }
     }
 }
@@ -179,7 +179,11 @@ pub fn Text.rstrip(mut t: Text) {
     let stripped = rich._wrap.strip_space(t.plain)
     if stripped.len() < t.plain.len() { replace_plain(mut t,move stripped) }
 }
-pub fn Text.rstrip_end(mut t: Text, size: i64) {
+pub fn Text.rstrip_end(mut t: Text, size: i64) fails { TextValueError } {
+    check_length(t)?
+    t.rstrip_valid_end(size)
+}
+priv fn Text.rstrip_valid_end(mut t: Text, size: i64) {
     let n = t.__len__()
     if n <= size { return }
     let stripped = rich._wrap.strip_space(t.plain)
@@ -287,7 +291,7 @@ pub fn split_text(t: rich.text.Text, separator: str, options: SplitOptions = Spl
 namespace rich.text
 pub fn Text.fit(t: Text, width: u64) -> rich.containers.Lines {
     let lines = rich._wrap.split_text(t,"\n")
-    for i in 0..lines.len() { lines.lines[i].set_length(width.to_i64()) }
+    for i in 0..lines.len() { set_valid_length(mut lines.lines[i],width.to_i64()) }
     lines
 }
 
@@ -309,7 +313,7 @@ pub fn Text.expand_tabs(mut t: Text, tab_size: u64 = 0) {
                 position += part.cell_len()
                 if size > 0 && position%size != 0 {
                     let padding = size-position%size
-                    part.extend_style(padding.to_i64())
+                    extend_valid_style(mut part,padding.to_i64())
                     position += padding
                 }
             }
@@ -334,7 +338,7 @@ pub fn Text.wrap(t: Text, console: rich.console.Console, width: u64, justify: st
             rich.containers.Lines { lines: [line.clone()] }
         } else {
             let wrapped = line.divide(rich._wrap.divide_line(line.plain,width,mode == "fold"))
-            for i in 0..wrapped.len() { wrapped.lines[i].rstrip_end(width.to_i64()) }
+            for i in 0..wrapped.len() { wrapped.lines[i].rstrip_valid_end(width.to_i64()) }
             wrapped
         }
         parts.justify(console,width,align,mode)?

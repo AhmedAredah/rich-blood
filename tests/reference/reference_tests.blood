@@ -982,7 +982,7 @@ test "reference signed text edits and stored length" {
     assert edit0.__len__() == 3
     assert edit0.__bool__() == true
     assert edit0.duplicate().__len__() == 3
-    edit0.append("x","green")
+    edit0.append("x","green")?
     assert edit0.__repr__() == "<text 'aéＷx' [Span(0, 3, 'red'), Span(1, 3, 'blue'), Span(3, 4, 'green')] ''>"
     assert edit0.__len__() == 4
     let edit1 = rich.text.Text.new("aéＷz","","","",.None,"\n",0,[rich.text.Span.new(0,4,"red"),rich.text.Span.new(1,9,"blue")])
@@ -991,7 +991,7 @@ test "reference signed text edits and stored length" {
     assert edit1.__len__() == 4
     assert edit1.__bool__() == true
     assert edit1.duplicate().__len__() == 0
-    edit1.append("x","green")
+    edit1.append("x","green")?
     assert edit1.__repr__() == "<text 'x' [Span(0, 4, 'red'), Span(1, 4, 'blue'), Span(4, 5, 'green')] ''>"
     assert edit1.__len__() == 5
     let edit2 = rich.text.Text.new("aéＷz","","","",.None,"\n",0,[rich.text.Span.new(0,4,"red"),rich.text.Span.new(1,9,"blue")])
@@ -1000,7 +1000,7 @@ test "reference signed text edits and stored length" {
     assert edit2.__len__() == 6
     assert edit2.__bool__() == true
     assert edit2.duplicate().__len__() == 2
-    edit2.append("x","green")
+    edit2.append("x","green")?
     assert edit2.__repr__() == "<text 'aéx' [Span(0, 4, 'red'), Span(1, 6, 'blue'), Span(6, 7, 'green')] ''>"
     assert edit2.__len__() == 7
     let edit3 = rich.text.Text.new("aéＷz","","","",.None,"\n",0,[rich.text.Span.new(0,4,"red"),rich.text.Span.new(1,9,"blue")])
@@ -1009,7 +1009,7 @@ test "reference signed text edits and stored length" {
     assert edit3.__len__() == 13
     assert edit3.__bool__() == true
     assert edit3.duplicate().__len__() == 4
-    edit3.append("x","green")
+    edit3.append("x","green")?
     assert edit3.__repr__() == "<text 'aéＷzx' [Span(0, 4, 'red'), Span(1, 9, 'blue'), Span(13, 14, 'green')] ''>"
     assert edit3.__len__() == 14
     let edit4 = rich.text.Text.new("aéＷz","","","",.None,"\n",0,[rich.text.Span.new(0,4,"red"),rich.text.Span.new(1,9,"blue")])
@@ -1025,81 +1025,81 @@ test "reference signed text edits and stored length" {
     assert edit5.__bool__() == true
     assert edit5.duplicate().__len__() == 0
     let edit6 = rich.text.Text.new("abc","","","",.None,"\n",0,[rich.text.Span.new(0,3,"red"),rich.text.Span.new(1,9,"blue")])
-    edit6.set_length(0)
+    edit6.set_length(0)?
     assert edit6.__repr__() == "<text '' [] ''>"
     assert edit6.__len__() == 0
     assert edit6.__bool__() == false
     assert edit6.duplicate().__len__() == 0
-    edit6.append("x","green")
+    edit6.append("x","green")?
     assert edit6.__repr__() == "<text 'x' [Span(0, 1, 'green')] ''>"
     assert edit6.__len__() == 1
     let edit7 = rich.text.Text.new("abc","","","",.None,"\n",0,[rich.text.Span.new(0,3,"red"),rich.text.Span.new(1,9,"blue")])
-    edit7.set_length(-1)
+    edit7.set_length(-1)?
     assert edit7.__repr__() == "<text '' [] ''>"
     assert edit7.__len__() == -1
     assert edit7.__bool__() == true
     assert edit7.duplicate().__len__() == 0
     let edit8 = rich.text.Text.new("abc","","","",.None,"\n",0,[rich.text.Span.new(0,3,"red"),rich.text.Span.new(1,9,"blue")])
-    edit8.set_length(6)
+    edit8.set_length(6)?
     assert edit8.__repr__() == "<text 'abc   ' [Span(0, 3, 'red'), Span(1, 9, 'blue')] ''>"
     assert edit8.__len__() == 6
     assert edit8.__bool__() == true
     assert edit8.duplicate().__len__() == 6
-    edit8.append("x","green")
+    edit8.append("x","green")?
     assert edit8.__repr__() == "<text 'abc   x' [Span(0, 3, 'red'), Span(1, 9, 'blue'), Span(6, 7, 'green')] ''>"
     assert edit8.__len__() == 7
     let edit9 = rich.text.Text.new("a  ","","","",.None,"\n",0,[rich.text.Span.new(0,3,"red"),rich.text.Span.new(1,9,"blue")])
-    edit9.rstrip_end(-1)
+    edit9.rstrip_end(-1)?
     assert edit9.__repr__() == "<text 'a' [Span(0, 1, 'red')] ''>"
     assert edit9.__len__() == 1
     assert edit9.__bool__() == true
     assert edit9.duplicate().__len__() == 1
-    edit9.append("x","green")
+    edit9.append("x","green")?
     assert edit9.__repr__() == "<text 'ax' [Span(0, 1, 'red'), Span(1, 2, 'green')] ''>"
     assert edit9.__len__() == 2
     let edit10 = rich.text.Text.new("  ","","","",.None,"\n",0,[rich.text.Span.new(0,2,"red"),rich.text.Span.new(1,9,"blue")])
-    edit10.rstrip_end(0)
+    edit10.rstrip_end(0)?
     assert edit10.__repr__() == "<text '' [] ''>"
     assert edit10.__len__() == 0
     assert edit10.__bool__() == false
     assert edit10.duplicate().__len__() == 0
-    edit10.append("x","green")
+    edit10.append("x","green")?
     assert edit10.__repr__() == "<text 'x' [Span(0, 1, 'green')] ''>"
     assert edit10.__len__() == 1
     let edit11 = rich.text.Text.new("A  ","","","",.None,"\n",0,[rich.text.Span.new(0,3,"red"),rich.text.Span.new(1,9,"blue")])
-    edit11.rstrip_end(2)
+    edit11.rstrip_end(2)?
     assert edit11.__repr__() == "<text 'A\\u2003' [Span(0, 2, 'red'), Span(1, 2, 'blue')] ''>"
     assert edit11.__len__() == 2
     assert edit11.__bool__() == true
     assert edit11.duplicate().__len__() == 2
-    edit11.append("x","green")
+    edit11.append("x","green")?
     assert edit11.__repr__() == "<text 'A\\u2003x' [Span(0, 2, 'red'), Span(1, 2, 'blue'), Span(2, 3, 'green')] ''>"
     assert edit11.__len__() == 3
     let edit12 = rich.text.Text.new("x","","","",.None,"\n",0,[rich.text.Span.new(0,1,"red"),rich.text.Span.new(1,9,"blue")])
-    edit12.extend_style(-2)
+    edit12.extend_style(-2)?
     assert edit12.__repr__() == "<text 'x' [Span(0, 1, 'red'), Span(1, 9, 'blue')] ''>"
     assert edit12.__len__() == 1
     assert edit12.__bool__() == true
     assert edit12.duplicate().__len__() == 1
-    edit12.append("x","green")
+    edit12.append("x","green")?
     assert edit12.__repr__() == "<text 'xx' [Span(0, 1, 'red'), Span(1, 9, 'blue'), Span(1, 2, 'green')] ''>"
     assert edit12.__len__() == 2
     let edit13 = rich.text.Text.new("x","","","",.None,"\n",0,[rich.text.Span.new(0,1,"red"),rich.text.Span.new(1,9,"blue")])
-    edit13.extend_style(0)
+    edit13.extend_style(0)?
     assert edit13.__repr__() == "<text 'x' [Span(0, 1, 'red'), Span(1, 9, 'blue')] ''>"
     assert edit13.__len__() == 1
     assert edit13.__bool__() == true
     assert edit13.duplicate().__len__() == 1
-    edit13.append("x","green")
+    edit13.append("x","green")?
     assert edit13.__repr__() == "<text 'xx' [Span(0, 1, 'red'), Span(1, 9, 'blue'), Span(1, 2, 'green')] ''>"
     assert edit13.__len__() == 2
     let edit14 = rich.text.Text.new("x","","","",.None,"\n",0,[rich.text.Span.new(0,1,"red"),rich.text.Span.new(1,9,"blue")])
-    edit14.extend_style(3)
+    edit14.extend_style(3)?
     assert edit14.__repr__() == "<text 'x   ' [Span(0, 4, 'red'), Span(1, 12, 'blue')] ''>"
     assert edit14.__len__() == 4
     assert edit14.__bool__() == true
     assert edit14.duplicate().__len__() == 4
-    edit14.append("x","green")
+    edit14.append("x","green")?
     assert edit14.__repr__() == "<text 'x   x' [Span(0, 4, 'red'), Span(1, 12, 'blue'), Span(4, 5, 'green')] ''>"
     assert edit14.__len__() == 5
     let edit15 = rich.text.Text.new("abc","","","",.None,"\n",0,[rich.text.Span.new(0,3,"red"),rich.text.Span.new(1,9,"blue")])
@@ -1108,7 +1108,7 @@ test "reference signed text edits and stored length" {
     assert edit15.__len__() == 3
     assert edit15.__bool__() == true
     assert edit15.duplicate().__len__() == 0
-    edit15.append("x","green")
+    edit15.append("x","green")?
     assert edit15.__repr__() == "<text 'x' [Span(0, 3, 'red'), Span(1, 3, 'blue'), Span(3, 4, 'green')] ''>"
     assert edit15.__len__() == 4
     let edit16 = rich.text.Text.new("aéＷz","","","",.None,"\n",0,[rich.text.Span.new(0,4,"red"),rich.text.Span.new(1,9,"blue")])
@@ -1117,7 +1117,7 @@ test "reference signed text edits and stored length" {
     assert edit16.__len__() == 2
     assert edit16.__bool__() == true
     assert edit16.duplicate().__len__() == 2
-    edit16.append("x","green")
+    edit16.append("x","green")?
     assert edit16.__repr__() == "<text 'aéx' [Span(0, 2, 'red'), Span(1, 2, 'blue'), Span(2, 3, 'green')] ''>"
     assert edit16.__len__() == 3
     let edit17 = rich.text.Text.new("xx","","","",.None,"\n",0,[rich.text.Span.new(0,2,"red"),rich.text.Span.new(1,9,"blue")])
@@ -1126,7 +1126,7 @@ test "reference signed text edits and stored length" {
     assert edit17.__len__() == 2
     assert edit17.__bool__() == true
     assert edit17.duplicate().__len__() == 2
-    edit17.append("x","green")
+    edit17.append("x","green")?
     assert edit17.__repr__() == "<text 'xxx' [Span(0, 2, 'red'), Span(1, 9, 'blue'), Span(2, 3, 'green')] ''>"
     assert edit17.__len__() == 3
 }
@@ -1298,90 +1298,90 @@ test "reference signed ignore clipping and span boundaries" {
 
 test "reference stored length through follow-up text edits" {
     let chain0 = rich.text.Text.new("a bc")
-    chain0.stylize("red",0,.Some(2))
+    chain0.stylize("red",0,.Some(2))?
     chain0.right_crop(-2)
     chain0.pad_left(1)?
     assert chain0.__repr__() == "<text ' a ' [Span(1, 3, 'red')] ''>"
     assert chain0.__len__() == 3
     let chain1 = rich.text.Text.new("a bc")
-    chain1.stylize("red",0,.Some(2))
+    chain1.stylize("red",0,.Some(2))?
     chain1.right_crop(-2)
     chain1.pad_right(1)?
     assert chain1.__repr__() == "<text 'a  ' [Span(0, 2, 'red')] ''>"
     assert chain1.__len__() == 3
     let chain2 = rich.text.Text.new("a bc")
-    chain2.stylize("red",0,.Some(2))
+    chain2.stylize("red",0,.Some(2))?
     chain2.right_crop(-2)
     chain2.pad(2)?
     assert chain2.__repr__() == "<text '  a   ' [Span(2, 4, 'red')] ''>"
     assert chain2.__len__() == 6
     let chain3 = rich.text.Text.new("a bc")
     chain3.right_crop(-2)
-    chain3.extend_style(1)
+    chain3.extend_style(1)?
     assert chain3.__repr__() == "<text 'a  ' [] ''>"
     assert chain3.__len__() == 3
     let chain4 = rich.text.Text.new("a bc")
-    chain4.stylize("red",0,.Some(2))
+    chain4.stylize("red",0,.Some(2))?
     chain4.right_crop(-2)
-    chain4.extend_style(1)
+    chain4.extend_style(1)?
     assert chain4.__repr__() == "<text 'a  ' [Span(0, 2, 'red')] ''>"
     assert chain4.__len__() == 7
     let chain5 = rich.text.Text.new("a bc")
-    chain5.stylize("red",0,.Some(2))
+    chain5.stylize("red",0,.Some(2))?
     chain5.right_crop(-2)
     chain5.rstrip()
     assert chain5.__repr__() == "<text 'a' [Span(0, 1, 'red')] ''>"
     assert chain5.__len__() == 1
     let chain6 = rich.text.Text.new("a bc")
-    chain6.stylize("red",0,.Some(2))
+    chain6.stylize("red",0,.Some(2))?
     chain6.right_crop(-2)
-    chain6.rstrip_end(2)
+    chain6.rstrip_end(2)?
     assert chain6.__repr__() == "<text 'a' [Span(0, 1, 'red')] ''>"
     assert chain6.__len__() == 5
     let chain7 = rich.text.Text.new("a bc")
-    chain7.stylize("red",0,.Some(2))
+    chain7.stylize("red",0,.Some(2))?
     chain7.right_crop(-2)
-    chain7.set_length(7)
+    chain7.set_length(7)?
     assert chain7.__repr__() == "<text 'a  ' [Span(0, 2, 'red')] ''>"
     assert chain7.__len__() == 3
     let chain8 = rich.text.Text.new("a bc")
-    chain8.stylize("red",0,.Some(2))
+    chain8.stylize("red",0,.Some(2))?
     chain8.right_crop(-2)
-    chain8.set_length(5)
+    chain8.set_length(5)?
     assert chain8.__repr__() == "<text 'a' [Span(0, 1, 'red')] ''>"
     assert chain8.__len__() == 5
     let chain9 = rich.text.Text.new("a bc")
-    chain9.stylize("red",0,.Some(2))
+    chain9.stylize("red",0,.Some(2))?
     chain9.right_crop(-2)
     chain9.remove_suffix(" ")
     assert chain9.__repr__() == "<text 'a' [Span(0, 1, 'red')] ''>"
     assert chain9.__len__() == 5
     let chain10 = rich.text.Text.new("a bc")
-    chain10.stylize("red",0,.Some(2))
+    chain10.stylize("red",0,.Some(2))?
     chain10.right_crop(-2)
-    chain10.stylize("bold",-2)
+    chain10.stylize("bold",-2)?
     assert chain10.__repr__() == "<text 'a ' [Span(0, 2, 'red'), Span(4, 6, 'bold')] ''>"
     assert chain10.__len__() == 6
     let chain11 = rich.text.Text.new("a bc")
-    chain11.stylize("red",0,.Some(2))
+    chain11.stylize("red",0,.Some(2))?
     chain11.right_crop(-2)
-    chain11 = chain11.__add__("b")
+    chain11 = chain11.__add__("b")?
     assert chain11.__repr__() == "<text 'a b' [Span(0, 2, 'red')] ''>"
     assert chain11.__len__() == 3
     let chain12 = rich.text.Text.new("a bc")
-    chain12.stylize("red",0,.Some(2))
+    chain12.stylize("red",0,.Some(2))?
     chain12.right_crop(-2)
-    chain12.append("b","red")
+    chain12.append("b","red")?
     assert chain12.__repr__() == "<text 'a b' [Span(0, 2, 'red'), Span(6, 7, 'red')] ''>"
     assert chain12.__len__() == 7
     let chain13 = rich.text.Text.new("a bc")
-    chain13.stylize("red",0,.Some(2))
+    chain13.stylize("red",0,.Some(2))?
     chain13.right_crop(-2)
     chain13.align("center",5)?
     assert chain13.__repr__() == "<text ' a   ' [Span(1, 3, 'red')] ''>"
     assert chain13.__len__() == 5
     let chain14 = rich.text.Text.new("a bc")
-    chain14.stylize("red",0,.Some(2))
+    chain14.stylize("red",0,.Some(2))?
     chain14.right_crop(-2)
     chain14.align("left",-1)?
     assert chain14.__repr__() == "<text 'a' [Span(0, 1, 'red')] ''>"
@@ -1389,11 +1389,11 @@ test "reference stored length through follow-up text edits" {
     let source = rich.text.Text.new("abc","red")
     source.right_crop(0)
     let target = rich.text.Text.new("x")
-    target.append(source)
+    target.append(source)?
     assert target.__repr__() == "<text 'x' [Span(1, 4, 'red')] ''>"
     assert target.__len__() == 4
     let offsets = rich.text.Text.new("abc")
-    offsets.stylize("red",2,.Some(3))
+    offsets.stylize("red",2,.Some(3))?
     offsets.right_crop(-1)
     let c = rich.console.Console.new()
     assert offsets.get_style_at_offset(c,-1)?.__str__() == "none"
@@ -1401,9 +1401,243 @@ test "reference stored length through follow-up text edits" {
     assert offsets.get_style_at_offset(c,-3)?.__str__() == "none"
 }
 
+test "reference length checks after cropping beyond the start" {
+    let c = rich.console.Console.new()
+    let metadata: Map<str,str> = Map.new()
+    metadata.insert("id","row")
+    let tokens: Vec<(str,str)> = [("z","blue")]
+    let sample0 = rich.text.Text.new("a")
+    sample0.right_crop(2)
+    let error0 = try { let _ = sample0.append("a\x07b","red")?; "" } catch {
+        rich.text.TextValueError { message } => message.clone(),
+    }
+    assert error0 == "__len__() should return >= 0"
+    assert sample0.__repr__() == "<text 'ab' [] ''>"
+    assert sample0.__len__() == -1
+    let sample1 = rich.text.Text.new("a")
+    sample1.right_crop(2)
+    let error1 = try { let _ = sample1.append("")?; "" } catch {
+        rich.text.TextValueError { message } => message.clone(),
+    }
+    assert error1 == ""
+    assert sample1.__repr__() == "<text '' [] ''>"
+    assert sample1.__len__() == -1
+    let sample2 = rich.text.Text.new("a")
+    sample2.right_crop(2)
+    let error2 = try { let _ = sample2.append(rich.text.Text.new("x","red"))?; "" } catch {
+        rich.text.TextValueError { message } => message.clone(),
+    }
+    assert error2 == ""
+    assert sample2.__repr__() == "<text 'x' [Span(-1, 0, 'red')] ''>"
+    assert sample2.__len__() == 0
+    let sample3 = rich.text.Text.new("a")
+    sample3.right_crop(2)
+    let error3 = try { let _ = sample3.append_text(rich.text.Text.new("x","red"))?; "" } catch {
+        rich.text.TextValueError { message } => message.clone(),
+    }
+    assert error3 == ""
+    assert sample3.__repr__() == "<text 'x' [Span(-1, 0, 'red')] ''>"
+    assert sample3.__len__() == 0
+    let sample4 = rich.text.Text.new("a")
+    sample4.right_crop(2)
+    let error4 = try { let _ = sample4.append_tokens(tokens)?; "" } catch {
+        rich.text.TextValueError { message } => message.clone(),
+    }
+    assert error4 == "__len__() should return >= 0"
+    assert sample4.__repr__() == "<text '' [] ''>"
+    assert sample4.__len__() == -1
+    let sample5 = rich.text.Text.new("a")
+    sample5.right_crop(2)
+    let error5 = try { let _ = sample5.stylize("red")?; "" } catch {
+        rich.text.TextValueError { message } => message.clone(),
+    }
+    assert error5 == "__len__() should return >= 0"
+    assert sample5.__repr__() == "<text '' [] ''>"
+    assert sample5.__len__() == -1
+    let sample6 = rich.text.Text.new("a")
+    sample6.right_crop(2)
+    let error6 = try { let _ = sample6.stylize("")?; "" } catch {
+        rich.text.TextValueError { message } => message.clone(),
+    }
+    assert error6 == ""
+    assert sample6.__repr__() == "<text '' [] ''>"
+    assert sample6.__len__() == -1
+    let sample7 = rich.text.Text.new("a")
+    sample7.right_crop(2)
+    let error7 = try { let _ = sample7.stylize_before("blue")?; "" } catch {
+        rich.text.TextValueError { message } => message.clone(),
+    }
+    assert error7 == "__len__() should return >= 0"
+    assert sample7.__repr__() == "<text '' [] ''>"
+    assert sample7.__len__() == -1
+    let sample8 = rich.text.Text.new("a")
+    sample8.right_crop(2)
+    let error8 = try { let _ = sample8.stylize_before(rich.style.Style.null())?; "" } catch {
+        rich.text.TextValueError { message } => message.clone(),
+    }
+    assert error8 == ""
+    assert sample8.__repr__() == "<text '' [] ''>"
+    assert sample8.__len__() == -1
+    let sample9 = rich.text.Text.new("a")
+    sample9.right_crop(2)
+    let error9 = try { let _ = sample9.set_length(3)?; "" } catch {
+        rich.text.TextValueError { message } => message.clone(),
+    }
+    assert error9 == "__len__() should return >= 0"
+    assert sample9.__repr__() == "<text '' [] ''>"
+    assert sample9.__len__() == -1
+    let sample10 = rich.text.Text.new("a")
+    sample10.right_crop(2)
+    let error10 = try { let _ = sample10.rstrip_end(0)?; "" } catch {
+        rich.text.TextValueError { message } => message.clone(),
+    }
+    assert error10 == "__len__() should return >= 0"
+    assert sample10.__repr__() == "<text '' [] ''>"
+    assert sample10.__len__() == -1
+    let sample11 = rich.text.Text.new("a")
+    sample11.right_crop(2)
+    let error11 = try { let _ = sample11.get_style_at_offset(c,-1)?; "" } catch {
+        rich.text.TextValueError { message } => message.clone(),
+        rich.errors.MissingStyle { message } => fail rich.errors.MissingStyle { message },
+    }
+    assert error11 == "__len__() should return >= 0"
+    assert sample11.__repr__() == "<text '' [] ''>"
+    assert sample11.__len__() == -1
+    let sample12 = rich.text.Text.new("a")
+    sample12.right_crop(2)
+    let error12 = try { let _ = sample12.get_style_at_offset(c,0)?; "" } catch {
+        rich.text.TextValueError { message } => message.clone(),
+        rich.errors.MissingStyle { message } => fail rich.errors.MissingStyle { message },
+    }
+    assert error12 == ""
+    assert sample12.__repr__() == "<text '' [] ''>"
+    assert sample12.__len__() == -1
+    let sample13 = rich.text.Text.new("a")
+    sample13.right_crop(2)
+    let error13 = try { let _ = sample13.apply_meta(metadata)?; "" } catch {
+        rich.text.TextValueError { message } => message.clone(),
+    }
+    assert error13 == "__len__() should return >= 0"
+    assert sample13.__repr__() == "<text '' [] ''>"
+    assert sample13.__len__() == -1
+    let sample14 = rich.text.Text.new("a")
+    sample14.right_crop(2)
+    let error14 = try { let _ = sample14.apply_meta(Map.new())?; "" } catch {
+        rich.text.TextValueError { message } => message.clone(),
+    }
+    assert error14 == ""
+    assert sample14.__repr__() == "<text '' [] ''>"
+    assert sample14.__len__() == -1
+    let sample15 = rich.text.Text.new("a")
+    sample15.right_crop(2)
+    let error15 = try { let _ = sample15.on(metadata)?; "" } catch {
+        rich.text.TextValueError { message } => message.clone(),
+    }
+    assert error15 == "__len__() should return >= 0"
+    assert sample15.__repr__() == "<text '' [] ''>"
+    assert sample15.__len__() == -1
+    let sample16 = rich.text.Text.new("a")
+    sample16.right_crop(2)
+    let error16 = try { let _ = sample16.on()?; "" } catch {
+        rich.text.TextValueError { message } => message.clone(),
+    }
+    assert error16 == ""
+    assert sample16.__repr__() == "<text '' [] ''>"
+    assert sample16.__len__() == -1
+    let sample17 = rich.text.Text.new("a")
+    sample17.right_crop(2)
+    let error17 = try { let _ = sample17.extend_style(3)?; "" } catch {
+        rich.text.TextValueError { message } => message.clone(),
+    }
+    assert error17 == ""
+    assert sample17.__repr__() == "<text '   ' [] ''>"
+    assert sample17.__len__() == 3
+}
+
+test "reference appending Text validates the source and explicit style" {
+    let target0 = rich.text.Text.new("start")
+    let source0 = rich.text.Text.new("x","red")
+    let error0 = try { let _ = target0.append(source0,"")?; "" } catch { rich.text.TextValueError { message } => message.clone() }
+    assert error0 == "style must not be set when appending Text instance"
+    assert target0.__repr__() == "<text 'start' [] ''>"
+    assert target0.__len__() == 5
+    let target1 = rich.text.Text.new("start")
+    let source1 = rich.text.Text.new("x","red")
+    let error1 = try { let _ = target1.append(source1,"bold")?; "" } catch { rich.text.TextValueError { message } => message.clone() }
+    assert error1 == "style must not be set when appending Text instance"
+    assert target1.__repr__() == "<text 'start' [] ''>"
+    assert target1.__len__() == 5
+    let target2 = rich.text.Text.new("start")
+    let source2 = rich.text.Text.new("","red")
+    let error2 = try { let _ = target2.append(source2,"bold")?; "" } catch { rich.text.TextValueError { message } => message.clone() }
+    assert error2 == ""
+    assert target2.__repr__() == "<text 'start' [] ''>"
+    assert target2.__len__() == 5
+    let target3 = rich.text.Text.new("start")
+    let source3 = rich.text.Text.new("x","red")
+    source3.right_crop(2)
+    let error3 = try { let _ = target3.append(source3)?; "" } catch { rich.text.TextValueError { message } => message.clone() }
+    assert error3 == "__len__() should return >= 0"
+    assert target3.__repr__() == "<text 'start' [] ''>"
+    assert target3.__len__() == 5
+    let target4 = rich.text.Text.new("start")
+    let source4 = rich.text.Text.new("x","red")
+    source4.right_crop(2)
+    let error4 = try { let _ = target4.append(source4,"bold")?; "" } catch { rich.text.TextValueError { message } => message.clone() }
+    assert error4 == "__len__() should return >= 0"
+    assert target4.__repr__() == "<text 'start' [] ''>"
+    assert target4.__len__() == 5
+    let target5 = rich.text.Text.new("start")
+    let source5 = rich.text.Text.new("x","red")
+    source5.right_crop(2)
+    let error5 = try { let _ = target5.append_text(source5)?; "" } catch { rich.text.TextValueError { message } => message.clone() }
+    assert error5 == "__len__() should return >= 0"
+    assert target5.__repr__() == "<text 'start' [] ''>"
+    assert target5.__len__() == 5
+}
+
+test "reference join validates only the lengths it consumes" {
+    let separator0 = rich.text.Text.new("")
+    separator0.right_crop(1)
+    let parts0: Vec<rich.text.Text> = [rich.text.Text.new("x"),rich.text.Text.new("x")]
+    let result0 = try { separator0.join(parts0)?.plain.clone() } catch { rich.text.TextValueError { message } => message.clone() }
+    assert result0 == "xx"
+    let separator1 = rich.text.Text.new(",")
+    separator1.right_crop(2)
+    let parts1: Vec<rich.text.Text> = [rich.text.Text.new("x")]
+    let failed1 = try { let _ = separator1.append(",")?; false } catch { rich.text.TextValueError { .. } => true }
+    assert failed1
+    let result1 = try { separator1.join(parts1)?.plain.clone() } catch { rich.text.TextValueError { message } => message.clone() }
+    assert result1 == "x"
+    let separator2 = rich.text.Text.new(",")
+    separator2.right_crop(2)
+    let parts2: Vec<rich.text.Text> = [rich.text.Text.new("x"),rich.text.Text.new("x")]
+    let failed2 = try { let _ = separator2.append(",")?; false } catch { rich.text.TextValueError { .. } => true }
+    assert failed2
+    let result2 = try { separator2.join(parts2)?.plain.clone() } catch { rich.text.TextValueError { message } => message.clone() }
+    assert result2 == "__len__() should return >= 0"
+    let separator3 = rich.text.Text.new(",")
+    separator3.right_crop(2)
+    let parts3: Vec<rich.text.Text> = []
+    let result3 = try { separator3.join(parts3)?.plain.clone() } catch { rich.text.TextValueError { message } => message.clone() }
+    assert result3 == ""
+    let separator4 = rich.text.Text.new(",")
+    separator4.right_crop(2)
+    let parts4: Vec<rich.text.Text> = [rich.text.Text.new("x")]
+    parts4[0].right_crop(2)
+    let result4 = try { separator4.join(parts4)?.plain.clone() } catch { rich.text.TextValueError { message } => message.clone() }
+    assert result4 == "__len__() should return >= 0"
+    let separator5 = rich.text.Text.new(",")
+    separator5.right_crop(2)
+    let parts5: Vec<rich.text.Text> = [rich.text.Text.new("x"),rich.text.Text.new("x")]
+    parts5[1].right_crop(2)
+    let result5 = try { separator5.join(parts5)?.plain.clone() } catch { rich.text.TextValueError { message } => message.clone() }
+    assert result5 == "__len__() should return >= 0"
+}
+
 test "reference control stripping during text edits" {
     let sample = rich.text.Text.new("a","blue")
-    sample.append("\x07","red")
+    sample.append("\x07","red")?
     assert sample.__repr__() == "<text 'a' [Span(1, 1, 'red')] 'blue'>"
     assert sample.blank_copy("b\x07c").__repr__() == "<text 'bc' [] 'blue'>"
 }
@@ -2027,22 +2261,22 @@ test "reference single cells, selector spans and slicing" {
     assert pieces1.len() == 2
     assert pieces1[0] == "ΩéÆ"
     assert pieces1[1] == "─⠿"
-    let pieces2 = rich.cells.chop_cells("あ1り234が5と6う78",3)?
+    let pieces2 = rich.cells.chop_cells("Ｈ1Ｅ234Ｌ5Ｌ6Ｏ78",3)?
     assert pieces2.len() == 7
-    assert pieces2[0] == "あ1"
-    assert pieces2[1] == "り2"
+    assert pieces2[0] == "Ｈ1"
+    assert pieces2[1] == "Ｅ2"
     assert pieces2[2] == "34"
-    assert pieces2[3] == "が5"
-    assert pieces2[4] == "と6"
-    assert pieces2[5] == "う7"
+    assert pieces2[3] == "Ｌ5"
+    assert pieces2[4] == "Ｌ6"
+    assert pieces2[5] == "Ｏ7"
     assert pieces2[6] == "8"
-    let pieces3 = rich.cells.chop_cells("ありがとう",3)?
+    let pieces3 = rich.cells.chop_cells("ＨＥＬＬＯ",3)?
     assert pieces3.len() == 5
-    assert pieces3[0] == "あ"
-    assert pieces3[1] == "り"
-    assert pieces3[2] == "が"
-    assert pieces3[3] == "と"
-    assert pieces3[4] == "う"
+    assert pieces3[0] == "Ｈ"
+    assert pieces3[1] == "Ｅ"
+    assert pieces3[2] == "Ｌ"
+    assert pieces3[3] == "Ｌ"
+    assert pieces3[4] == "Ｏ"
     let pieces4 = rich.cells.chop_cells("",3)?
     assert pieces4.len() == 0
     let pieces5 = rich.cells.chop_cells("\x1b\x1b\x1b\x1b",3)?
@@ -2922,7 +3156,7 @@ test "reference typed styles survive justification and segment transformations" 
     let ink = rich.style.Style.from_color(.Some(rich.color.Color.parse("rgb(1, 2, 3)")?))
     ink.meta.insert("x","7")
     let words = rich.text.Text.new("a b")
-    words.stylize(ink)
+    words.stylize(ink)?
     let justified = rich.containers.Lines.new([words.clone(),rich.text.Text.new("c")])
     justified.justify(c,5,"full")?
     let original = rich.segment.Segment.new("ab",.Some(ink.clone()))
@@ -3403,8 +3637,8 @@ test "reference invalid text intervals report checked errors" {
 test "reference deep linked style combinations reuse identities" {
     let c = rich.console.Console.new()
     let linked = rich.text.Text.new("abc","link url")
-    for i in 0..20 { linked.stylize("bold") }
-    linked.stylize("red",1,.Some(2))
+    for i in 0..20 { linked.stylize("bold")? }
+    linked.stylize("red",1,.Some(2))?
     let runs = linked.render(c)?
     assert runs.len() == 3
     assert (runs[0].resolve_style(c).link_id() == runs[1].resolve_style(c).link_id()) == false
@@ -3416,8 +3650,8 @@ test "reference span precedence and theme names that are also colors" {
     styles.insert("red","green")
     let c = rich.console.Console.new(theme: .Some(rich.theme.Theme.new(styles)?),force_terminal: .Some(true),color_system: "standard")
     let sample0 = rich.text.Text.new("xＢéab","bold")
-    sample0.stylize("red",2,.Some(4))
-    sample0.stylize("blue",1,.Some(3))
+    sample0.stylize("red",2,.Some(4))?
+    sample0.stylize("blue",1,.Some(3))?
     let segments0 = sample0.render(c)?
     assert segments0.len() == 5
     assert segments0[0].resolve_style(c).__str__() == "bold"
@@ -3427,8 +3661,8 @@ test "reference span precedence and theme names that are also colors" {
     assert segments0[4].resolve_style(c).__str__() == "bold"
     assert c.format(sample0) == "\x1b[1mx\x1b[0m\x1b[1;34mＢ\x1b[0m\x1b[1;34mé\x1b[0m\x1b[1;32ma\x1b[0m\x1b[1mb\x1b[0m"
     let sample1 = rich.text.Text.new("xＢéab","bold")
-    sample1.stylize("not bold",2,.Some(4))
-    sample1.stylize("blue",1,.Some(3))
+    sample1.stylize("not bold",2,.Some(4))?
+    sample1.stylize("blue",1,.Some(3))?
     let segments1 = sample1.render(c)?
     assert segments1.len() == 5
     assert segments1[0].resolve_style(c).__str__() == "bold"
@@ -3438,8 +3672,8 @@ test "reference span precedence and theme names that are also colors" {
     assert segments1[4].resolve_style(c).__str__() == "bold"
     assert c.format(sample1) == "\x1b[1mx\x1b[0m\x1b[1;34mＢ\x1b[0m\x1b[34mé\x1b[0ma\x1b[1mb\x1b[0m"
     let sample2 = rich.text.Text.new("xＢéab","bold")
-    sample2.stylize("bogus",2,.Some(4))
-    sample2.stylize("blue",1,.Some(3))
+    sample2.stylize("bogus",2,.Some(4))?
+    sample2.stylize("blue",1,.Some(3))?
     let segments2 = sample2.render(c)?
     assert segments2.len() == 5
     assert segments2[0].resolve_style(c).__str__() == "bold"
@@ -3449,8 +3683,8 @@ test "reference span precedence and theme names that are also colors" {
     assert segments2[4].resolve_style(c).__str__() == "bold"
     assert c.format(sample2) == "\x1b[1mx\x1b[0m\x1b[1;34mＢ\x1b[0m\x1b[1;34mé\x1b[0m\x1b[1ma\x1b[0m\x1b[1mb\x1b[0m"
     let sample3 = rich.text.Text.new("xＢéab","bold")
-    sample3.stylize("on red",2,.Some(4))
-    sample3.stylize("blue",1,.Some(3))
+    sample3.stylize("on red",2,.Some(4))?
+    sample3.stylize("blue",1,.Some(3))?
     let segments3 = sample3.render(c)?
     assert segments3.len() == 5
     assert segments3[0].resolve_style(c).__str__() == "bold"
@@ -3460,8 +3694,8 @@ test "reference span precedence and theme names that are also colors" {
     assert segments3[4].resolve_style(c).__str__() == "bold"
     assert c.format(sample3) == "\x1b[1mx\x1b[0m\x1b[1;34mＢ\x1b[0m\x1b[1;34;41mé\x1b[0m\x1b[1;41ma\x1b[0m\x1b[1mb\x1b[0m"
     let sample4 = rich.text.Text.new("xＢéab","bold")
-    sample4.stylize("blue",2,.Some(4))
-    sample4.stylize("blue",1,.Some(3))
+    sample4.stylize("blue",2,.Some(4))?
+    sample4.stylize("blue",1,.Some(3))?
     let segments4 = sample4.render(c)?
     assert segments4.len() == 5
     assert segments4[0].resolve_style(c).__str__() == "bold"
@@ -3471,8 +3705,8 @@ test "reference span precedence and theme names that are also colors" {
     assert segments4[4].resolve_style(c).__str__() == "bold"
     assert c.format(sample4) == "\x1b[1mx\x1b[0m\x1b[1;34mＢ\x1b[0m\x1b[1;34mé\x1b[0m\x1b[1;34ma\x1b[0m\x1b[1mb\x1b[0m"
     let sample5 = rich.text.Text.new("xＢéab","bold")
-    sample5.stylize("red bold",2,.Some(4))
-    sample5.stylize("blue",1,.Some(3))
+    sample5.stylize("red bold",2,.Some(4))?
+    sample5.stylize("blue",1,.Some(3))?
     let segments5 = sample5.render(c)?
     assert segments5.len() == 5
     assert segments5[0].resolve_style(c).__str__() == "bold"
@@ -5239,7 +5473,7 @@ test "reference indent guides replace blank lines and use scalar offsets" {
 }
 
 test "reference styled empty text in joins and appends" {
-    let joined0 = rich.text.Text.new("","blue").join([rich.text.Text.new("Ａ","green"),rich.text.Text.new("","red"),rich.text.Text.new("z")])
+    let joined0 = rich.text.Text.new("","blue").join([rich.text.Text.new("Ａ","green"),rich.text.Text.new("","red"),rich.text.Text.new("z")])?
     assert joined0.plain == "Ａz"
     assert joined0.spans.len() == 2
     assert joined0.spans[0].start == 0
@@ -5248,7 +5482,7 @@ test "reference styled empty text in joins and appends" {
     assert joined0.spans[1].start == 1
     assert joined0.spans[1].end == 1
     assert joined0.spans[1].style == "red"
-    let joined1 = rich.text.Text.new("🐈","blue").join([rich.text.Text.new("Ａ","green"),rich.text.Text.new("","red"),rich.text.Text.new("z")])
+    let joined1 = rich.text.Text.new("🐈","blue").join([rich.text.Text.new("Ａ","green"),rich.text.Text.new("","red"),rich.text.Text.new("z")])?
     assert joined1.plain == "Ａ🐈🐈z"
     assert joined1.spans.len() == 4
     assert joined1.spans[0].start == 0
@@ -5264,10 +5498,10 @@ test "reference styled empty text in joins and appends" {
     assert joined1.spans[3].end == 3
     assert joined1.spans[3].style == "blue"
     let appended = rich.text.Text.new("Ａ")
-    appended.append(rich.text.Text.new("","red"))
+    appended.append(rich.text.Text.new("","red"))?
     assert appended.plain == "Ａ"
     assert appended.spans.len() == 0
-    appended.append_text(rich.text.Text.new("","red"))
+    appended.append_text(rich.text.Text.new("","red"))?
     assert appended.plain == "Ａ"
     assert appended.spans.len() == 1
     assert appended.spans[0].start == 1
@@ -5542,38 +5776,38 @@ test "reference word wrapping and overflow 2" {
 }
 
 test "reference word wrapping and overflow 3" {
-    let text = rich.text.Text.new("わさび","","","",.Some(false))
+    let text = rich.text.Text.new("ＴＥＡ","","","",.Some(false))
     let rows = text.wrap(rich.console.Console.new(width: 20),4,"","")?
     assert rows.len() == 2
-    assert rows.lines[0].plain == "わさ"
+    assert rows.lines[0].plain == "ＴＥ"
     assert rows.lines[0].spans.len() == 0
-    assert rows.lines[1].plain == "び"
+    assert rows.lines[1].plain == "Ａ"
     assert rows.lines[1].spans.len() == 0
 }
 
 test "reference word wrapping and overflow 4" {
-    let text = rich.text.Text.new("わさび","","","",.Some(false))
+    let text = rich.text.Text.new("ＴＥＡ","","","",.Some(false))
     let rows = text.wrap(rich.console.Console.new(width: 20),3,"","")?
     assert rows.len() == 3
-    assert rows.lines[0].plain == "わ"
+    assert rows.lines[0].plain == "Ｔ"
     assert rows.lines[0].spans.len() == 0
-    assert rows.lines[1].plain == "さ"
+    assert rows.lines[1].plain == "Ｅ"
     assert rows.lines[1].spans.len() == 0
-    assert rows.lines[2].plain == "び"
+    assert rows.lines[2].plain == "Ａ"
     assert rows.lines[2].spans.len() == 0
 }
 
 test "reference word wrapping and overflow 5" {
-    let text = rich.text.Text.new("123ありがとうございました","","","",.Some(false))
+    let text = rich.text.Text.new("123ＨＥＬＬＯＷＯＲＬＤ！","","","",.Some(false))
     let rows = text.wrap(rich.console.Console.new(width: 20),8,"","")?
     assert rows.len() == 4
-    assert rows.lines[0].plain == "123あり"
+    assert rows.lines[0].plain == "123ＨＥ"
     assert rows.lines[0].spans.len() == 0
-    assert rows.lines[1].plain == "がとうご"
+    assert rows.lines[1].plain == "ＬＬＯＷ"
     assert rows.lines[1].spans.len() == 0
-    assert rows.lines[2].plain == "ざいまし"
+    assert rows.lines[2].plain == "ＯＲＬＤ"
     assert rows.lines[2].spans.len() == 0
-    assert rows.lines[3].plain == "た"
+    assert rows.lines[3].plain == "！"
     assert rows.lines[3].spans.len() == 0
 }
 
@@ -5979,8 +6213,8 @@ test "reference Unicode whitespace in text measurement and trimming" {
     let measured0 = text0.__rich_measure__(c,c.options())?
     assert measured0.minimum == 2
     assert measured0.maximum == 7
-    text0.stylize("bold")
-    text0.rstrip_end(2)
+    text0.stylize("bold")?
+    text0.rstrip_end(2)?
     assert text0.plain == "a Ｂ　x"
     assert text0.spans.len() == 1
     assert text0.spans[0].start == 0
@@ -5996,8 +6230,8 @@ test "reference Unicode whitespace in text measurement and trimming" {
     let measured1 = text1.__rich_measure__(c,c.options())?
     assert measured1.minimum == 1
     assert measured1.maximum == 4
-    text1.stylize("bold")
-    text1.rstrip_end(2)
+    text1.stylize("bold")?
+    text1.rstrip_end(2)?
     assert text1.plain == "a b"
     assert text1.spans.len() == 1
     assert text1.spans[0].start == 0
@@ -6013,8 +6247,8 @@ test "reference Unicode whitespace in text measurement and trimming" {
     let measured2 = text2.__rich_measure__(c,c.options())?
     assert measured2.minimum == 0
     assert measured2.maximum == 4
-    text2.stylize("bold")
-    text2.rstrip_end(2)
+    text2.stylize("bold")?
+    text2.rstrip_end(2)?
     assert text2.plain == "  ̀"
     assert text2.spans.len() == 1
     assert text2.spans[0].start == 0
@@ -6030,8 +6264,8 @@ test "reference Unicode whitespace in text measurement and trimming" {
     let measured3 = text3.__rich_measure__(c,c.options())?
     assert measured3.minimum == 4
     assert measured3.maximum == 4
-    text3.stylize("bold")
-    text3.rstrip_end(2)
+    text3.stylize("bold")?
+    text3.rstrip_end(2)?
     assert text3.plain == " 　"
     assert text3.spans.len() == 1
     assert text3.spans[0].start == 0
@@ -6044,8 +6278,8 @@ test "reference Unicode whitespace in text measurement and trimming" {
     let measured4 = text4.__rich_measure__(c,c.options())?
     assert measured4.minimum == 1
     assert measured4.maximum == 2
-    text4.stylize("bold")
-    text4.rstrip_end(2)
+    text4.stylize("bold")?
+    text4.rstrip_end(2)?
     assert text4.plain == "a "
     assert text4.spans.len() == 1
     assert text4.spans[0].start == 0
@@ -6061,8 +6295,8 @@ test "reference Unicode whitespace in text measurement and trimming" {
     let measured5 = text5.__rich_measure__(c,c.options())?
     assert measured5.minimum == 4
     assert measured5.maximum == 6
-    text5.stylize("bold")
-    text5.rstrip_end(2)
+    text5.stylize("bold")?
+    text5.rstrip_end(2)?
     assert text5.plain == " word"
     assert text5.spans.len() == 1
     assert text5.spans[0].start == 0
@@ -7021,8 +7255,9 @@ test "reference theme fallback and context lookup" {
     assert c.get_style("accent",.Name("underline green"))?.__str__() == "bold blue"
     assert (try c.get_style("missing",.Name("unknown-style"))).is_err()
     let text = rich.text.Text.new("ab","accent")
-    text.stylize("accent red",0,.Some(1))
-    assert (try rich.text.Text.new("x","missing").get_style_at_offset(c,0)).is_err()
+    text.stylize("accent red",0,.Some(1))?
+    let missing_style = try { let _ = rich.text.Text.new("x","missing").get_style_at_offset(c,0)?; false } catch { rich.errors.MissingStyle { .. } => true, rich.text.TextValueError { .. } => false, }
+    assert missing_style
     let ctx = c.use_theme(rich.theme.Theme {},false)
     ctx.__enter__()
     assert text.get_style_at_offset(c,0)?.__str__() == "bold blue"
@@ -7056,7 +7291,7 @@ test "reference typed theme styles and links" {
     assert (original.link_id() == rich.style.Style.parse("link url")?.link_id()) == true
     assert (c.get_style(link)?.link_id() == link.link_id()) == true
     let text = rich.text.Text.new("abc","accent")
-    text.stylize("italic",1,.Some(2))
+    text.stylize("italic",1,.Some(2))?
     let parts = text.render(c)?
     assert parts[0].resolve_style(c).__str__() == "bold custom"
     assert (parts[0].resolve_style(c).meta.lookup("event") ?? "") == "click"
@@ -7140,8 +7375,8 @@ test "reference link identity across overlapping spans" {
     let theme = rich.theme.Theme.from_styles(styles,false)
     let c = rich.console.Console.new(theme: .Some(theme.clone()))
     let text = rich.text.Text.new("abcde","hit")
-    text.stylize("bold",1,.Some(2))
-    text.stylize("b",3,.Some(4))
+    text.stylize("bold",1,.Some(2))?
+    text.stylize("b",3,.Some(4))?
     let links = text.render(c)?
     assert links.len() == 5
     assert (links[1].resolve_style(c).link_id() == links[0].resolve_style(c).link_id()) == false

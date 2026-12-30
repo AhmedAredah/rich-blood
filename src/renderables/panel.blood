@@ -112,18 +112,18 @@ priv fn edge(console: rich.console.Console, mut result: Vec<rich.segment.Segment
         let left = if align == "left" { 0 } else if align == "center" { gap/2 } else { gap }
         if !center.style.is_empty() {
             let base = std.mem.take(mut center.style)
-            center.stylize(console.get_style(base)?)
+            center._stylize(console.get_style(base)?)
         }
         let line = rich.text.Text.new()
-        if left > 0 { line.append(std.text.repeat(parts[1],left)) }
-        line.append_text(center)
-        if gap > left { line.append(std.text.repeat(parts[1],gap-left)) }
+        if left > 0 { line._append_str(std.text.repeat(parts[1],left)) }
+        line._append_text(center)
+        if gap > left { line._append_str(std.text.repeat(parts[1],gap-left)) }
         if style.__bool__() {
             let first = left.to_i64()
             let last = first+center.len()
-            line.stylize_before(style,0,.Some(first))
-            line.stylize_before(style,first,.Some(last))
-            line.stylize_before(style,last)
+            line._stylize_before(style,0,.Some(first))
+            line._stylize_before(style,first,.Some(last))
+            line._stylize_before(style,last)
         }
         result.push(rich.segment.Segment.new("${parts[0]}${parts[1]}",.Some(style.clone())))
         for segment in console.render_spans(line) { result.push(segment.clone()) }

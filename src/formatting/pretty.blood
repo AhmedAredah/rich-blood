@@ -391,7 +391,7 @@ impl<T: Represent> rich.console.ConsoleRenderable for Pretty<T> {
         }
         if value.insert_line && result.plain.contains("\n") {
             let output = rich.text.Text.new("\n")
-            output.append_text(result)
+            output._append_text(result)
             return output.__rich_console__(console,options)?
         }
         result.__rich_console__(console,options)?
@@ -467,7 +467,7 @@ pub fn render_scope<T: rich.pretty.Represent + std.Clone>(scope: Map<str,T>, opt
     for key in keys {
         if scope.lookup(key) is .Some(value) {
             let name = rich.text.Text.new(key,if key.starts_with("__") { "scope.key.special" } else { "scope.key" })
-            name.append(" =","scope.equals")
+            name._append_str(" =","scope.equals")
             let item = rich.pretty.Pretty.new(
                 rich.pretty.prepare_node(value,options.max_length,options.max_string,options.max_depth),
                 indent_guides: options.indent_guides,overflow: options.overflow.clone())

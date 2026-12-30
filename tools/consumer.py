@@ -27,7 +27,7 @@ from rich.theme import Theme
 output = io.StringIO()
 console = Console(file=output, width=28, color_system=None, highlight=False)
 console.print("[bold]Welcome[/] :rocket:")
-console.print(Panel.fit("Hello, World! 🌍"))
+console.print(Panel.fit("Hello, Ｗorld! 🌍"))
 heading = Text("Name", "bold")
 heading.align("center", 4, "unused")
 table = Table(heading.plain, "Value")
@@ -39,6 +39,17 @@ console.print(mapping, width=12)
 console.print("start", mapping, "count", 12, sep="|", end="!")
 console.print(Text("left", "bold"), "right", sep=" + ")
 console.print("", end="!")
+edited = Text("prefix ")
+edited.append(Text("body", "red"))
+edited.append(" end", "bold")
+edited.stylize("italic", 0, 3)
+console.print(edited)
+try:
+    edited.append(Text("rejected"), style="")
+except ValueError as exc:
+    console.print(str(exc))
+else:
+    raise AssertionError("Rich accepted a second style on Text")
 rows = Lines([Text("one"), Text("two"), Text("three")])
 rows[1:2] = [Text("middle"), Text("extra")]
 console.print(rows[-1])
@@ -304,10 +315,10 @@ impl rich.repr.RichReprResult for Aviary {
         [rich.repr.Argument.new(value.bird),rich.repr.Argument.new("green","label",.Some("green"))]
     }
 }
-pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.text.ZeroSliceStep, rich.containers.SliceSizeMismatch, NotFound, std.sys.IoError, rich.errors.UnknownEncoding, rich.errors.StyleSyntaxError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.text.TextValueError, rich.text.ZeroSliceStep, rich.containers.SliceSizeMismatch, NotFound, std.sys.IoError, rich.errors.UnknownEncoding, rich.errors.StyleSyntaxError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let console = rich.console.Console.new(width: 28, highlight: false)
     console.print("[bold]Welcome[/] :rocket:")?
-    console.print(rich.panel.Panel.fit("Hello, World! 🌍"))?
+    console.print(rich.panel.Panel.fit("Hello, Ｗorld! 🌍"))?
     let fields: Map<str,str> = Map.new()
     fields.insert("event","open")
     let action = rich.style.Style.new(bold: .Some(true),link: "url",meta: .Some(fields))
@@ -335,6 +346,15 @@ pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.text.ZeroSliceSte
     console.print(("start",mapping,"count",12i64),sep: "|",end: "!")?
     console.print((rich.text.Text.new("left","bold"),"right"),sep: " + ")?
     console.print("",end: "!")?
+    let edited = rich.text.Text.new("prefix ")
+    let _ = edited.append(rich.text.Text.new("body","red"))?
+    let _ = edited.append(" end","bold")?
+    edited.stylize("italic",0,.Some(3))?
+    console.print(edited)?
+    let error = try { let _ = edited.append(rich.text.Text.new("rejected"),"")?; "" } catch {
+        rich.text.TextValueError { message } => message.clone(),
+    }
+    console.print(error)?
     let rows = rich.containers.Lines.new([rich.text.Text.new("one"),rich.text.Text.new("two"),rich.text.Text.new("three")])
     let replacement: Vec<rich.text.Text> = [rich.text.Text.new("middle"),rich.text.Text.new("extra")]
     let _ = rows.__setitem__(rich.text.Slice { start: .Some(1),stop: .Some(2) },replacement)?

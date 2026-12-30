@@ -16,7 +16,7 @@ from rich.jupyter import _render_segments
 
 SOURCE = r"""namespace notebook
 pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    let sample = rich.text.Text.from_markup("[bold red]Hello, 🌍[/] & <data>")?
+    let sample = rich.text.Text.from_markup("[bold red]Hello, Ｗorld! 🌍[/] & <data>")?
     let data = provide { rich.ConfiguredConsole } {
         rich.reconfigure(width: 9,highlight: false,color_system: "")
         sample._repr_mimebundle_()?
@@ -56,7 +56,7 @@ def publish(workspace, bundle):
 
 def main():
     console = Console(width=9, highlight=False, color_system=None)
-    segments = list(console.render("[bold red]Hello, 🌍[/] & <data>"))
+    segments = list(console.render("[bold red]Hello, Ｗorld! 🌍[/] & <data>"))
     expected = {
         "text/plain": console._render_buffer(segments),
         "text/html": _render_segments(segments),

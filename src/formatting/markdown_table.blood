@@ -50,7 +50,7 @@ impl rich.console.ConsoleRenderable for TableElement {
                 for cell in row.cells {
                     let heading = cell.content.clone()
                     heading.justify = cell.justify.clone()
-                    heading.stylize("markdown.table.header")
+                    heading._stylize("markdown.table.header")
                     let col = rich.table.Column { styled_header: .Some(move heading) }
                     table.columns.push(move col)
                 }

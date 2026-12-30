@@ -67,11 +67,11 @@ priv fn question(prompt: rich.text.Text, choices: Vec<str>, show_choices: bool, 
     text.end = ""
     if show_choices && !choices.is_empty() {
         let names = std.text.join(choices,"/")
-        text.append(" ","")
-        text.append("[$names]","prompt.choices")
+        text._append_str(" ","")
+        text._append_str("[$names]","prompt.choices")
     }
-    if label is .Some(item) { text.append(" ",""); text.append_text(item) }
-    text.append(suffix,"")
+    if label is .Some(item) { text._append_str(" ",""); text._append_text(item) }
+    text._append_str(suffix,"")
     text
 }
 

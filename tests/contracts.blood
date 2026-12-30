@@ -224,7 +224,7 @@ test "resolved styles survive a theme change across all span boundaries" {
     c.push_theme(rich.theme.Theme.new(styles)?)
     let phrase = rich.text.Text.new("abc","notice")
     let whole = c.render(phrase)?
-    phrase.stylize("bold",1,.Some(2))
+    phrase.stylize("bold",1,.Some(2))?
     let parts = phrase.render(c)?
     c.pop_theme()?
     assert whole[0].resolve_style(c).__str__() == "green"

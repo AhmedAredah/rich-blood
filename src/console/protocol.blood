@@ -11,8 +11,10 @@ pub trait ConsoleRenderable {
     fn fallback_repr(value: Self) -> str from {} { "<object>" }
     fn conversion_type(value: Self) -> str from {} { "" }
     fn render_kind(value: Self) -> RenderKind { .Protocol }
-    // Check top-level string markup without evaluating standalone renderers.
-    fn validate_print(value: Self, console: Console, options: ConsoleOptions) fails { rich.errors.MarkupError } { }
+    fn has_invalid_text(value: Self) -> bool { false }
+    // Collect markup failures before reporting a negative length in the
+    // same group of print arguments. Standalone renderers stay unevaluated.
+    fn validate_print(value: Self, console: Console, options: ConsoleOptions) -> bool fails { rich.errors.MarkupError } { true }
     fn is_sequence(value: Self) -> bool { false }
     fn has_controls(value: Self) -> bool { false }
     fn group_has_controls(value: Self) -> bool { value.has_controls() }
@@ -77,7 +79,7 @@ priv fn layout_text(text: rich.text.Text, console: Console, options: ConsoleOpti
     let overflow = if text.overflow.is_empty() { options.overflow.clone() } else { text.overflow.clone() }
     let no_wrap: Option<bool> = if text.no_wrap.is_some() { text.no_wrap } else { options.no_wrap }
     let lines = text.wrap(console,options.max_width,justify,overflow,text.tab_size,no_wrap)?
-    let result = rich.text.Text.new("\n").join(lines.lines)
+    let result = rich.text.Text.new("\n")._join(lines.lines)
     result.end = text.end.clone()
     result
 }
@@ -86,8 +88,9 @@ impl ConsoleRenderable for str {
     fn print_item(value: Self, console: Console, options: ConsoleOptions) -> (rich.text.Text,bool) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         (console.render_str(value,markup: options.markup,highlight: options.highlight)?,true)
     }
-    fn validate_print(value: Self, console: Console, options: ConsoleOptions) fails { rich.errors.MarkupError } {
+    fn validate_print(value: Self, console: Console, options: ConsoleOptions) -> bool fails { rich.errors.MarkupError } {
         let _ = console.render_str(value,markup: options.markup,highlight: .Some(false))?
+        true
     }
     fn render_kind(value: Self) -> RenderKind { .String }
     fn __rich_measure__(value: Self, console: Console, options: ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
@@ -99,6 +102,10 @@ impl ConsoleRenderable for str {
 }
 
 impl ConsoleRenderable for rich.text.Text {
+    fn has_invalid_text(value: Self) -> bool { value._length_adjustment < 0 && value.__len__() < 0 }
+    fn validate_print(value: Self, console: Console, options: ConsoleOptions) -> bool fails { rich.errors.MarkupError } {
+        !value.has_invalid_text()
+    }
     fn print_item(value: Self, console: Console, options: ConsoleOptions) -> (rich.text.Text,bool) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         (value.clone(),true)
     }
@@ -142,10 +149,16 @@ priv struct PrintGroup {
     output: rich.text.Text = rich.text.Text { end: "" }
     pending: Vec<rich.text.Text> = []
 }
-priv fn flush_text(mut group: PrintGroup, console: Console, options: ConsoleOptions) fails { rich.errors.MissingStyle } {
+priv fn print_join(separator: str, pending: Vec<rich.text.Text>) -> rich.text.Text fails { rich.errors.NotRenderableError } {
+    try { rich.text.Text.new(separator).join(pending)? } catch {
+        rich.text.TextValueError { message } => fail rich.errors.NotRenderableError { message },
+    }
+}
+
+priv fn flush_text(mut group: PrintGroup, console: Console, options: ConsoleOptions) fails { rich.errors.MissingStyle, rich.errors.NotRenderableError } {
     if group.pending.is_empty() { return }
-    let joined = rich.text.Text.new(options.sep).join(group.pending)
-    group.output.append_text(layout_text(joined,console,options)?)
+    let joined = print_join(options.sep,group.pending)?
+    group.output._append_text(layout_text(joined,console,options)?)
     group.output.end = (options.cast_end ?? "\n").clone()
     group.pending.clear()
 }
@@ -159,7 +172,7 @@ priv fn collect_object<T: ConsoleRenderable>(mut group: PrintGroup, item: T, con
     }
     if item_text.1 { group.pending.push(item_text.0.clone()) }
     else {
-        group.output.append_text(item_text.0)
+        group.output._append_text(item_text.0)
         group.output.end = item_text.0.end.clone()
     }
 }
@@ -187,7 +200,7 @@ priv fn append_frame(mut items: PrintedItems, move frame: PrintFrame, console: C
 
 priv fn flush_pending(mut items: PrintedItems, console: Console, options: ConsoleOptions) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if items.pending.is_empty() { return }
-    let joined = rich.text.Text.new(options.sep).join(items.pending)
+    let joined = print_join(options.sep,items.pending)?
     items.pending.clear()
     let align = aligned_print(options)
     let child = options.clone()
@@ -253,8 +266,8 @@ impl<T: ConsoleRenderable> ConsoleRenderable for Group<T> {
         for item in value.renderables {
             _require_renderable(item)?
             let text = item.__rich_console__(console,options.reset_height())?
-            out.append_text(text)
-            out.append(text.end,"")
+            out._append_text(text)
+            out._append_str(text.end,"")
         }
         out
     }
@@ -269,10 +282,13 @@ impl<A: ConsoleRenderable, B: ConsoleRenderable> ConsoleRenderable for (A,B) {
         append_parts(mut items,_nested_segments(console,value.1,options,mut frames)?)
         items
     }
-    fn validate_print(value: Self, console: Console, options: ConsoleOptions) fails { rich.errors.MarkupError } {
-        value.0.validate_print(console,options)?
-        value.1.validate_print(console,options)?
+    fn validate_print(value: Self, console: Console, options: ConsoleOptions) -> bool fails { rich.errors.MarkupError } {
+        let valid0 = value.0.validate_print(console,options)?
+        if !valid0 && !value.1.uses_print_end() { return false }
+        let valid1 = value.1.validate_print(console,options)?
+        valid0 && valid1
     }
+    fn has_invalid_text(value: Self) -> bool { value.0.has_invalid_text() || value.1.has_invalid_text() }
     fn is_sequence(value: Self) -> bool { true }
     fn render_kind(value: Self) -> RenderKind { .Fallback }
     fn uses_print_end(value: Self) -> bool { false }
@@ -301,11 +317,15 @@ impl<A: ConsoleRenderable, B: ConsoleRenderable, C: ConsoleRenderable> ConsoleRe
         append_parts(mut items,_nested_segments(console,value.2,options,mut frames)?)
         items
     }
-    fn validate_print(value: Self, console: Console, options: ConsoleOptions) fails { rich.errors.MarkupError } {
-        value.0.validate_print(console,options)?
-        value.1.validate_print(console,options)?
-        value.2.validate_print(console,options)?
+    fn validate_print(value: Self, console: Console, options: ConsoleOptions) -> bool fails { rich.errors.MarkupError } {
+        let valid0 = value.0.validate_print(console,options)?
+        if !valid0 && !value.1.uses_print_end() { return false }
+        let valid1 = value.1.validate_print(console,options)?
+        if !(valid0 && valid1) && !value.2.uses_print_end() { return false }
+        let valid2 = value.2.validate_print(console,options)?
+        valid0 && valid1 && valid2
     }
+    fn has_invalid_text(value: Self) -> bool { value.0.has_invalid_text() || value.1.has_invalid_text() || value.2.has_invalid_text() }
     fn is_sequence(value: Self) -> bool { true }
     fn render_kind(value: Self) -> RenderKind { .Fallback }
     fn uses_print_end(value: Self) -> bool { false }
@@ -337,12 +357,17 @@ impl<A: ConsoleRenderable, B: ConsoleRenderable, C: ConsoleRenderable, D: Consol
         append_parts(mut items,_nested_segments(console,value.3,options,mut frames)?)
         items
     }
-    fn validate_print(value: Self, console: Console, options: ConsoleOptions) fails { rich.errors.MarkupError } {
-        value.0.validate_print(console,options)?
-        value.1.validate_print(console,options)?
-        value.2.validate_print(console,options)?
-        value.3.validate_print(console,options)?
+    fn validate_print(value: Self, console: Console, options: ConsoleOptions) -> bool fails { rich.errors.MarkupError } {
+        let valid0 = value.0.validate_print(console,options)?
+        if !valid0 && !value.1.uses_print_end() { return false }
+        let valid1 = value.1.validate_print(console,options)?
+        if !(valid0 && valid1) && !value.2.uses_print_end() { return false }
+        let valid2 = value.2.validate_print(console,options)?
+        if !(valid0 && valid1 && valid2) && !value.3.uses_print_end() { return false }
+        let valid3 = value.3.validate_print(console,options)?
+        valid0 && valid1 && valid2 && valid3
     }
+    fn has_invalid_text(value: Self) -> bool { value.0.has_invalid_text() || value.1.has_invalid_text() || value.2.has_invalid_text() || value.3.has_invalid_text() }
     fn is_sequence(value: Self) -> bool { true }
     fn render_kind(value: Self) -> RenderKind { .Fallback }
     fn uses_print_end(value: Self) -> bool { false }
@@ -374,8 +399,17 @@ impl<T: ConsoleRenderable> ConsoleRenderable for Vec<T> {
         for item in value { append_parts(mut items,_nested_segments(console,item,options,mut frames)?) }
         items
     }
-    fn validate_print(value: Self, console: Console, options: ConsoleOptions) fails { rich.errors.MarkupError } {
-        for item in value { item.validate_print(console,options)? }
+    fn validate_print(value: Self, console: Console, options: ConsoleOptions) -> bool fails { rich.errors.MarkupError } {
+        let valid = true
+        for item in value {
+            if !valid && !item.uses_print_end() { return false }
+            if !item.validate_print(console,options)? { valid = false }
+        }
+        valid
+    }
+    fn has_invalid_text(value: Self) -> bool {
+        for item in value { if item.has_invalid_text() { return true } }
+        false
     }
     fn is_sequence(value: Self) -> bool { true }
     fn uses_print_end(value: Self) -> bool { value.is_empty() }

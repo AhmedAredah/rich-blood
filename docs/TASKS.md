@@ -10,7 +10,7 @@
 - [x] Compare HTML and SVG output for plain, styled Unicode and multiline text, custom templates, themes and font ratios.
 - [x] Build a separate application and compare console, emoji, panel and table output with Python Rich.
 - [x] Audit the differences in parameter names, argument order, defaults and protocols and enforce the reviewed mappings with automated checks.
-- [ ] Match Python’s length validation after a crop removes more characters than the text contains. The direct `__len__()` result can be negative. Later operations such as appending a string, applying a style or calling `set_length` then raise `ValueError` in Rich.
+- [x] Match Python’s length validation after a crop removes more characters than the text contains. The direct `__len__()` result can be negative. Later operations such as appending a string, applying a style or calling `set_length` then raise `ValueError` in Rich.
 - [ ] Verify all runtime edge cases in the [interface mapping](COMPATIBILITY.md) against the pinned Python implementation.
 - [x] Compare notebook MIME output and verify publication through a local IPython kernel.
 - [x] Cross-compile all ten Kernel32 bindings to Windows objects.

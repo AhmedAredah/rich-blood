@@ -119,13 +119,13 @@ priv fn scalar_repr(kind: str, raw: str) -> str {
 priv fn scalar_attributes(kind: str, representation: str) -> rich.text.Text {
     if kind == "str" {
         let summary = rich.text.Text.new("${HIDDEN_STRING_ATTRIBUTES}","bold cyan")
-        summary.append(" attribute(s) not shown.","italic")
-        summary.append(" Run ")
-        summary.append("inspect","bold magenta")
-        summary.append("(","bold")
-        summary.append("inspect")
-        summary.append(")","bold")
-        summary.append(" for options.")
+        summary._append_str(" attribute(s) not shown.","italic")
+        summary._append_str(" Run ")
+        summary._append_str("inspect","bold magenta")
+        summary._append_str("(","bold")
+        summary._append_str("inspect")
+        summary._append_str(")","bold")
+        summary._append_str(" for options.")
         return summary
     }
     let integer = kind != "float"
@@ -133,19 +133,19 @@ priv fn scalar_attributes(kind: str, representation: str) -> rich.text.Text {
     let labels: Vec<str> = if integer { ["denominator","imag","numerator","real"] } else { ["imag","real"] }
     let rows = rich.text.Text {}
     for label in labels {
-        if !rows.plain.is_empty() { rows.append("\n") }
+        if !rows.plain.is_empty() { rows._append_str("\n") }
         let number = match label {
             "denominator" => "1"
             "imag" => if integer { "0" } else { "0.0" }
             _ => real
         }
-        rows.append(std.text.repeat(" ",labels[0].len()-label.len()))
-        rows.append(label,"inspect.attr")
-        rows.append(" =","inspect.equals")
-        rows.append(" ")
+        rows._append_str(std.text.repeat(" ",labels[0].len()-label.len()))
+        rows._append_str(label,"inspect.attr")
+        rows._append_str(" =","inspect.equals")
+        rows._append_str(" ")
         let detail = rich.text.Text.new(number)
         rich.highlighter.highlight_repr(mut detail)
-        rows.append_text(detail)
+        rows._append_text(detail)
     }
     rows
 }
@@ -162,8 +162,8 @@ priv fn scalar_panel<T: std.Show>(value: Inspect<T>, console: rich.console.Conso
         let shown = if value.help { doc.clone() } else { doc.split("\n\n")[0].clone() }
         let description = rich.text.Text.new(shown,"inspect.help")
         rich.highlighter.highlight_repr(mut description)
-        content.append_text(description)
-        content.append("\n\n")
+        content._append_text(description)
+        content._append_str("\n\n")
     }
     if value.value {
         let width = std.num.max(rich.cells.cell_len(title)+2,rich.cells.cell_len(representation)+4)
@@ -173,10 +173,10 @@ priv fn scalar_panel<T: std.Show>(value: Inspect<T>, console: rich.console.Conso
         width = std.num.min(width,options.max_width-std.num.min(options.max_width,4))
         let detail = rich.pretty.Pretty.new(rich.pretty.Node { value_repr: representation },indent_guides: true)
         let inner = rich.panel.Panel.new(detail,border_style: "inspect.value.border")
-        content.append_text(inner.__rich_console__(console,options.update_width(width))?)
-        content.append("\n\n")
+        content._append_text(inner.__rich_console__(console,options.update_width(width))?)
+        content._append_str("\n\n")
     }
-    content.append_text(attrs)
+    content._append_text(attrs)
     rich.panel.Panel.fit(content,title: title,border_style: "scope.border")
 }
 

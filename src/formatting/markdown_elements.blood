@@ -72,7 +72,7 @@ impl rich.console.ConsoleRenderable for BlockQuote {
         let style = value.style.__str__()
         let group = rich.console.Group.new(value.elements)
         let lines = console.render_lines(group,.Some(options.update_width(width)),style)?
-        for line in lines { result.append("▌ ",style); result.append_text(rich.text.from_segments(line)); result.append("\n","") }
+        for line in lines { result._append_str("▌ ",style); result._append_text(rich.text.from_segments(line)); result._append_str("\n","") }
         result
     }
 }
@@ -100,8 +100,8 @@ impl rich.console.ConsoleRenderable for ListElement {
             let line = if value.list_type == "bullet_list_open" { item.render_bullet(console,options)? }
                 else { item.render_number(console,options,value.list_start+i,value.list_start+value.items.len())? }
             if line.plain.is_empty() { continue }
-            result.append_text(line)
-            result.append("\n","")
+            result._append_text(line)
+            result._append_str("\n","")
         }
         result
     }
@@ -124,10 +124,10 @@ impl rich.console.ConsoleRenderable for ImageItem {
             for part in value.destination.split("/") { if !part.is_empty() { title.plain = part.clone() } }
         }
         let target = if value.link.is_empty() { value.destination.clone() } else { value.link.clone() }
-        if value.hyperlinks && !target.is_empty() { title.stylize(rich.style.Style.new(link: target.clone())) }
+        if value.hyperlinks && !target.is_empty() { title._stylize(rich.style.Style.new(link: target.clone())) }
         let text = rich.text.Text { plain: "🌆 ", end: "" }
-        text.append_text(title)
-        text.append(" ","")
+        text._append_text(title)
+        text._append_str(" ","")
         text
     }
 }

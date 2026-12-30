@@ -826,7 +826,7 @@ test "a styled keycap occupies one cell across the presentation selector" {
         let c = rich.console.Console.new(width: 8,highlight: false)
         let table = Table.new([],show_header: false,width: .Some(8))
         let label = rich.text.Text.new("8️⃣")
-        label.stylize("red",0,.Some(1))
+        label.stylize("red",0,.Some(1))?
         table.add_row([label])
         c.begin_capture()
         c.print(table)?

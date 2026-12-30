@@ -628,14 +628,15 @@ for i, (plain, method, amount) in enumerate(
         f'    let edit{i} = rich.text.Text.new({q(plain)},"","","",.None,"\\n",0,[rich.text.Span.new(0,{len(plain)},"red"),rich.text.Span.new(1,9,"blue")])'
     )
     getattr(text, method)(amount)
-    lines.append(f"    edit{i}.{method}({q(amount)})")
+    checked = "?" if method in ("set_length", "extend_style", "rstrip_end") else ""
+    lines.append(f"    edit{i}.{method}({q(amount)}){checked}")
     eq(f"edit{i}.__repr__()", repr(text))
     eq(f"edit{i}.__len__()", text.__len__())
     eq(f"edit{i}.__bool__()", bool(text))
     eq(f"edit{i}.duplicate().__len__()", text.copy().__len__())
     if text.__len__() >= 0:
         text.append("x", "green")
-        lines.append(f'    edit{i}.append("x","green")')
+        lines.append(f'    edit{i}.append("x","green")?')
         eq(f"edit{i}.__repr__()", repr(text))
         eq(f"edit{i}.__len__()", text.__len__())
 end()
@@ -693,12 +694,23 @@ for i, (method, args, styled) in enumerate(
     lines.append(f'    let chain{i} = rich.text.Text.new("a bc")')
     if styled:
         text.stylize("red", 0, 2)
-        lines.append(f'    chain{i}.stylize("red",0,.Some(2))')
+        lines.append(f'    chain{i}.stylize("red",0,.Some(2))?')
     text.right_crop(-2)
     lines.append(f"    chain{i}.right_crop(-2)")
     result = getattr(text, method)(*args)
     call = f"chain{i}.{method}({','.join(map(q, args))})"
-    if method in ("pad", "pad_left", "pad_right", "align"):
+    if method in (
+        "pad",
+        "pad_left",
+        "pad_right",
+        "align",
+        "extend_style",
+        "rstrip_end",
+        "set_length",
+        "stylize",
+        "append",
+        "__add__",
+    ):
         call += "?"
     if method == "__add__":
         call = f"chain{i} = " + call
@@ -715,7 +727,7 @@ lines.extend(
         '    let source = rich.text.Text.new("abc","red")',
         "    source.right_crop(0)",
         '    let target = rich.text.Text.new("x")',
-        "    target.append(source)",
+        "    target.append(source)?",
     ]
 )
 eq("target.__repr__()", repr(target))
@@ -726,7 +738,7 @@ offsets.right_crop(-1)
 lines.extend(
     [
         '    let offsets = rich.text.Text.new("abc")',
-        '    offsets.stylize("red",2,.Some(3))',
+        '    offsets.stylize("red",2,.Some(3))?',
         "    offsets.right_crop(-1)",
         "    let c = rich.console.Console.new()",
     ]
@@ -738,11 +750,157 @@ for offset in (-1, -2, -3):
     )
 end()
 
+group("length checks after cropping beyond the start")
+lines.extend(
+    [
+        "    let c = rich.console.Console.new()",
+        "    let metadata: Map<str,str> = Map.new()",
+        '    metadata.insert("id","row")',
+        '    let tokens: Vec<(str,str)> = [("z","blue")]',
+    ]
+)
+for i, (method, args, native) in enumerate(
+    [
+        ("append", ("a\x07b", "red"), 'append("a\\x07b","red")'),
+        ("append", ("",), 'append("")'),
+        ("append", (Text("x", "red"),), 'append(rich.text.Text.new("x","red"))'),
+        (
+            "append_text",
+            (Text("x", "red"),),
+            'append_text(rich.text.Text.new("x","red"))',
+        ),
+        ("append_tokens", ([("z", "blue")],), "append_tokens(tokens)"),
+        ("stylize", ("red",), 'stylize("red")'),
+        ("stylize", ("",), 'stylize("")'),
+        ("stylize_before", ("blue",), 'stylize_before("blue")'),
+        ("stylize_before", (Style.null(),), "stylize_before(rich.style.Style.null())"),
+        ("set_length", (3,), "set_length(3)"),
+        ("rstrip_end", (0,), "rstrip_end(0)"),
+        ("get_style_at_offset", (Console(), -1), "get_style_at_offset(c,-1)"),
+        ("get_style_at_offset", (Console(), 0), "get_style_at_offset(c,0)"),
+        ("apply_meta", ({"id": "row"},), "apply_meta(metadata)"),
+        ("apply_meta", ({},), "apply_meta(Map.new())"),
+        ("on", ({"id": "row"},), "on(metadata)"),
+        ("on", (), "on()"),
+        ("extend_style", (3,), "extend_style(3)"),
+    ]
+):
+    source = Text("a")
+    source.right_crop(2)
+    error = ""
+    try:
+        getattr(source, method)(*args)
+    except ValueError as exc:
+        error = str(exc)
+    lines.extend(
+        [
+            f'    let sample{i} = rich.text.Text.new("a")',
+            f"    sample{i}.right_crop(2)",
+            f'    let error{i} = try {{ let _ = sample{i}.{native}?; "" }} catch {{',
+            "        rich.text.TextValueError { message } => message.clone(),",
+        ]
+    )
+    if method == "get_style_at_offset":
+        lines.append(
+            "        rich.errors.MissingStyle { message } => fail rich.errors.MissingStyle { message },"
+        )
+    lines.append("    }")
+    eq(f"error{i}", error)
+    eq(f"sample{i}.__repr__()", repr(source))
+    eq(f"sample{i}.__len__()", source.__len__())
+end()
+
+group("appending Text validates the source and explicit style")
+for i, (content, style, crop, method) in enumerate(
+    [
+        ("x", "", False, "append"),
+        ("x", "bold", False, "append"),
+        ("", "bold", False, "append"),
+        ("x", None, True, "append"),
+        ("x", "bold", True, "append"),
+        ("x", None, True, "append_text"),
+    ]
+):
+    target = Text("start")
+    source = Text(content, "red")
+    if crop:
+        source.right_crop(2)
+    error = ""
+    try:
+        getattr(target, method)(source, *(() if style is None else (style,)))
+    except ValueError as exc:
+        error = str(exc)
+    lines.extend(
+        [
+            f'    let target{i} = rich.text.Text.new("start")',
+            f'    let source{i} = rich.text.Text.new({q(content)},"red")',
+        ]
+    )
+    if crop:
+        lines.append(f"    source{i}.right_crop(2)")
+    argument = "" if style is None else "," + q(style)
+    lines.append(
+        f'    let error{i} = try {{ let _ = target{i}.{method}(source{i}{argument})?; "" }} catch {{ rich.text.TextValueError {{ message }} => message.clone() }}'
+    )
+    eq(f"error{i}", error)
+    eq(f"target{i}.__repr__()", repr(target))
+    eq(f"target{i}.__len__()", target.__len__())
+end()
+
+group("join validates only the lengths it consumes")
+for i, (separator, count, invalid_item) in enumerate(
+    [
+        ("", 2, False),
+        (",", 1, False),
+        (",", 2, False),
+        (",", 0, False),
+        (",", 1, True),
+        (",", 2, True),
+    ]
+):
+    source = Text(separator)
+    source.right_crop(len(separator) + 1)
+    parts = [Text("x") for _ in range(count)]
+    lines.extend(
+        [
+            f"    let separator{i} = rich.text.Text.new({q(separator)})",
+            f"    separator{i}.right_crop({len(separator) + 1})",
+            f"    let parts{i}: Vec<rich.text.Text> = ["
+            + ",".join('rich.text.Text.new("x")' for _ in parts)
+            + "]",
+        ]
+    )
+    if invalid_item:
+        parts[-1].right_crop(2)
+        lines.append(f"    parts{i}[{count - 1}].right_crop(2)")
+    elif separator and count:
+        # Reproduce Rich's partial mutation on a failed append. This creates
+        # a nonempty separator whose reported length remains negative.
+        try:
+            source.append(separator)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Expected a negative length")
+        lines.append(
+            f"    let failed{i} = try {{ let _ = separator{i}.append({q(separator)})?; false }} catch {{ rich.text.TextValueError {{ .. }} => true }}"
+        )
+        lines.append(f"    assert failed{i}")
+    try:
+        result = source.join(parts).plain
+    except ValueError as exc:
+        result = str(exc)
+    lines.append(
+        f"    let result{i} = try {{ separator{i}.join(parts{i})?.plain.clone() }} catch {{ rich.text.TextValueError {{ message }} => message.clone() }}"
+    )
+    eq(f"result{i}", result)
+end()
+
 group("control stripping during text edits")
 sample = Text("a", "blue")
 sample.append("\x07", "red")
 lines.append('    let sample = rich.text.Text.new("a","blue")')
-lines.append('    sample.append("\\x07","red")')
+lines.append('    sample.append("\\x07","red")?')
 eq("sample.__repr__()", repr(sample))
 eq('sample.blank_copy("b\\x07c").__repr__()', repr(sample.blank_copy("b\x07c")))
 end()
@@ -822,7 +980,7 @@ for sample in ["abcd", "ΩéÆ─⠿", "x💩y", "a👩‍🔧b", "a\u0301b", ""
         eq(expr + ".0", left)
         eq(expr + ".1", right)
 for i, sample in enumerate(
-    ["abcdefghijk", "ΩéÆ─⠿", "あ1り234が5と6う78", "ありがとう", "", "\x1b" * 4]
+    ["abcdefghijk", "ΩéÆ─⠿", "Ｈ1Ｅ234Ｌ5Ｌ6Ｏ78", "ＨＥＬＬＯ", "", "\x1b" * 4]
 ):
     pieces = cells.chop_cells(sample, 3)
     lines.append(f"    let pieces{i} = rich.cells.chop_cells({q(sample)},3)?")
@@ -1409,7 +1567,7 @@ lines.extend(
         '    let ink = rich.style.Style.from_color(.Some(rich.color.Color.parse("rgb(1, 2, 3)")?))',
         '    ink.meta.insert("x","7")',
         '    let words = rich.text.Text.new("a b")',
-        "    words.stylize(ink)",
+        "    words.stylize(ink)?",
         '    let justified = rich.containers.Lines.new([words.clone(),rich.text.Text.new("c")])',
         '    justified.justify(c,5,"full")?',
         '    let original = rich.segment.Segment.new("ab",.Some(ink.clone()))',
@@ -1783,8 +1941,8 @@ linked.stylize("red", 1, 2)
 runs = list(linked.render(render_console))
 lines.extend(
     [
-        '    for i in 0..20 { linked.stylize("bold") }',
-        '    linked.stylize("red",1,.Some(2))',
+        '    for i in 0..20 { linked.stylize("bold")? }',
+        '    linked.stylize("red",1,.Some(2))?',
         "    let runs = linked.render(c)?",
     ]
 )
@@ -1819,8 +1977,8 @@ for i, span_style in enumerate(
     lines.extend(
         [
             f'    let sample{i} = rich.text.Text.new("xＢéab","bold")',
-            f"    sample{i}.stylize({q(span_style)},2,.Some(4))",
-            f'    sample{i}.stylize("blue",1,.Some(3))',
+            f"    sample{i}.stylize({q(span_style)},2,.Some(4))?",
+            f'    sample{i}.stylize("blue",1,.Some(3))?',
             f"    let segments{i} = sample{i}.render(c)?",
         ]
     )
@@ -2950,14 +3108,14 @@ for i, separator in enumerate(("", "🐈")):
         [Text("Ａ", "green"), Text("", "red"), Text("z")]
     )
     lines.append(
-        f'    let joined{i} = rich.text.Text.new({q(separator)},"blue").join([rich.text.Text.new("Ａ","green"),rich.text.Text.new("","red"),rich.text.Text.new("z")])'
+        f'    let joined{i} = rich.text.Text.new({q(separator)},"blue").join([rich.text.Text.new("Ａ","green"),rich.text.Text.new("","red"),rich.text.Text.new("z")])?'
     )
     check_text(expected, f"joined{i}")
 lines.append('    let appended = rich.text.Text.new("Ａ")')
 value = Text("Ａ")
 for method in ("append", "append_text"):
     getattr(value, method)(Text("", "red"))
-    lines.append(f'    appended.{method}(rich.text.Text.new("","red"))')
+    lines.append(f'    appended.{method}(rich.text.Text.new("","red"))?')
     check_text(value, "appended")
 end()
 
@@ -3013,9 +3171,9 @@ wrap_cases = [
     ("foo bar baz", 3),
     ("foo bar baz", 4, "left"),
     ("1234 12345678", 7),
-    ("わさび", 4),
-    ("わさび", 3),
-    ("123ありがとうございました", 8),
+    ("ＴＥＡ", 4),
+    ("ＴＥＡ", 3),
+    ("123ＨＥＬＬＯＷＯＲＬＤ！", 8),
     ("abracadabra", 4, "left"),
     (mechanic * 5, 4, "left"),
     ("Some more words", 4, "", "ellipsis"),
@@ -3105,9 +3263,9 @@ for i, sample in enumerate(
     eq(f"measured{i}.minimum", measure.minimum)
     eq(f"measured{i}.maximum", measure.maximum)
     text.stylize("bold")
-    lines.append(f'    text{i}.stylize("bold")')
+    lines.append(f'    text{i}.stylize("bold")?')
     text.rstrip_end(2)
-    lines.append(f"    text{i}.rstrip_end(2)")
+    lines.append(f"    text{i}.rstrip_end(2)?")
     check_text(text, f"text{i}")
     text.rstrip()
     lines.append(f"    text{i}.rstrip()")
@@ -3711,8 +3869,9 @@ lines.extend(
     [
         '    assert (try c.get_style("missing",.Name("unknown-style"))).is_err()',
         '    let text = rich.text.Text.new("ab","accent")',
-        '    text.stylize("accent red",0,.Some(1))',
-        '    assert (try rich.text.Text.new("x","missing").get_style_at_offset(c,0)).is_err()',
+        '    text.stylize("accent red",0,.Some(1))?',
+        '    let missing_style = try { let _ = rich.text.Text.new("x","missing").get_style_at_offset(c,0)?; false } catch { rich.errors.MissingStyle { .. } => true, rich.text.TextValueError { .. } => false, }',
+        "    assert missing_style",
         "    let ctx = c.use_theme(rich.theme.Theme {},false)",
         "    ctx.__enter__()",
     ]
@@ -3785,7 +3944,7 @@ text.stylize("italic", 1, 2)
 lines.extend(
     [
         '    let text = rich.text.Text.new("abc","accent")',
-        '    text.stylize("italic",1,.Some(2))',
+        '    text.stylize("italic",1,.Some(2))?',
         "    let parts = text.render(c)?",
     ]
 )
@@ -3890,8 +4049,8 @@ lines.extend(
         "    let theme = rich.theme.Theme.from_styles(styles,false)",
         "    let c = rich.console.Console.new(theme: .Some(theme.clone()))",
         '    let text = rich.text.Text.new("abcde","hit")',
-        '    text.stylize("bold",1,.Some(2))',
-        '    text.stylize("b",3,.Some(4))',
+        '    text.stylize("bold",1,.Some(2))?',
+        '    text.stylize("b",3,.Some(4))?',
         "    let links = text.render(c)?",
     ]
 )
