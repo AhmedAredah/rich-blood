@@ -28,6 +28,24 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
         let ns = times[10]
         std.sys.Stdio.write_out("1024 groups of $base, median split and measure $ns ns\n")?
     }
+    let depths: Vec<u64> = [32,128,512]
+    for depth in depths {
+        let nested = rich.text.Text.new(std.text.repeat("x",depth*2),"link url")
+        for i in 0..depth {
+            nested.spans.push(rich.text.Span.new(i.to_i64(),(depth*2-i).to_i64(),"bold"))
+        }
+        let started = std.perf.now_ns()
+        let runs = c.render_spans(nested)
+        let elapsed = std.perf.now_ns()-started
+        assert runs.len() == depth*2-1
+        for i in 0..depth {
+            let first = runs[i].resolve_style(c)
+            let last = runs[runs.len()-1-i].resolve_style(c)
+            assert first.link == "url" && first.link_id() == last.link_id()
+            if i > 0 { assert first.link_id() != runs[i-1].resolve_style(c).link_id() }
+        }
+        std.sys.Stdio.write_out("$depth nested linked spans, render $elapsed ns\n")?
+    }
     let sizes: Vec<u64> = [128,512,2048]
     for count in sizes {
         for overlap in [false,true] {

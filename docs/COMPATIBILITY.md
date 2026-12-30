@@ -111,6 +111,8 @@ The standard `JSON.new`, `JSON.from_data` and print paths accept the same option
 
 ## Text mutation and internal utilities
 
+Use `text.render(console)?` for direct segments and `console.render(text)?` for layout. Direct rendering without spans returns a single unstyled segment, even for empty text. Console layout applies the base style and line ending. The `styled` field distinguishes an explicit empty style from an absent style. Direct rendering reports reversed spans as `InvalidSpan` and gaps outside the text with no active style as `UnstyledInterval`. Console rendering maps these to its shared `NotRenderableError`.
+
 Use `text.with_indent_guides()?`. An explicit zero indentation size raises a checked `rich.text.ZeroDivisionError` when a nonblank line requires division. The Pretty and Syntax renderers report this through their shared `NotRenderableError`. Blood currently uses zero for an unspecified tab size in `expand_tabs`, so it cannot distinguish an explicit zero from the default.
 
 `Text.stylize`, `Text.stylize_before` and `Text.highlight_words` accept either a string or a `rich.style.Style`. For an object, the span stores the style definition and its metadata separately. The resolved style at a character includes both.

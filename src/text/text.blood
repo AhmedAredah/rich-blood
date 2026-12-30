@@ -336,8 +336,15 @@ pub fn Text.extend_style(mut t: Text, spaces: u64) {
     rich._wrap.pad_edges(mut t,0,spaces.to_i64())
 }
 
-pub fn Text.render(t: Text, console: rich.console.Console, end: str = "") -> Vec<rich.segment.Segment> {
-    let segments = console.render_spans(t)
+@derive(Copy)
+pub struct InvalidSpan { pub start: i64, pub end: i64 }
+@derive(Copy)
+pub struct UnstyledInterval { pub start: i64, pub end: i64 }
+
+pub fn Text.render(t: Text, console: rich.console.Console, end: str = "") -> Vec<rich.segment.Segment> fails { InvalidSpan, UnstyledInterval } {
+    let segments: Vec<rich.segment.Segment> = if t.spans.is_empty() {
+        [rich.segment.Segment { text: t.plain.clone() }]
+    } else { rich.console._render_runs(console,t)? }
     if !end.is_empty() { segments.push(rich.segment.Segment { text: end.clone() }) }
     segments
 }
@@ -637,7 +644,7 @@ test "explicit styles bypass theme aliases and survive segment operations" {
     text.stylize(explicit,1)
     assert text.get_style_at_offset(console,0).__str__() == "blue"
     assert text.get_style_at_offset(console,1).__str__() == "red"
-    let segments = text.render(console)
+    let segments = text.render(console)?
     assert segments[1].resolve_style(console).__str__() == "red"
     let copy = from_segments(segments)
     assert (copy.get_style_at_offset(console,1).meta.lookup("id") ?? "") == "first"
@@ -651,7 +658,7 @@ test "explicit styles bypass theme aliases and survive segment operations" {
     let words = Text.new("a b")
     assert words.highlight_words(["b"],rich.style.Style.from_meta(explicit.meta)) == 1
     assert words.get_style_at_offset(console,2).italic().is_none()
-    assert words.render(console)[1].meta[0].value == "first"
+    assert words.render(console)?[1].meta[0].value == "first"
     assert words.highlight_regex_style("a",explicit)? == 1
     let first = words.get_style_at_offset(console,0)
     assert first.__str__() == "red"

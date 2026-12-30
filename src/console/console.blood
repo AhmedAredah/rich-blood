@@ -273,35 +273,49 @@ pub fn Console.render<T: ConsoleRenderable + ?Discard>(c: Console, renderable: T
     renderable.render_segments(c,opts)?
 }
 
-pub fn Console.render_spans(c: Console, text: rich.text.Text) -> Vec<rich.segment.Segment> {
+// Retain only source positions for large linked combinations. Verify the complete
+// layer sequence on a hash hit before sharing the earlier segment's link ID.
+priv fn same_layers(text: rich.text.Text, ids: Vec<u64>, key: Vec<u64>, offset: i64, length: i64) -> bool {
+    let index: u64 = 0
+    if offset >= 0 && offset < length {
+        if key.is_empty() || key[0] != ids[0] { return false }
+        index = 1
+    }
+    for i in 0..text.spans.len() {
+        if text.spans[i].start <= offset && offset < text.spans[i].end {
+            if index >= key.len() || key[index] != ids[i+1] { return false }
+            index += 1
+        }
+    }
+    index == key.len()
+}
+
+priv fn run_segment(style: rich.style.Style) -> rich.segment.Segment {
+    let segment = rich.segment.Segment { text: "", styled: true, explicit: true }
+    if style.__bool__() || style.has_metadata() {
+        segment.style = style.__str__()
+        segment.meta = rich.text.meta_entries(style.meta)
+        segment.resolved = .Some(std.Box.new(style.clone()))
+    }
+    segment
+}
+
+pub fn _render_runs(c: Console, text: rich.text.Text) -> Vec<rich.segment.Segment> fails { rich.text.InvalidSpan, rich.text.UnstyledInterval } {
     let result: Vec<rich.segment.Segment> = []
-    if text.plain.is_empty() { return result }
     let base = rich.console._resolve_layers(c,text.style)
-    let base_style = if base.__bool__() { base.__str__() } else { "" }
-    let initial = rich.segment.Segment { text: "", style: base_style, explicit: !text.style.is_empty() }
-    if base.__bool__() || base.has_metadata() {
-        initial.meta = rich.text.meta_entries(base.meta)
-        initial.resolved = .Some(std.Box.new(base.clone()))
-    }
-    if text.spans.is_empty() {
-        initial.text = text.plain.clone()
-        result.push(move initial)
-        return result
-    }
-    // Offsets count Unicode scalars. Slice at byte positions only after walking the text.
-    // Give equal layers the same index so aliases share a composed style and link ID.
-    let resolved: Vec<rich.style.Style> = []
-    let ids: Vec<u64> = []
+    let length = text.len()
+    // Layer zero is the base style. Equal aliases share a layer identity.
+    let resolved: Vec<rich.style.Style> = [base.clone()]
+    let ids: Vec<u64> = [0]
     let named: Map<str,u64> = Map.new()
     let layers: Map<rich.style.Style,u64> = Map.new()
+    layers.insert(base.clone(),0)
     let composed: Map<Vec<u64>,rich.segment.Segment> = Map.new()
-    let events: Vec<(i64,u64)> = []
+    let linked: Map<u64,Vec<(i64,u64)>> = Map.new()
+    let events: Vec<(i64,u64)> = [(0,0),(length,0)]
     for i in 0..text.spans.len() {
         let span = text.spans[i]
-        if span.end <= 0 || span.start >= span.end || span.start >= text.plain.len().to_i64() {
-            ids.push(0)
-            continue
-        }
+        if span.end < span.start { fail rich.text.InvalidSpan { start: span.start, end: span.end } }
         let by_name = span.resolved.is_none() && !span.explicit && span.meta.is_empty()
         let known: Option<u64> = if by_name { named.lookup(span.style) } else { .None }
         if known is .Some(id) { ids.push(id) }
@@ -315,56 +329,110 @@ pub fn Console.render_spans(c: Console, text: rich.text.Text) -> Vec<rich.segmen
             if by_name { named.insert(span.style.clone(),id) }
             ids.push(id)
         }
-        events.push((std.num.max(0,span.start),i))
-        events.push((span.end,i))
+        events.push((span.start,i+1))
+        events.push((span.end,i+1))
     }
     events.sort_by(|a: (i64,u64), b: (i64,u64)| -> std.Ordering { a.0.cmp(b.0) })
     let active: Vec<u64> = []
     let cursor: u64 = 0
-    let previous = initial.clone()
-    let start: u64 = 0
-    let index: i64 = 0
-    for item in std.text.char_indices(text.plain) {
+    let scalar: i64 = 0
+    let byte: u64 = 0
+    while cursor < events.len() {
+        let offset = events[cursor].0
+        let kept: Vec<u64> = []
+        for id in active {
+            if (id == 0 && offset < length) || (id > 0 && text.spans[id-1].end > offset) { kept.push(id) }
+        }
+        while cursor < events.len() && events[cursor].0 == offset {
+            let id = events[cursor].1
+            if (id == 0 && offset < length) || (id > 0 && text.spans[id-1].end > offset) { kept.push(id) }
+            cursor += 1
+        }
         if cursor == events.len() { break }
-        if events[cursor].0 == index {
-            let kept: Vec<u64> = []
-            for id in active { if text.spans[id].end > index { kept.push(id) } }
-            while cursor < events.len() && events[cursor].0 == index {
-                let id = events[cursor].1
-                if text.spans[id].end > index { kept.push(id) }
-                cursor += 1
-            }
-            // Original insertion order determines precedence for overlapping spans.
-            kept.sort()
-            active = move kept
-            if item.0 > start {
-                previous.text = text.plain[start..item.0].clone()
-                result.push(move previous)
-            }
-            if active.is_empty() {
-                previous = initial.clone()
-            } else {
-                let key: Vec<u64> = []
-                for id in active { key.push(ids[id]) }
-                if composed.lookup(key) is .Some(saved) { previous = saved.clone() }
-                else {
-                    let style = base.clone()
-                    for id in key { rich.style._overlay(mut style,resolved[id]) }
-                    if !style.link.is_empty() { style = style.duplicate() }
-                    let definition = if style.__bool__() { style.__str__() } else { "" }
-                    previous = rich.segment.Segment { text: "", style: definition, explicit: true, meta: rich.text.meta_entries(style.meta) }
-                    let linked = !style.link.is_empty()
-                    if style.__bool__() || style.has_metadata() { previous.resolved = .Some(std.Box.new(move style)) }
-                    if linked || (key.len() <= 16 && composed.len() < 256) { composed.insert(move key,previous.clone()) }
+        // Insertion order sets precedence even when spans start in reverse order.
+        kept.sort()
+        active = move kept
+        let next = events[cursor].0
+        if active.is_empty() { fail rich.text.UnstyledInterval { start: offset, end: next } }
+        let key: Vec<u64> = []
+        for id in active { key.push(ids[id]) }
+        let segment = rich.segment.Segment { text: "" }
+        let small = key.len() <= 16 && composed.len() < 256
+        let found = false
+        if composed.lookup(key) is .Some(saved) {
+            segment = saved.clone()
+            found = true
+        } else if !small && !linked.is_empty() {
+            if linked.lookup(std.Hash.hash(key)) is .Some(candidates) {
+                for hit in candidates {
+                    if same_layers(text,ids,key,hit.0,length) {
+                        if result[hit.1].resolved is .Some(layer) {
+                            segment = run_segment(layer.view())
+                            found = true
+                            break
+                        }
+                    }
                 }
             }
-            start = item.0
         }
-        index += 1
+        if !found {
+            let style = resolved[key[0]].clone()
+            for i in 1..key.len() { rich.style._overlay(mut style,resolved[key[i]]) }
+            if key.len() > 1 && !style.link.is_empty() { style = style.duplicate() }
+            segment = run_segment(style)
+            if small { composed.insert(move key,segment.clone()) }
+            else if !style.link.is_empty() {
+                let hash = std.Hash.hash(key)
+                let candidates = linked.lookup(hash) ?? []
+                candidates.push((offset,result.len()))
+                linked.insert(hash,move candidates)
+            }
+        }
+        // Python slices normalize signed scalar endpoints independently. The
+        // byte cursor moves forward, restarting only when negative cuts cross zero.
+        let left = if offset < 0 { std.num.max(0,length+offset) } else { std.num.min(offset,length) }
+        let right = if next < 0 { std.num.max(0,length+next) } else { std.num.min(next,length) }
+        if left < right {
+            if length == text.plain.len().to_i64() {
+                segment.text = text.plain[left.to_u64()..right.to_u64()].clone()
+            } else {
+                if left < scalar { scalar = 0; byte = 0 }
+                let start = byte
+                while scalar < right {
+                    if scalar == left { start = byte }
+                    byte += 1
+                    while byte < text.plain.len() && !text.plain.is_char_boundary(byte) { byte += 1 }
+                    scalar += 1
+                }
+                segment.text = text.plain[start..byte].clone()
+            }
+        } else { segment.text = "" }
+        result.push(move segment)
     }
-    previous.text = text.plain[start..text.plain.len()].clone()
-    result.push(move previous)
     result
+}
+
+priv fn layout_segments(c: Console, text: rich.text.Text, end: str, keep_empty: bool = false) -> Vec<rich.segment.Segment> fails { rich.errors.NotRenderableError } {
+    let runs: Vec<rich.segment.Segment> = []
+    if text.spans.is_empty() {
+        if text.style.is_empty() && (keep_empty || !text.plain.is_empty()) { runs.push(rich.segment.Segment { text: text.plain.clone() }) }
+        else if !text.plain.is_empty() {
+            let segment = run_segment(rich.console._resolve_layers(c,text.style))
+            segment.text = text.plain.clone()
+            runs.push(move segment)
+        }
+    } else {
+        let rendered: Option<Vec<rich.segment.Segment>> = try _render_runs(c,text)
+        let .Some(parts) = move rendered else { fail rich.errors.NotRenderableError { message: "Invalid text span boundaries" } }
+        runs = move parts
+    }
+    if !end.is_empty() { runs.push(rich.segment.Segment { text: end.clone() }) }
+    runs
+}
+
+pub fn Console.render_spans(c: Console, text: rich.text.Text) -> Vec<rich.segment.Segment> {
+    if text.plain.is_empty() { return [] }
+    layout_segments(c,text,"") ?? [rich.segment.Segment { text: text.plain.clone() }]
 }
 
 test "span boundaries keep insertion order across multibyte characters" {
@@ -409,7 +477,32 @@ pub fn Console.print_text(mut c: Console, text: rich.text.Text) needs { std.sys.
     if c.quiet { return }
     let recording = c.record && c.capture_depth == 0
     let segments: Vec<rich.segment.Segment> = if recording || !c.color_system.is_empty() { c.render_spans(text) } else { [] }
-    let styled = if c.color_system.is_empty() { text.plain.clone() } else { format_segments(c,segments) }
+    emit_text(mut c,text,segments,recording)?
+}
+
+priv fn print_layout(mut c: Console, text: rich.text.Text) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.NotRenderableError } {
+    if text.spans.is_empty() { c.print_text(text)?; return }
+    let recording = c.record && c.capture_depth == 0
+    if !recording && c.color_system.is_empty() {
+        let length = text.len()
+        let regular = for span in text.spans {
+            if span.start < 0 || span.end > length || span.start > span.end { break false }
+        } else { true }
+        if regular { c.print_text(text)?; return }
+    }
+    let segments = layout_segments(c,text,"")?
+    emit_text(mut c,text,segments,recording)?
+}
+
+priv fn emit_text(mut c: Console, text: rich.text.Text, segments: Vec<rich.segment.Segment>, recording: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if c.quiet { return }
+    let styled = if !c.color_system.is_empty() { format_segments(c,segments) }
+        else if segments.is_empty() { text.plain.clone() }
+        else {
+            let plain = ""
+            for segment in segments { plain.push(segment.text) }
+            plain
+        }
     emit(mut c, "$styled${text.end}")?
     if recording {
         let has_spans = !text.spans.is_empty()
@@ -570,7 +663,7 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
     let rendered = match move output_text { .None => return, .Some(text) => move text }
     if objects.uses_print_end() { rendered.end = config.end.clone() }
     if align {
-        let aligned = rich.align.align_segments(c,rendered.render(c,rendered.end),options,config.justify,rich.align.AlignOptions {})?
+        let aligned = rich.align.align_segments(c,layout_segments(c,rendered,rendered.end)?,options,config.justify,rich.align.AlignOptions {})?
         rendered = rich.text.from_segments(aligned)
         rendered.end = ""
     }
@@ -585,10 +678,10 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
         if body.contains("\n") { c.line(1)? }
     }
     if config.crop && !soft_wrap { crop_output(c,mut rendered,c.width) }
-    if c.hooks.is_empty() { c.print_text(rendered)?; return }
+    if c.hooks.is_empty() { print_layout(mut c,rendered)?; return }
     let items: Vec<rich.text.Text> = [move rendered]
     for hook in c.hooks { items = hook.process_renderables(items) }
-    for item in items { c.print_text(item)? }
+    for item in items { print_layout(mut c,item)? }
 }
 
 pub trait OutputObjects {

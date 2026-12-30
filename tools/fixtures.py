@@ -1132,7 +1132,7 @@ for i, (color, source) in enumerate(
         [
             f"    let color{i} = {source}",
             f"    let label{i} = color{i}.__rich__()",
-            f"    let pieces{i} = label{i}.render(c)",
+            f"    let pieces{i} = label{i}.render(c)?",
         ]
     )
     eq(f"label{i}.spans[0].__repr__()", repr(label.spans[0]))
@@ -1432,6 +1432,126 @@ eq(
 lines.append("    assert (try rich.style.Style.pick_first()).is_err()")
 end()
 
+group("direct and console text segment boundaries")
+lines.append("    let c = rich.console.Console.new()")
+render_console = Console()
+for i, (plain, base, ranges) in enumerate(
+    (
+        ("", "", []),
+        ("", "bold", []),
+        ("abc", "red", []),
+        ("a\nb", "blue", []),
+        ("abc", "", [(1, 1, "bold")]),
+        ("abc", "", [(1, 2, "not_a_style")]),
+        ("abc", "", [(1, 2, "bold")]),
+        ("xＡ🐈", "blue", [(-2, 1, "red")]),
+        ("xＡ🐈", "", [(-3, 1, "red"), (-2, 2, "bold")]),
+        ("xＡ🐈", "", [(1, 5, "green")]),
+        ("abc", "", [(0, 3, "")]),
+        ("", "", [(0, 0, "blue")]),
+    )
+):
+    text = Text(plain, base, end="!", spans=[Span(*span) for span in ranges])
+    spans = ",".join(
+        f"rich.text.Span.new({start},{stop},{q(ink)})" for start, stop, ink in ranges
+    )
+    lines.append(
+        f'    let sample{i} = rich.text.Text.new({q(plain)},{q(base)},"","",.None,"!",0,[{spans}])'
+    )
+    for kind, expr, expected in (
+        ("direct", f'sample{i}.render(c,"!")?', text.render(render_console, end="!")),
+        ("layout", f"c.render(sample{i})?", render_console.render(text)),
+    ):
+        name = f"{kind}{i}"
+        lines.append(f"    let {name} = {expr}")
+        runs = list(expected)
+        eq(f"{name}.len()", len(runs))
+        for j, run in enumerate(runs):
+            eq(f"{name}[{j}].text", run.text)
+            eq(f"{name}[{j}].styled", run.style is not None)
+            if run.style is not None:
+                eq(f"{name}[{j}].resolve_style(c).__str__()", str(run.style))
+end()
+
+group("empty text and containers preserve distinct endings")
+from rich.columns import Columns
+
+lines.append("    let c = rich.console.Console.new()")
+for i, (source, actual) in enumerate(
+    (
+        (Text("", end=""), 'rich.text.Text.new("","","","",.None,"")'),
+        (Text("", "red", end=""), 'rich.text.Text.new("","red","","",.None,"")'),
+        (Text(""), "rich.text.Text.new()"),
+        (Text("x", "red"), 'rich.text.Text.new("x","red")'),
+        (Columns([]), "rich.columns.Columns.new()"),
+        (Table(), "rich.table.Table.new()"),
+        (ProgressBar(completed=0), "rich.progress_bar.ProgressBar.new()"),
+    )
+):
+    runs = list(render_console.render(source))
+    lines.append(f"    let out{i} = c.render({actual})?")
+    eq(f"out{i}.len()", len(runs))
+    for j, run in enumerate(runs):
+        eq(f"out{i}[{j}].text", run.text)
+    if isinstance(source, Text):
+        direct = list(source.render(render_console))
+        lines.append(f"    let direct{i} = {actual}.render(c)?")
+        eq(f"direct{i}.len()", len(direct))
+        eq(f"direct{i}[0].text", direct[0].text)
+        eq(f"direct{i}[0].styled", direct[0].style is not None)
+end()
+
+group("invalid text intervals report checked errors")
+lines.append("    let c = rich.console.Console.new()")
+for i, (start, stop) in enumerate(((2, 1), (-3, -1), (4, 7))):
+    text = Text("abc", spans=[Span(start, stop, "red")])
+    try:
+        list(text.render(render_console))
+    except (ValueError, RuntimeError) as error:
+        kind = "InvalidSpan" if isinstance(error, ValueError) else "UnstyledInterval"
+    else:
+        raise AssertionError("expected invalid span")
+    lines.extend(
+        [
+            f'    let invalid{i} = rich.text.Text.new("abc","","","",.None,"",0,[rich.text.Span.new({start},{stop},"red")])',
+            f"    let rejected{i} = try {{ let _ = invalid{i}.render(c)?; false }} catch {{",
+            f"        rich.text.InvalidSpan {{ .. }} => {q(kind == 'InvalidSpan')},",
+            f"        rich.text.UnstyledInterval {{ .. }} => {q(kind == 'UnstyledInterval')},",
+            "    }",
+            f"    assert rejected{i}",
+            f"    let layout{i}: Option<Vec<rich.segment.Segment>> = try c.render(invalid{i})",
+            f"    assert layout{i}.is_none()",
+        ]
+    )
+end()
+
+group("deep linked style combinations reuse identities")
+linked = Text("abc", "link url")
+lines.extend(
+    [
+        "    let c = rich.console.Console.new()",
+        '    let linked = rich.text.Text.new("abc","link url")',
+    ]
+)
+for _ in range(20):
+    linked.stylize("bold")
+linked.stylize("red", 1, 2)
+runs = list(linked.render(render_console))
+lines.extend(
+    [
+        '    for i in 0..20 { linked.stylize("bold") }',
+        '    linked.stylize("red",1,.Some(2))',
+        "    let runs = linked.render(c)?",
+    ]
+)
+eq("runs.len()", len(runs))
+for i in (1, 2):
+    eq(
+        f"(runs[0].resolve_style(c).link_id() == runs[{i}].resolve_style(c).link_id())",
+        runs[0].style.link_id == runs[i].style.link_id,
+    )
+end()
+
 group("span precedence and theme names that are also colors")
 lines.extend(
     [
@@ -1457,7 +1577,7 @@ for i, span_style in enumerate(
             f'    let sample{i} = rich.text.Text.new("xＢéab","bold")',
             f"    sample{i}.stylize({q(span_style)},2,.Some(4))",
             f'    sample{i}.stylize("blue",1,.Some(3))',
-            f"    let segments{i} = sample{i}.render(c)",
+            f"    let segments{i} = sample{i}.render(c)?",
         ]
     )
     expected = list(sample.render(console))
@@ -3027,7 +3147,7 @@ lines.extend(
     [
         '    let text = rich.text.Text.new("abc","accent")',
         '    text.stylize("italic",1,.Some(2))',
-        "    let parts = text.render(c)",
+        "    let parts = text.render(c)?",
     ]
 )
 for i, seg in enumerate(text.render(console)):
@@ -3133,7 +3253,7 @@ lines.extend(
         '    let text = rich.text.Text.new("abcde","hit")',
         '    text.stylize("bold",1,.Some(2))',
         '    text.stylize("b",3,.Some(4))',
-        "    let links = text.render(c)",
+        "    let links = text.render(c)?",
     ]
 )
 eq("links.len()", len(identities))

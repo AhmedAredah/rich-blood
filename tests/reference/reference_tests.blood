@@ -2319,7 +2319,7 @@ test "reference typed swatches keep colors that do not round trip through style 
     let c = rich.console.Console.new(force_terminal: .Some(true),color_system: "truecolor")
     let color0 = rich.color.Color.parse("rgb(1, 2, 3)")?
     let label0 = color0.__rich__()
-    let pieces0 = label0.render(c)
+    let pieces0 = label0.render(c)?
     assert label0.spans[0].__repr__() == "Span(33, 34, Style(color=Color('rgb(1, 2, 3)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=1, green=2, blue=3))))"
     assert c.format(label0) == "<color 'rgb(1, 2, 3)' (truecolor)\x1b[38;2;1;2;3m⬤\x1b[0m >"
     assert rich.repr.auto("Style",pieces0[1].resolve_style(c)) == "Style(color=Color('rgb(1, 2, 3)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=1, green=2, blue=3)))"
@@ -2328,7 +2328,7 @@ test "reference typed swatches keep colors that do not round trip through style 
     assert rich.repr.auto("Segment",direct0) == "Segment('x', Style(color=Color('rgb(1, 2, 3)', ColorType.TRUECOLOR, triplet=ColorTriplet(red=1, green=2, blue=3))))"
     let color1 = rich.color.Color.new("custom",.STANDARD,.Some(5))
     let label1 = color1.__rich__()
-    let pieces1 = label1.render(c)
+    let pieces1 = label1.render(c)?
     assert label1.spans[0].__repr__() == "Span(26, 27, Style(color=Color('custom', ColorType.STANDARD, number=5)))"
     assert c.format(label1) == "<color 'custom' (standard)\x1b[35m⬤\x1b[0m >"
     assert rich.repr.auto("Style",pieces1[1].resolve_style(c)) == "Style(color=Color('custom', ColorType.STANDARD, number=5))"
@@ -2337,7 +2337,7 @@ test "reference typed swatches keep colors that do not round trip through style 
     assert rich.repr.auto("Segment",direct1) == "Segment('x', Style(color=Color('custom', ColorType.STANDARD, number=5)))"
     let color2 = rich.color.Color.new("red",.WINDOWS,.Some(9))
     let label2 = color2.__rich__()
-    let pieces2 = label2.render(c)
+    let pieces2 = label2.render(c)?
     assert label2.spans[0].__repr__() == "Span(22, 23, Style(color=Color('red', ColorType.WINDOWS, number=9)))"
     assert c.format(label2) == "<color 'red' (windows)\x1b[91m⬤\x1b[0m >"
     assert rich.repr.auto("Style",pieces2[1].resolve_style(c)) == "Style(color=Color('red', ColorType.WINDOWS, number=9))"
@@ -2507,6 +2507,339 @@ test "reference style copies strip metadata and renew hyperlinks" {
     assert (try rich.style.Style.pick_first()).is_err()
 }
 
+test "reference direct and console text segment boundaries" {
+    let c = rich.console.Console.new()
+    let sample0 = rich.text.Text.new("","","","",.None,"!",0,[])
+    let direct0 = sample0.render(c,"!")?
+    assert direct0.len() == 2
+    assert direct0[0].text == ""
+    assert direct0[0].styled == false
+    assert direct0[1].text == "!"
+    assert direct0[1].styled == false
+    let layout0 = c.render(sample0)?
+    assert layout0.len() == 2
+    assert layout0[0].text == ""
+    assert layout0[0].styled == false
+    assert layout0[1].text == "!"
+    assert layout0[1].styled == false
+    let sample1 = rich.text.Text.new("","bold","","",.None,"!",0,[])
+    let direct1 = sample1.render(c,"!")?
+    assert direct1.len() == 2
+    assert direct1[0].text == ""
+    assert direct1[0].styled == false
+    assert direct1[1].text == "!"
+    assert direct1[1].styled == false
+    let layout1 = c.render(sample1)?
+    assert layout1.len() == 1
+    assert layout1[0].text == "!"
+    assert layout1[0].styled == false
+    let sample2 = rich.text.Text.new("abc","red","","",.None,"!",0,[])
+    let direct2 = sample2.render(c,"!")?
+    assert direct2.len() == 2
+    assert direct2[0].text == "abc"
+    assert direct2[0].styled == false
+    assert direct2[1].text == "!"
+    assert direct2[1].styled == false
+    let layout2 = c.render(sample2)?
+    assert layout2.len() == 2
+    assert layout2[0].text == "abc"
+    assert layout2[0].styled == true
+    assert layout2[0].resolve_style(c).__str__() == "red"
+    assert layout2[1].text == "!"
+    assert layout2[1].styled == false
+    let sample3 = rich.text.Text.new("a\nb","blue","","",.None,"!",0,[])
+    let direct3 = sample3.render(c,"!")?
+    assert direct3.len() == 2
+    assert direct3[0].text == "a\nb"
+    assert direct3[0].styled == false
+    assert direct3[1].text == "!"
+    assert direct3[1].styled == false
+    let layout3 = c.render(sample3)?
+    assert layout3.len() == 4
+    assert layout3[0].text == "a"
+    assert layout3[0].styled == true
+    assert layout3[0].resolve_style(c).__str__() == "blue"
+    assert layout3[1].text == "\n"
+    assert layout3[1].styled == true
+    assert layout3[1].resolve_style(c).__str__() == "none"
+    assert layout3[2].text == "b"
+    assert layout3[2].styled == true
+    assert layout3[2].resolve_style(c).__str__() == "blue"
+    assert layout3[3].text == "!"
+    assert layout3[3].styled == false
+    let sample4 = rich.text.Text.new("abc","","","",.None,"!",0,[rich.text.Span.new(1,1,"bold")])
+    let direct4 = sample4.render(c,"!")?
+    assert direct4.len() == 3
+    assert direct4[0].text == "a"
+    assert direct4[0].styled == true
+    assert direct4[0].resolve_style(c).__str__() == "none"
+    assert direct4[1].text == "bc"
+    assert direct4[1].styled == true
+    assert direct4[1].resolve_style(c).__str__() == "none"
+    assert direct4[2].text == "!"
+    assert direct4[2].styled == false
+    let layout4 = c.render(sample4)?
+    assert layout4.len() == 3
+    assert layout4[0].text == "a"
+    assert layout4[0].styled == true
+    assert layout4[0].resolve_style(c).__str__() == "none"
+    assert layout4[1].text == "bc"
+    assert layout4[1].styled == true
+    assert layout4[1].resolve_style(c).__str__() == "none"
+    assert layout4[2].text == "!"
+    assert layout4[2].styled == false
+    let sample5 = rich.text.Text.new("abc","","","",.None,"!",0,[rich.text.Span.new(1,2,"not_a_style")])
+    let direct5 = sample5.render(c,"!")?
+    assert direct5.len() == 4
+    assert direct5[0].text == "a"
+    assert direct5[0].styled == true
+    assert direct5[0].resolve_style(c).__str__() == "none"
+    assert direct5[1].text == "b"
+    assert direct5[1].styled == true
+    assert direct5[1].resolve_style(c).__str__() == "none"
+    assert direct5[2].text == "c"
+    assert direct5[2].styled == true
+    assert direct5[2].resolve_style(c).__str__() == "none"
+    assert direct5[3].text == "!"
+    assert direct5[3].styled == false
+    let layout5 = c.render(sample5)?
+    assert layout5.len() == 4
+    assert layout5[0].text == "a"
+    assert layout5[0].styled == true
+    assert layout5[0].resolve_style(c).__str__() == "none"
+    assert layout5[1].text == "b"
+    assert layout5[1].styled == true
+    assert layout5[1].resolve_style(c).__str__() == "none"
+    assert layout5[2].text == "c"
+    assert layout5[2].styled == true
+    assert layout5[2].resolve_style(c).__str__() == "none"
+    assert layout5[3].text == "!"
+    assert layout5[3].styled == false
+    let sample6 = rich.text.Text.new("abc","","","",.None,"!",0,[rich.text.Span.new(1,2,"bold")])
+    let direct6 = sample6.render(c,"!")?
+    assert direct6.len() == 4
+    assert direct6[0].text == "a"
+    assert direct6[0].styled == true
+    assert direct6[0].resolve_style(c).__str__() == "none"
+    assert direct6[1].text == "b"
+    assert direct6[1].styled == true
+    assert direct6[1].resolve_style(c).__str__() == "bold"
+    assert direct6[2].text == "c"
+    assert direct6[2].styled == true
+    assert direct6[2].resolve_style(c).__str__() == "none"
+    assert direct6[3].text == "!"
+    assert direct6[3].styled == false
+    let layout6 = c.render(sample6)?
+    assert layout6.len() == 4
+    assert layout6[0].text == "a"
+    assert layout6[0].styled == true
+    assert layout6[0].resolve_style(c).__str__() == "none"
+    assert layout6[1].text == "b"
+    assert layout6[1].styled == true
+    assert layout6[1].resolve_style(c).__str__() == "bold"
+    assert layout6[2].text == "c"
+    assert layout6[2].styled == true
+    assert layout6[2].resolve_style(c).__str__() == "none"
+    assert layout6[3].text == "!"
+    assert layout6[3].styled == false
+    let sample7 = rich.text.Text.new("xＡ🐈","blue","","",.None,"!",0,[rich.text.Span.new(-2,1,"red")])
+    let direct7 = sample7.render(c,"!")?
+    assert direct7.len() == 4
+    assert direct7[0].text == ""
+    assert direct7[0].styled == true
+    assert direct7[0].resolve_style(c).__str__() == "red"
+    assert direct7[1].text == "x"
+    assert direct7[1].styled == true
+    assert direct7[1].resolve_style(c).__str__() == "red"
+    assert direct7[2].text == "Ａ🐈"
+    assert direct7[2].styled == true
+    assert direct7[2].resolve_style(c).__str__() == "blue"
+    assert direct7[3].text == "!"
+    assert direct7[3].styled == false
+    let layout7 = c.render(sample7)?
+    assert layout7.len() == 4
+    assert layout7[0].text == ""
+    assert layout7[0].styled == true
+    assert layout7[0].resolve_style(c).__str__() == "red"
+    assert layout7[1].text == "x"
+    assert layout7[1].styled == true
+    assert layout7[1].resolve_style(c).__str__() == "red"
+    assert layout7[2].text == "Ａ🐈"
+    assert layout7[2].styled == true
+    assert layout7[2].resolve_style(c).__str__() == "blue"
+    assert layout7[3].text == "!"
+    assert layout7[3].styled == false
+    let sample8 = rich.text.Text.new("xＡ🐈","","","",.None,"!",0,[rich.text.Span.new(-3,1,"red"),rich.text.Span.new(-2,2,"bold")])
+    let direct8 = sample8.render(c,"!")?
+    assert direct8.len() == 6
+    assert direct8[0].text == "x"
+    assert direct8[0].styled == true
+    assert direct8[0].resolve_style(c).__str__() == "red"
+    assert direct8[1].text == ""
+    assert direct8[1].styled == true
+    assert direct8[1].resolve_style(c).__str__() == "bold red"
+    assert direct8[2].text == "x"
+    assert direct8[2].styled == true
+    assert direct8[2].resolve_style(c).__str__() == "bold red"
+    assert direct8[3].text == "Ａ"
+    assert direct8[3].styled == true
+    assert direct8[3].resolve_style(c).__str__() == "bold"
+    assert direct8[4].text == "🐈"
+    assert direct8[4].styled == true
+    assert direct8[4].resolve_style(c).__str__() == "none"
+    assert direct8[5].text == "!"
+    assert direct8[5].styled == false
+    let layout8 = c.render(sample8)?
+    assert layout8.len() == 6
+    assert layout8[0].text == "x"
+    assert layout8[0].styled == true
+    assert layout8[0].resolve_style(c).__str__() == "red"
+    assert layout8[1].text == ""
+    assert layout8[1].styled == true
+    assert layout8[1].resolve_style(c).__str__() == "bold red"
+    assert layout8[2].text == "x"
+    assert layout8[2].styled == true
+    assert layout8[2].resolve_style(c).__str__() == "bold red"
+    assert layout8[3].text == "Ａ"
+    assert layout8[3].styled == true
+    assert layout8[3].resolve_style(c).__str__() == "bold"
+    assert layout8[4].text == "🐈"
+    assert layout8[4].styled == true
+    assert layout8[4].resolve_style(c).__str__() == "none"
+    assert layout8[5].text == "!"
+    assert layout8[5].styled == false
+    let sample9 = rich.text.Text.new("xＡ🐈","","","",.None,"!",0,[rich.text.Span.new(1,5,"green")])
+    let direct9 = sample9.render(c,"!")?
+    assert direct9.len() == 4
+    assert direct9[0].text == "x"
+    assert direct9[0].styled == true
+    assert direct9[0].resolve_style(c).__str__() == "none"
+    assert direct9[1].text == "Ａ🐈"
+    assert direct9[1].styled == true
+    assert direct9[1].resolve_style(c).__str__() == "green"
+    assert direct9[2].text == ""
+    assert direct9[2].styled == true
+    assert direct9[2].resolve_style(c).__str__() == "green"
+    assert direct9[3].text == "!"
+    assert direct9[3].styled == false
+    let layout9 = c.render(sample9)?
+    assert layout9.len() == 4
+    assert layout9[0].text == "x"
+    assert layout9[0].styled == true
+    assert layout9[0].resolve_style(c).__str__() == "none"
+    assert layout9[1].text == "Ａ🐈"
+    assert layout9[1].styled == true
+    assert layout9[1].resolve_style(c).__str__() == "green"
+    assert layout9[2].text == ""
+    assert layout9[2].styled == true
+    assert layout9[2].resolve_style(c).__str__() == "green"
+    assert layout9[3].text == "!"
+    assert layout9[3].styled == false
+    let sample10 = rich.text.Text.new("abc","","","",.None,"!",0,[rich.text.Span.new(0,3,"")])
+    let direct10 = sample10.render(c,"!")?
+    assert direct10.len() == 2
+    assert direct10[0].text == "abc"
+    assert direct10[0].styled == true
+    assert direct10[0].resolve_style(c).__str__() == "none"
+    assert direct10[1].text == "!"
+    assert direct10[1].styled == false
+    let layout10 = c.render(sample10)?
+    assert layout10.len() == 2
+    assert layout10[0].text == "abc"
+    assert layout10[0].styled == true
+    assert layout10[0].resolve_style(c).__str__() == "none"
+    assert layout10[1].text == "!"
+    assert layout10[1].styled == false
+    let sample11 = rich.text.Text.new("","","","",.None,"!",0,[rich.text.Span.new(0,0,"blue")])
+    let direct11 = sample11.render(c,"!")?
+    assert direct11.len() == 1
+    assert direct11[0].text == "!"
+    assert direct11[0].styled == false
+    let layout11 = c.render(sample11)?
+    assert layout11.len() == 1
+    assert layout11[0].text == "!"
+    assert layout11[0].styled == false
+}
+
+test "reference empty text and containers preserve distinct endings" {
+    let c = rich.console.Console.new()
+    let out0 = c.render(rich.text.Text.new("","","","",.None,""))?
+    assert out0.len() == 1
+    assert out0[0].text == ""
+    let direct0 = rich.text.Text.new("","","","",.None,"").render(c)?
+    assert direct0.len() == 1
+    assert direct0[0].text == ""
+    assert direct0[0].styled == false
+    let out1 = c.render(rich.text.Text.new("","red","","",.None,""))?
+    assert out1.len() == 0
+    let direct1 = rich.text.Text.new("","red","","",.None,"").render(c)?
+    assert direct1.len() == 1
+    assert direct1[0].text == ""
+    assert direct1[0].styled == false
+    let out2 = c.render(rich.text.Text.new())?
+    assert out2.len() == 2
+    assert out2[0].text == ""
+    assert out2[1].text == "\n"
+    let direct2 = rich.text.Text.new().render(c)?
+    assert direct2.len() == 1
+    assert direct2[0].text == ""
+    assert direct2[0].styled == false
+    let out3 = c.render(rich.text.Text.new("x","red"))?
+    assert out3.len() == 2
+    assert out3[0].text == "x"
+    assert out3[1].text == "\n"
+    let direct3 = rich.text.Text.new("x","red").render(c)?
+    assert direct3.len() == 1
+    assert direct3[0].text == "x"
+    assert direct3[0].styled == false
+    let out4 = c.render(rich.columns.Columns.new())?
+    assert out4.len() == 0
+    let out5 = c.render(rich.table.Table.new())?
+    assert out5.len() == 1
+    assert out5[0].text == "\n"
+    let out6 = c.render(rich.progress_bar.ProgressBar.new())?
+    assert out6.len() == 0
+}
+
+test "reference invalid text intervals report checked errors" {
+    let c = rich.console.Console.new()
+    let invalid0 = rich.text.Text.new("abc","","","",.None,"",0,[rich.text.Span.new(2,1,"red")])
+    let rejected0 = try { let _ = invalid0.render(c)?; false } catch {
+        rich.text.InvalidSpan { .. } => true,
+        rich.text.UnstyledInterval { .. } => false,
+    }
+    assert rejected0
+    let layout0: Option<Vec<rich.segment.Segment>> = try c.render(invalid0)
+    assert layout0.is_none()
+    let invalid1 = rich.text.Text.new("abc","","","",.None,"",0,[rich.text.Span.new(-3,-1,"red")])
+    let rejected1 = try { let _ = invalid1.render(c)?; false } catch {
+        rich.text.InvalidSpan { .. } => false,
+        rich.text.UnstyledInterval { .. } => true,
+    }
+    assert rejected1
+    let layout1: Option<Vec<rich.segment.Segment>> = try c.render(invalid1)
+    assert layout1.is_none()
+    let invalid2 = rich.text.Text.new("abc","","","",.None,"",0,[rich.text.Span.new(4,7,"red")])
+    let rejected2 = try { let _ = invalid2.render(c)?; false } catch {
+        rich.text.InvalidSpan { .. } => false,
+        rich.text.UnstyledInterval { .. } => true,
+    }
+    assert rejected2
+    let layout2: Option<Vec<rich.segment.Segment>> = try c.render(invalid2)
+    assert layout2.is_none()
+}
+
+test "reference deep linked style combinations reuse identities" {
+    let c = rich.console.Console.new()
+    let linked = rich.text.Text.new("abc","link url")
+    for i in 0..20 { linked.stylize("bold") }
+    linked.stylize("red",1,.Some(2))
+    let runs = linked.render(c)?
+    assert runs.len() == 3
+    assert (runs[0].resolve_style(c).link_id() == runs[1].resolve_style(c).link_id()) == false
+    assert (runs[0].resolve_style(c).link_id() == runs[2].resolve_style(c).link_id()) == true
+}
+
 test "reference span precedence and theme names that are also colors" {
     let styles: Map<str,str> = Map.new()
     styles.insert("red","green")
@@ -2514,7 +2847,7 @@ test "reference span precedence and theme names that are also colors" {
     let sample0 = rich.text.Text.new("xＢéab","bold")
     sample0.stylize("red",2,.Some(4))
     sample0.stylize("blue",1,.Some(3))
-    let segments0 = sample0.render(c)
+    let segments0 = sample0.render(c)?
     assert segments0.len() == 5
     assert segments0[0].resolve_style(c).__str__() == "bold"
     assert segments0[1].resolve_style(c).__str__() == "bold blue"
@@ -2525,7 +2858,7 @@ test "reference span precedence and theme names that are also colors" {
     let sample1 = rich.text.Text.new("xＢéab","bold")
     sample1.stylize("not bold",2,.Some(4))
     sample1.stylize("blue",1,.Some(3))
-    let segments1 = sample1.render(c)
+    let segments1 = sample1.render(c)?
     assert segments1.len() == 5
     assert segments1[0].resolve_style(c).__str__() == "bold"
     assert segments1[1].resolve_style(c).__str__() == "bold blue"
@@ -2536,7 +2869,7 @@ test "reference span precedence and theme names that are also colors" {
     let sample2 = rich.text.Text.new("xＢéab","bold")
     sample2.stylize("bogus",2,.Some(4))
     sample2.stylize("blue",1,.Some(3))
-    let segments2 = sample2.render(c)
+    let segments2 = sample2.render(c)?
     assert segments2.len() == 5
     assert segments2[0].resolve_style(c).__str__() == "bold"
     assert segments2[1].resolve_style(c).__str__() == "bold blue"
@@ -2547,7 +2880,7 @@ test "reference span precedence and theme names that are also colors" {
     let sample3 = rich.text.Text.new("xＢéab","bold")
     sample3.stylize("on red",2,.Some(4))
     sample3.stylize("blue",1,.Some(3))
-    let segments3 = sample3.render(c)
+    let segments3 = sample3.render(c)?
     assert segments3.len() == 5
     assert segments3[0].resolve_style(c).__str__() == "bold"
     assert segments3[1].resolve_style(c).__str__() == "bold blue"
@@ -2558,7 +2891,7 @@ test "reference span precedence and theme names that are also colors" {
     let sample4 = rich.text.Text.new("xＢéab","bold")
     sample4.stylize("blue",2,.Some(4))
     sample4.stylize("blue",1,.Some(3))
-    let segments4 = sample4.render(c)
+    let segments4 = sample4.render(c)?
     assert segments4.len() == 5
     assert segments4[0].resolve_style(c).__str__() == "bold"
     assert segments4[1].resolve_style(c).__str__() == "bold blue"
@@ -2569,7 +2902,7 @@ test "reference span precedence and theme names that are also colors" {
     let sample5 = rich.text.Text.new("xＢéab","bold")
     sample5.stylize("red bold",2,.Some(4))
     sample5.stylize("blue",1,.Some(3))
-    let segments5 = sample5.render(c)
+    let segments5 = sample5.render(c)?
     assert segments5.len() == 5
     assert segments5[0].resolve_style(c).__str__() == "bold"
     assert segments5[1].resolve_style(c).__str__() == "bold blue"
@@ -5534,7 +5867,7 @@ test "reference typed theme styles and links" {
     assert (c.get_style(link)?.link_id() == link.link_id()) == true
     let text = rich.text.Text.new("abc","accent")
     text.stylize("italic",1,.Some(2))
-    let parts = text.render(c)
+    let parts = text.render(c)?
     assert parts[0].resolve_style(c).__str__() == "bold custom"
     assert (parts[0].resolve_style(c).meta.lookup("event") ?? "") == "click"
     assert parts[0].resolve_style(c).render("x") == "\x1b[1;35mx\x1b[0m"
@@ -5619,7 +5952,7 @@ test "reference link identity across overlapping spans" {
     let text = rich.text.Text.new("abcde","hit")
     text.stylize("bold",1,.Some(2))
     text.stylize("b",3,.Some(4))
-    let links = text.render(c)
+    let links = text.render(c)?
     assert links.len() == 5
     assert (links[1].resolve_style(c).link_id() == links[0].resolve_style(c).link_id()) == false
     assert (links[2].resolve_style(c).link_id() == links[0].resolve_style(c).link_id()) == true

@@ -223,9 +223,9 @@ test "resolved styles survive a theme change across all span boundaries" {
     let c = rich.console.Console.new()
     c.push_theme(rich.theme.Theme.new(styles)?)
     let phrase = rich.text.Text.new("abc","notice")
-    let whole = phrase.render(c)
+    let whole = c.render(phrase)?
     phrase.stylize("bold",1,.Some(2))
-    let parts = phrase.render(c)
+    let parts = phrase.render(c)?
     c.pop_theme()?
     assert whole[0].resolve_style(c).__str__() == "green"
     assert parts.len() == 3
@@ -240,7 +240,7 @@ test "explicit null style keeps the boundary between content and padding" {
         rich.segment.Segment { text: "  " }
     ])
     text.style = "magenta"
-    let parts = text.render(rich.console.Console.new())
+    let parts = text.render(rich.console.Console.new())?
     assert parts.len() == 2 && parts[0].text == "x" && parts[1].text == "  "
 }
 
@@ -412,5 +412,25 @@ test "vertical centering forwards the clock to its spinner" {
         c.settings.get_time = .Some(spinner_second)
         c.print(centered)?
         assert c.end_capture() == "⠋ Foo\n⠙ Foo\n"
+    }
+}
+
+test "plain and colored print reject invalid spans before writing" {
+    provide { std.sys.Stdio.Capture } {
+        for terminal in [true,false] {
+            let c = rich.console.Console.new(force_terminal: .Some(terminal))
+            c.begin_capture()
+            for span in [rich.text.Span.new(2,1,"red"),rich.text.Span.new(4,7,"red")] {
+                let text = rich.text.Text.new("abc","","","",.None,"",0,[span.clone()])
+                let rejected = try { c.print(text)?; false } catch {
+                    rich.errors.NotRenderableError { .. } => true,
+                    rich.errors.MarkupError { .. } => false,
+                    rich.errors.MissingStyle { .. } => false,
+                    std.sys.IoError { .. } => false,
+                }
+                assert rejected
+            }
+            assert c.end_capture().is_empty()
+        }
     }
 }
