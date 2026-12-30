@@ -6280,6 +6280,194 @@ eq("    stream.closed", True)
 lines.append("    }")
 end()
 
+from unittest.mock import patch
+
+from rich.progress import (
+    ProgressSample,
+    TaskProgressColumn,
+    TimeElapsedColumn,
+    TimeRemainingColumn,
+    TransferSpeedColumn,
+    track,
+)
+
+group("tracking waits for iteration and publishes the final count")
+lines.append("    provide { std.sys.Stdio.Capture } {")
+for i, automatic in enumerate((False, True)):
+    progress = Progress(auto_refresh=automatic, disable=True, get_time=lambda: 2.5)
+    existing = progress.add_task("original", total=99, completed=12, start=False)
+    cursor = progress.track(
+        ["a", "b"], total=10, completed=3, task_id=existing, update_period=60
+    )
+    lines.extend(
+        [
+            f"        let p{i} = rich.progress.Progress.new([],auto_refresh: {q(automatic)},disable: true,get_time: .Some(bar_clock))",
+            f'        let id{i} = p{i}.add_task("original",false,.Some(99.0),12.0)?',
+            f'        let cursor{i} = p{i}.track(["a","b"],.Some(10.0),3.0,.Some(id{i}),"unused",60.0)?',
+        ]
+    )
+    for stage in range(4):
+        if stage in (1, 2):
+            eq(f'    (cursor{i}.next() ?? "")', next(cursor))
+        if stage == 3:
+            eq(f"    cursor{i}.next().is_none()", next(cursor, None) is None)
+        state = progress.tasks[0]
+        eq(f"    cursor{i}.progress.tasks[0].completed", float(state.completed))
+        eq(f"    (cursor{i}.progress.tasks[0].total ?? -1.0)", float(state.total))
+        eq(f"    cursor{i}.progress.tasks[0].started()", state.started)
+        eq(f"    cursor{i}.progress.tasks[0].description", state.description)
+lines.append("    }")
+end()
+
+group("track and file helpers forward resolved bar styles")
+styles = {
+    "style": Style.parse("red"),
+    "complete_style": Style.parse("blue"),
+    "finished_style": Style.parse("green"),
+    "pulse_style": Style.parse("yellow"),
+}
+with patch("rich.progress.Progress", wraps=Progress) as construct:
+    list(
+        track(
+            [1],
+            "work",
+            auto_refresh=False,
+            disable=True,
+            refresh_per_second=0,
+            **styles,
+        )
+    )
+    spec = construct.call_args
+wrapped = wrap_file(BytesIO(b"abc"), 3, refresh_per_second=0, disable=True, **styles)
+options = 'refresh_per_second: 0.0,disable: true,resolved_style: .Some(rich.style.Style.parse("red")?),resolved_complete_style: .Some(rich.style.Style.parse("blue")?),resolved_finished_style: .Some(rich.style.Style.parse("green")?),resolved_pulse_style: .Some(rich.style.Style.parse("yellow")?)'
+lines.extend(
+    [
+        f'    let cursor = rich.progress.track(["a"],"work",{options})',
+        f"    let wrapped = rich.progress.wrap_file([97,98,99],3,{options})",
+    ]
+)
+eq("cursor.progress.tasks.len()", 0)
+eq("cursor.progress.refresh_per_second", float(spec.kwargs["refresh_per_second"]))
+eq(
+    "wrapped.progress.refresh_per_second",
+    float(wrapped.progress.live.refresh_per_second),
+)
+for name, columns in (("cursor", spec.args), ("wrapped", wrapped.progress.columns)):
+    eq(f"{name}.progress.columns.len()", len(columns))
+    eq(f"({name}.progress.columns[0] is .Text(_))", isinstance(columns[0], TextColumn))
+    eq(f"({name}.progress.columns[1] is .Bar(_))", isinstance(columns[1], BarColumn))
+    lines.append(f"    if {name}.progress.columns[1] is .Bar(col) {{")
+    for key in styles:
+        eq(
+            f"    (col.resolved_{key}.clone() ?? rich.style.Style.null()).__str__()",
+            str(getattr(columns[1], key)),
+        )
+    lines.append("    }")
+    eq(
+        f"({name}.progress.columns[3] is .Remaining(_))",
+        isinstance(columns[3], TimeRemainingColumn),
+    )
+    lines.append(f"    if {name}.progress.columns[3] is .Remaining(col) {{")
+    eq("    col.elapsed_when_finished", columns[3].elapsed_when_finished)
+    lines.append("    }")
+end()
+
+group("progress durations and speed use task time")
+for i, value in enumerate([-1.5, 0.0, 3661.9, 86400.0, 176461.5]):
+    task = Task(1, "work", 10.0, 10.0, lambda: 2.5, finished_time=value)
+    lines.append(
+        f'    let t{i} = rich.progress.Task.new(rich.progress.TaskID {{ value: 1 }},"work",.Some(10.0),10.0,bar_clock,.Some({value}))'
+    )
+    eq(
+        f"rich.progress.TimeElapsedColumn.new().render(t{i}).plain",
+        TimeElapsedColumn().render(task).plain,
+    )
+    eq(
+        f"rich.progress.TimeRemainingColumn.new(true,true).render(t{i}).plain",
+        TimeRemainingColumn(True, True).render(task).plain,
+    )
+task = Task(1, "work", 10.0, 4.0, lambda: 2.5)
+task.start_time = 0.0
+task._progress.extend([ProgressSample(4.0, 1.0), ProgressSample(2.0, 3.0)])
+lines.extend(
+    [
+        '    let t = rich.progress.Task.new(rich.progress.TaskID { value: 1 },"work",.Some(10.0),4.0,bar_clock)',
+        "    t.start_time = .Some(0.0)",
+        "    t.samples.push_back(rich.progress.ProgressSample.new(4.0,1.0))",
+        "    t.samples.push_back(rich.progress.ProgressSample.new(2.0,3.0))",
+    ]
+)
+eq("(t.speed() ?? 0.0)", task.speed)
+eq("(t.time_remaining() ?? 0.0)", float(task.time_remaining))
+eq(
+    "rich.progress.TimeRemainingColumn.new().render(t).plain",
+    TimeRemainingColumn().render(task).plain,
+)
+task._progress.clear()
+task.total = None
+task.finished_speed = 0.0
+lines.extend(
+    [
+        "    t.samples.clear()",
+        "    t.total = .None",
+        "    t.finished_speed = .Some(0.0)",
+    ]
+)
+eq(
+    "rich.progress.TransferSpeedColumn.new().render(t).plain",
+    TransferSpeedColumn().render(task).plain,
+)
+eq(
+    'rich.progress.TaskProgressColumn.new("","","none","left",true,.None,.None,true).render(t)?.plain',
+    TaskProgressColumn(show_speed=True).render(task).plain,
+)
+end()
+
+group("text and percentage columns retain resolved styles")
+task = Task(1, "work", None, 0.0, lambda: 2.5)
+lines.extend(
+    [
+        "    let c = rich.console.Console.new(width: 10)",
+        '    let t = rich.progress.Task.new(rich.progress.TaskID { value: 1 },"work",.None,0.0,bar_clock)',
+        '    let red = rich.style.Style.parse("red")?',
+        '    let a = rich.progress.TextColumn.new("[bold]{task.description}[/]","bad","left",true,.None,.None,.Some(red.clone()))',
+        '    let b = rich.progress.TaskProgressColumn.new("","{task.description}","bad","left",false,.None,.None,false,.Some(red.clone()))',
+        "    let rows: Vec<Vec<rich.segment.Segment>> = [c.render(a.render(t)?)?,c.render(b.render(t)?)?]",
+    ]
+)
+progress_console = Console(width=10)
+check_segment_rows(
+    "rows",
+    [
+        list(progress_console.render(col.render(task)))
+        for col in (
+            TextColumn("[bold]{task.description}[/]", style=Style.parse("red")),
+            TaskProgressColumn(
+                "", "{task.description}", style=Style.parse("red"), markup=False
+            ),
+        )
+    ],
+)
+end()
+
+group("inherited reader totals update finished state")
+progress = Progress(disable=True, get_time=lambda: 2.5)
+existing = progress.add_task("read", total=3, completed=3)
+lines.extend(
+    [
+        "    provide { std.sys.Stdio.Capture } {",
+        "        let p = rich.progress.Progress.new([],disable: true,get_time: .Some(bar_clock))",
+        '        let id = p.add_task("read",true,.Some(3.0),3.0)?',
+    ]
+)
+eq("    p.tasks[0].finished()", progress.tasks[0].finished)
+with progress.wrap_file(BytesIO(b"abc"), task_id=existing):
+    lines.append("        let _ = p.wrap_file([97,98,99],.None,.Some(id))?")
+    eq("    p.tasks[0].finished()", progress.tasks[0].finished)
+    eq("    (p.tasks[0].finished_time ?? -1.0)", float(progress.tasks[0].finished_time))
+lines.append("    }")
+end()
+
 (root / "tests/reference/reference_tests.blood").write_text(
     "\n".join(lines) + "\n", encoding="utf-8", newline="\n"
 )

@@ -14,7 +14,19 @@ impl rich.console.ConsoleRenderable for Progress {
     }
 }
 
+priv struct TrackStart {
+    description: str
+    total: Option<f64>
+    completed: f64
+    existing: bool
+}
+
 pub struct Track<T> {
+    priv initial: Option<TrackStart> = .None
+    priv standalone: bool = false
+    priv exhausted: bool = false
+    priv published: u64 = 0
+    priv last_update: f64 = 0.0
     pub progress: Progress
     pub task_id: TaskID
     priv sequence: Vec<T>
@@ -23,17 +35,29 @@ pub struct Track<T> {
     priv detached: bool = false
     pub update_period: f64 = 0.1
     priv owns_display: bool = false
-    priv last_refresh: Option<f64> = .None
 }
 
-pub fn Progress.track<T: std.Clone>(mut p: Progress, sequence: Vec<T>, total: Option<f64> = .None, completed: f64 = 0.0, task_id: Option<TaskID> = .None, description: str = "Working...", update_period: f64 = 0.1) -> Track<T> needs { std.sys.Stdio } fails { NotFound, std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+pub fn Progress.track<T: std.Clone>(p: Progress, sequence: [T], total: Option<f64> = .None, completed: f64 = 0.0, task_id: Option<TaskID> = .None, description: str = "Working...", update_period: f64 = 0.1) -> Track<T> fails { NotFound } {
     let size = total
     if size.is_none() && !sequence.is_empty() { size = .Some(sequence.len().to_f64()) }
-    let id = if task_id is .Some(existing) {
-        apply_changes(mut p,existing,Update { total: size, completed: .Some(completed) })?
-        existing
-    } else { p.add_task(description,true,size,completed,true)? }
-    Track<T> { progress: p.clone(), task_id: id, sequence: sequence.clone(), update_period }
+    if task_id is .Some(existing) { let _ = find_task(p,existing)? }
+    let initial = TrackStart { description: description.clone(), total: size, completed, existing: task_id.is_some() }
+    Track<T> { progress: p.clone(), task_id: task_id ?? TaskID { value: p.next_id }, initial: .Some(initial), sequence: sequence.to_vec(), update_period }
+}
+
+priv fn initialize_track<T>(mut cursor: Track<T>) {
+    if cursor.initial.is_none() { return }
+    let initial = std.mem.replace(mut cursor.initial,.None)
+    if initial is .Some(start) {
+        if cursor.progress.auto_refresh { cursor.last_update = std.perf.now_ns().to_f64()/1000000000.0 }
+        if start.existing {
+            let id = cursor.task_id
+            if (try apply_changes(mut cursor.progress,id,Update { total: start.total, completed: .Some(start.completed) })).is_err() { cursor.detached = true }
+        } else {
+            let id = create_task(mut cursor.progress,start.description,true,start.total,start.completed,true)
+            cursor.task_id = id
+        }
+    }
 }
 
 pub struct TrackOptions {
@@ -48,55 +72,94 @@ pub struct TrackOptions {
     pub complete_style: str = "bar.complete"
     pub finished_style: str = "bar.finished"
     pub pulse_style: str = "bar.pulse"
+    pub resolved_style: Option<rich.style.Style> = .None
+    pub resolved_complete_style: Option<rich.style.Style> = .None
+    pub resolved_finished_style: Option<rich.style.Style> = .None
+    pub resolved_pulse_style: Option<rich.style.Style> = .None
     pub update_period: f64 = 0.1
     pub disable: bool = false
     pub show_speed: bool = true
 }
-pub fn track<T: std.Clone>(sequence: Vec<T>, description: str = "Working...", options: TrackOptions = TrackOptions {}) -> Track<T> {
-    let bar = BarColumn { style: options.style.clone(), complete_style: options.complete_style.clone(), finished_style: options.finished_style.clone(), pulse_style: options.pulse_style.clone() }
+pub fn track<T: std.Clone>(sequence: [T], description: str = "Working...", options: TrackOptions = TrackOptions {}) -> Track<T> {
+    let bar = BarColumn { style: options.style.clone(), complete_style: options.complete_style.clone(), finished_style: options.finished_style.clone(), pulse_style: options.pulse_style.clone(), resolved_style: options.resolved_style.clone(), resolved_complete_style: options.resolved_complete_style.clone(), resolved_finished_style: options.resolved_finished_style.clone(), resolved_pulse_style: options.resolved_pulse_style.clone() }
     let columns: Vec<ColumnSpec> = []
-    if !description.is_empty() { columns.push(.Format("[progress.description]{task.description}")) }
+    if !description.is_empty() { columns.push(.Text(TextColumn.new("[progress.description]{task.description}"))) }
     columns.push(.Bar(bar))
     columns.push(.Progress(TaskProgressColumn { show_speed: options.show_speed }))
-    columns.push(.Remaining(TimeRemainingColumn {}))
-    let p = Progress.new(columns,auto_refresh: options.auto_refresh,console: options.console.clone(),transient: options.transient,get_time: options.get_time,refresh_per_second: options.refresh_per_second,disable: options.disable)
+    columns.push(.Remaining(TimeRemainingColumn { elapsed_when_finished: true }))
+    let refresh = if options.refresh_per_second == 0.0 { 10.0 } else { options.refresh_per_second }
+    let p = Progress.new(columns,auto_refresh: options.auto_refresh,console: options.console.clone(),transient: options.transient,get_time: options.get_time,refresh_per_second: refresh,disable: options.disable)
     let size = options.total
     if size.is_none() && !sequence.is_empty() { size = .Some(sequence.len().to_f64()) }
-    let id = create_task(mut p,description,true,size,options.completed,true)
-    Track<T> { progress: p, task_id: id, sequence: sequence.clone(), update_period: options.update_period }
+    let initial = TrackStart { description: description.clone(), total: size, completed: options.completed, existing: false }
+    Track<T> { progress: p, task_id: TaskID { value: 0 }, initial: .Some(initial), standalone: true, sequence: sequence.to_vec(), update_period: options.update_period }
+}
+
+priv fn finish_track<T>(mut cursor: Track<T>) {
+    if cursor.exhausted { return }
+    cursor.exhausted = true
+    // On early close the last yielded item has not resumed the generator.
+    if cursor.progress.auto_refresh && !cursor.detached && cursor.initial.is_none() {
+        let id = cursor.task_id
+        let count = if cursor.pending { cursor.position-1 } else { cursor.position }
+        if (try apply_changes(mut cursor.progress,id,Update { completed: .Some(count.to_f64()) })).is_err() { cursor.detached = true }
+    }
+}
+
+pub fn Track.close<T>(mut cursor: Track<T>) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    finish_track(mut cursor)
+    if cursor.owns_display {
+        cursor.owns_display = false
+        cursor.progress.__exit__()?
+    }
 }
 
 pub fn Track.next_with_refresh<T: std.Clone + std.Storable>(mut cursor: Track<T>) -> Option<T> needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    let starting = !cursor.progress.is_started && cursor.position < cursor.sequence.len()
-    if starting { cursor.progress.start()?; cursor.owns_display = cursor.progress.is_started }
+    if cursor.exhausted { cursor.close()?; return .None }
+    let first = cursor.initial.is_some()
+    let adding = if cursor.initial is .Some(start) { !start.existing } else { false }
+    initialize_track(mut cursor)
+    if cursor.standalone && !cursor.progress.is_started && !cursor.progress.disable {
+        cursor.progress.start()?
+        cursor.owns_display = cursor.progress.is_started
+    } else if adding && cursor.progress.is_started { cursor.progress.refresh()? }
+    let before = cursor.published
     let item = cursor.next()
-    let now = if cursor.progress.get_time is .Some(clock) { clock() } else { std.perf.now_ns().to_f64()/1000000000.0 }
     if item.is_none() {
-        if cursor.owns_display {
-            cursor.owns_display = false
-            cursor.progress.__exit__()?
-        } else if cursor.progress.is_started { cursor.progress.refresh()? }
-    }
-    else if starting { cursor.last_refresh = .Some(now) }
-    else if !cursor.progress.auto_refresh || cursor.last_refresh.is_none() || now-(cursor.last_refresh ?? now) >= cursor.update_period {
-        errdefer { if cursor.owns_display { let _: Option<()> = try cursor.progress.stop() } }
+        if cursor.owns_display { cursor.close()? }
+        else if cursor.progress.is_started { cursor.progress.refresh()? }
+    } else if !first && cursor.progress.is_started && (!cursor.progress.auto_refresh || before != cursor.published) {
+        errdefer { if cursor.owns_display { let _: Option<()> = try cursor.close() } }
         cursor.progress.refresh()?
-        cursor.last_refresh = .Some(now)
     }
     move item
 }
 
 impl<T: std.Clone + std.Storable> std.Iter<T> for Track<T> {
     fn next(mut cursor: Self) -> Option<T> {
+        if cursor.exhausted { return .None }
+        initialize_track(mut cursor)
         if cursor.pending {
             let id = cursor.task_id
-            if (try advance_task(mut cursor.progress,id,1.0)).is_err() { cursor.detached = true }
+            if !cursor.progress.auto_refresh {
+                if (try advance_task(mut cursor.progress,id,1.0)).is_err() { cursor.detached = true }
+            } else if cursor.position < cursor.sequence.len() {
+                let now = std.perf.now_ns().to_f64()/1000000000.0
+                if now-cursor.last_update >= cursor.update_period {
+                    let delta = (cursor.position-cursor.published).to_f64()
+                    if (try advance_task(mut cursor.progress,id,delta)).is_err() { cursor.detached = true }
+                    cursor.published = cursor.position
+                    cursor.last_update = now
+                } else if cursor.progress.tasks.is_empty() { cursor.detached = true }
+            }
             cursor.pending = false
         }
         let item = cursor.sequence.get_cloned(cursor.position)
         if item.is_some() {
             cursor.position += 1
             cursor.pending = !cursor.detached
+        } else {
+            finish_track(mut cursor)
         }
         move item
     }
@@ -123,8 +186,8 @@ pub struct Reader {
 priv fn reader_task(mut p: Progress, total: Option<u64>, task_id: Option<TaskID>, description: str) -> TaskID needs { std.sys.Stdio } fails { NotFound, std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if task_id is .Some(id) {
         let index = find_task(p,id)?
-        if total is .Some(length) { apply_changes(mut p,id,Update { total: .Some(length.to_f64()) })? }
-        else if p.tasks[index].total.is_none() { fail NotFound {} }
+        let amount = if total is .Some(length) { length.to_f64() } else { p.tasks[index].total ?? fail NotFound {} }
+        apply_changes(mut p,id,Update { total: .Some(amount) })?
         return id
     }
     let .Some(length) = total else { fail NotFound {} }
@@ -145,12 +208,16 @@ pub struct WrapOptions {
     pub complete_style: str = "bar.complete"
     pub finished_style: str = "bar.finished"
     pub pulse_style: str = "bar.pulse"
+    pub resolved_style: Option<rich.style.Style> = .None
+    pub resolved_complete_style: Option<rich.style.Style> = .None
+    pub resolved_finished_style: Option<rich.style.Style> = .None
+    pub resolved_pulse_style: Option<rich.style.Style> = .None
     pub disable: bool = false
 }
 priv fn download_progress(options: WrapOptions) -> Progress {
     let columns: Vec<ColumnSpec> = []
     if !options.description.is_empty() { columns.push(.Text(TextColumn.new("[progress.description]{task.description}"))) }
-    columns.push(.Bar(BarColumn { style: options.style.clone(), complete_style: options.complete_style.clone(), finished_style: options.finished_style.clone(), pulse_style: options.pulse_style.clone() }))
+    columns.push(.Bar(BarColumn { style: options.style.clone(), complete_style: options.complete_style.clone(), finished_style: options.finished_style.clone(), pulse_style: options.pulse_style.clone(), resolved_style: options.resolved_style.clone(), resolved_complete_style: options.resolved_complete_style.clone(), resolved_finished_style: options.resolved_finished_style.clone(), resolved_pulse_style: options.resolved_pulse_style.clone() }))
     columns.push(.Download(DownloadColumn {}))
     columns.push(.Remaining(TimeRemainingColumn {}))
     let refresh = if options.refresh_per_second == 0.0 { 10.0 } else { options.refresh_per_second }
@@ -176,14 +243,15 @@ pub fn Progress.open(mut p: Progress, file: str, mode: str = "r", options: Reade
     let text = mode == "r" || mode == "rt"
     if !text && mode != "rb" && mode != "br" && mode != "tr" { fail std.sys.io(.Invalid,file) }
     if (text || mode == "tr") && options.buffering == 0 { fail std.sys.io(.Invalid,file) }
+    let total = options.total ?? std.sys.Fs.stat(file)?.len
+    let id = reader_task(mut p,.Some(total),options.task_id,options.description)?
+    let fd = std.sys.Fs.open(file,.Read)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let length = std.sys.Fs.stat_fd(fd)?.len
     if text {
         if (try rich._encoding.codec(options.encoding)).is_err() { fail std.sys.io(.Invalid,file) }
         if options.newline is .Some(nl) && !nl.is_empty() && nl != "\n" && nl != "\r" && nl != "\r\n" { fail std.sys.io(.Invalid,file) }
     }
-    let fd = std.sys.Fs.open(file,.Read)?
-    defer std.sys.Fs.close_quiet(move fd)
-    let length = std.sys.Fs.stat_fd(fd)?.len
-    let id = reader_task(mut p,.Some(options.total ?? length),options.task_id,options.description)?
     Reader {
         progress: p.clone(), task_id: id, length, path: .Some(file.clone()), name: file.clone(),
         mode: if text { mode.clone() } else { "rb" },
@@ -209,6 +277,10 @@ pub struct OpenOptions {
     pub complete_style: str = "bar.complete"
     pub finished_style: str = "bar.finished"
     pub pulse_style: str = "bar.pulse"
+    pub resolved_style: Option<rich.style.Style> = .None
+    pub resolved_complete_style: Option<rich.style.Style> = .None
+    pub resolved_finished_style: Option<rich.style.Style> = .None
+    pub resolved_pulse_style: Option<rich.style.Style> = .None
     pub disable: bool = false
 }
 pub fn open(file: str, mode: str = "r", options: OpenOptions = OpenOptions {}) -> Reader needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
@@ -217,7 +289,8 @@ pub fn open(file: str, mode: str = "r", options: OpenOptions = OpenOptions {}) -
         description: description.clone(), auto_refresh: options.auto_refresh, console: options.console.clone(),
         transient: options.transient, get_time: options.get_time, refresh_per_second: options.refresh_per_second,
         style: options.style.clone(), complete_style: options.complete_style.clone(),
-        finished_style: options.finished_style.clone(), pulse_style: options.pulse_style.clone(), disable: options.disable
+        finished_style: options.finished_style.clone(), pulse_style: options.pulse_style.clone(),
+        resolved_style: options.resolved_style.clone(), resolved_complete_style: options.resolved_complete_style.clone(), resolved_finished_style: options.resolved_finished_style.clone(), resolved_pulse_style: options.resolved_pulse_style.clone(), disable: options.disable
     })
     let reader = p.open(file,mode,buffering: options.buffering,encoding: options.encoding.clone(),errors: options.errors.clone(),newline: options.newline.clone(),total: options.total,description: description.clone())?
     reader.owns_display = true

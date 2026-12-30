@@ -120,3 +120,46 @@ test "failed seeks preserve the byte position and read ahead" {
         assert r.pending[r.cursor] == 66
     }
 }
+
+test "progress opening orders mode, file size, task creation and decoding errors" {
+    provide { std.sys.Host } {
+        let p = Progress.new([],disable: true)
+        let missing = "tests/nonexistent-progress-input"
+        let invalid_mode: Option<Reader> = try p.open(missing,"w",total: .Some(1))
+        assert invalid_mode.is_none()
+        let unbuffered: Option<Reader> = try p.open(missing,"r",buffering: 0,total: .Some(1))
+        assert unbuffered.is_none()
+        let unknown_size: Option<Reader> = try p.open(missing,"rb")
+        assert unknown_size.is_none()
+        assert p.tasks.is_empty()
+        let explicit_size: Option<Reader> = try p.open(missing,"rb",total: .Some(1))
+        assert explicit_size.is_none()
+        assert p.tasks.len() == 1 && p.tasks[0].total == .Some(1.0)
+        let invalid_codec: Option<Reader> = try p.open("UPSTREAM","r",encoding: "missing-codec")
+        assert invalid_codec.is_none()
+        assert p.tasks.len() == 2 && (p.tasks[1].total ?? 0.0) > 0.0
+        let reader = rich.progress.open("UPSTREAM","rb",disable: true,resolved_style: .Some(rich.style.Style.parse("red")?))?
+        assert reader.progress.columns[1] is .Bar(_)
+        if reader.progress.columns[1] is .Bar(col) {
+            assert (col.resolved_style.clone() ?? rich.style.Style.null()).__str__() == "red"
+        }
+        reader.close()?
+    }
+}
+
+test "display cleanup after mixed iteration and early close is idempotent" {
+    provide { std.sys.Stdio.Capture } {
+        let mixed = track(["a","b"],"items",auto_refresh: false)
+        assert mixed.next_with_refresh()?.is_some()
+        assert mixed.next().is_some() && mixed.next().is_none()
+        assert mixed.next_with_refresh()?.is_none()
+        assert !mixed.progress.is_started && mixed.progress.finished()
+        let early = track(["a","b","c"],"items",update_period: 60.0)
+        assert early.next_with_refresh()?.is_some()
+        assert early.next_with_refresh()?.is_some()
+        early.close()?
+        early.close()?
+        assert !early.progress.is_started && early.next().is_none()
+        assert early.progress.tasks[0].completed == 1.0
+    }
+}

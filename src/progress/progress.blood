@@ -54,7 +54,7 @@ pub fn Task.speed(t: Task) -> Option<f64> {
     let .Some(first) = t.samples.front() else { return .None }
     let .Some(last) = t.samples.back() else { return .None }
     let seconds = last.timestamp-first.timestamp
-    if seconds <= 0.0 { return .None }
+    if seconds == 0.0 { return .None }
     let completed = 0.0
     for i in 1..t.samples.len() { if t.samples.get(i) is .Some(sample) { completed += sample.completed } }
     .Some(completed / seconds)
@@ -62,7 +62,7 @@ pub fn Task.speed(t: Task) -> Option<f64> {
 pub fn Task.time_remaining(t: Task) -> Option<f64> {
     if t.finished() { return .Some(0.0) }
     let speed = t.speed() ?? 0.0
-    if speed <= 0.0 { return .None }
+    if speed == 0.0 { return .None }
     if t.remaining() is .Some(left) {
         let estimate = left / speed
         let whole = estimate.to_i64().to_f64()
