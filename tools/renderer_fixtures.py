@@ -919,8 +919,89 @@ for objects, expr, width, end in [
 lines.extend(["    }", "}"])
 
 from rich.console import Group
+from rich.containers import Lines
 from rich.control import Control
-from rich.segment import Segment, Segments
+from rich.segment import Segment, SegmentLines, Segments
+
+red_parts = [
+    Segment("a", Style.parse("red")),
+    Segment("b", Style.parse("red")),
+    Segment(""),
+]
+for name, value, native in [
+    (
+        "text lines",
+        Lines(
+            [
+                Text("a", style="red", end=""),
+                Text("b", style="red", end="!"),
+                Text(""),
+                Text("xy", style="blue"),
+            ]
+        ),
+        'rich.containers.Lines.new([rich.text.Text.new("a","red","","",.None,""),rich.text.Text.new("b","red","","",.None,"!"),rich.text.Text.new(),rich.text.Text.new("xy","blue")])',
+    ),
+    ("segments", Segments(red_parts), "rich.segment.Segments.new(parts)"),
+    (
+        "terminated segments",
+        Segments(red_parts, True),
+        "rich.segment.Segments.new(parts,true)",
+    ),
+    (
+        "segment lines",
+        SegmentLines([red_parts, [], [Segment("x")]], True),
+        'rich.segment.SegmentLines.new([parts,[],[rich.segment.Segment.new("x")]],true)',
+    ),
+    (
+        "joined segment lines",
+        SegmentLines([red_parts, [], [Segment("x")]]),
+        'rich.segment.SegmentLines.new([parts,[],[rich.segment.Segment.new("x")]])',
+    ),
+]:
+    console = Console(
+        width=5,
+        force_terminal=True,
+        color_system="standard",
+        highlight=False,
+        _environ={},
+    )
+    rendered = list(console.render(value))
+    with console.capture() as captured:
+        console.print(value)
+    lines.extend(
+        [
+            "",
+            f'test "reference {name} retains segment boundaries" {{',
+            "    provide { std.sys.Stdio.Capture } {",
+            '        let c = rich.console.Console.new(width: 5,force_terminal: .Some(true),color_system: "standard",highlight: false)',
+        ]
+    )
+    if "parts" in native:
+        lines.extend(
+            [
+                '        let red = rich.style.Style.parse("red")?',
+                '        let parts: Vec<rich.segment.Segment> = [rich.segment.Segment.new("a",.Some(red.clone())),rich.segment.Segment.new("b",.Some(red)),rich.segment.Segment.new("")]',
+            ]
+        )
+    lines.extend(
+        [
+            f"        let value = {native}",
+            "        let rendered = c.render(value)?",
+            f"        assert rendered.len() == {len(rendered)}",
+        ]
+    )
+    for i, part in enumerate(rendered):
+        lines.append(f"        assert rendered[{i}].text == {quote(part.text)}")
+    lines.extend(
+        [
+            "        c.begin_capture()",
+            "        c.print(value)?",
+            f"        assert c.end_capture() == {quote(captured.get())}",
+            "    }",
+            "}",
+        ]
+    )
+
 
 for terminal, alignment, style in [
     (True, None, ""),

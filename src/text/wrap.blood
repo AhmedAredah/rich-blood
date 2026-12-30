@@ -356,16 +356,88 @@ priv fn line_index(l: Lines, index: i64) -> u64 fails { NotFound } {
     if i < 0 || i >= l.len().to_i64() { fail NotFound {} }
     i.to_u64()
 }
-pub fn Lines.__getitem__(l: Lines, index: i64) -> rich.text.Text fails { NotFound } {
-    l.lines[line_index(l,index)?].clone()
+@derive(Copy)
+pub struct SliceSizeMismatch { pub expected: u64, pub actual: u64 }
+pub trait LineIndex<R> {
+    fn select_lines(index: Self, lines: Lines) -> R fails { NotFound, rich.text.ZeroSliceStep }
+    fn replace_lines(index: Self, mut lines: Lines, value: R) fails { NotFound, rich.text.ZeroSliceStep, SliceSizeMismatch }
 }
-pub fn Lines.__setitem__(mut l: Lines, index: i64, value: rich.text.Text) fails { NotFound } {
-    let i = line_index(l,index)?
-    l.lines[i] = value.clone()
+impl LineIndex<rich.text.Text> for i64 {
+    fn select_lines(index: Self, lines: Lines) -> rich.text.Text fails { NotFound, rich.text.ZeroSliceStep } {
+        lines.lines[line_index(lines,index)?].clone()
+    }
+    fn replace_lines(index: Self, mut lines: Lines, value: rich.text.Text) fails { NotFound, rich.text.ZeroSliceStep, SliceSizeMismatch } {
+        let i = line_index(lines,index)?
+        lines.lines[i] = value.clone()
+    }
+}
+
+priv fn line_bound(index: Option<i64>, fallback: i64, length: i64, backwards: bool) -> i64 {
+    // An omitted reverse stop means before the first line. An explicit -1
+    // selects the last line, so only translate bounds supplied by the caller.
+    let .Some(bound) = index else { return fallback }
+    let value = if bound < 0 { length+bound } else { bound }
+    if backwards { std.num.clamp(value,-1,length-1) } else { std.num.clamp(value,0,length) }
+}
+
+priv fn line_range(index: rich.text.Slice, length: i64) -> (i64,u64) fails { rich.text.ZeroSliceStep } {
+    if index.step == 0 { fail rich.text.ZeroSliceStep {} }
+    let backwards = index.step < 0
+    let start = line_bound(index.start,if backwards { length-1 } else { 0 },length,backwards)
+    let stop = line_bound(index.stop,if backwards { -1 } else { length },length,backwards)
+    // Never negate the step. Its absolute value may exceed the signed range.
+    let count: i64 = if backwards && start > stop { 1+(stop-start+1)/index.step }
+        else if !backwards && start < stop { 1+(stop-start-1)/index.step }
+        else { 0 }
+    (start,count.to_u64())
+}
+
+impl LineIndex<Vec<rich.text.Text>> for rich.text.Slice {
+    fn select_lines(index: Self, lines: Lines) -> Vec<rich.text.Text> fails { NotFound, rich.text.ZeroSliceStep } {
+        let bounds = line_range(index,lines.len().to_i64())?
+        let result: Vec<rich.text.Text> = []
+        for i in 0..bounds.1 {
+            let at = bounds.0 + i.to_i64()*index.step
+            result.push(lines.lines[at.to_u64()].clone())
+        }
+        result
+    }
+    fn replace_lines(index: Self, mut lines: Lines, value: Vec<rich.text.Text>) fails { NotFound, rich.text.ZeroSliceStep, SliceSizeMismatch } {
+        let bounds = line_range(index,lines.len().to_i64())?
+        if bounds.1 == value.len() {
+            for i in 0..bounds.1 {
+                let at = bounds.0 + i.to_i64()*index.step
+                lines.lines[at.to_u64()] = value[i].clone()
+            }
+            return
+        }
+        if index.step != 1 { fail SliceSizeMismatch { expected: bounds.1, actual: value.len() } }
+        let start = bounds.0.to_u64()
+        let previous = std.mem.take(mut lines.lines)
+        for i in 0..start { lines.lines.push(std.mem.replace(mut previous[i],rich.text.Text {})) }
+        lines.lines.append_cloned(value)
+        for i in start+bounds.1..previous.len() { lines.lines.push(std.mem.replace(mut previous[i],rich.text.Text {})) }
+    }
+}
+pub fn Lines.__getitem__<R, I: LineIndex<R>>(l: Lines, index: I) -> R fails { NotFound, rich.text.ZeroSliceStep } {
+    index.select_lines(l)?
+}
+pub fn Lines.__setitem__<R, I: LineIndex<R>>(mut l: Lines, index: I, value: R) -> view Lines from { l } fails { NotFound, rich.text.ZeroSliceStep, SliceSizeMismatch } {
+    index.replace_lines(mut l,value)?
+    l
 }
 
 pub fn Renderables.new<T: std.Clone>(renderables: Vec<T> = []) -> Renderables<T> { Renderables<T> { renderables: renderables.clone() } }
 pub fn Renderables.__iter__<T: std.Clone>(r: Renderables<T>) -> Vec<T> { r.renderables.clone() }
+priv fn render_items<T: rich.console.ConsoleRenderable>(items: Vec<T>, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    let result: Vec<rich.segment.Segment> = []
+    let child = options.reset_height()
+    for item in items {
+        let parts = rich.console._nested_segments(console,item,child,mut frames)?
+        for part in move parts { result.push(move part) }
+    }
+    result
+}
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Renderables<T> {
     fn prepare_frame(value: Self, mut console: rich.console.Console) { value.renderables.prepare_frame(mut console) }
     fn has_controls(value: Self) -> bool {
@@ -380,33 +452,66 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Rende
         rich.console._print_nested(value,mut console,options)?
     }
     fn _render_nested(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        let result: Vec<rich.segment.Segment> = []
-        for item in value.renderables {
-            let parts = rich.console._nested_segments(console,item,options.reset_height(),mut frames)?
-            for part in move parts { result.push(move part) }
-        }
-        result
+        render_items(value.renderables,console,options,mut frames)?
     }
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         if value.renderables.is_empty() { return rich.measure.Measurement { minimum: 1, maximum: 1 } }
         rich.measure.measure_renderables(console,options,value.renderables)?
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        let result = rich.text.Text { end: "" }
-        for item in value.renderables {
-            let line = item.__rich_console__(console,options)?
-            result.append_text(line)
-            result.append(line.end,"")
-        }
-        result
+        rich.text.from_segments(value.render_segments(console,options)?)
     }
 }
 impl rich.console.ConsoleRenderable for Lines {
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let frames = rich.console.LayoutFrames.new()
+        render_items(value.lines,console,options,mut frames)?
+    }
+    fn print_frame(value: Self, mut console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.console.PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        .Segments(value.render_segments(console,options)?)
+    }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        let items = Renderables.new(value.lines)
-        items.__rich_console__(console,options)?
+        rich.text.from_segments(value.render_segments(console,options)?)
     }
 }
 
 namespace rich._wrap
 pub fn re_word() -> regex.PcreMatcher fails { regex.Refused } { regex.compile_pcre("\\s*\\S+\\s*")? }
+
+namespace rich.containers
+test "line slicing validates steps and bounds without changing the collection" {
+    let rows = Lines.new([rich.text.Text.new("one")])
+    let missing: Option<rich.text.Text> = try rows.__getitem__(-2i64)
+    assert missing.is_none()
+    let zero = try { let _ = rows.__getitem__(rich.text.Slice { step: 0 })?; false } catch {
+        rich.text.ZeroSliceStep { .. } => true,
+        NotFound { .. } => false,
+    }
+    assert zero
+    let rejected = try { let _ = rows.__setitem__(1i64,rich.text.Text.new("two"))?; false } catch {
+        NotFound { .. } => true,
+        rich.text.ZeroSliceStep { .. } => false,
+        SliceSizeMismatch { .. } => false,
+    }
+    assert rejected && rows.__getitem__(0i64)?.plain == "one"
+    let empty = Lines.new()
+    assert empty.__getitem__(rich.text.Slice { step: -1 })?.is_empty()
+    assert empty.__getitem__(rich.text.Slice {})?.is_empty()
+}
+
+test "extended line assignments validate the entire replacement first" {
+    let rows = Lines.new([rich.text.Text.new("a"),rich.text.Text.new("b"),rich.text.Text.new("c")])
+    let replacement: Vec<rich.text.Text> = [rich.text.Text.new("x")]
+    let mismatch = try { let _ = rows.__setitem__(rich.text.Slice { step: -2 },replacement)?; false } catch {
+        SliceSizeMismatch { expected, actual } => expected == 2 && actual == 1,
+        rich.text.ZeroSliceStep { .. } => false,
+        NotFound { .. } => false,
+    }
+    assert mismatch
+    let zero = try { let _ = rows.__setitem__(rich.text.Slice { step: 0 },replacement)?; false } catch {
+        rich.text.ZeroSliceStep { .. } => true,
+        SliceSizeMismatch { .. } => false,
+        NotFound { .. } => false,
+    }
+    assert zero && rows.len() == 3 && rows.lines[0].plain == "a" && rows.lines[2].plain == "c"
+}

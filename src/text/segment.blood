@@ -152,17 +152,23 @@ pub fn Segment.split_lines_terminator(segments: Vec<Segment>) -> Vec<(Vec<Segmen
 
 pub fn Segment.split_lines(segments: Vec<Segment>) -> Vec<Vec<Segment>> {
     let lines: Vec<Vec<Segment>> = []
-    for item in Segment.split_lines_terminator(segments) { lines.push(item.0.clone()) }
+    let rows = Segment.split_lines_terminator(segments)
+    for item in move rows { lines.push(move item.0) }
     lines
 }
 
 pub fn Segment.adjust_line_length(line: Vec<Segment>, length: u64, style: str = "", pad: bool = true) -> Vec<Segment> {
-    let n = Segment.get_line_length(line)
-    if n <= length {
-        let out = line.clone()
-        if n < length && pad { out.push(Segment { text: std.text.repeat(" ", length - n), style: style.clone() }) }
-        return out
-    }
+    let width = Segment.get_line_length(line)
+    if width > length { return crop_line(line,length) }
+    pad_line(line.clone(),length-width,style,pad)
+}
+
+priv fn pad_line(move line: Vec<Segment>, extra: u64, style: str, pad: bool) -> Vec<Segment> {
+    if extra > 0 && pad { line.push(Segment { text: std.text.repeat(" ",extra), style: style.clone() }) }
+    move line
+}
+
+priv fn crop_line(line: Vec<Segment>, length: u64) -> Vec<Segment> {
     let out: Vec<Segment> = []
     let used: u64 = 0
     for s in line {
@@ -180,8 +186,11 @@ pub fn Segment.adjust_line_length(line: Vec<Segment>, length: u64, style: str = 
 
 pub fn Segment.split_and_crop_lines(segments: Vec<Segment>, length: u64, style: str = "", pad: bool = true, include_new_lines: bool = true) -> Vec<Vec<Segment>> {
     let result: Vec<Vec<Segment>> = []
-    for pair in Segment.split_lines_terminator(segments) {
-        let line = Segment.adjust_line_length(pair.0, length, style, pad)
+    let rows = Segment.split_lines_terminator(segments)
+    for pair in move rows {
+        let width = Segment.get_line_length(pair.0)
+        let line = if width > length { crop_line(pair.0,length) }
+            else { pad_line(move pair.0,length-width,style,pad) }
         if pair.1 && include_new_lines { line.push(Segment.line()) }
         result.push(move line)
     }
@@ -360,6 +369,9 @@ impl rich.console.ConsoleRenderable for Segments {
         for item in value.segments { if !item.control.is_empty() { return true } }
         false
     }
+    fn print_frame(value: Self, mut console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.console.PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        .Segments(value.render_segments(console,options)?)
+    }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let result: Vec<Segment> = []
         for item in value.segments {
@@ -376,6 +388,9 @@ impl rich.console.ConsoleRenderable for SegmentLines {
     fn has_controls(value: Self) -> bool {
         for row in value.lines { for item in row { if !item.control.is_empty() { return true } } }
         false
+    }
+    fn print_frame(value: Self, mut console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.console.PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        .Segments(value.render_segments(console,options)?)
     }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let result: Vec<Segment> = []

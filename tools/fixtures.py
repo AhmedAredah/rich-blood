@@ -1151,8 +1151,105 @@ for i, (color, source) in enumerate(
     eq(f'rich.repr.auto("Segment",direct{i})', repr(Segment("x", Style(color=color))))
 end()
 
-group("typed styles survive justification and segment transformations")
 from rich.containers import Lines
+
+group("line indexing slicing and replacement")
+row_values = [Text("a", "red"), Text("b"), Text("c", "blue"), Text("d"), Text("e")]
+collection = Lines(row_values)
+lines.append(
+    "    let rows = rich.containers.Lines.new(["
+    + ",".join(
+        f"rich.text.Text.new({q(value.plain)},{q(value.style)})" for value in row_values
+    )
+    + "])"
+)
+for index in (0, 1, -1, -5):
+    eq(f"rows.__getitem__({index}i64)?.__repr__()", repr(collection[index]))
+for i, bounds in enumerate(
+    [
+        (None, None, 1),
+        (None, None, -1),
+        (1, 4, 2),
+        (-4, -1, 1),
+        (4, 0, -2),
+        (-1, None, -2),
+        (None, -1, -1),
+        (-20, 20, 3),
+        (20, -20, -3),
+        (4, 1, 1),
+        (3, 3, -1),
+        (None, 0, -1),
+        (-20, None, -1),
+        (1, None, 2**63 - 1),
+        (3, None, -(2**63 - 1)),
+    ]
+):
+    selected = collection[slice(*bounds)]
+    fields = [
+        f"{key}: .Some({value})"
+        for key, value in zip(("start", "stop"), bounds[:2])
+        if value is not None
+    ]
+    fields.append(f"step: {bounds[2]}")
+    lines.append(
+        f"    let slice{i} = rows.__getitem__(rich.text.Slice {{ {','.join(fields)} }})?"
+    )
+    eq(f"slice{i}.len()", len(selected))
+    for j, item in enumerate(selected):
+        eq(f"slice{i}[{j}].__repr__()", repr(item))
+updated = collection.__setitem__(-2, Text("new", "bold"))
+eq(
+    'rows.__setitem__(-2i64,rich.text.Text.new("new","bold"))?.__repr__()',
+    repr(updated),
+)
+eq("rows.__repr__()", repr(collection))
+eq("rows.pop(-2)?.__repr__()", repr(collection.pop(-2)))
+eq("rows.__repr__()", repr(collection))
+end()
+
+group("line slice replacement insertion and deletion")
+for i, (bounds, values) in enumerate(
+    [
+        ((1, 4, 1), ["x"]),
+        ((1, 2, 1), ["x", "y", "z"]),
+        ((-1, None, 1), []),
+        ((4, 1, 1), ["x"]),
+        ((None, None, 1), []),
+        ((None, None, -2), ["x", "y", "z"]),
+        ((1, None, 2), ["x", "y"]),
+        ((-20, -19, 1), ["x"]),
+        ((20, None, 1), ["x"]),
+    ]
+):
+    collection = Lines(row_values)
+    replacement = [Text(value, "bold") for value in values]
+    result = collection.__setitem__(slice(*bounds), replacement)
+    lines.append(
+        f"    let rows{i} = rich.containers.Lines.new(["
+        + ",".join(
+            f"rich.text.Text.new({q(value.plain)},{q(value.style)})"
+            for value in row_values
+        )
+        + "])"
+    )
+    fields = [
+        f"{key}: .Some({value})"
+        for key, value in zip(("start", "stop"), bounds[:2])
+        if value is not None
+    ]
+    fields.append(f"step: {bounds[2]}")
+    lines.append(
+        f"    let replacement{i}: Vec<rich.text.Text> = ["
+        + ",".join(f'rich.text.Text.new({q(value)},"bold")' for value in values)
+        + "]"
+    )
+    eq(
+        f"rows{i}.__setitem__(rich.text.Slice {{ {','.join(fields)} }},replacement{i})?.__repr__()",
+        repr(result),
+    )
+end()
+
+group("typed styles survive justification and segment transformations")
 
 typed_ink = Style(color=Color.parse("rgb(1, 2, 3)"), meta={"x": "7"})
 words = Text("a b")

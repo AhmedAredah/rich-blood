@@ -1541,6 +1541,101 @@ test "reference joined tabs and print width overrides" {
     }
 }
 
+test "reference text lines retains segment boundaries" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        let value = rich.containers.Lines.new([rich.text.Text.new("a","red","","",.None,""),rich.text.Text.new("b","red","","",.None,"!"),rich.text.Text.new(),rich.text.Text.new("xy","blue")])
+        let rendered = c.render(value)?
+        assert rendered.len() == 7
+        assert rendered[0].text == "a"
+        assert rendered[1].text == "b"
+        assert rendered[2].text == "!"
+        assert rendered[3].text == ""
+        assert rendered[4].text == "\n"
+        assert rendered[5].text == "xy"
+        assert rendered[6].text == "\n"
+        c.begin_capture()
+        c.print(value)?
+        assert c.end_capture() == "\x1b[31ma\x1b[0m\x1b[31mb\x1b[0m!\n\x1b[34mxy\x1b[0m\n"
+    }
+}
+
+test "reference segments retains segment boundaries" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        let red = rich.style.Style.parse("red")?
+        let parts: Vec<rich.segment.Segment> = [rich.segment.Segment.new("a",.Some(red.clone())),rich.segment.Segment.new("b",.Some(red)),rich.segment.Segment.new("")]
+        let value = rich.segment.Segments.new(parts)
+        let rendered = c.render(value)?
+        assert rendered.len() == 3
+        assert rendered[0].text == "a"
+        assert rendered[1].text == "b"
+        assert rendered[2].text == ""
+        c.begin_capture()
+        c.print(value)?
+        assert c.end_capture() == "\x1b[31ma\x1b[0m\x1b[31mb\x1b[0m"
+    }
+}
+
+test "reference terminated segments retains segment boundaries" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        let red = rich.style.Style.parse("red")?
+        let parts: Vec<rich.segment.Segment> = [rich.segment.Segment.new("a",.Some(red.clone())),rich.segment.Segment.new("b",.Some(red)),rich.segment.Segment.new("")]
+        let value = rich.segment.Segments.new(parts,true)
+        let rendered = c.render(value)?
+        assert rendered.len() == 6
+        assert rendered[0].text == "a"
+        assert rendered[1].text == "\n"
+        assert rendered[2].text == "b"
+        assert rendered[3].text == "\n"
+        assert rendered[4].text == ""
+        assert rendered[5].text == "\n"
+        c.begin_capture()
+        c.print(value)?
+        assert c.end_capture() == "\x1b[31ma\x1b[0m\n\x1b[31mb\x1b[0m\n\n"
+    }
+}
+
+test "reference segment lines retains segment boundaries" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        let red = rich.style.Style.parse("red")?
+        let parts: Vec<rich.segment.Segment> = [rich.segment.Segment.new("a",.Some(red.clone())),rich.segment.Segment.new("b",.Some(red)),rich.segment.Segment.new("")]
+        let value = rich.segment.SegmentLines.new([parts,[],[rich.segment.Segment.new("x")]],true)
+        let rendered = c.render(value)?
+        assert rendered.len() == 7
+        assert rendered[0].text == "a"
+        assert rendered[1].text == "b"
+        assert rendered[2].text == ""
+        assert rendered[3].text == "\n"
+        assert rendered[4].text == "\n"
+        assert rendered[5].text == "x"
+        assert rendered[6].text == "\n"
+        c.begin_capture()
+        c.print(value)?
+        assert c.end_capture() == "\x1b[31ma\x1b[0m\x1b[31mb\x1b[0m\n\nx\n"
+    }
+}
+
+test "reference joined segment lines retains segment boundaries" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 5,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        let red = rich.style.Style.parse("red")?
+        let parts: Vec<rich.segment.Segment> = [rich.segment.Segment.new("a",.Some(red.clone())),rich.segment.Segment.new("b",.Some(red)),rich.segment.Segment.new("")]
+        let value = rich.segment.SegmentLines.new([parts,[],[rich.segment.Segment.new("x")]])
+        let rendered = c.render(value)?
+        assert rendered.len() == 4
+        assert rendered[0].text == "a"
+        assert rendered[1].text == "b"
+        assert rendered[2].text == ""
+        assert rendered[3].text == "x"
+        c.begin_capture()
+        c.print(value)?
+        assert c.end_capture() == "\x1b[31ma\x1b[0m\x1b[31mb\x1b[0mx"
+    }
+}
+
 test "reference mixed print terminal True alignment None style plain" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 10,force_terminal: .Some(true),color_system: "standard",highlight: false)

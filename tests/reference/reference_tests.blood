@@ -2346,6 +2346,108 @@ test "reference typed swatches keep colors that do not round trip through style 
     assert rich.repr.auto("Segment",direct2) == "Segment('x', Style(color=Color('red', ColorType.WINDOWS, number=9)))"
 }
 
+test "reference line indexing slicing and replacement" {
+    let rows = rich.containers.Lines.new([rich.text.Text.new("a","red"),rich.text.Text.new("b",""),rich.text.Text.new("c","blue"),rich.text.Text.new("d",""),rich.text.Text.new("e","")])
+    assert rows.__getitem__(0i64)?.__repr__() == "<text 'a' [] 'red'>"
+    assert rows.__getitem__(1i64)?.__repr__() == "<text 'b' [] ''>"
+    assert rows.__getitem__(-1i64)?.__repr__() == "<text 'e' [] ''>"
+    assert rows.__getitem__(-5i64)?.__repr__() == "<text 'a' [] 'red'>"
+    let slice0 = rows.__getitem__(rich.text.Slice { step: 1 })?
+    assert slice0.len() == 5
+    assert slice0[0].__repr__() == "<text 'a' [] 'red'>"
+    assert slice0[1].__repr__() == "<text 'b' [] ''>"
+    assert slice0[2].__repr__() == "<text 'c' [] 'blue'>"
+    assert slice0[3].__repr__() == "<text 'd' [] ''>"
+    assert slice0[4].__repr__() == "<text 'e' [] ''>"
+    let slice1 = rows.__getitem__(rich.text.Slice { step: -1 })?
+    assert slice1.len() == 5
+    assert slice1[0].__repr__() == "<text 'e' [] ''>"
+    assert slice1[1].__repr__() == "<text 'd' [] ''>"
+    assert slice1[2].__repr__() == "<text 'c' [] 'blue'>"
+    assert slice1[3].__repr__() == "<text 'b' [] ''>"
+    assert slice1[4].__repr__() == "<text 'a' [] 'red'>"
+    let slice2 = rows.__getitem__(rich.text.Slice { start: .Some(1),stop: .Some(4),step: 2 })?
+    assert slice2.len() == 2
+    assert slice2[0].__repr__() == "<text 'b' [] ''>"
+    assert slice2[1].__repr__() == "<text 'd' [] ''>"
+    let slice3 = rows.__getitem__(rich.text.Slice { start: .Some(-4),stop: .Some(-1),step: 1 })?
+    assert slice3.len() == 3
+    assert slice3[0].__repr__() == "<text 'b' [] ''>"
+    assert slice3[1].__repr__() == "<text 'c' [] 'blue'>"
+    assert slice3[2].__repr__() == "<text 'd' [] ''>"
+    let slice4 = rows.__getitem__(rich.text.Slice { start: .Some(4),stop: .Some(0),step: -2 })?
+    assert slice4.len() == 2
+    assert slice4[0].__repr__() == "<text 'e' [] ''>"
+    assert slice4[1].__repr__() == "<text 'c' [] 'blue'>"
+    let slice5 = rows.__getitem__(rich.text.Slice { start: .Some(-1),step: -2 })?
+    assert slice5.len() == 3
+    assert slice5[0].__repr__() == "<text 'e' [] ''>"
+    assert slice5[1].__repr__() == "<text 'c' [] 'blue'>"
+    assert slice5[2].__repr__() == "<text 'a' [] 'red'>"
+    let slice6 = rows.__getitem__(rich.text.Slice { stop: .Some(-1),step: -1 })?
+    assert slice6.len() == 0
+    let slice7 = rows.__getitem__(rich.text.Slice { start: .Some(-20),stop: .Some(20),step: 3 })?
+    assert slice7.len() == 2
+    assert slice7[0].__repr__() == "<text 'a' [] 'red'>"
+    assert slice7[1].__repr__() == "<text 'd' [] ''>"
+    let slice8 = rows.__getitem__(rich.text.Slice { start: .Some(20),stop: .Some(-20),step: -3 })?
+    assert slice8.len() == 2
+    assert slice8[0].__repr__() == "<text 'e' [] ''>"
+    assert slice8[1].__repr__() == "<text 'b' [] ''>"
+    let slice9 = rows.__getitem__(rich.text.Slice { start: .Some(4),stop: .Some(1),step: 1 })?
+    assert slice9.len() == 0
+    let slice10 = rows.__getitem__(rich.text.Slice { start: .Some(3),stop: .Some(3),step: -1 })?
+    assert slice10.len() == 0
+    let slice11 = rows.__getitem__(rich.text.Slice { stop: .Some(0),step: -1 })?
+    assert slice11.len() == 4
+    assert slice11[0].__repr__() == "<text 'e' [] ''>"
+    assert slice11[1].__repr__() == "<text 'd' [] ''>"
+    assert slice11[2].__repr__() == "<text 'c' [] 'blue'>"
+    assert slice11[3].__repr__() == "<text 'b' [] ''>"
+    let slice12 = rows.__getitem__(rich.text.Slice { start: .Some(-20),step: -1 })?
+    assert slice12.len() == 0
+    let slice13 = rows.__getitem__(rich.text.Slice { start: .Some(1),step: 9223372036854775807 })?
+    assert slice13.len() == 1
+    assert slice13[0].__repr__() == "<text 'b' [] ''>"
+    let slice14 = rows.__getitem__(rich.text.Slice { start: .Some(3),step: -9223372036854775807 })?
+    assert slice14.len() == 1
+    assert slice14[0].__repr__() == "<text 'd' [] ''>"
+    assert rows.__setitem__(-2i64,rich.text.Text.new("new","bold"))?.__repr__() == "Lines([<text 'a' [] 'red'>, <text 'b' [] ''>, <text 'c' [] 'blue'>, <text 'new' [] 'bold'>, <text 'e' [] ''>])"
+    assert rows.__repr__() == "Lines([<text 'a' [] 'red'>, <text 'b' [] ''>, <text 'c' [] 'blue'>, <text 'new' [] 'bold'>, <text 'e' [] ''>])"
+    assert rows.pop(-2)?.__repr__() == "<text 'new' [] 'bold'>"
+    assert rows.__repr__() == "Lines([<text 'a' [] 'red'>, <text 'b' [] ''>, <text 'c' [] 'blue'>, <text 'e' [] ''>])"
+}
+
+test "reference line slice replacement insertion and deletion" {
+    let rows0 = rich.containers.Lines.new([rich.text.Text.new("a","red"),rich.text.Text.new("b",""),rich.text.Text.new("c","blue"),rich.text.Text.new("d",""),rich.text.Text.new("e","")])
+    let replacement0: Vec<rich.text.Text> = [rich.text.Text.new("x","bold")]
+    assert rows0.__setitem__(rich.text.Slice { start: .Some(1),stop: .Some(4),step: 1 },replacement0)?.__repr__() == "Lines([<text 'a' [] 'red'>, <text 'x' [] 'bold'>, <text 'e' [] ''>])"
+    let rows1 = rich.containers.Lines.new([rich.text.Text.new("a","red"),rich.text.Text.new("b",""),rich.text.Text.new("c","blue"),rich.text.Text.new("d",""),rich.text.Text.new("e","")])
+    let replacement1: Vec<rich.text.Text> = [rich.text.Text.new("x","bold"),rich.text.Text.new("y","bold"),rich.text.Text.new("z","bold")]
+    assert rows1.__setitem__(rich.text.Slice { start: .Some(1),stop: .Some(2),step: 1 },replacement1)?.__repr__() == "Lines([<text 'a' [] 'red'>, <text 'x' [] 'bold'>, <text 'y' [] 'bold'>, <text 'z' [] 'bold'>, <text 'c' [] 'blue'>, <text 'd' [] ''>, <text 'e' [] ''>])"
+    let rows2 = rich.containers.Lines.new([rich.text.Text.new("a","red"),rich.text.Text.new("b",""),rich.text.Text.new("c","blue"),rich.text.Text.new("d",""),rich.text.Text.new("e","")])
+    let replacement2: Vec<rich.text.Text> = []
+    assert rows2.__setitem__(rich.text.Slice { start: .Some(-1),step: 1 },replacement2)?.__repr__() == "Lines([<text 'a' [] 'red'>, <text 'b' [] ''>, <text 'c' [] 'blue'>, <text 'd' [] ''>])"
+    let rows3 = rich.containers.Lines.new([rich.text.Text.new("a","red"),rich.text.Text.new("b",""),rich.text.Text.new("c","blue"),rich.text.Text.new("d",""),rich.text.Text.new("e","")])
+    let replacement3: Vec<rich.text.Text> = [rich.text.Text.new("x","bold")]
+    assert rows3.__setitem__(rich.text.Slice { start: .Some(4),stop: .Some(1),step: 1 },replacement3)?.__repr__() == "Lines([<text 'a' [] 'red'>, <text 'b' [] ''>, <text 'c' [] 'blue'>, <text 'd' [] ''>, <text 'x' [] 'bold'>, <text 'e' [] ''>])"
+    let rows4 = rich.containers.Lines.new([rich.text.Text.new("a","red"),rich.text.Text.new("b",""),rich.text.Text.new("c","blue"),rich.text.Text.new("d",""),rich.text.Text.new("e","")])
+    let replacement4: Vec<rich.text.Text> = []
+    assert rows4.__setitem__(rich.text.Slice { step: 1 },replacement4)?.__repr__() == "Lines([])"
+    let rows5 = rich.containers.Lines.new([rich.text.Text.new("a","red"),rich.text.Text.new("b",""),rich.text.Text.new("c","blue"),rich.text.Text.new("d",""),rich.text.Text.new("e","")])
+    let replacement5: Vec<rich.text.Text> = [rich.text.Text.new("x","bold"),rich.text.Text.new("y","bold"),rich.text.Text.new("z","bold")]
+    assert rows5.__setitem__(rich.text.Slice { step: -2 },replacement5)?.__repr__() == "Lines([<text 'z' [] 'bold'>, <text 'b' [] ''>, <text 'y' [] 'bold'>, <text 'd' [] ''>, <text 'x' [] 'bold'>])"
+    let rows6 = rich.containers.Lines.new([rich.text.Text.new("a","red"),rich.text.Text.new("b",""),rich.text.Text.new("c","blue"),rich.text.Text.new("d",""),rich.text.Text.new("e","")])
+    let replacement6: Vec<rich.text.Text> = [rich.text.Text.new("x","bold"),rich.text.Text.new("y","bold")]
+    assert rows6.__setitem__(rich.text.Slice { start: .Some(1),step: 2 },replacement6)?.__repr__() == "Lines([<text 'a' [] 'red'>, <text 'x' [] 'bold'>, <text 'c' [] 'blue'>, <text 'y' [] 'bold'>, <text 'e' [] ''>])"
+    let rows7 = rich.containers.Lines.new([rich.text.Text.new("a","red"),rich.text.Text.new("b",""),rich.text.Text.new("c","blue"),rich.text.Text.new("d",""),rich.text.Text.new("e","")])
+    let replacement7: Vec<rich.text.Text> = [rich.text.Text.new("x","bold")]
+    assert rows7.__setitem__(rich.text.Slice { start: .Some(-20),stop: .Some(-19),step: 1 },replacement7)?.__repr__() == "Lines([<text 'x' [] 'bold'>, <text 'a' [] 'red'>, <text 'b' [] ''>, <text 'c' [] 'blue'>, <text 'd' [] ''>, <text 'e' [] ''>])"
+    let rows8 = rich.containers.Lines.new([rich.text.Text.new("a","red"),rich.text.Text.new("b",""),rich.text.Text.new("c","blue"),rich.text.Text.new("d",""),rich.text.Text.new("e","")])
+    let replacement8: Vec<rich.text.Text> = [rich.text.Text.new("x","bold")]
+    assert rows8.__setitem__(rich.text.Slice { start: .Some(20),step: 1 },replacement8)?.__repr__() == "Lines([<text 'a' [] 'red'>, <text 'b' [] ''>, <text 'c' [] 'blue'>, <text 'd' [] ''>, <text 'e' [] ''>, <text 'x' [] 'bold'>])"
+}
+
 test "reference typed styles survive justification and segment transformations" {
     let c = rich.console.Console.new()
     let ink = rich.style.Style.from_color(.Some(rich.color.Color.parse("rgb(1, 2, 3)")?))

@@ -14,6 +14,7 @@ from project import pinned_reference
 reference = pinned_reference()
 sys.path.insert(0, str(reference))
 from rich.console import Console
+from rich.containers import Lines
 from rich.panel import Panel
 from rich.pretty import Pretty
 from rich.progress import Progress
@@ -38,6 +39,12 @@ console.print(mapping, width=12)
 console.print("start", mapping, "count", 12, sep="|", end="!")
 console.print(Text("left", "bold"), "right", sep=" + ")
 console.print("", end="!")
+rows = Lines([Text("one"), Text("two"), Text("three")])
+rows[1:2] = [Text("middle"), Text("extra")]
+console.print(rows[-1])
+console.print(Lines(rows[::-2]))
+rows[:: -(2**63)] = [Text("last")]
+console.print(Lines(rows[:: -(2**63)]))
 
 
 class Message:
@@ -297,7 +304,7 @@ impl rich.repr.RichReprResult for Aviary {
         [rich.repr.Argument.new(value.bird),rich.repr.Argument.new("green","label",.Some("green"))]
     }
 }
-pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { NotFound, std.sys.IoError, rich.errors.UnknownEncoding, rich.errors.StyleSyntaxError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.text.ZeroSliceStep, rich.containers.SliceSizeMismatch, NotFound, std.sys.IoError, rich.errors.UnknownEncoding, rich.errors.StyleSyntaxError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let console = rich.console.Console.new(width: 28, highlight: false)
     console.print("[bold]Welcome[/] :rocket:")?
     console.print(rich.panel.Panel.fit("Hello, World! 🌍"))?
@@ -328,6 +335,18 @@ pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { NotFound, std.sys.IoEr
     console.print(("start",mapping,"count",12i64),sep: "|",end: "!")?
     console.print((rich.text.Text.new("left","bold"),"right"),sep: " + ")?
     console.print("",end: "!")?
+    let rows = rich.containers.Lines.new([rich.text.Text.new("one"),rich.text.Text.new("two"),rich.text.Text.new("three")])
+    let replacement: Vec<rich.text.Text> = [rich.text.Text.new("middle"),rich.text.Text.new("extra")]
+    let _ = rows.__setitem__(rich.text.Slice { start: .Some(1),stop: .Some(2) },replacement)?
+    let last = rows.__getitem__(-1i64)?
+    console.print(last)?
+    let selected = rows.__getitem__(rich.text.Slice { step: -2 })?
+    console.print(rich.containers.Lines.new(selected))?
+    let extreme = rich.text.Slice { step: std.i64.MIN }
+    let single: Vec<rich.text.Text> = [rich.text.Text.new("last")]
+    let _ = rows.__setitem__(extreme,single)?
+    let reversed = rows.__getitem__(extreme)?
+    console.print(rich.containers.Lines.new(reversed))?
     console.print(rich.panel.Panel.fit(Envelope {},padding: [0]))?
     let penguin = Bird { name: "penguin", eats: ["fish"], fly: false }
     let gull = Bird { name: "gull", eats: ["fish"] }
