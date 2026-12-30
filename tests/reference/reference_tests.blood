@@ -3736,6 +3736,294 @@ test "reference ANSI escapes, truecolor, private codes and blank lines" {
     assert decoded39.spans.len() == 0
 }
 
+test "reference all ANSI SGR codes use literal styles" {
+    let table = rich.ansi.SGR_STYLE_MAP()
+    assert table.len() == 57
+    assert (table.lookup(1) ?? "") == "bold"
+    assert rich.text.Text.from_ansi("\x1b[1mx").spans[0].style == "bold"
+    assert (table.lookup(2) ?? "") == "dim"
+    assert rich.text.Text.from_ansi("\x1b[2mx").spans[0].style == "dim"
+    assert (table.lookup(3) ?? "") == "italic"
+    assert rich.text.Text.from_ansi("\x1b[3mx").spans[0].style == "italic"
+    assert (table.lookup(4) ?? "") == "underline"
+    assert rich.text.Text.from_ansi("\x1b[4mx").spans[0].style == "underline"
+    assert (table.lookup(5) ?? "") == "blink"
+    assert rich.text.Text.from_ansi("\x1b[5mx").spans[0].style == "blink"
+    assert (table.lookup(6) ?? "") == "blink2"
+    assert rich.text.Text.from_ansi("\x1b[6mx").spans[0].style == "blink2"
+    assert (table.lookup(7) ?? "") == "reverse"
+    assert rich.text.Text.from_ansi("\x1b[7mx").spans[0].style == "reverse"
+    assert (table.lookup(8) ?? "") == "conceal"
+    assert rich.text.Text.from_ansi("\x1b[8mx").spans[0].style == "conceal"
+    assert (table.lookup(9) ?? "") == "strike"
+    assert rich.text.Text.from_ansi("\x1b[9mx").spans[0].style == "strike"
+    assert (table.lookup(21) ?? "") == "underline2"
+    assert rich.text.Text.from_ansi("\x1b[21mx").spans[0].style == "underline2"
+    assert (table.lookup(22) ?? "") == "not dim not bold"
+    assert rich.text.Text.from_ansi("\x1b[22mx").spans[0].style == "not bold not dim"
+    assert (table.lookup(23) ?? "") == "not italic"
+    assert rich.text.Text.from_ansi("\x1b[23mx").spans[0].style == "not italic"
+    assert (table.lookup(24) ?? "") == "not underline"
+    assert rich.text.Text.from_ansi("\x1b[24mx").spans[0].style == "not underline"
+    assert (table.lookup(25) ?? "") == "not blink"
+    assert rich.text.Text.from_ansi("\x1b[25mx").spans[0].style == "not blink"
+    assert (table.lookup(26) ?? "") == "not blink2"
+    assert rich.text.Text.from_ansi("\x1b[26mx").spans[0].style == "not blink2"
+    assert (table.lookup(27) ?? "") == "not reverse"
+    assert rich.text.Text.from_ansi("\x1b[27mx").spans[0].style == "not reverse"
+    assert (table.lookup(28) ?? "") == "not conceal"
+    assert rich.text.Text.from_ansi("\x1b[28mx").spans[0].style == "not conceal"
+    assert (table.lookup(29) ?? "") == "not strike"
+    assert rich.text.Text.from_ansi("\x1b[29mx").spans[0].style == "not strike"
+    assert (table.lookup(30) ?? "") == "color(0)"
+    assert rich.text.Text.from_ansi("\x1b[30mx").spans[0].style == "color(0)"
+    assert (table.lookup(31) ?? "") == "color(1)"
+    assert rich.text.Text.from_ansi("\x1b[31mx").spans[0].style == "color(1)"
+    assert (table.lookup(32) ?? "") == "color(2)"
+    assert rich.text.Text.from_ansi("\x1b[32mx").spans[0].style == "color(2)"
+    assert (table.lookup(33) ?? "") == "color(3)"
+    assert rich.text.Text.from_ansi("\x1b[33mx").spans[0].style == "color(3)"
+    assert (table.lookup(34) ?? "") == "color(4)"
+    assert rich.text.Text.from_ansi("\x1b[34mx").spans[0].style == "color(4)"
+    assert (table.lookup(35) ?? "") == "color(5)"
+    assert rich.text.Text.from_ansi("\x1b[35mx").spans[0].style == "color(5)"
+    assert (table.lookup(36) ?? "") == "color(6)"
+    assert rich.text.Text.from_ansi("\x1b[36mx").spans[0].style == "color(6)"
+    assert (table.lookup(37) ?? "") == "color(7)"
+    assert rich.text.Text.from_ansi("\x1b[37mx").spans[0].style == "color(7)"
+    assert (table.lookup(39) ?? "") == "default"
+    assert rich.text.Text.from_ansi("\x1b[39mx").spans[0].style == "default"
+    assert (table.lookup(40) ?? "") == "on color(0)"
+    assert rich.text.Text.from_ansi("\x1b[40mx").spans[0].style == "on color(0)"
+    assert (table.lookup(41) ?? "") == "on color(1)"
+    assert rich.text.Text.from_ansi("\x1b[41mx").spans[0].style == "on color(1)"
+    assert (table.lookup(42) ?? "") == "on color(2)"
+    assert rich.text.Text.from_ansi("\x1b[42mx").spans[0].style == "on color(2)"
+    assert (table.lookup(43) ?? "") == "on color(3)"
+    assert rich.text.Text.from_ansi("\x1b[43mx").spans[0].style == "on color(3)"
+    assert (table.lookup(44) ?? "") == "on color(4)"
+    assert rich.text.Text.from_ansi("\x1b[44mx").spans[0].style == "on color(4)"
+    assert (table.lookup(45) ?? "") == "on color(5)"
+    assert rich.text.Text.from_ansi("\x1b[45mx").spans[0].style == "on color(5)"
+    assert (table.lookup(46) ?? "") == "on color(6)"
+    assert rich.text.Text.from_ansi("\x1b[46mx").spans[0].style == "on color(6)"
+    assert (table.lookup(47) ?? "") == "on color(7)"
+    assert rich.text.Text.from_ansi("\x1b[47mx").spans[0].style == "on color(7)"
+    assert (table.lookup(49) ?? "") == "on default"
+    assert rich.text.Text.from_ansi("\x1b[49mx").spans[0].style == "on default"
+    assert (table.lookup(51) ?? "") == "frame"
+    assert rich.text.Text.from_ansi("\x1b[51mx").spans[0].style == "frame"
+    assert (table.lookup(52) ?? "") == "encircle"
+    assert rich.text.Text.from_ansi("\x1b[52mx").spans[0].style == "encircle"
+    assert (table.lookup(53) ?? "") == "overline"
+    assert rich.text.Text.from_ansi("\x1b[53mx").spans[0].style == "overline"
+    assert (table.lookup(54) ?? "") == "not frame not encircle"
+    assert rich.text.Text.from_ansi("\x1b[54mx").spans[0].style == "not frame not encircle"
+    assert (table.lookup(55) ?? "") == "not overline"
+    assert rich.text.Text.from_ansi("\x1b[55mx").spans[0].style == "not overline"
+    assert (table.lookup(90) ?? "") == "color(8)"
+    assert rich.text.Text.from_ansi("\x1b[90mx").spans[0].style == "color(8)"
+    assert (table.lookup(91) ?? "") == "color(9)"
+    assert rich.text.Text.from_ansi("\x1b[91mx").spans[0].style == "color(9)"
+    assert (table.lookup(92) ?? "") == "color(10)"
+    assert rich.text.Text.from_ansi("\x1b[92mx").spans[0].style == "color(10)"
+    assert (table.lookup(93) ?? "") == "color(11)"
+    assert rich.text.Text.from_ansi("\x1b[93mx").spans[0].style == "color(11)"
+    assert (table.lookup(94) ?? "") == "color(12)"
+    assert rich.text.Text.from_ansi("\x1b[94mx").spans[0].style == "color(12)"
+    assert (table.lookup(95) ?? "") == "color(13)"
+    assert rich.text.Text.from_ansi("\x1b[95mx").spans[0].style == "color(13)"
+    assert (table.lookup(96) ?? "") == "color(14)"
+    assert rich.text.Text.from_ansi("\x1b[96mx").spans[0].style == "color(14)"
+    assert (table.lookup(97) ?? "") == "color(15)"
+    assert rich.text.Text.from_ansi("\x1b[97mx").spans[0].style == "color(15)"
+    assert (table.lookup(100) ?? "") == "on color(8)"
+    assert rich.text.Text.from_ansi("\x1b[100mx").spans[0].style == "on color(8)"
+    assert (table.lookup(101) ?? "") == "on color(9)"
+    assert rich.text.Text.from_ansi("\x1b[101mx").spans[0].style == "on color(9)"
+    assert (table.lookup(102) ?? "") == "on color(10)"
+    assert rich.text.Text.from_ansi("\x1b[102mx").spans[0].style == "on color(10)"
+    assert (table.lookup(103) ?? "") == "on color(11)"
+    assert rich.text.Text.from_ansi("\x1b[103mx").spans[0].style == "on color(11)"
+    assert (table.lookup(104) ?? "") == "on color(12)"
+    assert rich.text.Text.from_ansi("\x1b[104mx").spans[0].style == "on color(12)"
+    assert (table.lookup(105) ?? "") == "on color(13)"
+    assert rich.text.Text.from_ansi("\x1b[105mx").spans[0].style == "on color(13)"
+    assert (table.lookup(106) ?? "") == "on color(14)"
+    assert rich.text.Text.from_ansi("\x1b[106mx").spans[0].style == "on color(14)"
+    assert (table.lookup(107) ?? "") == "on color(15)"
+    assert rich.text.Text.from_ansi("\x1b[107mx").spans[0].style == "on color(15)"
+}
+
+test "reference ANSI malformed escapes and scalar offsets" {
+    let ansi0 = rich.text.Text.from_ansi("before\x1b[31")
+    assert ansi0.plain == "before\x1b[31"
+    assert ansi0.spans.len() == 0
+    let ansi1 = rich.text.Text.from_ansi("x\x1bqz")
+    assert ansi1.plain == "x\x1bqz"
+    assert ansi1.spans.len() == 0
+    let ansi2 = rich.text.Text.from_ansi("a\x1b!b")
+    assert ansi2.plain == "a\x1b!b"
+    assert ansi2.spans.len() == 0
+    let ansi3 = rich.text.Text.from_ansi("a\x1b[31éb")
+    assert ansi3.plain == "a\x1b[31éb"
+    assert ansi3.spans.len() == 0
+    let ansi4 = rich.text.Text.from_ansi("a\x1b[ 1mb")
+    assert ansi4.plain == "a\x1b[ 1mb"
+    assert ansi4.spans.len() == 0
+    let ansi5 = rich.text.Text.from_ansi("a\x1b[1\x1b[31mb")
+    assert ansi5.plain == "a\x1b[1b"
+    assert ansi5.spans.len() == 1
+    assert ansi5.spans[0].start == 4
+    assert ansi5.spans[0].end == 5
+    assert ansi5.spans[0].style == "color(1)"
+    assert ansi5.spans[0].explicit == true
+    let ansi6 = rich.text.Text.from_ansi("\x1b(Ａé")
+    assert ansi6.plain == "é"
+    assert ansi6.spans.len() == 0
+    let ansi7 = rich.text.Text.from_ansi("\x1b(\x1b[1mX")
+    assert ansi7.plain == "X"
+    assert ansi7.spans.len() == 1
+    assert ansi7.spans[0].start == 0
+    assert ansi7.spans[0].end == 1
+    assert ansi7.spans[0].style == "bold"
+    assert ansi7.spans[0].explicit == true
+    let ansi8 = rich.text.Text.from_ansi("\x1b]8;;url\x07tag")
+    assert ansi8.plain == "8;;urltag"
+    assert ansi8.spans.len() == 0
+    let ansi9 = rich.text.Text.from_ansi("a\x1b]8;;url")
+    assert ansi9.plain == "a8;;url"
+    assert ansi9.spans.len() == 0
+    let ansi10 = rich.text.Text.from_ansi("\x1b]title\x1b\\ok")
+    assert ansi10.plain == "ok"
+    assert ansi10.spans.len() == 0
+    let ansi11 = rich.text.Text.from_ansi("\x1b[38;5;18446744073709551616mX")
+    assert ansi11.plain == "X"
+    assert ansi11.spans.len() == 1
+    assert ansi11.spans[0].start == 0
+    assert ansi11.spans[0].end == 1
+    assert ansi11.spans[0].style == "color(255)"
+    assert ansi11.spans[0].explicit == true
+    let ansi12 = rich.text.Text.from_ansi("\x1b[38;2;?;8;9;4mx")
+    assert ansi12.plain == "x"
+    assert ansi12.spans.len() == 1
+    assert ansi12.spans[0].start == 0
+    assert ansi12.spans[0].end == 1
+    assert ansi12.spans[0].style == "#080904"
+    assert ansi12.spans[0].explicit == true
+    let ansi13 = rich.text.Text.from_ansi("\x1b[31mＡ\x1b[2Ké\nsecond\x1b[0m")
+    assert ansi13.plain == "Ａé\nsecond"
+    assert ansi13.spans.len() == 3
+    assert ansi13.spans[0].start == 0
+    assert ansi13.spans[0].end == 1
+    assert ansi13.spans[0].style == "color(1)"
+    assert ansi13.spans[0].explicit == true
+    assert ansi13.spans[1].start == 1
+    assert ansi13.spans[1].end == 2
+    assert ansi13.spans[1].style == "color(1)"
+    assert ansi13.spans[1].explicit == true
+    assert ansi13.spans[2].start == 3
+    assert ansi13.spans[2].end == 9
+    assert ansi13.spans[2].style == "color(1)"
+    assert ansi13.spans[2].explicit == true
+    let ansi14 = rich.text.Text.from_ansi("\x1b[31mold\rnew\nnext")
+    assert ansi14.plain == "new\nnext"
+    assert ansi14.spans.len() == 0
+    let ansi15 = rich.text.Text.from_ansi("\x1b[1m\x07\x1b[0m")
+    assert ansi15.plain == ""
+    assert ansi15.spans.len() == 1
+    assert ansi15.spans[0].start == 0
+    assert ansi15.spans[0].end == 0
+    assert ansi15.spans[0].style == "bold"
+    assert ansi15.spans[0].explicit == true
+    let ansi16 = rich.text.Text.from_ansi("\x1b[31;42;4;22;23mＡ\n🐈\x1b[0m plain\n")
+    assert ansi16.plain == "Ａ\n🐈 plain\n"
+    assert ansi16.spans.len() == 2
+    assert ansi16.spans[0].start == 0
+    assert ansi16.spans[0].end == 1
+    assert ansi16.spans[0].style == "not bold not dim not italic underline color(1) on color(2)"
+    assert ansi16.spans[0].explicit == true
+    assert ansi16.spans[1].start == 2
+    assert ansi16.spans[1].end == 3
+    assert ansi16.spans[1].style == "not bold not dim not italic underline color(1) on color(2)"
+    assert ansi16.spans[1].explicit == true
+    let ansi17 = rich.text.Text.from_ansi("\x1b[31mX\x1b[38;5;2;48;2;4;5;6mY")
+    assert ansi17.plain == "XY"
+    assert ansi17.spans.len() == 2
+    assert ansi17.spans[0].start == 0
+    assert ansi17.spans[0].end == 1
+    assert ansi17.spans[0].style == "color(1)"
+    assert ansi17.spans[0].explicit == true
+    assert ansi17.spans[1].start == 1
+    assert ansi17.spans[1].end == 2
+    assert ansi17.spans[1].style == "color(2) on #040506"
+    assert ansi17.spans[1].explicit == true
+    let ansi18 = rich.text.Text.from_ansi("\x1b[01mX\x1b[22;4mY\x1b[0mZ")
+    assert ansi18.plain == "XYZ"
+    assert ansi18.spans.len() == 2
+    assert ansi18.spans[0].start == 0
+    assert ansi18.spans[0].end == 1
+    assert ansi18.spans[0].style == "bold"
+    assert ansi18.spans[0].explicit == true
+    assert ansi18.spans[1].start == 1
+    assert ansi18.spans[1].end == 2
+    assert ansi18.spans[1].style == "not bold not dim underline"
+    assert ansi18.spans[1].explicit == true
+}
+
+test "reference ANSI links and state survive line boundaries" {
+    let decoder = rich.ansi.AnsiDecoder.new()
+    let c = rich.console.Console.new()
+    let row0 = decoder.decode_line("\x1b]8;id=a;https://example.org/a b\x1b\\a")
+    assert row0.plain == "a"
+    assert row0.spans.len() == 1
+    assert decoder.style.__bool__() == true
+    assert decoder.style.link == "https://example.org/a b"
+    assert (decoder.style.bold() ?? false) == false
+    assert row0.spans[0].resolve_style(c).link == "https://example.org/a b"
+    let row1 = decoder.decode_line("b")
+    assert row1.plain == "b"
+    assert row1.spans.len() == 1
+    assert decoder.style.__bool__() == true
+    assert decoder.style.link == "https://example.org/a b"
+    assert (decoder.style.bold() ?? false) == false
+    assert row1.spans[0].resolve_style(c).link == "https://example.org/a b"
+    let row2 = decoder.decode_line("\x1b[1mＡ")
+    assert row2.plain == "Ａ"
+    assert row2.spans.len() == 1
+    assert decoder.style.__bool__() == true
+    assert decoder.style.link == "https://example.org/a b"
+    assert (decoder.style.bold() ?? false) == true
+    assert row2.spans[0].resolve_style(c).link == "https://example.org/a b"
+    let row3 = decoder.decode_line("\x1b]8;;\x1b\\end")
+    assert row3.plain == "end"
+    assert row3.spans.len() == 1
+    assert decoder.style.__bool__() == true
+    assert decoder.style.link == ""
+    assert (decoder.style.bold() ?? false) == true
+    assert row3.spans[0].resolve_style(c).link == ""
+    let row4 = decoder.decode_line("\x1b[mreset")
+    assert row4.plain == "reset"
+    assert row4.spans.len() == 0
+    assert decoder.style.__bool__() == false
+    assert decoder.style.link == ""
+    assert (decoder.style.bold() ?? false) == false
+    let row5 = decoder.decode_line("\x1b]8;;\x1b\\plain")
+    assert row5.plain == "plain"
+    assert row5.spans.len() == 1
+    assert decoder.style.__bool__() == true
+    assert decoder.style.link == ""
+    assert (decoder.style.bold() ?? false) == false
+    assert row5.spans[0].resolve_style(c).link == ""
+    let row6 = decoder.decode_line("\x1b[0m")
+    assert row6.plain == ""
+    assert row6.spans.len() == 0
+    assert decoder.style.__bool__() == false
+    assert decoder.style.link == ""
+    assert (decoder.style.bold() ?? false) == false
+    assert row0.spans[0].resolve_style(c).link_id() == row1.spans[0].resolve_style(c).link_id()
+}
+
 test "reference palette downgrades across color systems" {
     assert (rich.color.Color.parse("#000000")?.downgrade(.EIGHT_BIT)?.number ?? 999) == 16
     assert (rich.color.Color.parse("#000000")?.downgrade(.STANDARD)?.number ?? 999) == 0

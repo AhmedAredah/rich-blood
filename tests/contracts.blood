@@ -434,3 +434,17 @@ test "plain and colored print reject invalid spans before writing" {
         }
     }
 }
+
+test "file proxy decodes fragmented ANSI and retains state across writes" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(force_terminal: .Some(true),color_system: "standard",highlight: false)
+        let proxy = rich.file_proxy.FileProxy.new(c,1)
+        proxy.console.begin_capture()
+        for part in ["\x1b[3","1m","Ａ","\n","B\x1b[","0m\n","tail"] {
+            assert proxy.write(part)? == 0
+        }
+        assert proxy.buffer == "tail"
+        proxy.flush()?
+        assert proxy.console.end_capture() == "\x1b[31mＡ\x1b[0m\n\x1b[31mB\x1b[0m\ntail\n"
+    }
+}

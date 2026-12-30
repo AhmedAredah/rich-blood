@@ -1,83 +1,125 @@
 namespace rich.ansi
-pub struct AnsiDecoder { pub style: str = "", pub link: str = "" }
+
+pub struct AnsiDecoder { pub style: rich.style.Style = rich.style.Style.null() }
 pub fn AnsiDecoder.new() -> AnsiDecoder { AnsiDecoder {} }
 
-priv fn sgr(mut decoder: AnsiDecoder, params: str) {
+// Empty parameters reset the style. Saturate as we parse so a decimal channel
+// larger than a machine integer still maps to 255.
+priv fn parameter(word: str) -> Option<u64> {
+    let value: u64 = 0
+    for i in 0..word.len() {
+        let digit = word.byte(i)
+        if digit < 48 || digit > 57 { return .None }
+        value = std.num.min(255,value*10+digit.to_u64()-48)
+    }
+    .Some(value)
+}
+
+priv fn sgr(mut decoder: AnsiDecoder, params: str, mut cache: Map<u64,rich.style.Style>) {
     let codes: Vec<u64> = []
     for word in params.split(";") {
-        if word.is_empty() { codes.push(0) }
-        else {
-            let parsed: Option<u64> = try std.num.parse_u64(word)
-            if parsed is .Some(value) { codes.push(std.num.min(255,value)) }
-        }
+        if parameter(word) is .Some(value) { codes.push(value) }
     }
     let i: u64 = 0
     while i < codes.len() {
         let code = codes[i]
         i += 1
-        if code == 0 { decoder.style = ""; decoder.link = ""; continue }
-        let name = SGR_STYLE_MAP(code)
-        if (code == 38 || code == 48) && i < codes.len() {
+        if code == 0 { decoder.style = rich.style.Style.null(); continue }
+        let layer = rich.style.Style.null()
+        if code == 38 || code == 48 {
+            if i >= codes.len() { break }
             let mode = codes[i]
             i += 1
-            if mode == 5 && i < codes.len() {
-                name = "color(${codes[i]})"
+            let color = rich.color.Color.r#default()
+            if mode == 5 {
+                if i >= codes.len() { break }
+                color = rich.color.Color.from_ansi(codes[i])
                 i += 1
             } else if mode == 2 {
                 if codes.len()-i < 3 { break }
-                name = rich.color.Color.from_rgb(codes[i].to_u8(),codes[i+1].to_u8(),codes[i+2].to_u8()).name.clone()
+                color = rich.color.Color.from_rgb(codes[i].to_u8(),codes[i+1].to_u8(),codes[i+2].to_u8())
                 i += 3
-            }
-            if code == 48 && !name.is_empty() { name = "on $name" }
+            } else { continue }
+            if code == 38 { layer.color = .Some(move color) }
+            else { layer.bgcolor = .Some(move color) }
+        } else if cache.lookup(code) is .Some(saved) {
+            layer = saved.clone()
+        } else {
+            let name = sgr_style(code)
+            if name.is_empty() { continue }
+            layer = rich.style.Style.parse(name) ?? rich.style.Style.null()
+            cache.insert(code,layer.clone())
         }
-        if !name.is_empty() {
-            if decoder.style.is_empty() { decoder.style = name.clone() }
-            else {
-                let combined = "${decoder.style} $name"
-                let parsed = try rich.style.Style.parse(combined)
-                decoder.style = if parsed is .Ok(style) { style.__str__() } else { combined.clone() }
-            }
-        }
+        rich.style._overlay(mut decoder.style,layer)
+        if !decoder.style.link.is_empty() { decoder.style = decoder.style.duplicate() }
     }
 }
 
-priv fn append_plain(decoder: AnsiDecoder, mut text: rich.text.Text, plain: str) {
-    let style = decoder.style.clone()
-    if !decoder.link.is_empty() { style.push(" link ${decoder.link}") }
-    let _ = text.append(plain,style.trim())
+// CSI parameter bytes precede intermediate bytes. A missing final byte
+// leaves the entire escape in the text.
+priv fn csi_end(source: str, start: u64) -> Option<u64> {
+    let i = start
+    while i < source.len() && source.byte(i) >= 48 && source.byte(i) <= 63 { i += 1 }
+    while i < source.len() && source.byte(i) >= 32 && source.byte(i) <= 47 { i += 1 }
+    if i >= source.len() || source.byte(i) < 64 || source.byte(i) > 126 { return .None }
+    .Some(i+1)
 }
 
 pub fn AnsiDecoder.decode_line(mut decoder: AnsiDecoder, line: str) -> rich.text.Text {
-    let parts = line.split("\r")
-    let source = parts[parts.len()-1].clone()
+    let start = if (try line.rfind("\r")) is .Ok(at) { at+1 } else { 0 }
     let text = rich.text.Text {}
-    let offset: u64 = 0
-    let i: u64 = 0
-    while i + 1 < source.len() {
-        if source.byte(i) != 27 { i += 1; continue }
-        append_plain(decoder,mut text,source[offset..i])
-        let kind = source.byte(i+1)
-        i += 2
-        let start = i
+    let offset: i64 = 0
+    let scan = start
+    let boundary = start
+    let osc_limit: u64 = 0
+    let cache: Map<u64,rich.style.Style> = Map.new()
+    while scan < line.len() {
+        let .Ok(escape) = try line.find_from("\x1b",scan) else { break }
+        if escape+1 >= line.len() { break }
+        scan = escape+1
+        let kind = line.byte(scan)
+        let body = scan+1
+        let end = body
+        let osc = false
         if kind == 91 {
-            while i < source.len() && source.byte(i) >= 32 && source.byte(i) < 64 { i += 1 }
-            if i < source.len() {
-                if source.byte(i) == 109 { sgr(mut decoder,source[start..i]) }
-                if source.byte(i) < 128 { i += 1 }
-            }
+            let .Some(stop) = csi_end(line,body) else { continue }
+            end = stop
         } else if kind == 93 {
-            while i < source.len() && source.byte(i) != 7 && !(source.byte(i) == 27 && i+1 < source.len() && source.byte(i+1) == 92) { i += 1 }
-            let osc = source[start..i].clone()
-            if osc.starts_with("8;") {
-                let pos = osc.find_from(";",2) ?? osc.len()
-                if pos < osc.len() { decoder.link = osc[pos+1..osc.len()].clone() }
+            // OSC ends with ESC backslash. Never scan the same unterminated
+            // suffix repeatedly, and do not match through a newline.
+            if body >= osc_limit {
+                let stop = body
+                while stop < line.len() && line.byte(stop) != 10 {
+                    if line.byte(stop) == 27 && stop+1 < line.len() && line.byte(stop+1) == 92 {
+                        end = stop+2
+                        osc = true
+                        break
+                    }
+                    stop += 1
+                }
+                if !osc { osc_limit = stop }
             }
-            if i < source.len() { i += if source.byte(i) == 7 { 1 } else { 2 } }
-        } else if kind == 40 && i < source.len() && source.byte(i) < 128 { i += 1 }
-        else if kind >= 128 { i -= 1 }
-        offset = i
+        } else if kind == 40 {
+            if end < line.len() {
+                end += 1
+                while end < line.len() && !line.is_char_boundary(end) { end += 1 }
+            }
+        } else if !((kind >= 48 && kind <= 90) || (kind >= 92 && kind <= 95)) { continue }
+        if escape > boundary { offset = rich.text._append_token(mut text,line[boundary..escape],decoder.style,offset) }
+        if kind == 91 && line.byte(end-1) == 109 { sgr(mut decoder,line[body..end-1],mut cache) }
+        else if osc {
+            let command = line[body..end-2]
+            if command.starts_with("8;") {
+                if (try command.find_from(";",2)) is .Ok(pos) {
+                    let link = command[pos+1..command.len()].clone()
+                    decoder.style = decoder.style.update_link(link)
+                }
+            }
+        }
+        boundary = end
+        scan = if kind == 40 { body } else { end }
     }
-    append_plain(decoder,mut text,source[offset..source.len()])
+    if boundary < line.len() { let _ = rich.text._append_token(mut text,line[boundary..line.len()],decoder.style,offset) }
     text
 }
 
@@ -100,4 +142,19 @@ test "ANSI decoder preserves blank lines, SGR, OSC and carriage returns" {
     assert t.spans[1].start == 4
     assert Text.from_ansi("\x1b[?25lhidden\x1b[?25h").plain == "hidden"
     assert Text.from_ansi("\x1b]8;;https://example.org\x1b\\link\x1b]8;;\x1b\\").spans[0].style == "link https://example.org"
+}
+
+test "decoded color bypasses theme aliases and typed tokens preserve metadata" {
+    let aliases: Map<str,str> = Map.new()
+    aliases.insert("color(1)","blue")
+    let c = rich.console.Console.new(theme: .Some(rich.theme.Theme.new(aliases)?))
+    let t = Text.from_ansi("\x1b[31mＡ")
+    assert t.get_style_at_offset(c,0).__str__() == "color(1)"
+    let ink = rich.style.Style.parse("bold")?
+    ink.meta.insert("id","first")
+    let tokens: Vec<(str,rich.style.Style)> = [("a\x07",ink.clone()),("b",rich.style.Style.null()),("🐈",ink.clone())]
+    let _ = t.append_tokens(tokens)
+    assert t.plain == "Ａab🐈" && t.spans.len() == 3
+    assert t.spans[2].start == 3 && t.spans[2].end == 4
+    assert t.get_style_at_offset(c,3).meta.lookup("id") == .Some("first")
 }

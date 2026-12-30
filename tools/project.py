@@ -25,6 +25,7 @@ def pinned_reference():
         "--untracked-files=all",
         "--",
         "rich",
+        "tests/test_ansi.py",
         "tests/test_markdown.py",
         "tests/test_syntax.py",
         "tests/test_cells.py",

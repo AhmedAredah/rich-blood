@@ -125,12 +125,15 @@ with (root / "src/generated/data.blood").open("w", encoding="utf-8", newline="\n
             )
     from rich.ansi import SGR_STYLE_MAP
 
-    emit(
-        "namespace rich.ansi\npub fn SGR_STYLE_MAP(code: u64) -> str {\n    match code {"
-    )
+    emit("namespace rich.ansi\npriv fn sgr_style(code: u64) -> str {\n    match code {")
     for k, v in SGR_STYLE_MAP.items():
         emit("        " + str(k) + " => " + lit(v))
     emit('        _ => ""\n    }\n}')
+    emit("pub fn SGR_STYLE_MAP() -> Map<u64,str> {")
+    emit("    let result: Map<u64,str> = Map.new()")
+    emit(f"    let codes: Vec<u64> = {list(SGR_STYLE_MAP)}")
+    emit("    for code in codes { result.insert(code,sgr_style(code)) }")
+    emit("    result\n}")
     from rich import _palettes, terminal_theme
 
     emit("namespace rich._palettes")

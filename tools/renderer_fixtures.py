@@ -16,6 +16,7 @@ from rich.__main__ import make_test_card
 from rich.console import Console
 from rich.markdown import Markdown
 from rich.syntax import Syntax
+from rich.text import Text
 
 
 def quote(value):
@@ -84,6 +85,31 @@ def check(
             ]
         )
     lines.extend(["    }", "}"])
+
+
+def compiler_diagnostic():
+    tree = ast.parse((ref / "tests/test_ansi.py").read_text(encoding="utf-8"))
+    example = next(
+        node
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "test_decode_example"
+    )
+    assignment = next(
+        node
+        for node in example.body
+        if isinstance(node, ast.Assign) and node.targets[0].id == "ansi_bytes"
+    )
+    return ast.literal_eval(assignment.value).decode("utf-8")
+
+
+diagnostic = compiler_diagnostic()
+check(
+    "ANSI compiler diagnostic",
+    80,
+    [(f"rich.text.Text.from_ansi({quote(diagnostic)})", Text.from_ansi(diagnostic))],
+    ansi=True,
+    truecolor=True,
+)
 
 
 def upstream_markdown():
@@ -664,7 +690,6 @@ check(
 
 from rich.screen import Screen
 from rich.styled import Styled
-from rich.text import Text
 
 check(
     "block columns styled title",

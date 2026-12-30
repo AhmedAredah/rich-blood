@@ -303,8 +303,20 @@ pub fn Text.assemble<P: TextPart>(parts: Vec<P>, style: str = "", justify: str =
     if !meta.is_empty() { result.apply_meta(meta,0,.None) }
     result
 }
-pub fn Text.append_tokens(mut t: Text, tokens: Vec<(str,str)>) -> view Text from { t } {
-    for item in tokens { t.append(item.0,item.1) }
+// Token producers track character positions independently of UTF-8 byte offsets.
+pub fn _append_token<S: SpanStyle>(mut t: Text, content: str, style: S, offset: i64) -> i64 {
+    let clean = rich.control.strip_control_codes(content)
+    let end = offset + std.text.char_count(clean).to_i64()
+    let span = style.styled_span(offset,end)
+    t.plain.push(clean)
+    let .Some(item) = move span else { return end }
+    t.spans.push(move item)
+    end
+}
+
+pub fn Text.append_tokens<S: SpanStyle>(mut t: Text, tokens: Vec<(str,S)>) -> view Text from { t } {
+    let offset = t.len()
+    for item in tokens { offset = _append_token(mut t,item.0,item.1,offset) }
     t
 }
 

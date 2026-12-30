@@ -111,6 +111,8 @@ The standard `JSON.new`, `JSON.from_data` and print paths accept the same option
 
 ## Text mutation and internal utilities
 
+`AnsiDecoder.style` is a resolved `Style`. Reuse one decoder across calls to preserve color attributes and OSC 8 hyperlinks. The decoded spans retain literal terminal styles when the console theme changes. Read the SGR definitions with `rich.ansi.SGR_STYLE_MAP()`. Use a homogeneous vector of string or resolved style pairs for `Text.append_tokens`. An empty string or `Style.null()` represents an unstyled token.
+
 Use `text.render(console)?` for direct segments and `console.render(text)?` for layout. Direct rendering without spans returns a single unstyled segment, even for empty text. Console layout applies the base style and line ending. The `styled` field distinguishes an explicit empty style from an absent style. Direct rendering reports reversed spans as `InvalidSpan` and gaps outside the text with no active style as `UnstyledInterval`. Console rendering maps these to its shared `NotRenderableError`.
 
 Use `text.with_indent_guides()?`. An explicit zero indentation size raises a checked `rich.text.ZeroDivisionError` when a nonblank line requires division. The Pretty and Syntax renderers report this through their shared `NotRenderableError`. Blood currently uses zero for an unspecified tab size in `expand_tabs`, so it cannot distinguish an explicit zero from the default.

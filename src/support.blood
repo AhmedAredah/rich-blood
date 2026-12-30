@@ -66,9 +66,9 @@ pub fn FileProxy.__getattr__(proxy: FileProxy, name: str) -> str fails { NotFoun
 pub fn FileProxy.fileno(proxy: FileProxy) -> i64 { proxy.file }
 pub fn FileProxy.isatty(proxy: FileProxy) -> bool needs { std.sys.Stdio } { std.sys.Stdio.is_tty(proxy.file.to_i32()) }
 pub fn FileProxy.write(mut proxy: FileProxy, text: str) -> u64 needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    if !text.contains("\n") { proxy.buffer.push(text); return 0 }
     proxy.buffer.push(text)
     let lines = proxy.buffer.split("\n")
-    if lines.len() == 1 { return 0 }
     let complete: Vec<rich.text.Text> = []
     for i in 0..(lines.len()-1) { complete.push(proxy.decoder.decode_line(lines[i])) }
     proxy.buffer = lines[lines.len()-1].clone()

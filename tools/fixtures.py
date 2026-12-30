@@ -15,7 +15,7 @@ ref = pinned_reference()
 sys.path.insert(0, str(ref))
 from rich import box, cells, filesize
 from rich._ratio import ratio_reduce, ratio_resolve
-from rich.ansi import AnsiDecoder
+from rich.ansi import SGR_STYLE_MAP, AnsiDecoder
 from rich.color import Color, ColorParseError, ColorSystem, ColorType
 from rich.console import Console
 from rich.control import Control, escape_control_codes, strip_control_codes
@@ -2211,6 +2211,87 @@ for idx, sample in enumerate(
         eq(f"{var}.spans.len()", len(decoded[0].spans))
         for i, span in enumerate(decoded[0].spans):
             eq(f"{var}.spans[{i}].style", str(span.style))
+end()
+
+group("all ANSI SGR codes use literal styles")
+lines.append("    let table = rich.ansi.SGR_STYLE_MAP()")
+eq("table.len()", len(SGR_STYLE_MAP))
+for code, definition in SGR_STYLE_MAP.items():
+    eq(f'(table.lookup({code}) ?? "")', definition)
+    source = f"\x1b[{code}mx"
+    expected = AnsiDecoder().decode_line(source)
+    eq(
+        f"rich.text.Text.from_ansi({q(source)}).spans[0].style",
+        str(expected.spans[0].style),
+    )
+end()
+
+group("ANSI malformed escapes and scalar offsets")
+for i, source in enumerate(
+    (
+        "before\x1b[31",
+        "x\x1bqz",
+        "a\x1b!b",
+        "a\x1b[31éb",
+        "a\x1b[ 1mb",
+        "a\x1b[1\x1b[31mb",
+        "\x1b(Ａé",
+        "\x1b(\x1b[1mX",
+        "\x1b]8;;url\x07tag",
+        "a\x1b]8;;url",
+        "\x1b]title\x1b\\ok",
+        "\x1b[38;5;18446744073709551616mX",
+        "\x1b[38;2;?;8;9;4mx",
+        "\x1b[31mＡ\x1b[2Ké\nsecond\x1b[0m",
+        "\x1b[31mold\rnew\nnext",
+        "\x1b[1m\x07\x1b[0m",
+        "\x1b[31;42;4;22;23mＡ\n🐈\x1b[0m plain\n",
+        "\x1b[31mX\x1b[38;5;2;48;2;4;5;6mY",
+        "\x1b[01mX\x1b[22;4mY\x1b[0mZ",
+    )
+):
+    value = Text.from_ansi(source)
+    lines.append(f"    let ansi{i} = rich.text.Text.from_ansi({q(source)})")
+    eq(f"ansi{i}.plain", value.plain)
+    eq(f"ansi{i}.spans.len()", len(value.spans))
+    for j, span in enumerate(value.spans):
+        eq(f"ansi{i}.spans[{j}].start", span.start)
+        eq(f"ansi{i}.spans[{j}].end", span.end)
+        eq(f"ansi{i}.spans[{j}].style", str(span.style))
+        eq(f"ansi{i}.spans[{j}].explicit", True)
+end()
+
+group("ANSI links and state survive line boundaries")
+decoder = AnsiDecoder()
+lines.extend(
+    [
+        "    let decoder = rich.ansi.AnsiDecoder.new()",
+        "    let c = rich.console.Console.new()",
+    ]
+)
+for i, source in enumerate(
+    (
+        "\x1b]8;id=a;https://example.org/a b\x1b\\a",
+        "b",
+        "\x1b[1mＡ",
+        "\x1b]8;;\x1b\\end",
+        "\x1b[mreset",
+        "\x1b]8;;\x1b\\plain",
+        "\x1b[0m",
+    )
+):
+    value = decoder.decode_line(source)
+    lines.append(f"    let row{i} = decoder.decode_line({q(source)})")
+    eq(f"row{i}.plain", value.plain)
+    eq(f"row{i}.spans.len()", len(value.spans))
+    eq("decoder.style.__bool__()", bool(decoder.style))
+    eq("decoder.style.link", decoder.style.link or "")
+    eq("(decoder.style.bold() ?? false)", bool(decoder.style.bold))
+    if value.spans:
+        eq(f"row{i}.spans[0].resolve_style(c).link", value.spans[0].style.link or "")
+lines.append(
+    "    assert row0.spans[0].resolve_style(c).link_id() == row1.spans[0].resolve_style(c).link_id()"
+)
 end()
 
 group("palette downgrades across color systems")

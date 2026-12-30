@@ -441,7 +441,7 @@ pub fn DOUBLE() -> Box { Box { builtin: true, box: "╔═╦╗\n║ ║║\n�
 pub fn DOUBLE_EDGE() -> Box { Box { builtin: true, box: "╔═╤╗\n║ │║\n╟─┼╢\n║ │║\n╟─┼╢\n╟─┼╢\n║ │║\n╚═╧╝\n", ascii: false } }
 pub fn MARKDOWN() -> Box { Box { builtin: true, box: "    \n| ||\n|-||\n| ||\n|-||\n|-||\n| ||\n    \n", ascii: true } }
 namespace rich.ansi
-pub fn SGR_STYLE_MAP(code: u64) -> str {
+priv fn sgr_style(code: u64) -> str {
     match code {
         1 => "bold"
         2 => "dim"
@@ -502,6 +502,12 @@ pub fn SGR_STYLE_MAP(code: u64) -> str {
         107 => "on color(15)"
         _ => ""
     }
+}
+pub fn SGR_STYLE_MAP() -> Map<u64,str> {
+    let result: Map<u64,str> = Map.new()
+    let codes: Vec<u64> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 39, 40, 41, 42, 43, 44, 45, 46, 47, 49, 51, 52, 53, 54, 55, 90, 91, 92, 93, 94, 95, 96, 97, 100, 101, 102, 103, 104, 105, 106, 107]
+    for code in codes { result.insert(code,sgr_style(code)) }
+    result
 }
 namespace rich._palettes
 pub fn windows_palette_entry(index: u64) -> rich.color_triplet.ColorTriplet {
