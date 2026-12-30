@@ -1,5 +1,6 @@
 """Check the opt-in Win32 package without enabling FFI in the main library."""
 
+import argparse
 import os
 import re
 import shutil
@@ -16,15 +17,26 @@ PROBE = """namespace probe
 pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Tty } fails { rich._win32_console.LegacyWindowsError, std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     provide { rich_win32.Kernel, rich_win32.Native } {
         let h = rich._win32_console.GetStdHandle()?
-        let _ = rich._win32_console.GetConsoleMode(h)?
-        let _ = rich._win32_console.GetConsoleScreenBufferInfo(h)?
+        let mode = rich._win32_console.GetConsoleMode(h)?
+        let actual = rich._windows_renderer.output_mode(h)
+        if (mode & 4) == 0 { assert actual == .Legacy }
+        else { assert actual == .VirtualTerminal }
+        let screen = rich._win32_console.GetConsoleScreenBufferInfo(h)?
+        assert screen.dwSize.x > 0 && screen.dwSize.y > 0
         let p = rich._win32_console.WindowsCoordinates { row: 0, col: 0 }
-        let _ = rich._win32_console.FillConsoleOutputCharacter(h, " ", 1, p)?
-        let _ = rich._win32_console.FillConsoleOutputAttribute(h, 7, 1, p)?
-        let _ = rich._win32_console.SetConsoleTextAttribute(h, 7)?
-        let _ = rich._win32_console.SetConsoleCursorPosition(h, p)?
+        let written = rich._win32_console.FillConsoleOutputCharacter(h, "X", 1, p)?
+        let attributes = rich._win32_console.FillConsoleOutputAttribute(h, 7, 1, p)?
+        let changed = rich._win32_console.SetConsoleTextAttribute(h, 7)?
+        let positioned = rich._win32_console.SetConsoleCursorPosition(h, p)?
+        assert written == 1 && attributes == 1 && changed && positioned
+        let after = rich._win32_console.GetConsoleScreenBufferInfo(h)?
+        assert after.wAttributes == 7
+        assert after.dwCursorPosition.x == 0 && after.dwCursorPosition.y == 0
         let info = rich._win32_console.Win32.cursor(h)?
+        assert info.dwSize > 0
         rich._win32_console.Win32.set_cursor(h, info)?
+        let reread = rich._win32_console.Win32.cursor(h)?
+        assert reread.dwSize == info.dwSize && reread.bVisible == info.bVisible
         rich._win32_console.Win32.title("probe")?
         let console = rich.console.Console.from_environment()
         let segments = console.render(rich.text.Text.new("Ready", "bold green"))?
@@ -34,8 +46,7 @@ pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Tty } fails { rich._wi
 """
 
 
-# The cross-compilation probe calls every operation and must never run.
-# Native runs inspect the attached console without writing or moving its cursor.
+# Only the read-only probe may run on a caller’s attached console.
 READ_ONLY_PROBE = """namespace probe
 pub fn main() fails { rich._win32_console.LegacyWindowsError } {
     provide { rich_win32.Kernel, rich_win32.Native } {
@@ -70,18 +81,29 @@ def prepare_probe(workspace, source):
     (probe / "main.blood").write_text(source, encoding="utf-8")
 
 
-def native_check(workspace):
-    prepare_probe(workspace, READ_ONLY_PROBE)
+def native_check(workspace, isolated=False):
+    prepare_probe(workspace, PROBE if isolated else READ_ONLY_PROBE)
     subprocess.run(["blood", "check"], cwd=workspace, check=True)
-    if os.name == "nt" and sys.stdout.isatty():
+    if os.name == "nt" and (isolated or sys.stdout.isatty()):
         executable = workspace / "console-check.exe"
         subprocess.run(
             ["blood", "build", "probe.main", "-o", executable],
             cwd=workspace,
             check=True,
         )
-        subprocess.run([executable], cwd=workspace, check=True)
-        print("Verified the attached Windows console")
+        if isolated:
+            # Never inherit a user terminal for cursor, title or buffer writes.
+            subprocess.run(
+                [executable],
+                cwd=workspace,
+                creationflags=subprocess.CREATE_NEW_CONSOLE,
+                check=True,
+                timeout=60,
+            )
+            print("Verified all ten Kernel32 bindings in an isolated Windows console")
+        else:
+            subprocess.run([executable], cwd=workspace, check=True)
+            print("Verified the attached Windows console")
     else:
         print("Native console probe requires a Windows TTY. Type check passed.")
 
@@ -126,6 +148,19 @@ def cross_check(workspace):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--cross", action="store_true", help="verify Windows object files"
+    )
+    parser.add_argument(
+        "--native",
+        action="store_true",
+        help="require Windows and exercise all bindings in a new console",
+    )
+    args = parser.parse_args()
+    if args.native and os.name != "nt":
+        parser.error("--native requires Windows")
+
     with tempfile.TemporaryDirectory(prefix="rich-win32-") as directory:
         workspace = Path(directory)
         library = workspace / "rich"
@@ -140,6 +175,6 @@ if __name__ == "__main__":
         )
         subprocess.run(["blood", "check"], cwd=workspace, check=True)
         subprocess.run(["blood", "test", "rich_win32"], cwd=workspace, check=True)
-        native_check(workspace)
-        if "--cross" in sys.argv:
+        native_check(workspace, isolated=args.native)
+        if args.cross:
             cross_check(workspace)

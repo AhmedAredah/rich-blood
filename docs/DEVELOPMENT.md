@@ -63,7 +63,9 @@ let segments = console.render(rich.text.Text.new("Ready", "bold green"))?
 rich._windows_renderer.windows_render(segments,console)?
 ```
 
-Run `python tools/windows_adapter.py` to type-check the two packages in a separate workspace and exercise the adapter tests. On Linux these tests check coordinate packing and the unsupported-platform error. With Clang installed, add `--cross` to compile a consumer for x86-64 Windows, check all ten Kernel32 calls in the emitted IR and assemble the Windows object files. The cross-compilation probe is never executed. On Windows with an attached terminal, the same tool builds and runs a separate read-only probe of console mode, screen geometry and cursor information. Other platforms type-check that probe. The main test suite also checks rendering against a simulated 80-column console.
+Run `python tools/windows_adapter.py` to type-check the two packages in a separate workspace and exercise the adapter tests. On Linux these tests check coordinate packing and the unsupported-platform error. With Clang installed, add `--cross` to compile a consumer for x86-64 Windows, check all ten Kernel32 calls in the emitted IR and assemble the Windows object files. Cross-compilation does not run the probe. On Windows the default check only reads the attached terminal’s mode, geometry and cursor information. Other platforms type-check that probe.
+
+Run `python tools/windows_adapter.py --native` on Windows to test all ten Kernel32 calls in a separate console. The [Windows console workflow](../.github/workflows/windows-console.yml) uses this mode so that redirected runner output cannot silently skip native execution. The main test suite also checks rendering against a simulated 80-column console.
 
 ## Source layout
 
