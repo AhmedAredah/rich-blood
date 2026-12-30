@@ -160,7 +160,7 @@ test "status keeps the speed change across borrowed live frames" {
         let c = rich.console.Console.new(get_time: .Some(change_time))
         let status = c.status("busy")?
         let _ = status.renderable.render(0.0)
-        status.update(.None,.None,.None,.Some(2.0))?
+        status.update(.None,speed: .Some(2.0))?
         assert status.renderable.speed == 1.0
         let _ = status.live.renderable.render(0.08)
         let spinner = status.live.renderable
@@ -170,7 +170,7 @@ test "status keeps the speed change across borrowed live frames" {
     }
 }
 
-test "starting a status displays the first frame immediately" {
+test "status start defers the first frame until refresh" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(force_terminal: .Some(true),force_interactive: .Some(true))
         let status = c.status("working")?
@@ -178,8 +178,14 @@ test "starting a status displays the first frame immediately" {
         status.start()?
         let initial = status.live.console.end_capture()
         status.live.console.begin_capture()
+        status.update(.Some("pending"))?
+        assert status.live.console.end_capture().is_empty()
+        status.live.console.begin_capture()
+        status.update(.None,spinner: .Some("line"))?
+        assert status.live.console.end_capture().contains("pending")
+        status.live.console.begin_capture()
         status.stop()?
         let _ = status.live.console.end_capture()
-        assert initial.contains("working")
+        assert !initial.contains("working")
     }
 }

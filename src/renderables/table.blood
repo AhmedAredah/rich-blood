@@ -6,6 +6,7 @@ pub enum Cell {
     Segments(rich.segment.Segments),
     SegmentLines(rich.segment.SegmentLines),
     Renderables(rich.containers.Renderables<Cell>),
+    Spinner(std.Box<rich.spinner.Spinner>),
     Traceback(std.Box<rich.traceback.Traceback>),
     Aligned(std.Box<rich.align.Align<Cell>>),
     Group(std.Box<rich.console.Group<Cell>>),
@@ -33,6 +34,8 @@ pub trait CellContent { fn as_cell(value: Self) -> Cell from {} }
 impl CellContent for Cell { fn as_cell(value: Self) -> Cell { value.clone() } }
 impl CellContent for str { fn as_cell(value: Self) -> Cell { .Raw(value.clone()) } }
 impl CellContent for rich.text.Text { fn as_cell(value: Self) -> Cell { .Text(value.clone()) } }
+impl CellContent for rich.status.Status { fn as_cell(value: Self) -> Cell { .Spinner(std.Box.new(value.renderable.clone())) } }
+impl CellContent for rich.spinner.Spinner { fn as_cell(value: Self) -> Cell { .Spinner(std.Box.new(value.clone())) } }
 impl CellContent for rich.traceback.Traceback { fn as_cell(value: Self) -> Cell { .Traceback(std.Box.new(value.clone())) } }
 impl<T: CellContent> CellContent for rich.containers.Renderables<T> {
     fn as_cell(value: Self) -> Cell {
@@ -116,9 +119,28 @@ impl CellContent for rich.emoji.Emoji { fn as_cell(value: Self) -> Cell { .Emoji
 impl CellContent for rich.json.JSON { fn as_cell(value: Self) -> Cell { .Json(value.clone()) } }
 impl CellContent for rich.__main__.ColorBox { fn as_cell(value: Self) -> Cell { .Colors(value) } }
 impl rich.console.ConsoleRenderable for Cell {
+    fn prepare_frame(value: Self, mut console: rich.console.Console) {
+        match value {
+            .Renderables(items) => items.renderables.prepare_frame(mut console)
+            .Grid(table) => table.prepare_frame(mut console)
+            .Tree(tree) => tree.prepare_frame(mut console)
+            .Spinner(item) => item.view().prepare_frame(mut console)
+            .Columns(item) => item.view().prepare_frame(mut console)
+            .Layout(item) => item.view().prepare_frame(mut console)
+            .Panel(item) => item.view().prepare_frame(mut console)
+            .Aligned(item) => item.view().prepare_frame(mut console)
+            .Group(item) => item.view().prepare_frame(mut console)
+            .Padded(item) => item.view().prepare_frame(mut console)
+            .Styled(item) => item.view().prepare_frame(mut console)
+            .ResolvedStyled(item) => item.view().prepare_frame(mut console)
+            .Constrained(item) => item.view().prepare_frame(mut console)
+            _ => {}
+        }
+    }
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         match value {
             .Renderables(items) => items.__rich_measure__(console,options)?
+            .Spinner(item) => item.view().__rich_measure__(console,options)?
             .Traceback(item) => item.view().__rich_measure__(console,options)?
             .Segments(item) => item.__rich_measure__(console,options)?
             .SegmentLines(item) => item.__rich_measure__(console,options)?
@@ -151,6 +173,7 @@ impl rich.console.ConsoleRenderable for Cell {
             .Renderables(items) => items.has_controls()
             .Columns(item) => item.view().has_controls()
             .Layout(item) => item.view().has_controls()
+            .Spinner(item) => item.view().has_controls()
             .Segments(items) => items.has_controls()
             .SegmentLines(items) => items.has_controls()
             .Grid(table) => table.has_controls()
@@ -175,6 +198,7 @@ impl rich.console.ConsoleRenderable for Cell {
     fn _render_nested(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         match value {
             .Renderables(items) => items._render_nested(console,options,mut frames)?
+            .Spinner(item) => item.view()._render_nested(console,options,mut frames)?
             .Traceback(item) => item.view()._render_nested(console,options,mut frames)?
             .Segments(item) => item._render_nested(console,options,mut frames)?
             .SegmentLines(item) => item._render_nested(console,options,mut frames)?
@@ -209,6 +233,7 @@ impl rich.console.ConsoleRenderable for Cell {
                 body.remove_suffix("\n")
                 body
             }
+            .Spinner(item) => item.view().__rich_console__(console,options)?
             .Traceback(item) => item.view().__rich_console__(console,options)?
             .Segments(item) => item.__rich_console__(console,options)?
             .SegmentLines(item) => item.__rich_console__(console,options)?
@@ -838,6 +863,11 @@ priv fn emit_label(mut result: Vec<rich.segment.Segment>, console: rich.console.
 }
 
 impl rich.console.ConsoleRenderable for Table {
+    fn prepare_frame(value: Self, mut console: rich.console.Console) {
+        for col in value.columns {
+            for item in col.renderables.values_view() { item.prepare_frame(mut console) }
+        }
+    }
     fn has_controls(value: Self) -> bool {
         for col in value.columns {
             for item in col.renderables.values_view() { if item.has_controls() { return true } }

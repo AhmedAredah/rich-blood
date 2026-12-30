@@ -1291,7 +1291,7 @@ for markup in (":heart:", "[red]:heart:[/]"):
         Text.from_markup(markup, emoji_variant="text").plain,
     )
 end()
-from rich.progress import BarColumn, Task, TextColumn
+from rich.progress import BarColumn, SpinnerColumn, Task, TextColumn
 
 group("task attributes and format specifications")
 task = Task(
@@ -5852,7 +5852,7 @@ for label_name, label, expression in [
         [
             "    provide { std.sys.Host } {",
             '        let c = rich.console.Console.new(width: 20,force_terminal: .Some(true),color_system: "standard",no_color: .Some(false))',
-            f'        let spinner = rich.spinner.Spinner.from_renderable("dots",{expression},"red")?',
+            f'        let spinner = rich.spinner.Spinner.from_renderable("dots",{expression},style: "red")?',
             "        let size = c.measure(spinner)?",
         ]
     )
@@ -5883,9 +5883,9 @@ for moment in (4.0, 4.09, 4.18, 4.22, 4.35):
         spinner.update(text=Text(""), speed=0.0)
         lines.extend(
             [
-                '        spinner.update("","",.Some(2.0))?',
+                '        spinner.update(speed: .Some(2.0))?',
                 "        spinner.update_renderable(rich.text.Text.new())?",
-                '        spinner.update("","",.Some(0.0))?',
+                '        spinner.update(speed: .Some(0.0))?',
             ]
         )
     frame = spinner.render(moment)
@@ -5898,6 +5898,133 @@ for moment in (4.0, 4.09, 4.18, 4.22, 4.35):
 lines.append("    }")
 end()
 
+group("spinners wrap composed text and retain controls and resolved styles")
+spin_console = Console(width=5, get_time=lambda: 2.5, theme=Theme({"red": "blue"}))
+spin_red = Style.parse("red")
+lines.extend(
+    [
+        "    let aliases: Map<str,str> = Map.new()",
+        '    aliases.insert("red","blue")',
+        "    let c = rich.console.Console.new(width: 5,get_time: .Some(bar_clock),theme: .Some(rich.theme.Theme.new(aliases)?))",
+        '    let red = rich.style.Style.parse("red")?',
+        '    let bell = rich.segment.Segments.new([rich.control.Control.bell().segment(),rich.segment.Segment.new("a")])',
+    ]
+)
+for i, (label, native) in enumerate(
+    [
+        ("abcdef", '"abcdef"'),
+        ("", '""'),
+        ("[green]test[/]", '"[green]test[/]"'),
+        (Segments([Control.bell().segment, Segment("a")]), "bell"),
+    ]
+):
+    spin = Spinner("dots", label, style=spin_red)
+    lines.extend(
+        [
+            f'    let spin{i} = rich.spinner.Spinner.from_renderable("dots",{native},resolved_style: .Some(red.clone()))?',
+            f"    let rows{i}: Vec<Vec<rich.segment.Segment>> = [c.render(spin{i})?]",
+        ]
+    )
+    check_segment_rows(f"rows{i}", [list(spin_console.render(spin))])
+spin = Spinner("dots", style=spin_red)
+spin.update(style=Style.null(), speed=0)
+lines.extend(
+    [
+        '    let s = rich.spinner.Spinner.new("dots","",resolved_style: .Some(red.clone()))?',
+        "    s.update(resolved_style: .Some(rich.style.Style.null()),speed: .Some(0.0))?",
+        "    let typed: Vec<Vec<rich.segment.Segment>> = [c.render(s)?]",
+    ]
+)
+check_segment_rows("typed", [list(spin_console.render(spin))])
+spin.update(style="red")
+lines.extend(
+    [
+        '    s.update(style: "red")?',
+        "    let named: Vec<Vec<rich.segment.Segment>> = [c.render(s)?]",
+    ]
+)
+check_segment_rows("named", [list(spin_console.render(spin))])
+end()
+
+group("spinner columns preserve literal finished text and resolved replacements")
+spin_col = SpinnerColumn("dots", style=spin_red, finished_text=Text("[x]", "green"))
+spin_task = Task(1, "a", 10.0, 1.0, lambda: 2.5)
+lines.extend(
+    [
+        "    let c = rich.console.Console.new(width: 5)",
+        '    let col = rich.progress.SpinnerColumn.new("dots","bad",1.0,"[/]",.None,resolved_style: .Some(rich.style.Style.parse("red")?),styled_finished_text: .Some(rich.text.Text.new("[x]","green")))?',
+        '    let task = rich.progress.Task.new(rich.progress.TaskID { value: 1 },"a",.Some(10.0),1.0,bar_clock)',
+        "    let a = col.render(task)",
+        '    col.set_spinner("line","bad",1.0,.Some(rich.style.Style.parse("blue")?))?',
+        "    let b = col.render(task)",
+        "    task.finished_time = .Some(1.0)",
+        "    let d = col.render(task)",
+        "    let rows: Vec<Vec<rich.segment.Segment>> = [c.render(a)?,c.render(b)?,c.render(d)?]",
+    ]
+)
+ordinary = Console(width=5)
+spin_rows = [list(ordinary.render(spin_col.render(spin_task)))]
+spin_col.set_spinner("line", Style.parse("blue"))
+spin_rows.append(list(ordinary.render(spin_col.render(spin_task))))
+spin_task.finished_time = 1.0
+spin_rows.append(list(ordinary.render(spin_col.render(spin_task))))
+check_segment_rows("rows", spin_rows)
+end()
+
+group("status validates styles and resolves the animation before markup")
+spin_status = Status("old", console=spin_console, spinner_style=spin_red)
+lines.extend(
+    [
+        "    provide { std.sys.Stdio.Capture } {",
+        "        let aliases: Map<str,str> = Map.new()",
+        '        aliases.insert("red","blue")',
+        "        let c = rich.console.Console.new(width: 5,get_time: .Some(bar_clock),theme: .Some(rich.theme.Theme.new(aliases)?))",
+        '        let status = c.status("old",resolved_spinner_style: .Some(rich.style.Style.parse("red")?))?',
+        "        let a = c.render(status)?",
+        '        status.update(.None,spinner: .Some("line"))?',
+        "        let b = c.render(status)?",
+        '        status.update(.None,spinner_style: .Some("red"))?',
+        "        let d = c.render(status)?",
+        "        let rows: Vec<Vec<rich.segment.Segment>> = [a,b,d]",
+    ]
+)
+spin_rows = [list(spin_console.render(spin_status))]
+spin_status.update(spinner="line")
+spin_rows.append(list(spin_console.render(spin_status)))
+spin_status.update(spinner_style="red")
+spin_rows.append(list(spin_console.render(spin_status)))
+check_segment_rows("    rows", spin_rows)
+try:
+    spin_status.update("[/]", spinner="missing")
+except KeyError:
+    lines.extend(
+        [
+            '        let problem = try { status.update(.Some("[/]"),spinner: .Some("missing"))?; "ok" } catch {',
+            '            NotFound { .. } => "name",',
+            '            rich.errors.MarkupError { .. } => "markup",',
+            '            rich.errors.NotRenderableError { .. } => "render",',
+            '            rich.errors.MissingStyle { .. } => "style",',
+            '            std.sys.IoError { .. } => "io",',
+            "        }",
+        ]
+    )
+    eq("    problem", "name")
+    eq("    status.status", spin_status.status)
+    eq("    status.renderable.text.plain", spin_status.renderable.text.plain)
+else:
+    raise AssertionError("Unknown spinner must fail before invalid markup")
+try:
+    Status("invalid", refresh_per_second=0)
+except AssertionError as exc:
+    lines.append(
+        '        let rate = try { let _ = c.status("invalid",refresh_per_second: 0.0)?; "" } catch { NotFound { .. } => "name", rich.errors.MarkupError { .. } => "markup", rich.status.AssertionError { message } => message.clone() }'
+    )
+    eq("    rate", str(exc))
+else:
+    raise AssertionError("Zero refresh rate accepted")
+lines.append("    }")
+end()
+
 group("status defers speed and replaces empty labels")
 status = Status("old", console=Console(get_time=lambda: 4.0, color_system=None))
 status.update(speed=2.0)
@@ -5906,7 +6033,7 @@ lines.extend(
         "    provide { std.sys.Host } {",
         '        let c = rich.console.Console.new(color_system: "")',
         '        let status = c.status("old")?',
-        "        status.update(.None,.None,.None,.Some(2.0))?",
+        "        status.update(.None,speed: .Some(2.0))?",
     ]
 )
 eq("    status.speed", status.speed)
@@ -5915,7 +6042,7 @@ eq("    status.renderable.start_time.is_none()", status.renderable.start_time is
 status.update("", spinner="line")
 lines.extend(
     [
-        '        status.update(.Some(""),.Some("line"))?',
+        '        status.update(.Some(""),spinner: .Some("line"))?',
         "        c.begin_capture()",
         "        c.print(status.renderable.render(4.0))?",
     ]

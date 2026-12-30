@@ -208,10 +208,14 @@ pub fn Live.stop<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T
 }
 
 namespace rich.status
+pub struct AssertionError { pub message: str }
 pub struct Status {
     pub status: str
     priv empty_label: bool = false
+    priv raw_label: bool = true
+    priv pending_label: Option<rich.table.Cell> = .None
     pub spinner_style: str = "status.spinner"
+    pub resolved_spinner_style: Option<rich.style.Style> = .None
     pub speed: f64 = 1.0
     pub renderable: rich.spinner.Spinner
     pub live: rich.live.Live<rich.spinner.Spinner>
@@ -220,61 +224,84 @@ pub struct StatusOptions {
     pub console: rich.console.Console = rich.console.default_console()
     pub spinner: str = "dots"
     pub spinner_style: str = "status.spinner"
+    pub resolved_spinner_style: Option<rich.style.Style> = .None
     pub speed: f64 = 1.0
     pub refresh_per_second: f64 = 12.5
 }
-pub fn Status.new<T: rich.table.CellContent>(status: T, options: StatusOptions = StatusOptions {}) -> Status fails { NotFound, rich.errors.MarkupError } {
+pub fn Status.new<T: rich.table.CellContent>(status: T, options: StatusOptions = StatusOptions {}) -> Status fails { NotFound, rich.errors.MarkupError, AssertionError } {
     let label = status.as_cell()
     let markup = if label is .Raw(raw) { raw.clone() } else { "" }
-    let animation = rich.spinner.Spinner.new(options.spinner,markup,options.spinner_style,options.speed)?
+    let animation = rich.spinner.Spinner.new(options.spinner,markup,style: options.spinner_style.clone(),speed: options.speed,resolved_style: options.resolved_spinner_style.clone())?
     if !(label is .Raw(_)) { animation.update_renderable(label)? }
+    if !(options.refresh_per_second > 0.0) { fail AssertionError { message: "refresh_per_second must be > 0" } }
     let live = rich.live.Live.new(animation)
     live.transient = true
     live.refresh_per_second = options.refresh_per_second
     live.console = options.console.clone()
-    Status { status: if label is .Text(text) { text.plain.clone() } else { markup.clone() }, spinner_style: options.spinner_style.clone(), speed: options.speed, renderable: animation, live }
+    Status { raw_label: label is .Raw(_), resolved_spinner_style: options.resolved_spinner_style.clone(), status: if label is .Text(text) { text.plain.clone() } else { markup.clone() }, spinner_style: options.spinner_style.clone(), speed: options.speed, renderable: animation, live }
 }
 pub fn Status.start(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     s.live.renderable = s.renderable.clone()
-    s.live.start(true)?
+    s.live.start()?
 }
 pub fn Status.stop(mut s: Status) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } { s.live.stop()? }
-pub fn Status.update(mut s: Status, status: Option<str> = .None, spinner: Option<str> = .None, spinner_style: Option<str> = .None, speed: Option<f64> = .None) needs { std.sys.Stdio } fails { NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle, std.sys.IoError } {
+pub struct StatusUpdate {
+    pub spinner: Option<str> = .None
+    pub spinner_style: Option<str> = .None
+    pub speed: Option<f64> = .None
+    pub resolved_spinner_style: Option<rich.style.Style> = .None
+}
+pub fn Status.update(mut s: Status, status: Option<str> = .None, changes: StatusUpdate = StatusUpdate {}) needs { std.sys.Stdio } fails { NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle, std.sys.IoError } {
     if status is .Some(value) {
-        s.renderable.update(value)?
         s.status = value.clone()
+        s.raw_label = true
+        s.pending_label = .None
         s.empty_label = value.is_empty()
     }
-    if spinner_style is .Some(style) { s.spinner_style = style.clone() }
-    if speed is .Some(n) { s.speed = n }
-    if spinner is .Some(name) {
-        let next = rich.spinner.Spinner.new(name,"",s.spinner_style,s.speed)?
-        if !s.empty_label { next.copy_label(s.renderable) }
-        s.renderable = move next
-    } else {
-        s.renderable.update("",s.spinner_style,.Some(s.speed))?
+    if changes.resolved_spinner_style is .Some(style) {
+        s.resolved_spinner_style = .Some(style.clone())
+        s.spinner_style = ""
+    } else if changes.spinner_style is .Some(style) {
+        s.spinner_style = style.clone()
+        s.resolved_spinner_style = .None
     }
-    s.live.update(s.renderable,s.live.is_started)?
+    if changes.speed is .Some(n) { s.speed = n }
+    let markup = if s.raw_label { s.status.clone() } else { "" }
+    if changes.spinner is .Some(name) {
+        let next = rich.spinner.Spinner.new(name,markup,style: s.spinner_style.clone(),speed: s.speed,resolved_style: s.resolved_spinner_style.clone())?
+        if s.pending_label is .Some(label) { next.update_renderable(label)? }
+        else if !s.raw_label && !s.empty_label { next.copy_label(s.renderable) }
+        s.pending_label = .None
+        s.renderable = move next
+        s.live.update(s.renderable,true)?
+    } else {
+        if s.pending_label is .Some(label) { s.renderable.update_renderable(label)? }
+        s.pending_label = .None
+        s.renderable.update(text: markup,style: s.spinner_style.clone(),speed: .Some(s.speed),resolved_style: s.resolved_spinner_style.clone())?
+        s.live.renderable = s.renderable.clone()
+    }
 }
-pub fn Status.update_renderable<T: rich.table.CellContent>(mut s: Status, status: T, spinner: Option<str> = .None, spinner_style: Option<str> = .None, speed: Option<f64> = .None) needs { std.sys.Stdio } fails { NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle, std.sys.IoError } {
+pub fn Status.update_renderable<T: rich.table.CellContent>(mut s: Status, status: T, changes: StatusUpdate = StatusUpdate {}) needs { std.sys.Stdio } fails { NotFound, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle, std.sys.IoError } {
     let label = status.as_cell()
-    if label is .Raw(raw) { s.update(.Some(raw.clone()),spinner,spinner_style,speed)?; return }
+    if label is .Raw(raw) { s.update(.Some(raw.clone()),changes)?; return }
+    s.raw_label = false
     s.status = if label is .Text(text) { text.plain.clone() } else { "" }
     s.empty_label = if label is .Text(t) { t.plain.is_empty() } else { false }
-    s.renderable.update_renderable(label)?
-    s.update(.None,spinner,spinner_style,speed)?
+    s.pending_label = .Some(move label)
+    s.update(.None,changes)?
 }
 
 namespace rich.console
 pub struct ConsoleStatusOptions {
     pub spinner: str = "dots"
     pub spinner_style: str = "status.spinner"
+    pub resolved_spinner_style: Option<rich.style.Style> = .None
     pub speed: f64 = 1.0
     pub refresh_per_second: f64 = 12.5
 }
-pub fn Console.status<T: rich.table.CellContent>(c: Console, status: T, options: ConsoleStatusOptions = ConsoleStatusOptions {}) -> rich.status.Status fails { NotFound, rich.errors.MarkupError } {
+pub fn Console.status<T: rich.table.CellContent>(c: Console, status: T, options: ConsoleStatusOptions = ConsoleStatusOptions {}) -> rich.status.Status fails { NotFound, rich.errors.MarkupError, rich.status.AssertionError } {
     rich.status.Status.new(status,console: c.clone(),spinner: options.spinner.clone(),
-        spinner_style: options.spinner_style.clone(),speed: options.speed,refresh_per_second: options.refresh_per_second)?
+        spinner_style: options.spinner_style.clone(),resolved_spinner_style: options.resolved_spinner_style.clone(),speed: options.speed,refresh_per_second: options.refresh_per_second)?
 }
 
 namespace rich.live
@@ -290,6 +317,17 @@ pub fn Status.__enter__(mut s: Status) -> view Status from { s } needs { std.sys
 pub fn Status.__exit__(mut s: Status, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } { s.stop()? }
 
 impl rich.console.ConsoleRenderable for Status {
+    fn has_controls(value: Self) -> bool { value.renderable.has_controls() }
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let frames = rich.console.LayoutFrames.new()
+        value._render_nested(console,options,mut frames)?
+    }
+    fn print_frame(value: Self, mut console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.console.PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        rich.console._print_nested(value,mut console,options)?
+    }
+    fn _render_nested(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        value.renderable._render_nested(console,options,mut frames)?
+    }
     fn prepare_frame(value: Self, mut console: rich.console.Console) { value.renderable.prepare_frame(mut console) }
     fn background_frames(value: Self, console: rich.console.Console) -> rich.live.Frames fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         rich.live.animation(value.renderable,console)?

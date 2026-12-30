@@ -56,6 +56,13 @@ REQUIRED = {
     ("rich.traceback.Traceback.__init__", "trace"),
 }
 EXTRA = {
+    "rich.spinner.Spinner.__init__": {"resolved_style"},
+    "rich.spinner.Spinner.update": {"resolved_style"},
+    "rich.status.Status.__init__": {"resolved_spinner_style"},
+    "rich.status.Status.update": {"resolved_spinner_style"},
+    "rich.console.Console.status": {"resolved_spinner_style"},
+    "rich.progress.SpinnerColumn.__init__": {"resolved_style", "styled_finished_text"},
+    "rich.progress.SpinnerColumn.set_spinner": {"resolved_spinner_style"},
     "rich.progress.open": {
         "resolved_style",
         "resolved_complete_style",

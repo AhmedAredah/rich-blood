@@ -10394,7 +10394,7 @@ test "reference resolved wrappers bypass theme names and preserve child preceden
 test "reference spinner with rule" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(width: 20,force_terminal: .Some(true),color_system: "standard",no_color: .Some(false))
-        let spinner = rich.spinner.Spinner.from_renderable("dots",rich.rule.Rule.new("Bar")?,"red")?
+        let spinner = rich.spinner.Spinner.from_renderable("dots",rich.rule.Rule.new("Bar")?,style: "red")?
         let size = c.measure(spinner)?
         assert size.minimum == 3
         assert size.maximum == 3
@@ -10410,7 +10410,7 @@ test "reference spinner with rule" {
 test "reference spinner with panel" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(width: 20,force_terminal: .Some(true),color_system: "standard",no_color: .Some(false))
-        let spinner = rich.spinner.Spinner.from_renderable("dots",rich.panel.Panel.fit("foo"),"red")?
+        let spinner = rich.spinner.Spinner.from_renderable("dots",rich.panel.Panel.fit("foo"),style: "red")?
         let size = c.measure(spinner)?
         assert size.minimum == 9
         assert size.maximum == 9
@@ -10426,7 +10426,7 @@ test "reference spinner with panel" {
 test "reference spinner with markup" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(width: 20,force_terminal: .Some(true),color_system: "standard",no_color: .Some(false))
-        let spinner = rich.spinner.Spinner.from_renderable("dots","[bold]Foo[/]","red")?
+        let spinner = rich.spinner.Spinner.from_renderable("dots","[bold]Foo[/]",style: "red")?
         let size = c.measure(spinner)?
         assert size.minimum == 3
         assert size.maximum == 5
@@ -10442,7 +10442,7 @@ test "reference spinner with markup" {
 test "reference spinner with empty" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(width: 20,force_terminal: .Some(true),color_system: "standard",no_color: .Some(false))
-        let spinner = rich.spinner.Spinner.from_renderable("dots","","red")?
+        let spinner = rich.spinner.Spinner.from_renderable("dots","",style: "red")?
         let size = c.measure(spinner)?
         assert size.minimum == 1
         assert size.maximum == 1
@@ -10458,7 +10458,7 @@ test "reference spinner with empty" {
 test "reference spinner with styled text" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(width: 20,force_terminal: .Some(true),color_system: "standard",no_color: .Some(false))
-        let spinner = rich.spinner.Spinner.from_renderable("dots",rich.text.Text.new("[ready]","green"),"red")?
+        let spinner = rich.spinner.Spinner.from_renderable("dots",rich.text.Text.new("[ready]","green"),style: "red")?
         let size = c.measure(spinner)?
         assert size.minimum == 7
         assert size.maximum == 9
@@ -10480,9 +10480,9 @@ test "reference spinner deferred speed and empty label" {
         assert c.end_capture() == "⠋ old\n"
         assert spinner.speed == 1.0
         assert spinner.frame_no_offset == 0.0
-        spinner.update("","",.Some(2.0))?
+        spinner.update(speed: .Some(2.0))?
         spinner.update_renderable(rich.text.Text.new())?
-        spinner.update("","",.Some(0.0))?
+        spinner.update(speed: .Some(0.0))?
         c.begin_capture()
         c.print(spinner.render(4.09))?
         assert c.end_capture() == "⠙ old\n"
@@ -10506,15 +10506,129 @@ test "reference spinner deferred speed and empty label" {
     }
 }
 
+test "reference spinners wrap composed text and retain controls and resolved styles" {
+    let aliases: Map<str,str> = Map.new()
+    aliases.insert("red","blue")
+    let c = rich.console.Console.new(width: 5,get_time: .Some(bar_clock),theme: .Some(rich.theme.Theme.new(aliases)?))
+    let red = rich.style.Style.parse("red")?
+    let bell = rich.segment.Segments.new([rich.control.Control.bell().segment(),rich.segment.Segment.new("a")])
+    let spin0 = rich.spinner.Spinner.from_renderable("dots","abcdef",resolved_style: .Some(red.clone()))?
+    let rows0: Vec<Vec<rich.segment.Segment>> = [c.render(spin0)?]
+    assert rows0.len() == 1
+    assert rows0[0].len() == 3
+    assert rich.repr.auto("Segment",rows0[0][0]) == "Segment('⠋', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",rows0[0][1]) == "Segment(' \\nabcde\\nf', Style())"
+    assert rich.repr.auto("Segment",rows0[0][2]) == "Segment('\\n')"
+    let spin1 = rich.spinner.Spinner.from_renderable("dots","",resolved_style: .Some(red.clone()))?
+    let rows1: Vec<Vec<rich.segment.Segment>> = [c.render(spin1)?]
+    assert rows1.len() == 1
+    assert rows1[0].len() == 2
+    assert rich.repr.auto("Segment",rows1[0][0]) == "Segment('⠋', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",rows1[0][1]) == "Segment('\\n')"
+    let spin2 = rich.spinner.Spinner.from_renderable("dots","[green]test[/]",resolved_style: .Some(red.clone()))?
+    let rows2: Vec<Vec<rich.segment.Segment>> = [c.render(spin2)?]
+    assert rows2.len() == 1
+    assert rows2[0].len() == 4
+    assert rich.repr.auto("Segment",rows2[0][0]) == "Segment('⠋', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",rows2[0][1]) == "Segment(' \\n', Style())"
+    assert rich.repr.auto("Segment",rows2[0][2]) == "Segment('test', Style(color=Color('green', ColorType.STANDARD, number=2)))"
+    assert rich.repr.auto("Segment",rows2[0][3]) == "Segment('\\n')"
+    let spin3 = rich.spinner.Spinner.from_renderable("dots",bell,resolved_style: .Some(red.clone()))?
+    let rows3: Vec<Vec<rich.segment.Segment>> = [c.render(spin3)?]
+    assert rows3.len() == 1
+    assert rows3[0].len() == 6
+    assert rich.repr.auto("Segment",rows3[0][0]) == "Segment('⠋', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",rows3[0][1]) == "Segment(' ', Style())"
+    assert rich.repr.auto("Segment",rows3[0][2]) == "Segment('\\x07', None, [(<ControlType.BELL: 1>,)])"
+    assert rich.repr.auto("Segment",rows3[0][3]) == "Segment('a')"
+    assert rich.repr.auto("Segment",rows3[0][4]) == "Segment('  ', Style())"
+    assert rich.repr.auto("Segment",rows3[0][5]) == "Segment('\\n')"
+    let s = rich.spinner.Spinner.new("dots","",resolved_style: .Some(red.clone()))?
+    s.update(resolved_style: .Some(rich.style.Style.null()),speed: .Some(0.0))?
+    let typed: Vec<Vec<rich.segment.Segment>> = [c.render(s)?]
+    assert typed.len() == 1
+    assert typed[0].len() == 2
+    assert rich.repr.auto("Segment",typed[0][0]) == "Segment('⠋', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",typed[0][1]) == "Segment('\\n')"
+    s.update(style: "red")?
+    let named: Vec<Vec<rich.segment.Segment>> = [c.render(s)?]
+    assert named.len() == 1
+    assert named[0].len() == 2
+    assert rich.repr.auto("Segment",named[0][0]) == "Segment('⠋', Style(color=Color('blue', ColorType.STANDARD, number=4)))"
+    assert rich.repr.auto("Segment",named[0][1]) == "Segment('\\n')"
+}
+
+test "reference spinner columns preserve literal finished text and resolved replacements" {
+    let c = rich.console.Console.new(width: 5)
+    let col = rich.progress.SpinnerColumn.new("dots","bad",1.0,"[/]",.None,resolved_style: .Some(rich.style.Style.parse("red")?),styled_finished_text: .Some(rich.text.Text.new("[x]","green")))?
+    let task = rich.progress.Task.new(rich.progress.TaskID { value: 1 },"a",.Some(10.0),1.0,bar_clock)
+    let a = col.render(task)
+    col.set_spinner("line","bad",1.0,.Some(rich.style.Style.parse("blue")?))?
+    let b = col.render(task)
+    task.finished_time = .Some(1.0)
+    let d = col.render(task)
+    let rows: Vec<Vec<rich.segment.Segment>> = [c.render(a)?,c.render(b)?,c.render(d)?]
+    assert rows.len() == 3
+    assert rows[0].len() == 2
+    assert rich.repr.auto("Segment",rows[0][0]) == "Segment('⠋', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",rows[0][1]) == "Segment('\\n')"
+    assert rows[1].len() == 2
+    assert rich.repr.auto("Segment",rows[1][0]) == "Segment('-', Style(color=Color('blue', ColorType.STANDARD, number=4)))"
+    assert rich.repr.auto("Segment",rows[1][1]) == "Segment('\\n')"
+    assert rows[2].len() == 2
+    assert rich.repr.auto("Segment",rows[2][0]) == "Segment('[x]', Style(color=Color('green', ColorType.STANDARD, number=2)))"
+    assert rich.repr.auto("Segment",rows[2][1]) == "Segment('\\n')"
+}
+
+test "reference status validates styles and resolves the animation before markup" {
+    provide { std.sys.Stdio.Capture } {
+        let aliases: Map<str,str> = Map.new()
+        aliases.insert("red","blue")
+        let c = rich.console.Console.new(width: 5,get_time: .Some(bar_clock),theme: .Some(rich.theme.Theme.new(aliases)?))
+        let status = c.status("old",resolved_spinner_style: .Some(rich.style.Style.parse("red")?))?
+        let a = c.render(status)?
+        status.update(.None,spinner: .Some("line"))?
+        let b = c.render(status)?
+        status.update(.None,spinner_style: .Some("red"))?
+        let d = c.render(status)?
+        let rows: Vec<Vec<rich.segment.Segment>> = [a,b,d]
+        assert rows.len() == 3
+        assert rows[0].len() == 3
+    assert rich.repr.auto("Segment",    rows[0][0]) == "Segment('⠋', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",    rows[0][1]) == "Segment(' old', Style())"
+    assert rich.repr.auto("Segment",    rows[0][2]) == "Segment('\\n')"
+        assert rows[1].len() == 3
+    assert rich.repr.auto("Segment",    rows[1][0]) == "Segment('-', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",    rows[1][1]) == "Segment(' old', Style())"
+    assert rich.repr.auto("Segment",    rows[1][2]) == "Segment('\\n')"
+        assert rows[2].len() == 3
+    assert rich.repr.auto("Segment",    rows[2][0]) == "Segment('-', Style(color=Color('blue', ColorType.STANDARD, number=4)))"
+    assert rich.repr.auto("Segment",    rows[2][1]) == "Segment(' old', Style())"
+    assert rich.repr.auto("Segment",    rows[2][2]) == "Segment('\\n')"
+        let problem = try { status.update(.Some("[/]"),spinner: .Some("missing"))?; "ok" } catch {
+            NotFound { .. } => "name",
+            rich.errors.MarkupError { .. } => "markup",
+            rich.errors.NotRenderableError { .. } => "render",
+            rich.errors.MissingStyle { .. } => "style",
+            std.sys.IoError { .. } => "io",
+        }
+        assert problem == "name"
+        assert status.status == "[/]"
+        assert status.renderable.text.plain == "old"
+        let rate = try { let _ = c.status("invalid",refresh_per_second: 0.0)?; "" } catch { NotFound { .. } => "name", rich.errors.MarkupError { .. } => "markup", rich.status.AssertionError { message } => message.clone() }
+        assert rate == "refresh_per_second must be > 0"
+    }
+}
+
 test "reference status defers speed and replaces empty labels" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(color_system: "")
         let status = c.status("old")?
-        status.update(.None,.None,.None,.Some(2.0))?
+        status.update(.None,speed: .Some(2.0))?
         assert status.speed == 2.0
         assert status.renderable.speed == 1.0
         assert status.renderable.start_time.is_none() == true
-        status.update(.Some(""),.Some("line"))?
+        status.update(.Some(""),spinner: .Some("line"))?
         c.begin_capture()
         c.print(status.renderable.render(4.0))?
         assert c.end_capture() == "-\n"

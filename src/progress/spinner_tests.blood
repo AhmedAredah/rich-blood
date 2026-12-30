@@ -7,11 +7,22 @@ test "styled status labels survive animation changes and literal markup" {
         let first = status.renderable._render_text(0.0)
         assert first.plain == "⠋ [ready]"
         assert first.spans[first.spans.len()-1].style == "green"
-        status.update(.None,.Some("line"))?
+        status.update(.None,spinner: .Some("line"))?
         assert status.renderable._render_text(0.0).plain == "- [ready]"
         status.update_renderable(rich.text.Text.new("next","blue"))?
         assert status.renderable.text.style == "blue"
         status.update(.Some("[bold]done[/]"))?
         assert status.renderable.text.plain == "done"
+    }
+}
+
+test "an unknown spinner preserves the active label until a successful replacement" {
+    provide { std.sys.Stdio.Capture } {
+        let status = Status.new("old")?
+        let failed: Option<()> = try status.update_renderable(rich.text.Text.new("[new]","red"),spinner: .Some("missing"))
+        assert failed.is_none()
+        assert status.status == "[new]" && status.renderable.text.plain == "old"
+        status.update(.None,spinner: .Some("line"))?
+        assert status.renderable.text.plain == "[new]" && status.renderable.text.style == "red"
     }
 }

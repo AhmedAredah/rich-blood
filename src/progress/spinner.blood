@@ -7,6 +7,7 @@ pub struct Spinner {
     pub interval: f64
     pub start_time: Option<f64> = .None
     pub style: str = ""
+    pub resolved_style: Option<rich.style.Style> = .None
     pub speed: f64 = 1.0
     pub frame_no_offset: f64 = 0.0
     priv update_speed: f64 = 0.0
@@ -14,16 +15,21 @@ pub struct Spinner {
     priv label: Option<rich.table.Cell> = .None
 }
 
-pub fn Spinner.new(name: str, text: str = "", style: str = "", speed: f64 = 1.0) -> Spinner fails { NotFound, rich.errors.MarkupError } {
+pub struct SpinnerOptions {
+    pub style: str = ""
+    pub speed: f64 = 1.0
+    pub resolved_style: Option<rich.style.Style> = .None
+}
+pub fn Spinner.new(name: str, text: str = "", options: SpinnerOptions = SpinnerOptions {}) -> Spinner fails { NotFound, rich.errors.MarkupError } {
     let spec = animation(name)
     if spec.0 == 0 { fail NotFound {} }
-    Spinner { text: rich.text.Text.from_markup(text)?, name: name.clone(), frames: spec.1.clone(), interval: spec.0.to_f64(), style: style.clone(), speed }
+    Spinner { text: rich.text.Text.from_markup(text)?, name: name.clone(), frames: spec.1.clone(), interval: spec.0.to_f64(), style: options.style.clone(), speed: options.speed, resolved_style: options.resolved_style.clone() }
 }
 
-pub fn Spinner.from_renderable<T: rich.table.CellContent>(name: str, text: T, style: str = "", speed: f64 = 1.0) -> Spinner fails { NotFound, rich.errors.MarkupError } {
+pub fn Spinner.from_renderable<T: rich.table.CellContent>(name: str, text: T, options: SpinnerOptions = SpinnerOptions {}) -> Spinner fails { NotFound, rich.errors.MarkupError } {
     let label = text.as_cell()
-    if label is .Raw(raw) { return Spinner.new(name,raw,style,speed)? }
-    let spinner = Spinner.new(name,"",style,speed)?
+    if label is .Raw(raw) { return Spinner.new(name,raw,options)? }
+    let spinner = Spinner.new(name,"",options)?
     spinner.update_renderable(label)?
     spinner
 }
@@ -31,9 +37,14 @@ pub fn Spinner.from_renderable<T: rich.table.CellContent>(name: str, text: T, st
 pub fn Spinner._frame_text(s: Spinner, frame: f64) -> rich.text.Text {
     let count = s.frames.len().to_i64()
     let index = ((frame.to_i64() % count + count) % count).to_u64()
-    if s.text.plain.is_empty() { return rich.text.Text.new(s.frames[index],s.style) }
+    let glyph = rich.text.Text.new(s.frames[index],s.style)
+    if s.resolved_style is .Some(style) {
+        glyph.style = ""
+        if style.__bool__() { glyph.resolved_style = .Some(std.Box.new(style.clone())) }
+    }
+    if s.text.plain.is_empty() { return move glyph }
     let result = rich.text.Text {}
-    result._append_str(s.frames[index],s.style)
+    result._append_text(glyph)
     result._append_str(" ")
     result._append_text(s.text)
     result
@@ -104,15 +115,23 @@ pub fn Spinner._render_text(mut s: Spinner, time: f64) -> rich.text.Text {
     result
 }
 
-pub fn Spinner.update(mut s: Spinner, text: str = "", style: str = "", speed: Option<f64> = .None) fails { rich.errors.MarkupError } {
-    if !text.is_empty() { s.text = rich.text.Text.from_markup(text)?; s.label = .None }
-    if !style.is_empty() { s.style = style.clone() }
-    if speed is .Some(value) && value != 0.0 { s.update_speed = value; s.revision += 1 }
+pub struct SpinnerUpdate {
+    pub text: str = ""
+    pub style: str = ""
+    pub speed: Option<f64> = .None
+    pub resolved_style: Option<rich.style.Style> = .None
+}
+pub fn Spinner.update(mut s: Spinner, changes: SpinnerUpdate = SpinnerUpdate {}) fails { rich.errors.MarkupError } {
+    if !changes.text.is_empty() { s.text = rich.text.Text.from_markup(changes.text)?; s.label = .None }
+    if changes.resolved_style is .Some(style) {
+        if style.__bool__() { s.resolved_style = .Some(style.clone()); s.style = "" }
+    } else if !changes.style.is_empty() { s.style = changes.style.clone(); s.resolved_style = .None }
+    if changes.speed is .Some(value) && value != 0.0 { s.update_speed = value; s.revision += 1 }
 }
 
 pub fn Spinner.update_renderable<T: rich.table.CellContent>(mut s: Spinner, text: T) fails { rich.errors.MarkupError } {
     let cell = text.as_cell()
-    if cell is .Raw(raw) { s.update(raw)?; return }
+    if cell is .Raw(raw) { s.update(text: raw.clone())?; return }
     if cell is .Text(label) {
         if label.plain.is_empty() { return }
         s.label = .None
@@ -129,20 +148,38 @@ pub fn Spinner.copy_label(mut s: Spinner, source: Spinner) {
 }
 
 test "spinner frames and deferred speed changes" {
-    let spinner = Spinner.new("dots", "[bold]Foo[/]", "", 1.0)?
+    let spinner = Spinner.new("dots", "[bold]Foo[/]")?
     assert spinner._render_text(0.0).plain == "⠋ Foo"
     assert spinner._render_text(0.08).plain == "⠙ Foo"
-    spinner.update("Bar", "red", .Some(2.0))?
+    spinner.update(text: "Bar", style: "red", speed: .Some(2.0))?
     assert spinner._render_text(0.16).plain == "⠹ Bar"
     assert spinner.speed == 2.0
 }
 
 namespace rich.spinner
 impl rich.console.ConsoleRenderable for Spinner {
+    fn has_controls(value: Self) -> bool {
+        if value.label is .Some(label) { return label.has_controls() }
+        false
+    }
+    fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let frames = rich.console.LayoutFrames.new()
+        value._render_nested(console,options,mut frames)?
+    }
+    fn print_frame(value: Self, mut console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.console.PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        rich.console._print_nested(value,mut console,options)?
+    }
+    fn _render_nested(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let state = console._playback(value)
+        let frame = value.play(console._frame_time(),mut state)
+        if value.label.is_none() { return frame._render_nested(console,options,mut frames)? }
+        frame_value(value,move frame)._render_nested(console,options,mut frames)?
+    }
     fn background_frames(value: Self, console: rich.console.Console) -> rich.live.Frames fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         rich.live.animation(value,console)?
     }
     fn prepare_frame(value: Self, mut console: rich.console.Console) {
+        if value.label is .Some(label) { label.prepare_frame(mut console) }
         let state = console._playback(value)
         let _ = value._advance(console._frame_time(),mut state)
         console._remember(value.animation_id,state)

@@ -126,8 +126,8 @@ pub struct SpinnerColumn {
     pub finished_text: rich.text.Text = rich.text.Text { plain: " " }
 }
 
-pub fn SpinnerColumn.set_spinner(mut c: SpinnerColumn, spinner_name: str, spinner_style: str = "progress.spinner", speed: f64 = 1.0) fails { NotFound, rich.errors.MarkupError } {
-    c.spinner = rich.spinner.Spinner.new(spinner_name,"",spinner_style,speed)?
+pub fn SpinnerColumn.set_spinner(mut c: SpinnerColumn, spinner_name: str, spinner_style: str = "progress.spinner", speed: f64 = 1.0, resolved_spinner_style: Option<rich.style.Style> = .None) fails { NotFound, rich.errors.MarkupError } {
+    c.spinner = rich.spinner.Spinner.new(spinner_name,"",style: spinner_style.clone(),speed: speed,resolved_style: resolved_spinner_style.clone())?
 }
 pub fn SpinnerColumn.render(mut c: SpinnerColumn, task: Task) -> rich.text.Text {
     if task.finished() { return c.finished_text.clone() }
@@ -565,8 +565,12 @@ pub fn Progress.get_renderables(p: Progress) -> Vec<rich.table.Table> fails { ri
 pub fn RenderableColumn.new<T: std.Clone>(renderable: T, table_column: Option<rich.table.Column> = .None) -> RenderableColumn<T> {
     RenderableColumn<T> { renderable: renderable.clone(), table_column: table_column.clone() }
 }
-pub fn SpinnerColumn.new(spinner_name: str = "dots", style: str = "progress.spinner", speed: f64 = 1.0, finished_text: str = " ", table_column: Option<rich.table.Column> = .None) -> SpinnerColumn fails { NotFound,rich.errors.MarkupError } {
-    SpinnerColumn { spinner: rich.spinner.Spinner.new(spinner_name,"",style,speed)?, finished_text: rich.text.Text.from_markup(finished_text)?, table_column: table_column.clone() }
+pub struct SpinnerColumnOptions {
+    pub resolved_style: Option<rich.style.Style> = .None
+    pub styled_finished_text: Option<rich.text.Text> = .None
+}
+pub fn SpinnerColumn.new(spinner_name: str = "dots", style: str = "progress.spinner", speed: f64 = 1.0, finished_text: str = " ", table_column: Option<rich.table.Column> = .None, options: SpinnerColumnOptions = SpinnerColumnOptions {}) -> SpinnerColumn fails { NotFound,rich.errors.MarkupError } {
+    SpinnerColumn { spinner: rich.spinner.Spinner.new(spinner_name,"",style: style.clone(),speed: speed,resolved_style: options.resolved_style.clone())?, finished_text: options.styled_finished_text.clone() ?? rich.text.Text.from_markup(finished_text)?, table_column: table_column.clone() }
 }
 pub fn TextColumn.new(text_format: str, style: str = "none", justify: str = "left", markup: bool = true, highlighter: Option<fn(mut rich.text.Text) -> ()> = .None, table_column: Option<rich.table.Column> = .None, resolved_style: Option<rich.style.Style> = .None) -> TextColumn {
     TextColumn { resolved_style: resolved_style.clone(), text_format: text_format.clone(), style: style.clone(), justify: justify.clone(), markup, highlighter: highlighter, table_column: table_column.clone() }

@@ -67,6 +67,9 @@ impl rich.table.CellContent for Columns {
 }
 
 impl rich.console.ConsoleRenderable for Columns {
+    fn prepare_frame(value: Self, mut console: rich.console.Console) {
+        for item in value.content.values_view() { item.prepare_frame(mut console) }
+    }
     fn has_controls(value: Self) -> bool {
         for item in value.content.values_view() { if item.has_controls() { return true } }
         false

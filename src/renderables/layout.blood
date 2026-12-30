@@ -272,6 +272,15 @@ priv fn segments_text(segments: Vec<rich.segment.Segment>) -> rich.text.Text {
 }
 
 impl rich.console.ConsoleRenderable for Layout {
+    fn prepare_frame(value: Self, mut console: rich.console.Console) {
+        let leaf = true
+        for child in value.nodes {
+            if !child.visible { continue }
+            leaf = false
+            child.prepare_frame(mut console)
+        }
+        if leaf && value.content is .Some(item) { item.prepare_frame(mut console) }
+    }
     fn has_controls(value: Self) -> bool {
         let leaf = true
         for child in value.nodes {

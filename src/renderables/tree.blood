@@ -135,6 +135,10 @@ priv fn visit(t: Tree, mut prefix: Vec<rich.segment.Segment>, parent_style: rich
 }
 
 impl rich.console.ConsoleRenderable for Tree {
+    fn prepare_frame(value: Self, mut console: rich.console.Console) {
+        if !value.hide_root && !value.content.is_empty() { value.content[0].prepare_frame(mut console) }
+        if value.expanded { for child in value.children { child.prepare_frame(mut console) } }
+    }
     fn has_controls(value: Self) -> bool {
         if !value.hide_root && !value.content.is_empty() && value.content[0].has_controls() { return true }
         if value.expanded {

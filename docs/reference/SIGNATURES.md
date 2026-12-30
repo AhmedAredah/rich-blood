@@ -2,13 +2,13 @@
 
 This comparison includes inherited Rich callables. It maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. An omitted-default prompt overload requires an optional default in Blood and the same remaining parameter names in order. For positional __call__ arguments, supply .None before an explicit stream. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.
 
-- Different count — 54
+- Different count — 61
 - Field access — 30
 - No function — 4
 - Overload covered by optional default — 5
 - Positional default before stream — 5
-- Same names — 713
-- Same names with labeled options — 46
+- Same names — 708
+- Same names with labeled options — 44
 
 | Callable | Python parameters | Blood parameters | Review |
 |---|---|---|---|
@@ -36,7 +36,7 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.console.Console.width` | `width` | — | Field access |
 | `rich.console.Console.height` | — | — | Field access |
 | `rich.console.Console.height` | `height` | — | Field access |
-| `rich.console.Console.status` | `status`, `spinner`, `spinner_style`, `speed`, `refresh_per_second` | `status`, `spinner`, `spinner_style`, `speed`, `refresh_per_second` | Same names with labeled options |
+| `rich.console.Console.status` | `status`, `spinner`, `spinner_style`, `speed`, `refresh_per_second` | `status`, `spinner`, `spinner_style`, `resolved_spinner_style`, `speed`, `refresh_per_second` | Different count |
 | `rich.console.Console.render_str` | `text`, `style`, `justify`, `overflow`, `emoji`, `markup`, `highlight`, `highlighter` | `text`, `style`, `justify`, `overflow`, `emoji`, `markup`, `highlight`, `highlighter`, `resolved_style` | Different count |
 | `rich.console.Console.rule` | `title`, `characters`, `style`, `align` | `title`, `styled_title`, `characters`, `style`, `align`, `resolved_style` | Different count |
 | `rich.console.Console.out` | `objects`, `sep`, `end`, `style`, `highlight` | `objects`, `sep`, `end`, `style`, `highlight`, `resolved_style` | Different count |
@@ -69,6 +69,8 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.progress.open` | `file`, `mode`, `buffering`, `encoding`, `errors`, `newline`, `total`, `description`, `auto_refresh`, `console`, `transient`, `get_time`, `refresh_per_second`, `style`, `complete_style`, `finished_style`, `pulse_style`, `disable` | `file`, `mode`, `buffering`, `encoding`, `errors`, `newline`, `total`, `description`, `auto_refresh`, `console`, `transient`, `get_time`, `refresh_per_second`, `style`, `complete_style`, `finished_style`, `pulse_style`, `resolved_style`, `resolved_complete_style`, `resolved_finished_style`, `resolved_pulse_style`, `disable` | Different count |
 | `rich.progress.open` | `file`, `mode`, `buffering`, `encoding`, `errors`, `newline`, `total`, `description`, `auto_refresh`, `console`, `transient`, `get_time`, `refresh_per_second`, `style`, `complete_style`, `finished_style`, `pulse_style`, `disable` | `file`, `mode`, `buffering`, `encoding`, `errors`, `newline`, `total`, `description`, `auto_refresh`, `console`, `transient`, `get_time`, `refresh_per_second`, `style`, `complete_style`, `finished_style`, `pulse_style`, `resolved_style`, `resolved_complete_style`, `resolved_finished_style`, `resolved_pulse_style`, `disable` | Different count |
 | `rich.progress.open` | `file`, `mode`, `buffering`, `encoding`, `errors`, `newline`, `total`, `description`, `auto_refresh`, `console`, `transient`, `get_time`, `refresh_per_second`, `style`, `complete_style`, `finished_style`, `pulse_style`, `disable` | `file`, `mode`, `buffering`, `encoding`, `errors`, `newline`, `total`, `description`, `auto_refresh`, `console`, `transient`, `get_time`, `refresh_per_second`, `style`, `complete_style`, `finished_style`, `pulse_style`, `resolved_style`, `resolved_complete_style`, `resolved_finished_style`, `resolved_pulse_style`, `disable` | Different count |
+| `rich.progress.SpinnerColumn.__init__` | `spinner_name`, `style`, `speed`, `finished_text`, `table_column` | `spinner_name`, `style`, `speed`, `finished_text`, `table_column`, `resolved_style`, `styled_finished_text` | Different count |
+| `rich.progress.SpinnerColumn.set_spinner` | `spinner_name`, `spinner_style`, `speed` | `spinner_name`, `spinner_style`, `speed`, `resolved_spinner_style` | Different count |
 | `rich.progress.TextColumn.__init__` | `text_format`, `style`, `justify`, `markup`, `highlighter`, `table_column` | `text_format`, `style`, `justify`, `markup`, `highlighter`, `table_column`, `resolved_style` | Different count |
 | `rich.progress.BarColumn.__init__` | `bar_width`, `style`, `complete_style`, `finished_style`, `pulse_style`, `table_column` | `bar_width`, `style`, `complete_style`, `finished_style`, `pulse_style`, `table_column`, `resolved_style`, `resolved_complete_style`, `resolved_finished_style`, `resolved_pulse_style` | Different count |
 | `rich.progress.TaskProgressColumn.__init__` | `text_format`, `text_format_no_percentage`, `style`, `justify`, `markup`, `highlighter`, `table_column`, `show_speed` | `text_format`, `text_format_no_percentage`, `style`, `justify`, `markup`, `highlighter`, `table_column`, `show_speed`, `resolved_style` | Different count |
@@ -116,8 +118,11 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.rule.Rule.__init__` | `title`, `characters`, `style`, `end`, `align` | `title`, `characters`, `style`, `end`, `align`, `styled_title`, `resolved_style` | Different count |
 | `rich.scope.render_scope` | `scope`, `title`, `sort_keys`, `indent_guides`, `max_length`, `max_string`, `max_depth`, `overflow` | `scope`, `title`, `sort_keys`, `indent_guides`, `max_length`, `max_string`, `max_depth`, `overflow` | Same names with labeled options |
 | `rich.screen.Screen.__init__` | `renderables`, `style`, `application_mode` | `renderables`, `style`, `application_mode`, `resolved_style` | Different count |
-| `rich.status.Status.__init__` | `status`, `console`, `spinner`, `spinner_style`, `speed`, `refresh_per_second` | `status`, `console`, `spinner`, `spinner_style`, `speed`, `refresh_per_second` | Same names with labeled options |
+| `rich.spinner.Spinner.__init__` | `name`, `text`, `style`, `speed` | `name`, `text`, `style`, `speed`, `resolved_style` | Different count |
+| `rich.spinner.Spinner.update` | `text`, `style`, `speed` | `text`, `style`, `speed`, `resolved_style` | Different count |
+| `rich.status.Status.__init__` | `status`, `console`, `spinner`, `spinner_style`, `speed`, `refresh_per_second` | `status`, `console`, `spinner`, `spinner_style`, `resolved_spinner_style`, `speed`, `refresh_per_second` | Different count |
 | `rich.status.Status.renderable` | — | — | Field access |
+| `rich.status.Status.update` | `status`, `spinner`, `spinner_style`, `speed` | `status`, `spinner`, `spinner_style`, `speed`, `resolved_spinner_style` | Different count |
 | `rich.style.Style.__init__` | `color`, `bgcolor`, `bold`, `dim`, `italic`, `underline`, `blink`, `blink2`, `reverse`, `conceal`, `strike`, `underline2`, `frame`, `encircle`, `overline`, `link`, `meta` | `color`, `bgcolor`, `bold`, `dim`, `italic`, `underline`, `blink`, `blink2`, `reverse`, `conceal`, `strike`, `underline2`, `frame`, `encircle`, `overline`, `link`, `meta` | Same names with labeled options |
 | `rich.style.Style.color` | — | — | Field access |
 | `rich.style.Style.bgcolor` | — | — | Field access |

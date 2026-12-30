@@ -344,7 +344,7 @@ test "console preserves a spinner clock across groups, label edits, speed change
         let first: Vec<rich.spinner.Spinner> = [spinner.clone()]
         c.print(Group.new(first))?
         c.settings.get_time = .Some(spinner_second)
-        spinner.update("Bar","",.Some(2.0))?
+        spinner.update(text: "Bar",speed: .Some(2.0))?
         let second: Vec<rich.spinner.Spinner> = [spinner.clone()]
         c.print(Group.new(second))?
         let next = c.snapshot().restore()
@@ -385,7 +385,7 @@ test "preparing background frames after printing retains distinct frames" {
         c.begin_capture()
         c.print(spinner)?
         let _ = c.end_capture()
-        spinner.update("","",.Some(2.0))?
+        spinner.update(speed: .Some(2.0))?
         let frames = animation(spinner,c)?
         assert frames.interval == 0.04
         assert frames.items[0].plain == "⠋ work"
@@ -394,7 +394,7 @@ test "preparing background frames after printing retains distinct frames" {
 }
 
 test "background frames preserve partial and reverse animation positions" {
-    let spinner = rich.spinner.Spinner.new("dots","","",-1.0)?
+    let spinner = rich.spinner.Spinner.new("dots","",speed: -1.0)?
     let frames = animation(spinner,rich.console.Console.new())?
     assert frame_index(frames,0.09) == spinner.frames.len()-1
     frames.offset = 2.5
@@ -446,5 +446,19 @@ test "file proxy decodes fragmented ANSI and retains state across writes" {
         assert proxy.buffer == "tail"
         proxy.flush()?
         assert proxy.console.end_capture() == "\x1b[31mＡ\x1b[0m\n\x1b[31mB\x1b[0m\ntail\n"
+    }
+}
+
+namespace rich.console
+test "tables retain animation origins between prints" {
+    provide { std.sys.Stdio.Capture } {
+        let c = Console.new(color_system: "",get_time: .Some(spinner_start))
+        let grid = rich.table.Table.grid()
+        grid.add_row([rich.spinner.Spinner.new("dots")?])
+        c.begin_capture()
+        c.print(grid)?
+        c.settings.get_time = .Some(spinner_second)
+        c.print(grid)?
+        assert c.end_capture() == "⠋\n⠙\n"
     }
 }

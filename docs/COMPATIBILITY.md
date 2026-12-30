@@ -266,6 +266,10 @@ Built-in highlighters accept strings or text. For a custom implementation, call 
 
 `Status.new` and `Console.status` accept strings, styled text and other values implementing `CellContent`. For a spinner with a non-string label use `Spinner.from_renderable(name, label)`. To replace a non-string label, use `Status.update_renderable` or `Spinner.update_renderable`. These methods avoid an unbound generic type when the optional text argument is omitted. Status keeps the plain string in `status` for text labels and the styled label on the spinner.
 
+Use `Spinner.new("dots","work",style: "red",speed: 2.0)?` and `spinner.update(text: "ready",speed: .Some(1.0))?` for Rich’s keyword-only options. Pass a resolved Style with `resolved_style: .Some(style)` or use `resolved_spinner_style` for status options. On `SpinnerColumn.new`, the trailing `styled_finished_text` accepts a literal Text object, including its spans. Blood needs a concrete type for the default markup string.
+
+`Status.start()?` defers the first paint. Label, speed and style updates take effect on the next refresh. Replacing a running spinner refreshes it immediately. A nonpositive refresh rate fails with `rich.status.AssertionError`.
+
 `Spinner.render(time)` returns a `rich.table.Cell`. Match `.Text` for a text label or `.Grid` for a different renderable. Both can be printed directly. Explicit rendering advances the spinner itself. Because Blood passes the renderable to the console by shared view, each console tracks playback for up to 256 recently encountered animations. Repeated prints and live refreshes use the first frame as the time origin. Borrowed measurement and standalone `__rich_console__` calls read playback without committing it. Use `LiveRender.render` on the mutable value to retain the measured height across calls.
 
 ## Defaults and positional arguments
