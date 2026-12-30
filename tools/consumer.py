@@ -27,6 +27,7 @@ from rich.syntax import Syntax
 from rich.table import Table
 from rich.text import Text
 from rich.theme import Theme
+from rich.tree import Tree
 
 output = io.StringIO()
 console = Console(file=output, width=28, color_system=None, highlight=False)
@@ -67,6 +68,9 @@ console.print(
         border_style=Style.parse("blue"),
     )
 )
+branch = Tree("build", style=active, guide_style=Style(bold=True))
+branch.add("test", style=Style(italic=True))
+console.print(branch)
 console.rule(Text("ready", "italic"), style=active)
 console.out("[literal] :rocket:", style=active)
 console.print("go", style=active)
@@ -418,6 +422,9 @@ pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { rich.align.InvalidAlig
     console.print(rich.padding.Padding.indent("signed",-1))?
     let framed = rich.panel.Panel.fit("row",styled_title: .Some(rich.text.Text.new("Results","red")),padding: [0,-1,0,1],resolved_style: .Some(action.clone()),resolved_border_style: .Some(rich.style.Style.parse("blue")?))
     console.print(framed)?
+    let branch = rich.tree.Tree.new("build",resolved_style: .Some(action.clone()),resolved_guide_style: .Some(rich.style.Style.new(bold: .Some(true))))
+    let _ = branch.add("test",resolved_style: .Some(rich.style.Style.new(italic: .Some(true))))
+    console.print(branch)?
     console.rule("",styled_title: .Some(rich.text.Text.new("ready","italic")),resolved_style: .Some(action.clone()))?
     console.out("[literal] :rocket:",resolved_style: .Some(action.clone()))?
     console.print("go",resolved_style: .Some(action.clone()))?

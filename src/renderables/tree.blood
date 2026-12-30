@@ -5,6 +5,8 @@ pub struct Tree {
     pub label: str
     pub style: str = "tree"
     pub guide_style: str = "tree.line"
+    pub resolved_style: Option<rich.style.Style> = .None
+    pub resolved_guide_style: Option<rich.style.Style> = .None
     pub children: Vec<Tree> = []
     pub expanded: bool = true
     pub highlight: bool = false
@@ -14,6 +16,8 @@ pub struct Tree {
 pub struct TreeOptions {
     pub style: str = "tree"
     pub guide_style: str = "tree.line"
+    pub resolved_style: Option<rich.style.Style> = .None
+    pub resolved_guide_style: Option<rich.style.Style> = .None
     pub expanded: bool = true
     pub highlight: bool = false
     pub hide_root: bool = false
@@ -22,6 +26,8 @@ pub fn Tree.new<T: rich.table.CellContent>(label: T, options: TreeOptions = Tree
     let cell = label.as_cell()
     let node = Tree {
         label: "",
+        resolved_style: options.resolved_style.clone(),
+        resolved_guide_style: options.resolved_guide_style.clone(),
         style: options.style.clone(),
         guide_style: options.guide_style.clone(),
         expanded: options.expanded,
@@ -35,6 +41,8 @@ pub fn Tree.new<T: rich.table.CellContent>(label: T, options: TreeOptions = Tree
 pub struct ChildOptions {
     pub style: Option<str> = .None
     pub guide_style: Option<str> = .None
+    pub resolved_style: Option<rich.style.Style> = .None
+    pub resolved_guide_style: Option<rich.style.Style> = .None
     pub expanded: bool = true
     pub highlight: Option<bool> = .Some(false)
 }
@@ -42,6 +50,8 @@ pub struct ChildOptions {
 pub fn Tree.add<T: rich.table.CellContent>(mut t: Tree, label: T, options: ChildOptions = ChildOptions {}) -> u64 {
     let index = t.children.len()
     let child = Tree.new(label,
+        resolved_style: if options.style.is_some() || options.resolved_style.is_some() { options.resolved_style.clone() } else { t.resolved_style.clone() },
+        resolved_guide_style: if options.guide_style.is_some() || options.resolved_guide_style.is_some() { options.resolved_guide_style.clone() } else { t.resolved_guide_style.clone() },
         style: options.style.clone() ?? t.style.clone(),
         guide_style: options.guide_style.clone() ?? t.guide_style.clone(),
         expanded: options.expanded,
@@ -64,9 +74,17 @@ priv fn guide_text(index: u64, ink: rich.style.Style, options: rich.console.Cons
     LIGHT[index].clone()
 }
 
-priv fn visit(t: Tree, mut prefix: Vec<rich.segment.Segment>, parent_style: rich.style.Style, parent_guide: rich.style.Style, depth: u64, last: bool, hidden: bool, options: rich.console.ConsoleOptions, console: rich.console.Console, mut output: Vec<rich.segment.Segment>, mut frames: rich.console.LayoutFrames) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    let style = parent_style.__add__(console.get_style(t.style)?)
-    let guide_style = parent_guide.__add__(console.get_style(t.guide_style)?)
+// Rich wraps the label in Styled before splitting lines. Padding stays unstyled.
+priv fn label_lines<T: rich.console.ConsoleRenderable>(label: T, style: rich.style.Style, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<Vec<rich.segment.Segment>> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    let parts = rich.console._nested_segments(console,label,options,mut frames)?
+    rich.segment._apply_resolved(console,mut parts,style,rich.style.Style.null())
+    rich.segment.Segment.split_and_crop_lines(parts,options.max_width.to_i64(),.None,!options.justify.is_empty(),false)
+}
+
+priv fn visit(t: Tree, mut prefix: Vec<rich.segment.Segment>, parent_style: rich.style.Style, parent_guide: rich.style.Style, depth: u64, last: bool, hidden: bool, plain: rich.style.Style, mut remaining: u64, options: rich.console.ConsoleOptions, console: rich.console.Console, mut output: Vec<rich.segment.Segment>, mut frames: rich.console.LayoutFrames) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    if remaining == 0 { return }
+    let guide_style = parent_guide.__add__(t.resolved_guide_style.clone() ?? console.get_style(t.guide_style)?)
+    let style = parent_style.__add__(t.resolved_style.clone() ?? console.get_style(t.style)?)
     let branch = depth > (if hidden { 1 } else { 0 })
     if branch {
         let mark = guide_text(if last { 3 } else { 2 },parent_guide,options)
@@ -75,40 +93,55 @@ priv fn visit(t: Tree, mut prefix: Vec<rich.segment.Segment>, parent_style: rich
     let used = prefix.len()*4
     if options.max_width > used {
         let label_options = options.update_width(options.max_width-used).reset_height()
-        let pad = !options.justify.is_empty()
-        let lines = if t.content.is_empty() { console.render_lines(t.label,.Some(label_options),.None,pad)? }
-            else { rich.console._nested_lines(console,t.content[0],label_options,"",pad,mut frames)? }
+        label_options._row_limit = .None
+        let lines = if t.content.is_empty() { label_lines(t.label,style,console,label_options,mut frames)? }
+            else { label_lines(t.content[0],style,console,label_options,mut frames)? }
         if depth > 0 || !hidden {
-            let guides = prefix.clone()
             let background = style.background_style()
-            let plain = rich.style.Style.new(bold: .Some(false),underline2: .Some(false))
-            rich.segment._apply_resolved(console,mut guides,background,plain)
+            // Links inherit through the guide stack and need a fresh ID per row.
+            let linked = !parent_guide.link.is_empty()
+            let guides: Vec<rich.segment.Segment> = []
             for i in 0..lines.len() {
-                if branch && i == 1 {
-                    let tail = guides.len()-1
-                    guides[tail].text = guide_text(if last { 0 } else { 1 },parent_guide,options)
+                if branch {
+                    if i == 0 || linked {
+                        guides = prefix.clone()
+                        rich.segment._apply_resolved(console,mut guides,background,plain)
+                    }
+                    if i == 1 || (linked && i > 0) {
+                        let tail = guides.len()-1
+                        guides[tail].text = guide_text(if last { 0 } else { 1 },parent_guide,options)
+                    }
+                    if linked || i+1 == lines.len() || remaining == 1 { output.append_move(std.mem.take(mut guides)) }
+                    else { output.append_cloned(guides) }
                 }
-                if i+1 == lines.len() { output.append_move(std.mem.take(mut guides)) }
-                else { output.append_cloned(guides) }
-                if style.__bool__() { rich.segment._apply_resolved(console,mut lines[i],style,rich.style.Style.null()) }
                 output.append_move(std.mem.take(mut lines[i]))
                 output.push(rich.segment.Segment.line())
+                remaining -= 1
+                if remaining == 0 { break }
             }
         }
     }
-    if t.expanded && !t.children.is_empty() {
+    if remaining > 0 && t.expanded && !t.children.is_empty() {
         if branch {
             let tail = prefix.len()-1
             prefix[tail].text = guide_text(if last { 0 } else { 1 },parent_guide,options)
         }
         for i in 0..t.children.len() {
-            visit(t.children[i],mut prefix,style,guide_style,depth+1,i+1 == t.children.len(),hidden,options,console,mut output,mut frames)?
+            if remaining == 0 { break }
+            visit(t.children[i],mut prefix,style,guide_style,depth+1,i+1 == t.children.len(),hidden,plain,mut remaining,options,console,mut output,mut frames)?
         }
     }
     if branch { let _ = prefix.pop() ?? rich.segment.Segment.line() }
 }
 
 impl rich.console.ConsoleRenderable for Tree {
+    fn has_controls(value: Self) -> bool {
+        if !value.hide_root && !value.content.is_empty() && value.content[0].has_controls() { return true }
+        if value.expanded {
+            for child in value.children { if child.has_controls() { return true } }
+        }
+        false
+    }
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         tree_size(value,console,options,0)?
     }
@@ -124,7 +157,9 @@ impl rich.console.ConsoleRenderable for Tree {
         let prefix: Vec<rich.segment.Segment> = []
         let active = options.clone()
         active.highlight = .Some(value.highlight)
-        visit(value,mut prefix,rich.style.Style.null(),rich.style.Style.null(),0,true,value.hide_root,active,console,mut output,mut frames)?
+        let remaining = options._row_limit ?? std.u64.MAX
+        let plain = rich.style.Style.new(bold: .Some(false),underline2: .Some(false))
+        visit(value,mut prefix,rich.style.Style.null(),rich.style.Style.null(),0,true,value.hide_root,plain,mut remaining,active,console,mut output,mut frames)?
         output
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
@@ -155,7 +190,7 @@ pub fn Tree.TREE_GUIDES() -> Vec<Vec<str>> {
     [LIGHT[0..4].to_vec(),HEAVY[0..4].to_vec(),DOUBLE[0..4].to_vec()]
 }
 priv fn tree_size(node: Tree, console: rich.console.Console, options: rich.console.ConsoleOptions, indent: i64) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    let label = if node.content.is_empty() { rich.measure.Measurement.get(console,options,node.label)? } else { node.content[0].__rich_measure__(console,options)? }
+    let label = if node.content.is_empty() { rich.measure.Measurement.get(console,options,node.label)? } else { rich.measure.Measurement.get(console,options,node.content[0])? }
     let size = rich.measure.Measurement { minimum: label.minimum+indent, maximum: label.maximum+indent }
     if node.expanded {
         for child in node.children {

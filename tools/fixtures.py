@@ -1552,6 +1552,7 @@ for i, name in enumerate(
 end()
 
 from rich.align import Align, VerticalCenter
+from rich.constrain import Constrain
 from rich.padding import Padding
 from rich.panel import Panel
 from rich.progress_bar import ProgressBar
@@ -2206,6 +2207,120 @@ with themed.capture() as captured:
     themed.print(Text("x", "red"), style="green")
 eq("    themed.end_capture()", captured.get())
 lines.append("    }")
+end()
+
+group("tree labels, guide links and style overrides")
+tree_console = Console(width=9)
+tree_obj = Tree(
+    "r", style=Style(link="label"), guide_style=Style(bold=True, link="guide")
+)
+tree_obj.add("c\nd")
+tree_obj.add("a", style="red", guide_style=Style(underline2=True)).add(
+    "b", style=Style(italic=True)
+)
+tree_parts = list(tree_console.render(tree_obj))
+lines.extend(
+    [
+        "    let c = rich.console.Console.new(width: 9)",
+        '    let tree = rich.tree.Tree.new("r",resolved_style: .Some(rich.style.Style.new(link: "label")),resolved_guide_style: .Some(rich.style.Style.new(bold: .Some(true),link: "guide")))',
+        '    let first = tree.add("c\\nd")',
+        '    let next = tree.add("a",style: .Some("red"),resolved_guide_style: .Some(rich.style.Style.new(underline2: .Some(true))))',
+        '    let _ = tree.children[next].add("b",resolved_style: .Some(rich.style.Style.new(italic: .Some(true))))',
+        "    assert tree.children[first].resolved_style.is_some() && !tree.children[next].resolved_style.is_some()",
+        "    let parts: Vec<Vec<rich.segment.Segment>> = [c.render(tree)?]",
+    ]
+)
+check_segment_rows("parts", [tree_parts])
+for left, right in [(2, 5), (3, 6)]:
+    eq(
+        f"(parts[0][{left}].resolve_style(c).link_id() == parts[0][{right}].resolve_style(c).link_id())",
+        tree_parts[left].style.link_id == tree_parts[right].style.link_id,
+    )
+end()
+
+group("tree label padding, bounded traversal and measurement")
+tree_obj = Tree(Text("x", "red"), style="blue")
+tree_opts = tree_console.options.update(justify="default")
+lines.extend(
+    [
+        "    let c = rich.console.Console.new(width: 9)",
+        '    let tree = rich.tree.Tree.new(rich.text.Text.new("x","red"),style: "blue")',
+        '    let parts: Vec<Vec<rich.segment.Segment>> = [c.render(tree,.Some(c.options().update(justify: .Some("default"))))?]',
+        '    let wide = rich.tree.Tree.new(rich.panel.Panel.new("x",width: .Some(100)))',
+    ]
+)
+check_segment_rows("parts", [list(tree_console.render(tree_obj, tree_opts))])
+tree_size = Tree(Panel("x", width=100)).__rich_measure__(
+    tree_console, tree_console.options
+)
+eq("wide.__rich_measure__(c,c.options())?.minimum", tree_size.minimum)
+eq("wide.__rich_measure__(c,c.options())?.maximum", tree_size.maximum)
+tree_obj = Tree("hidden", hide_root=True)
+tree_obj.add("visible")
+tree_obj.add("clipped", style="invalid-name")
+lines.extend(
+    [
+        '    let hidden = rich.tree.Tree.new("hidden",hide_root: true)',
+        '    let _ = hidden.add("visible")',
+        '    let _ = hidden.add("clipped",style: .Some("invalid-name"))',
+        "    let clipped = c.render_lines(hidden,.Some(c.options().update_height(1)))?",
+    ]
+)
+check_segment_rows(
+    "clipped",
+    tree_console.render_lines(tree_obj, tree_console.options.update(height=1)),
+)
+end()
+
+group("alignment measures the complete tree before clipping")
+tree_obj = Tree("r")
+tree_obj.add("child")
+lines.extend(
+    [
+        "    let c = rich.console.Console.new(width: 9)",
+        '    let tree = rich.tree.Tree.new("r")',
+        '    let _ = tree.add("child")',
+        "    let rows = c.render_lines(rich.align.Align.center(tree)?,.Some(c.options().update_height(1)))?",
+    ]
+)
+check_segment_rows(
+    "rows",
+    tree_console.render_lines(
+        Align.center(tree_obj), tree_console.options.update(height=1)
+    ),
+)
+end()
+
+group("mixed renderable tree labels")
+tree_obj = Tree(Group("one", "two", fit=False))
+tree_obj.add(Padding(Styled("a", "red"), (0, 1), expand=False))
+tree_obj.add(Align.center(Styled("b", Style(italic=True))))
+tree_obj.add(Constrain("cdef", width=3))
+lines.extend(
+    [
+        "    let c = rich.console.Console.new(width: 9)",
+        '    let labels: Vec<str> = ["one","two"]',
+        "    let tree = rich.tree.Tree.new(rich.console.Group.new(labels,false))",
+        '    let _ = tree.add(rich.padding.Padding.new(rich.styled.Styled.new("a","red"),[0,1],expand: false)?)',
+        '    let _ = tree.add(rich.align.Align.center(rich.styled.Styled.new("b",rich.style.Style.new(italic: .Some(true))))?)',
+        '    let _ = tree.add(rich.constrain.Constrain.new("cdef",.Some(3)))',
+        "    let parts: Vec<Vec<rich.segment.Segment>> = [c.render(tree)?]",
+    ]
+)
+check_segment_rows("parts", [list(tree_console.render(tree_obj))])
+end()
+
+group("tree with a styled panel label")
+tree_obj = Tree(Panel.fit(Styled("x", "red"), padding=0, border_style="blue"))
+lines.extend(
+    [
+        "    let c = rich.console.Console.new(width: 9)",
+        '    let panel = rich.panel.Panel.fit(rich.styled.Styled.new("x","red"),padding: [0],border_style: "blue")',
+        "    let tree = rich.tree.Tree.new(panel)",
+        "    let parts: Vec<Vec<rich.segment.Segment>> = [c.render(tree)?]",
+    ]
+)
+check_segment_rows("parts", [list(tree_console.render(tree_obj))])
 end()
 
 group("signed panel sizing and fit measurement")

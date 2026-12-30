@@ -262,7 +262,9 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Align
     fn _render_nested(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let measured = console.measure(value.renderable,.Some(options.clone()))?.maximum
         let child = options.update_width(std.num.max(0,std.num.min(measured,value.width ?? measured)).to_u64())
+        // Alignment uses the widest row, including rows outside the final slice.
         child.height = .None
+        child._row_limit = .None
         let segments: Vec<rich.segment.Segment> = if child.max_width == 0 { [] } else { value.renderable._render_nested(console,child,mut frames)? }
         align_segments(console,segments,options,value.align,AlignOptions {
             style: value.style.clone() ?? OMITTED_STYLE, vertical: value.vertical.clone(),

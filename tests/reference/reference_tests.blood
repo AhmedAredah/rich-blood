@@ -4070,6 +4070,117 @@ test "reference span precedence and theme names that are also colors" {
     }
 }
 
+test "reference tree labels, guide links and style overrides" {
+    let c = rich.console.Console.new(width: 9)
+    let tree = rich.tree.Tree.new("r",resolved_style: .Some(rich.style.Style.new(link: "label")),resolved_guide_style: .Some(rich.style.Style.new(bold: .Some(true),link: "guide")))
+    let first = tree.add("c\nd")
+    let next = tree.add("a",style: .Some("red"),resolved_guide_style: .Some(rich.style.Style.new(underline2: .Some(true))))
+    let _ = tree.children[next].add("b",resolved_style: .Some(rich.style.Style.new(italic: .Some(true))))
+    assert tree.children[first].resolved_style.is_some() && !tree.children[next].resolved_style.is_some()
+    let parts: Vec<Vec<rich.segment.Segment>> = [c.render(tree)?]
+    assert parts.len() == 1
+    assert parts[0].len() == 15
+    assert rich.repr.auto("Segment",parts[0][0]) == "Segment('r', Style(link='label'))"
+    assert rich.repr.auto("Segment",parts[0][1]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts[0][2]) == "Segment('┣━━ ', Style(bold=False, underline2=False, link='guide'))"
+    assert rich.repr.auto("Segment",parts[0][3]) == "Segment('c', Style(link='label'))"
+    assert rich.repr.auto("Segment",parts[0][4]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts[0][5]) == "Segment('┃   ', Style(bold=False, underline2=False, link='guide'))"
+    assert rich.repr.auto("Segment",parts[0][6]) == "Segment('d', Style(link='label'))"
+    assert rich.repr.auto("Segment",parts[0][7]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts[0][8]) == "Segment('┗━━ ', Style(bold=False, underline2=False, link='guide'))"
+    assert rich.repr.auto("Segment",parts[0][9]) == "Segment('a', Style(color=Color('red', ColorType.STANDARD, number=1), link='label'))"
+    assert rich.repr.auto("Segment",parts[0][10]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts[0][11]) == "Segment('    ', Style(bold=False, underline2=False, link='guide'))"
+    assert rich.repr.auto("Segment",parts[0][12]) == "Segment('┗━━ ', Style(bold=False, underline2=False, link='guide'))"
+    assert rich.repr.auto("Segment",parts[0][13]) == "Segment('b', Style(color=Color('red', ColorType.STANDARD, number=1), italic=True, link='label'))"
+    assert rich.repr.auto("Segment",parts[0][14]) == "Segment('\\n')"
+    assert (parts[0][2].resolve_style(c).link_id() == parts[0][5].resolve_style(c).link_id()) == false
+    assert (parts[0][3].resolve_style(c).link_id() == parts[0][6].resolve_style(c).link_id()) == true
+}
+
+test "reference tree label padding, bounded traversal and measurement" {
+    let c = rich.console.Console.new(width: 9)
+    let tree = rich.tree.Tree.new(rich.text.Text.new("x","red"),style: "blue")
+    let parts: Vec<Vec<rich.segment.Segment>> = [c.render(tree,.Some(c.options().update(justify: .Some("default"))))?]
+    let wide = rich.tree.Tree.new(rich.panel.Panel.new("x",width: .Some(100)))
+    assert parts.len() == 1
+    assert parts[0].len() == 3
+    assert rich.repr.auto("Segment",parts[0][0]) == "Segment('x', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",parts[0][1]) == "Segment('        ')"
+    assert rich.repr.auto("Segment",parts[0][2]) == "Segment('\\n')"
+    assert wide.__rich_measure__(c,c.options())?.minimum == 9
+    assert wide.__rich_measure__(c,c.options())?.maximum == 9
+    let hidden = rich.tree.Tree.new("hidden",hide_root: true)
+    let _ = hidden.add("visible")
+    let _ = hidden.add("clipped",style: .Some("invalid-name"))
+    let clipped = c.render_lines(hidden,.Some(c.options().update_height(1)))?
+    assert clipped.len() == 1
+    assert clipped[0].len() == 2
+    assert rich.repr.auto("Segment",clipped[0][0]) == "Segment('visible')"
+    assert rich.repr.auto("Segment",clipped[0][1]) == "Segment('  ')"
+}
+
+test "reference alignment measures the complete tree before clipping" {
+    let c = rich.console.Console.new(width: 9)
+    let tree = rich.tree.Tree.new("r")
+    let _ = tree.add("child")
+    let rows = c.render_lines(rich.align.Align.center(tree)?,.Some(c.options().update_height(1)))?
+    assert rows.len() == 1
+    assert rows[0].len() == 2
+    assert rich.repr.auto("Segment",rows[0][0]) == "Segment('r')"
+    assert rich.repr.auto("Segment",rows[0][1]) == "Segment('        ')"
+}
+
+test "reference mixed renderable tree labels" {
+    let c = rich.console.Console.new(width: 9)
+    let labels: Vec<str> = ["one","two"]
+    let tree = rich.tree.Tree.new(rich.console.Group.new(labels,false))
+    let _ = tree.add(rich.padding.Padding.new(rich.styled.Styled.new("a","red"),[0,1],expand: false)?)
+    let _ = tree.add(rich.align.Align.center(rich.styled.Styled.new("b",rich.style.Style.new(italic: .Some(true))))?)
+    let _ = tree.add(rich.constrain.Constrain.new("cdef",.Some(3)))
+    let parts: Vec<Vec<rich.segment.Segment>> = [c.render(tree)?]
+    assert parts.len() == 1
+    assert parts[0].len() == 20
+    assert rich.repr.auto("Segment",parts[0][0]) == "Segment('one')"
+    assert rich.repr.auto("Segment",parts[0][1]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts[0][2]) == "Segment('two')"
+    assert rich.repr.auto("Segment",parts[0][3]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts[0][4]) == "Segment('├── ', Style(bold=False, underline2=False))"
+    assert rich.repr.auto("Segment",parts[0][5]) == "Segment(' ', Style())"
+    assert rich.repr.auto("Segment",parts[0][6]) == "Segment('a', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",parts[0][7]) == "Segment(' ', Style())"
+    assert rich.repr.auto("Segment",parts[0][8]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts[0][9]) == "Segment('├── ', Style(bold=False, underline2=False))"
+    assert rich.repr.auto("Segment",parts[0][10]) == "Segment('  ')"
+    assert rich.repr.auto("Segment",parts[0][11]) == "Segment('b', Style(italic=True))"
+    assert rich.repr.auto("Segment",parts[0][12]) == "Segment('  ')"
+    assert rich.repr.auto("Segment",parts[0][13]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts[0][14]) == "Segment('└── ', Style(bold=False, underline2=False))"
+    assert rich.repr.auto("Segment",parts[0][15]) == "Segment('cde')"
+    assert rich.repr.auto("Segment",parts[0][16]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts[0][17]) == "Segment('    ', Style(bold=False, underline2=False))"
+    assert rich.repr.auto("Segment",parts[0][18]) == "Segment('f')"
+    assert rich.repr.auto("Segment",parts[0][19]) == "Segment('\\n')"
+}
+
+test "reference tree with a styled panel label" {
+    let c = rich.console.Console.new(width: 9)
+    let panel = rich.panel.Panel.fit(rich.styled.Styled.new("x","red"),padding: [0],border_style: "blue")
+    let tree = rich.tree.Tree.new(panel)
+    let parts: Vec<Vec<rich.segment.Segment>> = [c.render(tree)?]
+    assert parts.len() == 1
+    assert parts[0].len() == 8
+    assert rich.repr.auto("Segment",parts[0][0]) == "Segment('╭─╮', Style(color=Color('blue', ColorType.STANDARD, number=4)))"
+    assert rich.repr.auto("Segment",parts[0][1]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts[0][2]) == "Segment('│', Style(color=Color('blue', ColorType.STANDARD, number=4)))"
+    assert rich.repr.auto("Segment",parts[0][3]) == "Segment('x', Style(color=Color('red', ColorType.STANDARD, number=1)))"
+    assert rich.repr.auto("Segment",parts[0][4]) == "Segment('│', Style(color=Color('blue', ColorType.STANDARD, number=4)))"
+    assert rich.repr.auto("Segment",parts[0][5]) == "Segment('\\n')"
+    assert rich.repr.auto("Segment",parts[0][6]) == "Segment('╰─╯', Style(color=Color('blue', ColorType.STANDARD, number=4)))"
+    assert rich.repr.auto("Segment",parts[0][7]) == "Segment('\\n')"
+}
+
 test "reference signed panel sizing and fit measurement" {
     let c = rich.console.Console.new(width: 8)
     let new0 = rich.panel.Panel.new("abc",width: .Some(-2))

@@ -8,12 +8,14 @@ pub enum Cell {
     Renderables(rich.containers.Renderables<Cell>),
     Traceback(std.Box<rich.traceback.Traceback>),
     Aligned(std.Box<rich.align.Align<Cell>>),
+    Group(std.Box<rich.console.Group<Cell>>),
+    Padded(std.Box<rich.padding.Padding<Cell>>),
+    Styled(std.Box<rich.styled.Styled<Cell,str>>),
+    ResolvedStyled(std.Box<rich.styled.Styled<Cell,rich.style.Style>>),
     Constrained(std.Box<rich.constrain.Constrain<Cell>>),
     Text(rich.text.Text),
     Grid(Table),
-    Panel(rich.panel.Panel<str>),
-    TextPanel(rich.panel.Panel<rich.text.Text>),
-    TablePanel(rich.panel.Panel<Table>),
+    Panel(std.Box<rich.panel.Panel<Cell>>),
     Syntax(rich.syntax.Syntax),
     Markdown(rich.markdown.Markdown),
     Tree(rich.tree.Tree),
@@ -37,12 +39,61 @@ impl<T: CellContent> CellContent for rich.containers.Renderables<T> {
         .Renderables(rich.containers.Renderables<Cell> { renderables: items })
     }
 }
+impl<T: CellContent> CellContent for rich.console.Group<T> {
+    fn as_cell(value: Self) -> Cell {
+        let items: Vec<Cell> = []
+        for item in value.renderables { items.push(item.as_cell()) }
+        .Group(std.Box.new(rich.console.Group<Cell> { renderables: items, fit: value.fit }))
+    }
+}
+impl<T: CellContent> CellContent for rich.padding.Padding<T> {
+    fn as_cell(value: Self) -> Cell {
+        .Padded(std.Box.new(rich.padding.Padding<Cell> {
+            renderable: value.renderable.as_cell(), top: value.top, right: value.right,
+            bottom: value.bottom, left: value.left, style: value.style.clone(),
+            expand: value.expand, resolved_style: value.resolved_style.clone(),
+        }))
+    }
+}
+impl<T: CellContent> CellContent for rich.align.Align<T> {
+    fn as_cell(value: Self) -> Cell {
+        .Aligned(std.Box.new(rich.align.Align<Cell> {
+            renderable: value.renderable.as_cell(), align: value.align.clone(), style: value.style.clone(),
+            vertical: value.vertical.clone(), pad: value.pad, width: value.width, height: value.height,
+            resolved_style: value.resolved_style.clone(),
+        }))
+    }
+}
+impl<T: CellContent> CellContent for rich.constrain.Constrain<T> {
+    fn as_cell(value: Self) -> Cell {
+        .Constrained(std.Box.new(rich.constrain.Constrain<Cell> { renderable: value.renderable.as_cell(), width: value.width }))
+    }
+}
+impl<T: CellContent> CellContent for rich.styled.Styled<T,str> {
+    fn as_cell(value: Self) -> Cell {
+        .Styled(std.Box.new(rich.styled.Styled<Cell,str> { renderable: value.renderable.as_cell(), style: value.style.clone() }))
+    }
+}
+impl<T: CellContent> CellContent for rich.styled.Styled<T,rich.style.Style> {
+    fn as_cell(value: Self) -> Cell {
+        .ResolvedStyled(std.Box.new(rich.styled.Styled<Cell,rich.style.Style> { renderable: value.renderable.as_cell(), style: value.style.clone() }))
+    }
+}
 impl CellContent for rich.segment.Segments { fn as_cell(value: Self) -> Cell { .Segments(value.clone()) } }
 impl CellContent for rich.segment.SegmentLines { fn as_cell(value: Self) -> Cell { .SegmentLines(value.clone()) } }
 impl CellContent for Table { fn as_cell(value: Self) -> Cell { .Grid(value.clone()) } }
-impl CellContent for rich.panel.Panel<str> { fn as_cell(value: Self) -> Cell { .Panel(value.clone()) } }
-impl CellContent for rich.panel.Panel<rich.text.Text> { fn as_cell(value: Self) -> Cell { .TextPanel(value.clone()) } }
-impl CellContent for rich.panel.Panel<Table> { fn as_cell(value: Self) -> Cell { .TablePanel(value.clone()) } }
+impl<T: CellContent> CellContent for rich.panel.Panel<T> {
+    fn as_cell(value: Self) -> Cell {
+        .Panel(std.Box.new(rich.panel.Panel<Cell> {
+            renderable: value.renderable.as_cell(), box: value.box.clone(),
+            title: value.title.clone(), styled_title: value.styled_title.clone(), title_align: value.title_align.clone(),
+            subtitle: value.subtitle.clone(), styled_subtitle: value.styled_subtitle.clone(), subtitle_align: value.subtitle_align.clone(),
+            safe_box: value.safe_box, expand: value.expand, style: value.style.clone(), border_style: value.border_style.clone(),
+            width: value.width, height: value.height, padding: value.padding.clone(), highlight: value.highlight,
+            resolved_style: value.resolved_style.clone(), resolved_border_style: value.resolved_border_style.clone(),
+        }))
+    }
+}
 impl<T: rich.pretty.Represent> CellContent for rich.pretty.Pretty<T> {
     fn as_cell(value: Self) -> Cell {
         .Pretty(rich.pretty.Pretty.new(rich.pretty.prepare_node(value.object,value.max_length,value.max_string,value.max_depth),
@@ -71,14 +122,16 @@ impl rich.console.ConsoleRenderable for Cell {
             .Raw(item) => item.__rich_measure__(console,options)?
             .Text(item) => item.__rich_measure__(console,options)?
             .Grid(item) => item.__rich_measure__(console,options)?
-            .Panel(item) => item.__rich_measure__(console,options)?
-            .TextPanel(item) => item.__rich_measure__(console,options)?
-            .TablePanel(item) => item.__rich_measure__(console,options)?
+            .Panel(item) => item.view().__rich_measure__(console,options)?
             .Syntax(item) => item.__rich_measure__(console,options)?
             .Markdown(item) => item.__rich_measure__(console,options)?
             .Tree(item) => item.__rich_measure__(console,options)?
             .Layout(item) => item.view().__rich_measure__(console,options)?
             .Aligned(item) => item.view().__rich_measure__(console,options)?
+            .Group(item) => item.view().__rich_measure__(console,options)?
+            .Padded(item) => item.view().__rich_measure__(console,options)?
+            .Styled(item) => item.view().__rich_measure__(console,options)?
+            .ResolvedStyled(item) => item.view().__rich_measure__(console,options)?
             .Constrained(item) => item.view().__rich_measure__(console,options)?
             .Rule(item) => item.__rich_measure__(console,options)?
             .Bar(item) => item.__rich_measure__(console,options)?
@@ -95,8 +148,13 @@ impl rich.console.ConsoleRenderable for Cell {
             .Segments(items) => items.has_controls()
             .SegmentLines(items) => items.has_controls()
             .Grid(table) => table.has_controls()
-            .TablePanel(panel) => panel.has_controls()
+            .Tree(item) => item.has_controls()
+            .Panel(panel) => panel.view().has_controls()
             .Aligned(item) => item.view().has_controls()
+            .Group(item) => item.view().has_controls()
+            .Padded(item) => item.view().has_controls()
+            .Styled(item) => item.view().has_controls()
+            .ResolvedStyled(item) => item.view().has_controls()
             .Constrained(item) => item.view().has_controls()
             _ => false
         }
@@ -117,14 +175,16 @@ impl rich.console.ConsoleRenderable for Cell {
             .Raw(item) => item._render_nested(console,options,mut frames)?
             .Text(item) => item._render_nested(console,options,mut frames)?
             .Grid(item) => item._render_nested(console,options,mut frames)?
-            .Panel(item) => item._render_nested(console,options,mut frames)?
-            .TextPanel(item) => item._render_nested(console,options,mut frames)?
-            .TablePanel(item) => item._render_nested(console,options,mut frames)?
+            .Panel(item) => item.view()._render_nested(console,options,mut frames)?
             .Syntax(item) => item._render_nested(console,options,mut frames)?
             .Markdown(item) => item._render_nested(console,options,mut frames)?
             .Tree(item) => item._render_nested(console,options,mut frames)?
             .Layout(item) => item.view()._render_nested(console,options,mut frames)?
             .Aligned(item) => item.view()._render_nested(console,options,mut frames)?
+            .Group(item) => item.view()._render_nested(console,options,mut frames)?
+            .Padded(item) => item.view()._render_nested(console,options,mut frames)?
+            .Styled(item) => item.view()._render_nested(console,options,mut frames)?
+            .ResolvedStyled(item) => item.view()._render_nested(console,options,mut frames)?
             .Constrained(item) => item.view()._render_nested(console,options,mut frames)?
             .Rule(item) => item._render_nested(console,options,mut frames)?
             .Bar(item) => item._render_nested(console,options,mut frames)?
@@ -147,14 +207,16 @@ impl rich.console.ConsoleRenderable for Cell {
             .Raw(item) => item.__rich_console__(console,options)?
             .Text(item) => item.__rich_console__(console,options)?
             .Grid(item) => item.__rich_console__(console,options)?
-            .Panel(item) => item.__rich_console__(console,options)?
-            .TextPanel(item) => item.__rich_console__(console,options)?
-            .TablePanel(item) => item.__rich_console__(console,options)?
+            .Panel(item) => item.view().__rich_console__(console,options)?
             .Syntax(item) => item.__rich_console__(console,options)?
             .Markdown(item) => item.__rich_console__(console,options)?
             .Tree(item) => item.__rich_console__(console,options)?
             .Layout(item) => item.view().__rich_console__(console,options)?
             .Aligned(item) => item.view().__rich_console__(console,options)?
+            .Group(item) => item.view().__rich_console__(console,options)?
+            .Padded(item) => item.view().__rich_console__(console,options)?
+            .Styled(item) => item.view().__rich_console__(console,options)?
+            .ResolvedStyled(item) => item.view().__rich_console__(console,options)?
             .Constrained(item) => item.view().__rich_console__(console,options)?
             .Rule(item) => item.__rich_console__(console,options)?
             .Bar(item) => item.__rich_console__(console,options)?

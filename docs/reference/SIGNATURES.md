@@ -2,13 +2,13 @@
 
 This comparison includes inherited Rich callables. It maps setters to set_ methods, retains all service parameters, removes method receivers and maps Python initializers to Blood companion constructors. It compares parameter spelling and order. Trailing option structs are expanded to public field names. An omitted-default prompt overload requires an optional default in Blood and the same remaining parameter names in order. For positional __call__ arguments, supply .None before an explicit stream. Field access identifies property names with a public field, without checking setter behavior. Struct literals, overloaded calls, defaults, keyword constraints, properties, types, effects and return behavior require separate review against api.json.
 
-- Different count — 40
+- Different count — 42
 - Field access — 30
 - No function — 4
 - Overload covered by optional default — 5
 - Positional default before stream — 5
 - Same names — 719
-- Same names with labeled options — 54
+- Same names with labeled options — 52
 
 | Callable | Python parameters | Blood parameters | Review |
 |---|---|---|---|
@@ -148,5 +148,5 @@ This comparison includes inherited Rich callables. It maps setters to set_ metho
 | `rich.traceback.Traceback.__init__` | `trace`, `width`, `code_width`, `extra_lines`, `theme`, `word_wrap`, `show_locals`, `locals_max_length`, `locals_max_string`, `locals_max_depth`, `locals_hide_dunder`, `locals_hide_sunder`, `locals_overlow`, `indent_guides`, `suppress`, `max_frames` | `trace`, `width`, `code_width`, `extra_lines`, `theme`, `word_wrap`, `show_locals`, `locals_max_length`, `locals_max_string`, `locals_max_depth`, `locals_hide_dunder`, `locals_hide_sunder`, `locals_overlow`, `indent_guides`, `suppress`, `max_frames` | Same names with labeled options |
 | `rich.traceback.Traceback.from_exception` | `exc_type`, `exc_value`, `traceback`, `width`, `code_width`, `extra_lines`, `theme`, `word_wrap`, `show_locals`, `locals_max_length`, `locals_max_string`, `locals_max_depth`, `locals_hide_dunder`, `locals_hide_sunder`, `locals_overflow`, `indent_guides`, `suppress`, `max_frames` | `exc_type`, `exc_value`, `traceback`, `width`, `code_width`, `extra_lines`, `theme`, `word_wrap`, `show_locals`, `locals_max_length`, `locals_max_string`, `locals_max_depth`, `locals_hide_dunder`, `locals_hide_sunder`, `locals_overflow`, `indent_guides`, `suppress`, `max_frames` | Same names with labeled options |
 | `rich.traceback.Traceback.extract` | `exc_type`, `exc_value`, `traceback`, `show_locals`, `locals_max_length`, `locals_max_string`, `locals_max_depth`, `locals_hide_dunder`, `locals_hide_sunder`, `_visited_exceptions` | `exc_type`, `exc_value`, `traceback`, `show_locals`, `locals_max_length`, `locals_max_string`, `locals_max_depth`, `locals_hide_dunder`, `locals_hide_sunder`, `_visited_exceptions` | Same names with labeled options |
-| `rich.tree.Tree.__init__` | `label`, `style`, `guide_style`, `expanded`, `highlight`, `hide_root` | `label`, `style`, `guide_style`, `expanded`, `highlight`, `hide_root` | Same names with labeled options |
-| `rich.tree.Tree.add` | `label`, `style`, `guide_style`, `expanded`, `highlight` | `label`, `style`, `guide_style`, `expanded`, `highlight` | Same names with labeled options |
+| `rich.tree.Tree.__init__` | `label`, `style`, `guide_style`, `expanded`, `highlight`, `hide_root` | `label`, `style`, `guide_style`, `resolved_style`, `resolved_guide_style`, `expanded`, `highlight`, `hide_root` | Different count |
+| `rich.tree.Tree.add` | `label`, `style`, `guide_style`, `expanded`, `highlight` | `label`, `style`, `guide_style`, `resolved_style`, `resolved_guide_style`, `expanded`, `highlight` | Different count |

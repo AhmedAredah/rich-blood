@@ -82,6 +82,8 @@ EXTRA = {
     "rich.console.Console.print_exception": {"traceback"},
     "rich.console.Console.log": {"frames"},
     "rich.screen.Screen.__init__": {"resolved_style"},
+    "rich.tree.Tree.__init__": {"resolved_style", "resolved_guide_style"},
+    "rich.tree.Tree.add": {"resolved_style", "resolved_guide_style"},
     "rich.panel.Panel.__init__": {
         "styled_title",
         "styled_subtitle",
