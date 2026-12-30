@@ -1,0 +1,118 @@
+namespace rich.live
+
+test "an idle background display refreshes and joins before returning its capture" {
+    provide { std.sys.Host, std.sys.Threads.Live } {
+        let c = rich.console.Console.new(force_terminal: .Some(true))
+        c.begin_capture()
+        let live = Live.new("idle",console: c,refresh_per_second: 50.0)
+        let session = live.background()?
+        let painted = session.wait_for_refresh(3000000000)
+        let sent: Option<bool> = try session.update("done",true)
+        let result = Background.stop(move session)?
+        let output = result.end_capture()
+        assert painted && (sent ?? false)
+        assert output.contains("idle") && output.contains("done")
+        assert output.ends_with("\x1b[?25h")
+    }
+}
+
+namespace rich.status
+
+test "background status advances without caller updates" {
+    provide { std.sys.Host, std.sys.Threads.Live } {
+        let c = rich.console.Console.new(force_terminal: .Some(true),color_system: "")
+        c.begin_capture()
+        let status = c.status("work",refresh_per_second: 25.0)?
+        let session = status.background()?
+        let first = session.wait_for_refresh(3000000000)
+        let second = session.wait_for_refresh(3000000000)
+        let third = session.wait_for_refresh(3000000000)
+        let result = rich.live.Background.stop(move session)?
+        let output = result.end_capture()
+        assert first && second && third
+        assert output.contains("⠋ work")
+        let changed = false
+        for i in 1..status.renderable.frames.len() {
+            if output.contains(status.renderable.frames[i]) { changed = true; break }
+        }
+        assert changed
+        assert output.split("work").len() >= 4
+        assert output.contains("\x1b[?25h")
+    }
+}
+
+namespace rich.live
+
+test "manual refresh wakes a waiter and queued updates drain before joining" {
+    provide { std.sys.Host, std.sys.Threads.Live } {
+        let c = rich.console.Console.new(force_terminal: .Some(true))
+        c.begin_capture()
+        let live = Live.new("start",console: c,auto_refresh: false)
+        let session = live.background()?
+        let idle = session.wait_for_refresh(1000000)
+        let sent = session.refresh()
+        let awake = session.wait_for_refresh(3000000000)
+        let queued: Option<bool> = try session.update("last",true)
+        let result = Background.stop(move session)?
+        assert !idle && sent && awake && (queued ?? false)
+        assert result.end_capture().contains("last")
+    }
+}
+
+test "denied background workers return an error without starting the display" {
+    provide { std.sys.Host, std.sys.Threads.Denied } {
+        let live = Live.new("unused")
+        let refused = try {
+            let session = live.background()?
+            let _ = Background.stop(move session)?
+            false
+        } catch {
+            std.sys.IoError { kind,.. } => kind is .Denied,
+            rich.errors.MarkupError { .. } => false,
+            rich.errors.MissingStyle { .. } => false,
+            rich.errors.NotRenderableError { .. } => false,
+        }
+        assert refused
+    }
+}
+
+test "manual background spinner refresh samples elapsed time" {
+    provide { std.sys.Host, std.sys.Threads.Live } {
+        let c = rich.console.Console.new(force_terminal: .Some(true),color_system: "")
+        c.begin_capture()
+        let spinner = rich.spinner.Spinner.new("dots","work")?
+        let live = Live.new(spinner,console: c,auto_refresh: false)
+        let session = live.background()?
+        let sent = session.refresh()
+        let ready = session.wait_for_refresh(3000000000)
+        let unsolicited = session.wait_for_refresh(120000000)
+        let again = session.refresh()
+        let painted = session.wait_for_refresh(3000000000)
+        let result = Background.stop(move session)?
+        let output = result.end_capture()
+        assert sent && ready && !unsolicited && again && painted
+        let changed = false
+        for i in 1..spinner.frames.len() {
+            if output.contains(spinner.frames[i]) { changed = true; break }
+        }
+        assert changed
+    }
+}
+
+test "invalid background rates fail before spawning" {
+    provide { std.sys.Host, std.sys.Threads.Denied } {
+        let live = Live.new("unused")
+        live.refresh_per_second = 0.0
+        let invalid = try {
+            let session = live.background()?
+            let _ = Background.stop(move session)?
+            false
+        } catch {
+            std.sys.IoError { kind,.. } => kind is .Invalid,
+            rich.errors.MarkupError { .. } => false,
+            rich.errors.MissingStyle { .. } => false,
+            rich.errors.NotRenderableError { .. } => false,
+        }
+        assert invalid
+    }
+}

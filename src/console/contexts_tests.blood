@@ -1,0 +1,47 @@
+namespace rich.console
+
+test "capture lifetime and immutable console option updates" {
+    provide { std.sys.Host } {
+        let c = Console.new()
+        let capture = c.capture()
+        assert (try capture.get()).is_err()
+        capture.__enter__()
+        capture.console.print("[red]test[/]")?
+        capture.__exit__()
+        assert capture.get()? == "test\n"
+        let opts = c.options().update(OptionsUpdate { width: .Some(20), height: .Some(.Some(10)) })
+        assert opts.min_width == 20 && opts.max_width == 20 && opts.max_height == 10
+        assert c.width == 80
+    }
+}
+
+test "a failing pager context releases its buffer without starting the pager" {
+    provide { std.sys.Host } {
+        let c = Console.new()
+        c.begin_capture()
+        let pager = c.pager()
+        pager.__enter__()
+        pager.console.print("partial")?
+        pager.__exit__(.Some("Error"),.Some("cancelled"),.None)?
+        assert pager.console.end_capture() == "partial\n"
+    }
+}
+
+test "scoped capture mutates and unwinds the original console" {
+    provide { std.sys.Host } {
+        let c = Console.new()
+        c.begin_capture()
+        let text = c.capture_with({ mut console: Console =>
+            console.width = 33
+            console.print("inner")?
+        })?
+        assert text == "inner\n"
+        assert c.width == 33
+        let failed = try c.capture_with({ mut console: Console =>
+            let _ = console.render_str("[/bad]")?
+        })
+        assert failed.is_err()
+        c.print("outer")?
+        assert c.end_capture() == "outer\n"
+    }
+}

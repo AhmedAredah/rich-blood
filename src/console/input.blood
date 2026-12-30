@@ -86,15 +86,3 @@ pub fn read_response(mut console: Console, password: bool, stream: Option<str>, 
     }
     read_line()?
 }
-
-test "failed simultaneous acquisition preserves pending input" {
-    provide { BufferedInput, std.sys.Stdio.Capture, std.sys.Tty.Live } {
-        let .Some(buffer) = InputState.acquire() else { assert false; return }
-        buffer.input_buffer.push_str("saved\n")
-        let c = Console.new()
-        let rejected: Option<str> = try c.input()
-        assert rejected.is_none()
-        InputState.release(mut buffer)
-        assert c.input()? == "saved"
-    }
-}

@@ -546,16 +546,6 @@ pub fn Progress.get_renderable(p: Progress) -> rich.console.Group<rich.table.Tab
 }
 pub fn Progress.get_renderables(p: Progress) -> Vec<rich.table.Table> fails { rich.errors.MarkupError } { [p.make_tasks_table(p.tasks)?] }
 
-test "progress column formatting" {
-    let task = Task { id: TaskID { value: 1 }, description: "read", total: .Some(2000.0), completed: 1000.0 }
-    let download = DownloadColumn {}
-    let percent = TaskProgressColumn {}
-    let remaining = TimeRemainingColumn {}
-    assert download.render(task).plain == "1.0/2.0 kB"
-    assert percent.render(task)?.plain == " 50%"
-    assert remaining.render(task).plain == "-:--:--"
-}
-
 pub fn RenderableColumn.new<T: std.Clone>(renderable: T, table_column: Option<rich.table.Column> = .None) -> RenderableColumn<T> {
     RenderableColumn<T> { renderable: renderable.clone(), table_column: table_column.clone() }
 }
@@ -580,98 +570,7 @@ pub fn MofNCompleteColumn.new(separator: str = "/", table_column: Option<rich.ta
 pub fn DownloadColumn.new(binary_units: bool = false, table_column: Option<rich.table.Column> = .None) -> DownloadColumn {
     DownloadColumn { binary_units, table_column: table_column.clone() }
 }
-priv fn description(task: Task) -> rich.text.Text { rich.text.Text.new(task.description) }
-test "custom progress column cache and refresh on advance" {
-    let c = ProgressColumn.new(.None)
-    c.max_refresh = .Some(60.0)
-    c.renderer = .Some(description)
-    let task = Task { id: TaskID { value: 3 }, description: "before" }
-    assert c.__call__(task)?.plain == "before"
-    task.description = "after"
-    assert c.__call__(task)?.plain == "before"
-    task.completed = 1.0
-    assert c.__call__(task)?.plain == "after"
-}
 
 pub fn RenderableColumn.empty(table_column: Option<rich.table.Column> = .None) -> RenderableColumn<str> {
     RenderableColumn.new("",table_column)
-}
-
-priv fn later() -> f64 { 32.0 }
-
-test "inherited column options, refresh periods and task eviction" {
-    let task = Task { id: TaskID { value: 1 }, description: "initial", clock: .Some(sample_time) }
-    let column = TextColumn.new("{task.description}")
-    column.max_refresh = .Some(3.0)
-    assert column.get_table_column().no_wrap
-    assert column.__call__(task)?.plain == "initial"
-    task.description = "changed"
-    assert column.__call__(task)?.plain == "initial"
-    task.clock = .Some(later)
-    assert column.__call__(task)?.plain == "changed"
-    task.completed = 1.0
-    task.description = "progress"
-    assert column.__call__(task)?.plain == "progress"
-    let size = FileSizeColumn.new(.Some(rich.table.Column { width: .Some(8) }))
-    assert size.get_table_column().width == .Some(8)
-    assert !size.get_table_column().no_wrap
-    assert size.__call__(task).plain == size.render(task).plain
-    assert !TimeElapsedColumn.new().get_table_column().no_wrap
-    assert !TransferSpeedColumn.new().get_table_column().no_wrap
-    assert !TotalFileSizeColumn.new().get_table_column().no_wrap
-    assert !TimeRemainingColumn.new().get_table_column().no_wrap
-    let label = RenderableColumn.new("heading")
-    assert label.__call__(task) == "heading"
-    let p = Progress.new([.Text(column)],get_time: .Some(sample_time),auto_refresh: false)
-    provide { std.sys.Stdio.Capture } {
-        p.start()?
-        let id = p.add_task("ready")?
-        assert p.live.renderable.plain == "ready"
-        p.update(id,description: .Some("second"),refresh: true)?
-        assert p.live.renderable.plain == "ready"
-        p.update(id,advance: .Some(1.0),refresh: true)?
-        assert p.live.renderable.plain == "second"
-        p.tasks[0].completed = 0.0
-        p.columns[0] = .Remaining(TimeRemainingColumn {})
-        p.refresh()?
-        assert p.live.renderable.plain == "-:--:--"
-        p.columns[0] = .Remaining(TimeRemainingColumn.new(true))
-        p.refresh()?
-        assert p.live.renderable.plain == "--:--"
-        p.remove_task(id)?
-        assert p.column_cache[0].entries.is_empty()
-        p.stop()?
-    }
-}
-
-
-test "bar columns cache typed renderables until completion advances" {
-    let task = Task { id: TaskID { value: 0 }, description: "", clock: .Some(sample_time) }
-    let bar = BarColumn.new()
-    bar.max_refresh = .Some(2.0)
-    assert bar.__call__(task).total == .Some(100.0)
-    task.total = .Some(50.0)
-    assert bar.__call__(task).total == .Some(100.0)
-    task.completed = 1.0
-    assert bar.__call__(task).total == .Some(50.0)
-}
-
-priv fn second_label(task: Task) -> rich.text.Text { rich.text.Text.new("second") }
-test "replacing a custom progress renderer invalidates the previous task cells" {
-    let first = ProgressColumn.new()
-    first.renderer = .Some(description)
-    first.max_refresh = .Some(12.0)
-    let second = ProgressColumn.new()
-    second.renderer = .Some(second_label)
-    second.max_refresh = .Some(12.0)
-    let p = Progress.new([.Custom(first)],get_time: .Some(sample_time),auto_refresh: false)
-    provide { std.sys.Stdio.Capture } {
-        let _ = p.add_task("first")?
-        p.start()?
-        assert p.live.renderable.plain == "first"
-        p.columns[0] = .Custom(second)
-        p.refresh()?
-        assert p.live.renderable.plain == "second"
-        p.stop()?
-    }
 }

@@ -83,18 +83,6 @@ pub fn FileProxy.flush(mut proxy: FileProxy) needs { std.sys.Stdio } fails { std
     if !proxy.buffer.is_empty() { proxy.console.print(proxy.buffer)?; proxy.buffer = "" }
 }
 
-test "buffered proxy writes complete lines and flushes the tail" {
-    provide { std.sys.Host } {
-        let proxy = FileProxy { console: rich.console.Console.new(), file: 1 }
-        proxy.console.begin_capture()
-        assert proxy.write("a")? == 0
-        assert proxy.write("b\nc")? == 0
-        proxy.writelines(["d","e\nf","g\n","tail"])?
-        proxy.flush()?
-        assert proxy.console.end_capture() == "ab\ncde\nfg\ntail\n"
-    }
-}
-
 namespace rich._loop
 test "boundary flags, null stream and tri-state selection" {
     let values: Vec<str> = ["a","b","c"]

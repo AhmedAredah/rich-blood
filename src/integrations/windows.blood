@@ -8,7 +8,6 @@ pub fn WindowsCoordinates.new(row: i64, col: i64) -> WindowsCoordinates {
     WindowsCoordinates { row, col }
 }
 
-
 namespace rich._windows
 @derive(Copy, Eq)
 pub struct WindowsConsoleFeatures { pub vt: bool = false, pub truecolor: bool = false }
@@ -26,13 +25,6 @@ pub fn get_windows_console_features() -> WindowsConsoleFeatures needs { std.sys.
     let truecolor = hint == "truecolor" || hint == "24bit" || std.sys.Env.var("WT_SESSION").is_some()
     let vt = truecolor || (std.sys.Env.var("TERM") ?? "").contains("xterm") || (std.sys.Env.var("ConEmuANSI") ?? "") == "ON"
     WindowsConsoleFeatures { vt, truecolor }
-}
-test "VT requires the output mode flag and truecolor needs Creators Update" {
-    assert !features(0,11,1).vt
-    assert features(4,10,15062).vt
-    assert !features(4,10,15062).truecolor
-    assert features(5,10,15063).truecolor
-    provide { std.sys.Host } { if !(std.os.target() is .Windows) { assert !get_windows_console_features().vt } }
 }
 
 namespace rich.console

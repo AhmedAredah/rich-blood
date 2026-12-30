@@ -1,0 +1,99 @@
+namespace rich.console
+
+priv fn fixed_log_clock() -> str { "[00:00]" }
+
+test "log folds and aligns messages and omits repeated times" {
+    provide { std.sys.Host } {
+        let c = Console.new(width: 17,log_time: false,log_path: false)
+        let parts: Vec<str> = ["[bold]one[/]","two"]
+        c.begin_capture()
+        c.log(parts,sep: "-",end: "!")?
+        c.log("abcdefghijklmnopqr")?
+        assert c.end_capture() == "one-two          \nabcdefghijklmnopq\nr                \n"
+        let clocked = Console.new(width: 17,log_path: false,get_datetime: .Some(fixed_log_clock))
+        clocked.begin_capture()
+        clocked.log(parts,sep: "-",end: "!")?
+        clocked.log("abcdefghijklmnopqr")?
+        assert clocked.end_capture() == "[00:00] one-two  \n        abcdefghi\n        jklmnopqr\n"
+    }
+}
+
+test "level formatting and repeated log times" {
+    provide { std.sys.Host } {
+        let h = rich.logging.RichHandler.new(show_path: false)
+        let record = rich.logging.LogRecord { time: "[10:00]", message: "GET /" }
+        let msg = h.render_message(record,record.message)?
+        assert h.render(record,.None,msg)?.__rich_console__(h.console,h.console.options())?.plain.trim_end() == "[10:00] INFO     GET /"
+        assert h.render(record,.None,msg)?.__rich_console__(h.console,h.console.options())?.plain.trim_end() == "        INFO     GET /"
+        assert msg.spans[0].style == "repr.path"
+        assert msg.spans[1].style == "logging.keyword"
+    }
+}
+
+namespace rich._log_render
+
+test "log grid places a level, a message group and source location in separate cells" {
+    provide { std.sys.Host } {
+        let renderer = LogRender.new(false,true)
+        let console = rich.console.Console.new()
+        let items: Vec<str> = ["first","second"]
+        let table = renderer.__call__(console,items,.None,"","INFO","demo.py",.Some(12))?
+        let body = table.__rich_console__(console,console.options())?.plain
+        assert body.contains("INFO     first")
+        assert body.contains("demo.py:12")
+        assert body.contains("\n         second")
+    }
+}
+
+namespace rich.logging
+
+test "path links can be disabled independently of the path" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 20,force_terminal: .Some(true),color_system: "standard")
+        let h = RichHandler.new(console: c,show_time: false,show_level: false,enable_link_path: false)
+        let record = LogRecord { pathname: "/tmp/foo.py", lineno: 42, message: "ok" }
+        let message = rich.text.Text.new("ok")
+        let plain = h.render(record,.None,message)?.__rich_console__(h.console,h.console.options())?
+        assert h.console.format(plain) == "ok         \x1b[2mfoo.py:42\x1b[0m"
+        h.enable_link_path = true
+        let linked = h.render(record,.None,message)?.__rich_console__(h.console,h.console.options())?
+        let result = h.console.format(linked)
+        assert result.contains(";file:///tmp/foo.py\x1b")
+        assert result.contains(";file:///tmp/foo.py#42\x1b")
+    }
+}
+
+test "log path reserves its own column while long messages fold" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 15,color_system: "")
+        let h = RichHandler.new(console: c,show_time: false,show_level: false,enable_link_path: false)
+        let record = LogRecord { pathname: "/tmp/foo.py", lineno: 42, message: "abcdefghij" }
+        h.console.begin_capture()
+        h.emit(record)?
+        assert h.console.end_capture() == "abcde foo.py:42\nfghij          \n"
+        h.show_path = false
+        h.console.begin_capture()
+        h.emit(record)?
+        assert h.console.end_capture() == "abcdefghij     \n"
+    }
+}
+
+priv fn styled_timestamp(instant: std.time.DateTime) -> rich.text.Text {
+    rich.text.Text.styled("TIME","red")
+}
+
+test "callable log timestamps preserve styling and formatter precedence" {
+    provide { std.sys.Host } {
+        let h = RichHandler.new(show_level: false,show_path: false)
+        h.time_formatter = .Some(styled_timestamp)
+        let item = LogRecord { message: "x", created: .Some(std.time.Timestamp { ns: 1000000000 }) }
+        let message = rich.text.Text.new("x")
+        let first = h.render(item,.None,message)?.__rich_console__(h.console,h.console.options())?
+        assert first.plain.starts_with("TIME x")
+        assert first.get_style_at_offset(h.console,0)?.color == rich.style.Style.parse("red")?.color
+        let second = h.render(item,.None,message)?.__rich_console__(h.console,h.console.options())?
+        assert second.plain.starts_with("     x")
+        h.setFormatter(Formatter.new("%(message)s","DATE"))
+        assert h.render(item,.None,message)?.__rich_console__(h.console,h.console.options())?.plain.starts_with("DATE x")
+    }
+}

@@ -308,18 +308,6 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Const
     }
 }
 
-namespace rich.console
-test "padding, alignment and width measurements" {
-    provide { std.sys.Host } {
-        let c = Console { width: 9 }
-        c.begin_capture()
-        c.print(rich.align.Align.center("abc")?)?
-        c.print(rich.padding.Padding.indent("ok", 2))?
-        assert c.end_capture() == "   abc   \n  ok\n"
-        assert c.measure("hi there")?.minimum == 5
-    }
-}
-
 namespace rich.align
 pub struct InvalidAlignment { pub value: str, pub message: str }
 pub struct LayoutOptions {

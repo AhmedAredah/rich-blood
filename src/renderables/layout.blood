@@ -300,20 +300,6 @@ impl rich.console.ConsoleRenderable for Layout {
     }
 }
 
-test "layout combines fixed and flexible leaves and skips hidden children" {
-    provide { std.sys.Host } {
-        let root = Layout {}
-        root.split_row([Layout { size: .Some(3), renderable: "L" }, Layout { visible: false, renderable: "hidden" }, Layout { name: "right", renderable: "R" }])
-        let c = rich.console.Console.new()
-        c.width = 8
-        c.height = 2
-        c.begin_capture()
-        c.print(root)?
-        assert c.end_capture() == "L  R    \n        \n"
-        assert root.render(c,c.options())?.entries[1].1.r#region.width == 5
-    }
-}
-
 pub trait Splitter {
     fn name(s: Self) -> str from {}
     fn get_tree_icon(s: Self) -> str from {}
@@ -350,7 +336,6 @@ impl Splitter for ColumnSplitter {
     }
 }
 
-
 test "named updates reach the owned descendant" {
     let root = Layout {}
     root.split_column([Layout.new("old",name: "body")])
@@ -379,26 +364,6 @@ test "refresh renders only the requested leaf" {
         assert c.set_alt_screen(true)?
         root.refresh_screen(mut c,"right")?
         assert root.map.entries[1].1.r#region.x == 6
-    }
-}
-
-test "refresh retains the last displayed rectangle after a console resize" {
-    provide { std.sys.Host } {
-        let c = rich.console.Console.new(width: 10,height: 1,force_terminal: .Some(true),highlight: false)
-        let root = Layout.new()
-        root.split_row([Layout.new("foo",name: "left"),Layout.new("bar",name: "right")])
-        c.begin_capture()
-        c.print(root)?
-        let _ = c.end_capture()
-        assert root.update_named("right","new")
-        c.width = 20
-        c.begin_capture()
-        assert c.set_alt_screen(true)?
-        root.refresh_screen(mut c,"right")?
-        let output = c.end_capture()
-        assert output.contains("\x1b[1;6Hnew  ")
-        assert root.map.entries[0].1.render[0][0].text.starts_with("foo")
-        assert root.map.entries[1].1.r#region.width == 5
     }
 }
 

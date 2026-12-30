@@ -1,0 +1,10 @@
+namespace rich.console
+
+test "rule with centered title" {
+    provide { std.sys.Host } {
+        let c = Console { width: 11 }
+        c.begin_capture()
+        c.rule("abc")?
+        assert c.end_capture() == "─── abc ───\n"
+    }
+}

@@ -88,15 +88,6 @@ pub fn Console.rule(mut c: Console, title: str = "", options: RuleOptions = Rule
     c.print(rule)?
 }
 
-test "rule with centered title" {
-    provide { std.sys.Host } {
-        let c = Console { width: 11 }
-        c.begin_capture()
-        c.rule("abc")?
-        assert c.end_capture() == "─── abc ───\n"
-    }
-}
-
 namespace rich.rule
 pub fn Rule.new(title: str = "", characters: str = "─", style: str = "rule.line", end: str = "\n", align: str = "center", styled_title: Option<rich.text.Text> = .None, resolved_style: Option<rich.style.Style> = .None) -> Rule fails { InvalidRule } {
     if rich.cells.cell_len(characters) == 0 {

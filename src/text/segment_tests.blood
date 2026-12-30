@@ -1,0 +1,21 @@
+namespace rich.segment
+
+test "control segments remain terminal only and named styles combine with explicit spans" {
+    provide { std.sys.Host } {
+        let items = Segments { segments: [rich.control.Control.home().segment(),Segment { text: "x" }] }
+        let c = rich.console.Console.new(force_terminal: .Some(true))
+        c.begin_capture()
+        c.print(items)?
+        assert c.end_capture() == "\x1b[Hx"
+        let plain = rich.console.Console.new(force_terminal: .Some(false))
+        plain.begin_capture()
+        plain.print(items)?
+        assert plain.end_capture() == "x"
+        let names: Map<str,str> = Map.new()
+        names.insert("outer","bold blue")
+        names.insert("red","green")
+        c.push_theme(rich.theme.Theme.new(names)?)
+        let result = apply_style_in(c,[Segment { text: "a", style: "red", explicit: true }],"outer")
+        assert result[0].resolve_style(c).__str__() == "bold red"
+    }
+}

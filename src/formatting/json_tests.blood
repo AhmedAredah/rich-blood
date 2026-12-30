@@ -1,0 +1,13 @@
+namespace rich
+
+test "omitting JSON uses data while an empty source must fail" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.begin_capture()
+        c.print_json()?
+        let empty: Option<()> = try c.print_json(.Some(""))
+        let nul: Option<()> = try c.print_json(.Some("\x00"))
+        assert empty.is_none() && nul.is_none()
+        assert c.end_capture() == "null\n"
+    }
+}

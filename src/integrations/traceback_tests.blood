@@ -1,0 +1,14 @@
+namespace rich.console
+
+test "traceback includes source line, path and exception" {
+    provide { std.sys.Host } {
+        let c = Console.new()
+        let frame = rich.traceback.Frame { filename: "example.blood", lineno: 7, name: "parse", line: "parse(input)?" }
+        let trace = rich.traceback.Traceback.from_exception("Malformed","bad input",[frame.clone()])
+        c.begin_capture()
+        c.print_exception(trace)?
+        let out = c.end_capture()
+        assert out.contains("example.blood:7 in parse")
+        assert out.ends_with("Malformed: bad input\n")
+    }
+}

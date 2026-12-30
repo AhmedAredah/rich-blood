@@ -1,0 +1,14 @@
+namespace rich.tree
+
+test "tree guides continue across descendants" {
+    provide { std.sys.Host } {
+        let tree = Tree.new("root")
+        let a = tree.add("A")
+        let _ = tree.children[a].add("child")
+        let _ = tree.add("B")
+        let c = rich.console.Console.new()
+        c.begin_capture()
+        c.print(tree)?
+        assert c.end_capture() == "root\n├── A\n│   └── child\n└── B\n"
+    }
+}

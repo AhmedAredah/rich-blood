@@ -393,21 +393,6 @@ pub fn load(unicode_version: str = "auto") -> rich.cells.CellTable needs { std.s
 namespace rich._unicode_data._versions
 pub fn VERSIONS() -> Vec<str> { rich.cells.unicode_versions() }
 
-test "all source Unicode versions and nearest lower version lookup" {
-    provide { std.sys.Host } {
-        for version in VERSIONS() {
-            let table = rich._unicode_data.load(version)
-            assert table.unicode_version == version
-            assert !table.widths.is_empty()
-        }
-        assert rich.cells.resolve_version("3") == "4.1.0"
-        assert rich.cells.resolve_version("6.2.8") == "6.2.0"
-        assert rich.cells.resolve_version("12.6") == "12.1.0"
-        assert rich.cells.resolve_version("15") == "15.0.0"
-        assert rich.cells.resolve_version("invalid") == "17.0.0"
-    }
-}
-
 namespace rich.cells
 
 /// Map any Unicode decimal digit to its ASCII code point.

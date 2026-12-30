@@ -29,7 +29,6 @@ pub fn Task.new(id: TaskID, description: str, total: Option<f64>, completed: f64
     }
 }
 
-
 pub fn Task.get_time(t: Task) -> f64 {
     if t.clock is .Some(get_time) { return get_time() }
     std.perf.now_ns().to_f64() / 1000000000.0
@@ -319,23 +318,6 @@ pub fn Progress.reset(mut p: Progress, task_id: TaskID, options: ResetOptions = 
     p.refresh()?
 }
 
-test "reset replaces supplied fields without finishing or sampling" {
-    let p = Progress.new([],get_time: .Some(sample_time))
-    let fields: Map<str,str> = Map.new()
-    fields.insert("old","old")
-    let id = provide { std.sys.Stdio.Capture } { p.add_task("x",true,.Some(1.0),1.0,true,fields)? }
-    fields.clear()
-    fields.insert("new","v")
-    provide { std.sys.Stdio.Capture } { p.reset(id,completed: 1.0,fields: fields)? }
-    assert !p.finished()
-    assert p.tasks[0].fields.len() == 1
-    assert (p.tasks[0].fields.lookup("new") ?? "") == "v"
-    assert p.tasks[0].samples.is_empty()
-    provide { std.sys.Stdio.Capture } { p.advance(id,-1.0)? }
-    provide { std.sys.Stdio.Capture } { p.advance(id,0.0)? }
-    assert p.tasks[0].samples.len() == 2
-}
-
 test "task lifecycle, stable IDs and speed sampling" {
     let progress = Progress.new()
     let a = provide { std.sys.Stdio.Capture } { progress.add_task("A",true,.Some(10.0),0.0,true)? }
@@ -353,87 +335,4 @@ test "task lifecycle, stable IDs and speed sampling" {
     task.samples.push_back(ProgressSample { timestamp: 3.0, completed: 4.0 })
     assert (task.speed() ?? 0.0) == 2.0
     assert (task.time_remaining() ?? 0.0) == 45.0
-}
-
-priv fn sample_time() -> f64 { 27.0 }
-test "custom columns, task fields and a supplied clock" {
-    let progress = Progress.new([.Format("{task.description} {task.fields[unit]}"),.Count(MofNCompleteColumn {})],get_time: .Some(sample_time))
-    let fields: Map<str,str> = Map.new()
-    fields.insert("unit","files")
-    let id = provide { std.sys.Stdio.Capture } { progress.add_task("Copy",true,.Some(10.0),2.0,true,fields)? }
-    assert progress.tasks[0].get_time() == 27.0
-    provide { std.sys.Stdio.Capture } { progress.update(id,advance: .Some(3.0))? }
-    let group = progress.get_renderable()?
-    assert group.renderables.len() == 1
-    let table = group.renderables[0]
-    assert table.columns.len() == 2
-    let cell0 = table.columns[0].renderables.lookup(0) ?? rich.table.Cell.Raw("")
-    assert cell0.__rich_console__(progress.console,progress.console.options())?.plain.contains("Copy files")
-    let cell1 = table.columns[1].renderables.lookup(0) ?? rich.table.Cell.Raw("")
-    assert cell1.__rich_console__(progress.console,progress.console.options())?.plain.contains("5/10")
-}
-
-test "sample retention prunes expired entries and reserves capacity only on insert" {
-    let task = Task { id: TaskID { value: 0 }, description: "sample", clock: .Some(sample_time) }
-    task.samples.clear()
-    for i in 0..1000 { task.samples.push_back(ProgressSample { timestamp: 25.0, completed: 1.0 }) }
-    apply(mut task,Update { description: .Some("changed") },30.0)
-    assert task.samples.len() == 1000
-    apply(mut task,Update { advance: .Some(2.0) },30.0,true)
-    assert task.samples.len() == 1000
-    assert (if task.samples.back() is .Some(sample) { sample.completed } else { 0.0 }) == 2.0
-    apply(mut task,Update {},1.0)
-    assert task.samples.len() == 1
-    assert (if task.samples.front() is .Some(sample) { sample.completed } else { 0.0 }) == 2.0
-    task.samples.clear()
-    for i in 0..1000 { task.samples.push_back(ProgressSample { timestamp: 26.0, completed: 1.0 }) }
-    apply(mut task,Update {},1.0)
-    assert task.samples.len() == 1000
-    apply(mut task,Update {},0.5)
-    assert task.samples.is_empty()
-}
-
-test "progress restores the console on failure of the final frame" {
-    provide { std.sys.Host } {
-        let columns: Vec<ColumnSpec> = [.Text(TextColumn.new("{task.description}"))]
-        let p = Progress.new(columns,console: rich.console.Console.new(force_terminal: .Some(true)))
-        p.console.begin_capture()
-        let _ = provide { std.sys.Stdio.Capture } { p.add_task("valid")? }
-        p.start()?
-        p.refresh()?
-        p.tasks[0].description = "[/bad]"
-        let markup = try { p.stop()?; false } catch {
-            rich.errors.MarkupError { .. } => true,
-            rich.errors.MissingStyle { .. } => false,
-            rich.errors.NotRenderableError { .. } => false,
-            std.sys.IoError { .. } => false,
-        }
-        assert markup
-        assert !p.is_started && !p.live.is_started
-        assert p.console.end_capture().ends_with("\x1b[?25h")
-    }
-}
-
-test "progress rebuilds due frames and reset refreshes manual displays" {
-    provide { std.sys.Host } {
-        let c = rich.console.Console.new(get_time: .Some(sample_time),force_terminal: .Some(true),force_interactive: .Some(true))
-        let p = Progress.new([.Count(MofNCompleteColumn {})],console: c)
-        p.console.begin_capture()
-        let id = p.add_task("work",true,.Some(3.0))?
-        p.start()?
-        assert p.tasks[0].get_time() == 27.0
-        let before = p.live.renderable.plain.clone()
-        p.advance(id)?
-        assert p.live.renderable.plain == before
-        p.live.last_refresh = 20.0
-        p.advance(id)?
-        assert p.live.renderable.plain.contains("2/3")
-        assert p.console.end_capture().contains("2/3")
-        p.console.begin_capture()
-        p.auto_refresh = false
-        p.reset(id)?
-        assert p.live.renderable.plain == before
-        p.stop()?
-        let _ = p.console.end_capture()
-    }
 }

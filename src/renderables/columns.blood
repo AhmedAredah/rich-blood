@@ -186,19 +186,6 @@ impl rich.console.ConsoleRenderable for Columns {
     }
 }
 
-test "column order and cell spacing" {
-    provide { std.sys.Host } {
-        let c = rich.console.Console.new()
-        c.width = 9
-        let columns = Columns.new(["aa","bbbb","cc","d"])
-        c.begin_capture()
-        c.print(columns)?
-        columns.column_first = true
-        c.print(columns)?
-        assert c.end_capture() == "aa bbbb\ncc d   \naa   cc\nbbbb d \n"
-    }
-}
-
 test "columns retain nested styled renderables" {
     let c = rich.console.Console.new()
     let columns = Columns.from_renderables([rich.text.Text.new("Left","bold")])

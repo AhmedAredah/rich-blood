@@ -1,0 +1,13 @@
+namespace rich.pager
+
+priv fn check_page(content: str) { assert content == "sample" }
+
+test "custom pager receives captured output without a process" {
+    provide { std.sys.Host } {
+        let console = rich.console.Console.new()
+        let ctx = console.pager(SystemPager { handler: .Some(check_page) })
+        ctx.__enter__()
+        ctx.console.print("sample",end: "")?
+        ctx.__exit__()?
+    }
+}

@@ -1,0 +1,67 @@
+namespace rich.console
+
+priv fn prefix_items(items: Vec<rich.text.Text>) -> Vec<rich.text.Text> {
+    let result: Vec<rich.text.Text> = [rich.text.Text.new("before")]
+    for item in items { result.push(item.clone()) }
+    result
+}
+
+priv fn suffix_items(items: Vec<rich.text.Text>) -> Vec<rich.text.Text> {
+    let result = items.clone()
+    result.push(rich.text.Text.new("after"))
+    result
+}
+
+test "per-call styles include hook output and custom endings" {
+    provide { std.sys.Stdio.Capture } {
+        let c = Console.new(force_terminal: .Some(true),color_system: "standard")
+        c.push_render_hook(RenderHook { process: prefix_items })
+        c.begin_capture()
+        c.out("x",style: "red",end: "!")?
+        assert c.end_capture() == "\x1b[31mbefore\x1b[0m\n\x1b[31mx\x1b[0m\x1b[31m!\x1b[0m"
+        let blue = Console.new(style: "blue",force_terminal: .Some(true),color_system: "standard")
+        blue.push_render_hook(RenderHook { process: prefix_items })
+        blue.begin_capture()
+        blue.out("x",style: "red",end: "!")?
+        assert blue.end_capture() == "\x1b[31mbefore\x1b[0m\n\x1b[34mx\x1b[0m\x1b[34m!\x1b[0m"
+    }
+}
+
+test "render hooks run in insertion order and pop in reverse" {
+    provide { std.sys.Host } {
+        let c = Console.new()
+        c.push_render_hook(RenderHook { process: prefix_items })
+        c.push_render_hook(RenderHook { process: suffix_items })
+        c.begin_capture()
+        c.print("content")?
+        c.pop_render_hook()?
+        c.print("second")?
+        assert c.end_capture() == "before\ncontent\nafter\nbefore\nsecond\n"
+    }
+}
+
+test "labeled console options and print overrides are local to one call" {
+    provide { std.sys.Host } {
+        let c = Console.new(width: 8, highlight: false)
+        c.begin_capture()
+        c.print("[red]abc[/]",end: " !")?
+        c.print("[b]x[/]",markup: .Some(false))?
+        c.print("[b]y[/]")?
+        assert c.end_capture() == "abc ![b]x[/]\ny\n"
+        assert c.width == 8 && c.markup
+        let t = rich.text.Text.new("example")
+        t.stylize("bold")?
+        assert rich.cells.cell_len("ＡＢ") == 4
+        assert rich.filesize.decimal(30000) == "30.0 kB"
+    }
+}
+
+test "JSON printing applies render hooks and the console style without truncating" {
+    provide { std.sys.Host } {
+        let c = Console.new(width: 3,style: "bold",force_terminal: .Some(true))
+        c.push_render_hook(RenderHook { process: prefix_items })
+        c.begin_capture()
+        c.print_json(.Some("[true,false]"),highlight: false,indent: .None)?
+        assert c.end_capture() == "before\n\x1b[1m[true, false]\x1b[0m\x1b[1m\n\x1b[0m"
+    }
+}

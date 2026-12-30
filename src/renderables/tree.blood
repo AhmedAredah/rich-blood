@@ -172,19 +172,6 @@ impl rich.console.ConsoleRenderable for Tree {
     }
 }
 
-test "tree guides continue across descendants" {
-    provide { std.sys.Host } {
-        let tree = Tree.new("root")
-        let a = tree.add("A")
-        let _ = tree.children[a].add("child")
-        let _ = tree.add("B")
-        let c = rich.console.Console.new()
-        c.begin_capture()
-        c.print(tree)?
-        assert c.end_capture() == "root\n├── A\n│   └── child\n└── B\n"
-    }
-}
-
 pub fn Tree.ASCII_GUIDES() -> Vec<str> { ASCII[0..4].to_vec() }
 pub fn Tree.TREE_GUIDES() -> Vec<Vec<str>> {
     [LIGHT[0..4].to_vec(),HEAVY[0..4].to_vec(),DOUBLE[0..4].to_vec()]

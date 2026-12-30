@@ -1,0 +1,73 @@
+namespace rich.logging
+
+test "format messages without reinterpreting literal placeholders" {
+    provide { std.sys.Host } {
+        let record = LogRecord { levelname: "ERROR", levelno: 40, message: "literal %(name)s {message}", pathname: "/tmp/demo.py", lineno: 42, name: "app.ui" }
+        let h = RichHandler.new(show_time: false,show_path: false,show_level: false)
+        h.setFormatter(Formatter.new("%(name)s %(levelname)-8s %(module)s:%(lineno)04d %(message)s %%"))
+        assert h.format(record)? == "app.ui ERROR    demo:0042 literal %(name)s {message} %"
+        h.setFormatter(Formatter.new("{filename} {message}","","{"))
+        assert h.format(record)? == "demo.py literal %(name)s {message}"
+        h.setFormatter(Formatter.new("{lineno:04d} {levelno:#x} {message}","","{"))
+        assert h.format(record)? == "0042 0x28 literal %(name)s {message}"
+        h.setFormatter(Formatter.new("$$name $${message}","","$$"))
+        assert h.format(record)? == "app.ui literal %(name)s {message}"
+        h.setLevel("WARNING")?
+        assert h.level == 30
+        h.setLevel(20u64)?
+        assert h.level == 20
+        let filter = Filter.new("app")
+        h.addFilter(filter)
+        assert h.filter(record)
+        let hidden = LogRecord { name: "apple", message: "outside" }
+        assert !h.handle(hidden)?
+        h.removeFilter(filter)
+        assert h.filter(hidden)
+        h.console.file = -1
+        assert h.handle(record)?
+        assert h.last_error.is_some()
+    }
+}
+
+test "RichHandler formatter, markup and explicit highlighter override" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 140,force_terminal: .Some(true),color_system: "truecolor")
+        let h = RichHandler.new(console: c,show_time: false,show_level: false,show_path: false)
+        h.setFormatter(Formatter.new("FORMATTER %(message)s %(asctime)s","[DATE]"))
+        let message = "foo 3.141 127.0.0.1 [red]alert[/red]"
+        let record = LogRecord { message: message.clone() }
+        h.console.begin_capture()
+        h.emit(record)?
+        let fancy = h.console.end_capture()
+        assert fancy.contains("FORMATTER") && !fancy.contains(message) && fancy.contains("red")
+        record.markup = .Some(true)
+        h.console.begin_capture()
+        h.emit(record)?
+        let marked = h.console.end_capture()
+        assert marked.contains("FORMATTER") && !marked.contains(message) && !marked.contains("red")
+        record.markup = .None
+        record.highlighter = .None
+        h.console.begin_capture()
+        h.emit(record)?
+        assert h.console.end_capture().trim() == "FORMATTER $message [DATE]"
+    }
+}
+
+test "plain and rich logging report an exception once" {
+    provide { std.sys.Host } {
+        let frame = rich.traceback.Frame { filename: "demo.py", lineno: 7, name: "run", line: "    fail()" }
+        let stack = rich.traceback.Stack { frames: [frame], exc_type: "ValueError", exc_value: "broken" }
+        let trace = rich.traceback.Traceback.new(rich.traceback.Trace { stacks: [stack] })
+        let record = LogRecord { message: "error", traceback: .Some(trace) }
+        let h = RichHandler.new(console: rich.console.Console.new(width: 100,force_terminal: .Some(false)),show_path: false,show_level: false,show_time: false)
+        h.setFormatter(Formatter.new("app %(message)s"))
+        assert h.format(record)? == "app error\nTraceback (most recent call last):\n  File \"demo.py\", line 7, in run\n    fail()\nValueError: broken"
+        for mode in [false,true] {
+            h.rich_tracebacks = mode
+            h.console.begin_capture()
+            h.emit(record)?
+            let output = h.console.end_capture()
+            assert output.contains("app error") && output.split("ValueError").len() == 2
+        }
+    }
+}

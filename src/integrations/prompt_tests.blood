@@ -1,0 +1,55 @@
+namespace rich.prompt
+
+test "prompt retry and case insensitive choices from a captured stream" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        std.sys.Stdio.Capture.feed(std.bytes.of_str("invalid\nBLUE\n"))
+        let p = PromptBase.new("Color",choices: ["Red","Blue"],case_sensitive: false)?
+        assert p.__call__(.None)? == "Blue"
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("Please select one of the available options")
+    }
+}
+
+test "ask accepts named choices, input streams and typed defaults" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        assert Prompt.ask("Color",choices: ["Red","Blue"],case_sensitive: false,stream: .Some("bad\nbLue\n"))? == "Blue"
+        assert IntPrompt.ask("Size",r#default: .Some(42),stream: .Some(""))? == 42
+        assert Confirm.ask("Continue",stream: .Some("Y\n"))?
+        assert FloatPrompt.ask("Ratio",stream: .Some("0.5\n"))? == 0.5
+    }
+}
+
+namespace rich.console
+
+test "input preserves stream line endings and respects disabled markup" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        let c = Console.new()
+        assert c.input("[green]Name[/] ",markup: false,stream: .Some("Sam\nignored"))? == "Sam\n"
+        assert std.sys.Stdio.Capture.stdout_text()? == "[green]Name[/] "
+        let label = rich.text.Text.new("Next ","bold")
+        assert c.input_text(label,stream: .Some("Second\nignored"))? == "Second\n"
+        assert std.sys.Stdio.Capture.stdout_text()? == "[green]Name[/] Next "
+    }
+}
+
+test "independent prompts consume one line at a time across console snapshots" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, BufferedInput } {
+        std.sys.Stdio.Capture.feed(std.bytes.of_str("Zoë\r\n１２_３\n"))
+        assert rich.prompt.Prompt.ask("Name")? == "Zoë"
+        assert rich.prompt.IntPrompt.ask("Count")? == 123
+        let missing: Option<str> = try rich.prompt.Prompt.ask("Next")
+        assert missing.is_none()
+    }
+}
+
+namespace rich.prompt
+
+test "validation errors preserve literal styled messages" {
+    provide { std.sys.Host } {
+        let error = InvalidResponse.new(rich.text.Text.new("[X]","red"))
+        assert error.__rich__().style == "red"
+        let p = Prompt.new("Name")?
+        p.console.begin_capture()
+        p.on_validate_error("",error)?
+        assert p.console.end_capture() == "[X]\n"
+    }
+}

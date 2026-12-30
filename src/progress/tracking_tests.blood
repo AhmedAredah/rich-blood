@@ -1,0 +1,122 @@
+namespace rich.progress
+
+test "tracked reads, seeking and end of file" {
+    provide { std.sys.Host } {
+        let reader = wrap_file([65,66,67],3,description: "bytes")
+        assert reader.read(2)?.len() == 2
+        assert reader.progress.tasks[0].completed == 2.0
+        assert reader.seek(-1,1)? == 1
+        assert reader.read(-1)?[0] == 66
+        assert reader.progress.finished()
+        assert reader.read(1)?.is_empty()
+        reader.close()?
+        assert !reader.readable()
+    }
+}
+
+test "reader line boundaries, byte totals and reused task IDs" {
+    provide { std.sys.Host } {
+        let progress = Progress.new()
+        let id = provide { std.sys.Stdio.Capture } { progress.add_task("read",true,.Some(6.0))? }
+        let reader = progress.wrap_file([65,13,10,66,10,67],.None,.Some(id))?
+        assert reader.readline()?.len() == 3
+        assert reader.tell() == 3
+        assert reader.progress.tasks.len() == 1
+        assert reader.progress.tasks[0].completed == 3.0
+        let target: Vec<u8> = [0,0]
+        assert reader.readinto(mut target)? == 2
+        assert target[0] == 66
+        assert reader.readlines()?.len() == 1
+        assert reader.tell() == 6
+        let _ = reader.seek(0)?
+        assert reader.read_text()? == "A\nB\nC"
+        assert reader.progress.tasks[0].completed == 6.0
+    }
+}
+
+test "readline shares read ahead with binary reads and seek invalidates it" {
+    provide { std.sys.Host } {
+        let r = wrap_file([65,10,66,67,10,68],6)
+        assert r.readline()?.len() == 2
+        assert r.read(1)?[0] == 66
+        assert r.readline()?[0] == 67
+        assert r.seek(0)? == 0
+        assert r.readline(1)?[0] == 65
+        assert r.read()?.len() == 5
+    }
+}
+
+test "manual tracking refreshes after each completed item even at a fixed time" {
+    provide { std.sys.Stdio.Capture } {
+        let values: Vec<str> = ["a","b"]
+        let cursor = track(values,"items",auto_refresh: false,get_time: .Some(sample_time),update_period: 60.0)
+        assert cursor.next_with_refresh()? == .Some("a")
+        assert cursor.progress.live.renderable.plain.contains("0%")
+        assert cursor.next_with_refresh()? == .Some("b")
+        assert cursor.progress.live.renderable.plain.contains("50%")
+        assert cursor.next_with_refresh()?.is_none()
+        assert cursor.progress.finished() && !cursor.progress.is_started
+    }
+}
+
+test "decoding tracks consumed bytes including signatures and malformed sequences" {
+    provide { std.sys.Host } {
+        let p = Progress.new()
+        let reader = provide { std.sys.Stdio.Capture } { p.wrap_file([254,255,0,65,0,13,0,10,216,61,222,0],.Some(12))? }
+        reader.encoding = "utf_16"
+        assert reader.read_text()? == "A\n😀"
+        assert reader.tell() == 12
+        assert reader.progress.tasks[0].completed == 12.0
+        let _ = reader.seek(0)?
+        let prefix = reader.read(2)?
+        assert prefix.len() == 2
+        assert reader.read_text()? == "A\n😀"
+        let _ = reader.seek(0)?
+        reader.encoding = "no-such-codec"
+        let invalid: Option<str> = try reader.read_text()
+        assert invalid.is_none()
+        assert reader.tell() == 0
+        reader.encoding = "utf-16"
+        let _ = reader.seek(2)?
+        reader.close()?
+        let closed: Option<str> = try reader.read_text()
+        assert closed.is_none() && reader.tell() == 2
+    }
+}
+
+test "a failed display refresh leaves the tracked input available for retry" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(force_terminal: .Some(true))
+        let reader = wrap_file([65,66,67],3,console: c)
+        reader.progress.console.begin_capture()
+        let _ = reader.__enter__()?
+        reader.progress.live.last_refresh = -1.0
+        reader.progress.tasks[0].description = "[/bad]"
+        let buffer: Vec<u8> = [0,0]
+        let failed: Option<u64> = try reader.readinto(mut buffer)
+        assert failed.is_none()
+        assert reader.tell() == 0
+        assert reader.progress.tasks[0].completed == 0.0
+        assert buffer[0] == 0
+        reader.progress.tasks[0].description = "read"
+        assert reader.readinto(mut buffer)? == 2
+        assert buffer[0] == 65 && buffer[1] == 66
+        reader.close()?
+        let _ = reader.progress.console.end_capture()
+    }
+}
+
+test "failed seeks preserve the byte position and read ahead" {
+    provide { std.sys.Host } {
+        let r = wrap_file([65,10,66,10],4)
+        assert r.readline()?.len() == 2
+        let overflow: Option<u64> = try r.seek(std.i64.MAX,1)
+        assert overflow.is_none() && r.tell() == 2
+        assert r.progress.tasks[0].completed == 2.0
+        let id = r.task_id
+        r.progress.remove_task(id)?
+        let missing: Option<u64> = try r.seek(0)
+        assert missing.is_none() && r.tell() == 2
+        assert r.pending[r.cursor] == 66
+    }
+}

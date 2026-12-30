@@ -1,0 +1,41 @@
+namespace rich.console
+
+test "capture styled text and nested tags" {
+    provide { std.sys.Host } {
+        let console = Console { color_system: "truecolor" }
+        console.begin_capture()
+        console.print("[red]a[bold]b[/]c[/]")?
+        assert console.end_capture() == "\x1b[31ma\x1b[0m\x1b[1;31mb\x1b[0m\x1b[31mc\x1b[0m\n"
+    }
+}
+
+namespace rich
+
+test "configured console persists captures across top level print calls" {
+    provide { std.sys.Host, ConfiguredConsole } {
+        reconfigure(width: 5,highlight: false)
+        let c = get_console()
+        assert !c.highlight
+        c.begin_capture()
+        ConsoleConfiguration.replace(c)
+        rich.print("hello world")?
+        rich.print("again")?
+        let saved = get_console()
+        assert saved.width == 5
+        assert saved.end_capture() == "hello\nworld\nagain\n"
+    }
+}
+
+namespace rich.console
+
+test "print overrides do not leak across calls or markup errors" {
+    provide { std.sys.Host } {
+        let c = Console.new(markup: false,emoji: true)
+        c.begin_capture()
+        let attempt: Option<()> = try c.print("[/bad]",markup: .Some(true),emoji: .Some(false))
+        assert attempt.is_none()
+        assert !c.markup && c.emoji
+        c.print("[red]literal[/] :rocket:")?
+        assert c.end_capture() == "[red]literal[/] 🚀\n"
+    }
+}

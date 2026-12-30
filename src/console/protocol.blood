@@ -496,18 +496,6 @@ impl<T: ConsoleRenderable> ConsoleRenderable for Vec<T> {
     }
 }
 
-test "separated objects, custom endings and named style overrides" {
-    provide { std.sys.Host } {
-        let c = Console.new(highlight: false)
-        let items: Vec<str> = ["left","right"]
-        c.begin_capture()
-        c.print(items,sep: " | ",end: " !")?
-        assert c.end_capture() == "left | right !"
-        let styled = c.render_str("example",style: "bold",justify: "center")?
-        assert styled.style == "bold" && styled.justify == "center"
-    }
-}
-
 namespace rich.console
 pub trait RichCast<R> {
     fn __rich__(value: Self) -> R from { value }
@@ -565,23 +553,6 @@ impl ConsoleRenderable for f64 {
     }
 }
 
-test "primitive console objects and size assignment" {
-    provide { std.sys.Host } {
-        let console = Console.new()
-        console.set_size(ConsoleDimensions { width: 18, height: 4 })
-        assert console.options().max_width == 18
-        assert console.options().max_height == 4
-        let value: i64 = -32
-        let count: u64 = 42
-        console.begin_capture()
-        console.print(value)?
-        console.print(count)?
-        console.print(true)?
-        console.print(1.25f64)?
-        assert console.end_capture() == "-32\n42\nTrue\n1.25\n"
-    }
-}
-
 test "render protocol distinguishes plain strings and printable primitives" {
     let text = rich.text.Text.new("test")
     let number: i64 = 15
@@ -603,37 +574,6 @@ test "an explicit false wrapping flag overrides inherited no-wrap" {
     let inherit = rich.text.Text.new("abcdef")
     assert always.__rich_console__(c,options)?.plain == "abc\ndef"
     assert inherit.__rich_console__(c,options)?.plain == "abc"
-}
-
-test "mixed print arguments respect standalone dictionaries and text endings" {
-    provide { std.sys.Host } {
-        let values: Map<str,i64> = Map.new()
-        values.insert("x",2)
-        let c = Console.new(highlight: false,force_terminal: .Some(true))
-        c.begin_capture()
-        c.print(("n",values,"b",12i64),sep: "|",end: "!")?
-        assert c.end_capture() == "n!{'x': 2}\nb|12!"
-    }
-}
-
-@derive(Copy, rich.console.ConsoleRenderable)
-priv struct MixedPanel {}
-impl RichCast<rich.panel.Panel<str>> for MixedPanel {
-    fn __rich__(value: Self) -> rich.panel.Panel<str> { rich.panel.Panel.fit("p") }
-}
-test "mixed print preserves control endings and boundaries after conversion" {
-    provide { std.sys.Host } {
-        let c = Console.new(width: 14,log_time: false,log_path: false)
-        c.begin_capture()
-        c.print(("a",1i64),sep: "|",end: "\r")?
-        assert c.end_capture() == "a|1\r"
-        c.begin_capture()
-        c.print(("a",MixedPanel {},"b"),sep: "|",end: "!")?
-        assert c.end_capture() == "a!╭───╮\n│ p │\n╰───╯\nb!"
-        c.begin_capture()
-        c.log(("a",1i64),sep: "|",end: "!")?
-        assert c.end_capture() == "a|1           \n"
-    }
 }
 
 test "mixed print records control codes independently from adjacent text" {

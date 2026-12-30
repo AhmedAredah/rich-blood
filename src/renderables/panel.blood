@@ -224,21 +224,6 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Panel
     }
 }
 
-test "panel fit and multiline title" {
-    provide { std.sys.Host } {
-        let c = rich.console.Console.new()
-        c.width = 18
-        c.begin_capture()
-        c.print(Panel.fit("Hello"))?
-        assert c.end_capture() == "╭───────╮\n│ Hello │\n╰───────╯\n"
-        let panel = Panel.fit("a\nb")
-        panel.title = "test"
-        c.begin_capture()
-        c.print(panel)?
-        assert c.end_capture() == "╭─ test ─╮\n│ a      │\n│ b      │\n╰────────╯\n"
-    }
-}
-
 test "title markup overrides the surrounding border color" {
     let c = rich.console.Console.new(width: 11)
     let panel = Panel.new("body",title: "[red]abc[/]",border_style: "blue")

@@ -1,0 +1,16 @@
+namespace rich.progress_bar
+
+test "fractional bars and progress updates" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.begin_capture()
+        c.print(rich.bar.Bar { size: 100.0, begin: 12.0, end: 57.0, width: .Some(50) })?
+        assert c.end_capture() == "      ██████████████████████▌                     \n"
+        let b = ProgressBar { width: .Some(10) }
+        b.update(5.0,.Some(20.0))
+        assert (b.percentage_completed()? ?? 0.0) == 25.0
+        c.begin_capture()
+        c.print(b)?
+        assert c.end_capture() == "━━╸"
+    }
+}

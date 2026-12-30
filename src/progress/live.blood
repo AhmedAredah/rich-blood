@@ -277,17 +277,6 @@ pub fn Console.status<T: rich.table.CellContent>(c: Console, status: T, options:
         spinner_style: options.spinner_style.clone(),speed: options.speed,refresh_per_second: options.refresh_per_second)?
 }
 
-test "non-terminal live displays only the final frame" {
-    provide { std.sys.Host } {
-        let live = rich.live.Live.new("waiting")
-        live.console.begin_capture()
-        live.start(true)?
-        live.update("done",true)?
-        live.stop()?
-        assert live.console.end_capture() == "done"
-    }
-}
-
 namespace rich.live
 pub fn Live.__enter__<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>) -> view Live<T> from { live } needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } { let refresh = live.supplied; live.start(refresh)?; live }
 pub fn Live.__exit__<T: rich.console.ConsoleRenderable + std.Clone>(mut live: Live<T>, exc_type: Option<str> = .None, exc_val: Option<str> = .None, exc_tb: Option<rich.traceback.Trace> = .None) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } { live.stop()? }
@@ -310,55 +299,6 @@ impl rich.console.ConsoleRenderable for Status {
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         value.renderable.__rich_console__(console,options)?
-    }
-}
-
-namespace rich.live
-priv fn current_frame() -> str { "callback" }
-test "live provider, refresh interval and stream redirection" {
-    provide { std.sys.Host } {
-        let console = rich.console.Console.new(force_terminal: .Some(true))
-        let live = Live.new("initial",console: console.clone(),get_renderable: .Some(current_frame))
-        assert live.get_renderable() == "callback"
-        live.console.begin_capture()
-        live.start()?
-        let nested = live.console.clone()
-        assert !nested.set_live(live)
-        live.last_refresh = 0.0
-        live.tick()?
-        live.write("event\n")?
-        live.stop()?
-        let stopped = live.console.clone()
-        assert stopped.set_live(live)
-        let result = live.console.end_capture()
-        assert result.contains("event\ncallback")
-    }
-}
-
-namespace rich.live
-test "invalid live markup unwinds terminal state" {
-    provide { std.sys.Host } {
-        let c = rich.console.Console.new(force_terminal: .Some(true))
-        let display = Live.new("[/bad]",console: c)
-        display.console.begin_capture()
-        let started: Option<()> = try display.start(true)
-        assert started.is_none()
-        assert !display.is_started
-        assert display.console.end_capture().ends_with("\x1b[?25h")
-        assert (try display.console.clear_live()).is_err()
-    }
-}
-
-test "live preserves an existing alternate screen" {
-    provide { std.sys.Host } {
-        let c = rich.console.Console.new(force_terminal: .Some(true))
-        c.begin_capture()
-        assert c.set_alt_screen(true)?
-        let display = Live.new("x",console: c)
-        display.start()?
-        display.stop()?
-        assert display.console.is_alt_screen()
-        assert !display.console.end_capture().contains("\x1b[?1049l")
     }
 }
 
@@ -434,127 +374,6 @@ pub fn Live.empty(options: LiveOptions<str> = default_options()) -> Live<str> {
     let live = Live.new("",options)
     live.supplied = false
     live
-}
-
-test "nested live leaves cursor and terminal ownership with the outer display" {
-    provide { std.sys.Host } {
-        let first = Live.empty()
-        let c = rich.console.Console.new(force_terminal: .Some(true))
-        assert c.set_live(first)
-        let second = Live.new("inner",console: c)
-        second.console.begin_capture()
-        second.start(true)?
-        second.refresh()?
-        second.stop()?
-        assert second.console.end_capture() == "inner\n"
-        second.console.clear_live()?
-    }
-}
-
-test "inner refresh redraws the captured outer frame and its updated content" {
-    provide { std.sys.Host } {
-        let c = rich.console.Console.new(force_terminal: .Some(true),highlight: false)
-        let outer = Live.new("outer",console: c)
-        outer.console.begin_capture()
-        outer.start(true)?
-        let inner = Live.new("inner",console: outer.console.clone())
-        inner.start(true)?
-        inner.update("changed",true)?
-        assert inner.console.end_capture().ends_with("\r\x1b[2Kouter\nchanged")
-        inner.console.begin_capture()
-        inner.stop()?
-        assert inner.console.end_capture() == "\r\x1b[2K\x1b[1A\x1b[2Kchanged\nouter\nchanged"
-        outer.stop()?
-        let _ = outer.console.end_capture()
-    }
-}
-
-test "first nested update paints an outer display started without refresh" {
-    provide { std.sys.Host } {
-        let c = rich.console.Console.new(force_terminal: .Some(true),highlight: false)
-        let outer = Live.new("outer",console: c)
-        outer.console.begin_capture()
-        outer.start()?
-        let inner = Live.new("inner",console: outer.console.clone())
-        inner.start(true)?
-        inner.update("changed",true)?
-        assert inner.console.end_capture() == "\x1b[?25louter\nchanged"
-        outer.stop()?
-        let _ = outer.console.end_capture()
-    }
-}
-
-test "deferred outer updates, empty frames and providers participate in nested refresh" {
-    provide { std.sys.Host } {
-        for mode in 0..3 {
-            let c = rich.console.Console.new(force_terminal: .Some(true),highlight: false)
-            let outer = Live.new("",console: c,auto_refresh: false)
-            if mode == 2 { outer.provider = .Some(current_frame) }
-            outer.console.begin_capture()
-            outer.start()?
-            if mode == 1 { outer.update("new")? }
-            let inner = Live.new("inner",console: outer.console.clone(),auto_refresh: false)
-            inner.start(true)?
-            inner.update("changed")?
-            assert inner.console.end_capture() == "\x1b[?25l"
-            inner.console.begin_capture()
-            inner.refresh()?
-            let expected = if mode == 0 { "" } else if mode == 1 { "new" } else { "callback" }
-            assert inner.console.end_capture() == "$expected\nchanged"
-            outer.stop()?
-            let _ = outer.console.end_capture()
-        }
-    }
-}
-
-test "three nested levels preserve the middle frame and reject malformed updates" {
-    provide { std.sys.Host } {
-        let c = rich.console.Console.new(force_terminal: .Some(true),highlight: false)
-        let outer = Live.new("outer",console: c,auto_refresh: false)
-        outer.console.begin_capture()
-        outer.start()?
-        let middle = Live.new("middle",console: outer.console.clone(),auto_refresh: false)
-        middle.start()?
-        let invalid: Option<()> = try middle.update("[/bad]")
-        assert invalid.is_none() && middle.renderable == "middle"
-        let inner = Live.new("inner",console: middle.console.clone(),auto_refresh: false)
-        inner.start()?
-        inner.refresh()?
-        assert inner.console.end_capture() == "\x1b[?25louter\nmiddle\ninner"
-        outer.stop()?
-        let _ = outer.console.end_capture()
-    }
-}
-
-namespace rich.status
-priv fn change_time() -> f64 { 0.08 }
-test "status keeps the speed change across borrowed live frames" {
-    provide { std.sys.Host } {
-        let c = rich.console.Console.new(get_time: .Some(change_time))
-        let status = c.status("busy")?
-        let _ = status.renderable.render(0.0)
-        status.update(.None,.None,.None,.Some(2.0))?
-        assert status.renderable.speed == 1.0
-        let _ = status.live.renderable.render(0.08)
-        let spinner = status.live.renderable
-        assert spinner.frame_at(0.16,0.08).plain == "⠸ busy"
-        assert spinner.frame_at(0.24,0.08).plain == "⠼ busy"
-        assert spinner.frame_at(0.241,0.08).plain == "⠴ busy"
-    }
-}
-
-test "starting a status displays the first frame immediately" {
-    provide { std.sys.Host } {
-        let c = rich.console.Console.new(force_terminal: .Some(true),force_interactive: .Some(true))
-        let status = c.status("working")?
-        status.live.console.begin_capture()
-        status.start()?
-        let initial = status.live.console.end_capture()
-        status.live.console.begin_capture()
-        status.stop()?
-        let _ = status.live.console.end_capture()
-        assert initial.contains("working")
-    }
 }
 
 namespace rich.live

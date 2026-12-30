@@ -134,14 +134,3 @@ impl rich.console.ConsoleRenderable for Markdown {
         result
     }
 }
-
-test "Markdown heading and emphasis" {
-    provide { std.sys.Host } {
-        let c = rich.console.Console.new()
-        c.width = 20
-        c.begin_capture()
-        c.print(Markdown.new("# Hi"))?
-        c.print(Markdown.new("**hello** world"))?
-        assert c.end_capture() == "         Hi         \nhello world         \n"
-    }
-}

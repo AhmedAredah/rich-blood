@@ -1,0 +1,9 @@
+namespace rich._windows
+
+test "VT requires the output mode flag and truecolor needs Creators Update" {
+    assert !features(0,11,1).vt
+    assert features(4,10,15062).vt
+    assert !features(4,10,15062).truecolor
+    assert features(5,10,15063).truecolor
+    provide { std.sys.Host } { if !(std.os.target() is .Windows) { assert !get_windows_console_features().vt } }
+}

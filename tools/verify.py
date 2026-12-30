@@ -83,7 +83,13 @@ if __name__ == "__main__":
         for command in ("check", "lint"):
             run(root, "blood", command)
         run(root, "blood", "test", "--engine", "native")
-        for test in ("unicode_tables", "consumer", "commands", "windows_adapter"):
+        for test in (
+            "unicode_tables",
+            "consumer",
+            "fetched",
+            "commands",
+            "windows_adapter",
+        ):
             run(root, sys.executable, f"tools/{test}.py")
         if "--notebook" in sys.argv:
             run(root, sys.executable, "tools/notebook.py")

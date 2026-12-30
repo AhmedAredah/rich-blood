@@ -1,0 +1,81 @@
+namespace rich.table
+
+test "table with automatic widths and grid padding" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        let t = Table.new(["A","B"])
+        t.add_row(["x","2"])
+        t.add_row(["abc","3"])
+        c.begin_capture()
+        c.print(t)?
+        assert c.end_capture() == "┏━━━━━┳━━━┓\n┃ A   ┃ B ┃\n┡━━━━━╇━━━┩\n│ x   │ 2 │\n│ abc │ 3 │\n└─────┴───┘\n"
+        let grid = Table.grid([],[1])
+        grid.add_row(["x","2"])
+        grid.add_row(["abc","3"])
+        c.begin_capture()
+        c.print(grid)?
+        assert c.end_capture() == "x   2\n     \nabc 3\n"
+    }
+}
+
+test "table markup switches, malformed cells and no-wrap typed text" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(markup: false,emoji: false)
+        let grid = Table.grid()
+        grid.add_row(["[red]A[/] :smile:"])
+        c.begin_capture()
+        c.print(grid)?
+        assert c.end_capture() == "[red]A[/] :smile:\n"
+        let invalid = Table.grid()
+        invalid.add_row(["[/red]"])
+        c.markup = true
+        let bad: Option<rich.text.Text> = try invalid.__rich_console__(c,c.options())
+        assert bad.is_none()
+        let narrow = Table.grid()
+        narrow.add_column("",width: .Some(5),no_wrap: true)
+        narrow.add_row([rich.text.Text.new("abcdefghij")])
+        c.begin_capture()
+        c.print(narrow)?
+        assert c.end_capture() == "abcd…\n"
+    }
+}
+
+test "grid cells preserve nested panel content and pretty options" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(width: 30,highlight: false)
+        let grid = Table.grid()
+        grid.add_row([rich.panel.Panel.fit(rich.text.Text.new("[ok]","green"))])
+        c.begin_capture()
+        c.print(grid)?
+        assert c.end_capture() == "╭──────╮\n│ [ok] │\n╰──────╯\n"
+        let inner = Table.grid()
+        inner.add_row(["ok"])
+        let nested = Table.grid()
+        nested.add_row([rich.panel.Panel.fit(inner)])
+        c.begin_capture()
+        c.print(nested)?
+        assert c.end_capture() == "╭────╮\n│ ok │\n╰────╯\n"
+        let values: Map<str,i64> = Map.new()
+        values.insert("a",42)
+        let pretty = Table.grid()
+        pretty.add_row([rich.pretty.Pretty.new(values)])
+        c.begin_capture()
+        c.print(pretty)?
+        assert c.end_capture() == "{'a': 42}\n"
+        let custom = rich.pretty.Pretty.new(values,indent_size: 2,expand_all: true,margin: 3)
+        let .Pretty(item) = custom.as_cell() else { assert false; return }
+        assert item.indent_size == 2 && item.expand_all && item.margin == 3
+    }
+}
+
+test "styled titles captions headers and footers preserve literal brackets" {
+    provide { std.sys.Host } {
+        let column = Column.from_text(rich.text.Text.new("[id]","bold"),styled_footer: .Some(rich.text.Text.new("[end]","dim")))
+        let t = Table.from_columns([column],show_footer: true,styled_title: .Some(rich.text.Text.new("[title]","red")),styled_caption: .Some(rich.text.Text.new("[note]","blue")))
+        t.add_row(["42"])
+        let c = rich.console.Console.new(width: 40,color_system: "")
+        c.begin_capture()
+        c.print(t)?
+        assert c.end_capture() == " [title] \n┏━━━━━━━┓\n┃ [id]  ┃\n┡━━━━━━━┩\n│ 42    │\n├───────┤\n│ [end] │\n└───────┘\n [note]  \n"
+    }
+}

@@ -1,0 +1,17 @@
+namespace rich.status
+
+test "styled status labels survive animation changes and literal markup" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        let status = c.status(rich.text.Text.new("[ready]","green"))?
+        let first = status.renderable._render_text(0.0)
+        assert first.plain == "⠋ [ready]"
+        assert first.spans[first.spans.len()-1].style == "green"
+        status.update(.None,.Some("line"))?
+        assert status.renderable._render_text(0.0).plain == "- [ready]"
+        status.update_renderable(rich.text.Text.new("next","blue"))?
+        assert status.renderable.text.style == "blue"
+        status.update(.Some("[bold]done[/]"))?
+        assert status.renderable.text.plain == "done"
+    }
+}
