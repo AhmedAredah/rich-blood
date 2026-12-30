@@ -272,21 +272,26 @@ priv fn finish_items(move items: PrintedItems) -> PrintFrame {
     .Segments(move items.parts)
 }
 
+pub fn _remaining_rows(parts: Vec<rich.segment.Segment>, count: u64) -> u64 {
+    if count == 0 { return 0 }
+    let remaining = count
+    for part in parts {
+        if !part.control.is_empty() || !part.text.contains("\n") { continue }
+        for cp in part.text.chars() {
+            if cp == 10 { remaining -= 1 }
+            if remaining == 0 { break }
+        }
+        if remaining == 0 { break }
+    }
+    remaining
+}
+
 // A partial line still needs the next child. Control payloads do not end rows.
 priv fn group_child<T: ConsoleRenderable>(mut output: Vec<rich.segment.Segment>, item: T, console: Console, mut child: ConsoleOptions, mut frames: LayoutFrames) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if child._row_limit == .Some(0) { return }
     let parts = _nested_segments(console,item,child,mut frames)?
     if child._row_limit is .Some(count) {
-        let remaining = count
-        for part in parts {
-            if !part.control.is_empty() || !part.text.contains("\n") { continue }
-            for cp in part.text.chars() {
-                if cp == 10 { remaining -= 1 }
-                if remaining == 0 { break }
-            }
-            if remaining == 0 { break }
-        }
-        child._row_limit = .Some(remaining)
+        child._row_limit = .Some(_remaining_rows(parts,count))
     }
     append_parts(mut output,move parts)
 }

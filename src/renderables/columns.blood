@@ -170,7 +170,7 @@ impl rich.console.ConsoleRenderable for Columns {
                 let item = items.pop() ?? rich.table.Cell.Raw("")
                 let constrained = if value.equal {
                     rich.table.Cell.Constrained(std.Box.new(rich.constrain.Constrain<rich.table.Cell> {
-                        renderable: move item, width: .Some(largest)
+                        renderable: move item, width: .Some(largest.to_i64())
                     }))
                 } else { move item }
                 let cell = if value.align.is_empty() { move constrained } else {

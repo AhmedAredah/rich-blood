@@ -4070,6 +4070,226 @@ test "reference span precedence and theme names that are also colors" {
     }
 }
 
+test "reference signed constraints separate direct measurement from available width" {
+    let c = rich.console.Console.new(width: 4)
+    let item0 = rich.constrain.Constrain.new("abcdef",.Some(-3))
+    assert item0.__rich_measure__(c,c.options())?.minimum == 0
+    assert item0.__rich_measure__(c,c.options())?.maximum == 0
+    assert c.measure(item0)?.maximum == 0
+    assert rich.text.from_segments(c.render(item0)?).plain == ""
+    let item1 = rich.constrain.Constrain.new("abcdef",.Some(0))
+    assert item1.__rich_measure__(c,c.options())?.minimum == 0
+    assert item1.__rich_measure__(c,c.options())?.maximum == 0
+    assert c.measure(item1)?.maximum == 0
+    assert rich.text.from_segments(c.render(item1)?).plain == ""
+    let item2 = rich.constrain.Constrain.new("abcdef",.None)
+    assert item2.__rich_measure__(c,c.options())?.minimum == 4
+    assert item2.__rich_measure__(c,c.options())?.maximum == 4
+    assert c.measure(item2)?.maximum == 4
+    assert rich.text.from_segments(c.render(item2)?).plain == "abcd\nef\n"
+    let item3 = rich.constrain.Constrain.new("abcdef",.Some(2))
+    assert item3.__rich_measure__(c,c.options())?.minimum == 2
+    assert item3.__rich_measure__(c,c.options())?.maximum == 2
+    assert c.measure(item3)?.maximum == 2
+    assert rich.text.from_segments(c.render(item3)?).plain == "ab\ncd\nef\n"
+    let item4 = rich.constrain.Constrain.new("abcdef",.Some(8))
+    assert item4.__rich_measure__(c,c.options())?.minimum == 6
+    assert item4.__rich_measure__(c,c.options())?.maximum == 6
+    assert c.measure(item4)?.maximum == 4
+    assert rich.text.from_segments(c.render(item4)?).plain == "abcd\nef\n"
+    let item5 = rich.constrain.Constrain.new("abcdef",.Some(80))
+    assert item5.__rich_measure__(c,c.options())?.minimum == 6
+    assert item5.__rich_measure__(c,c.options())?.maximum == 6
+    assert c.measure(item5)?.maximum == 4
+    assert rich.text.from_segments(c.render(item5)?).plain == "abcd\nef\n"
+    let suppressed = rich.constrain.Constrain.new("[/]",.Some(-1))
+    assert c.measure(suppressed)?.maximum == 0
+    assert c.render(suppressed)?.len() == 0
+}
+
+test "reference unconstrained panels reset height before outer clipping" {
+    let c = rich.console.Console.new(width: 8)
+    let opts = c.options().update_height(2)
+    let item0 = rich.constrain.Constrain.new(rich.panel.Panel.new("x"),.None)
+    let rows0 = c.render_lines(item0,.Some(opts.clone()))?
+    assert rich.text.from_segments(c.render(item0,.Some(opts.clone()))?).plain == "╭──────╮\n│ x    │\n╰──────╯\n"
+    assert rich.text.from_segments(rows0[0]).plain == "╭──────╮"
+    assert rich.text.from_segments(rows0[1]).plain == "│ x    │"
+    let item1 = rich.constrain.Constrain.new(rich.panel.Panel.new("x"),.Some(8))
+    let rows1 = c.render_lines(item1,.Some(opts.clone()))?
+    assert rich.text.from_segments(c.render(item1,.Some(opts.clone()))?).plain == "╭──────╮\n╰──────╯\n"
+    assert rich.text.from_segments(rows1[0]).plain == "╭──────╮"
+    assert rich.text.from_segments(rows1[1]).plain == "╰──────╯"
+}
+
+test "reference table clipping and validation for automatic columns" {
+    let c = rich.console.Console.new(width: 8)
+    let t0 = rich.table.Table.new([],title: "T",padding: [0],show_footer: true,caption: "C",border_style: "",style: "")
+    t0.add_column("[/]",width: .None,footer: "F",style: "",header_style: "",footer_style: "")
+    t0.add_row(["A"])
+    t0.add_row(["B"],style: "")
+    let result0_0 = try { let _ = c.render_lines(t0,.Some(c.options().update_height(0)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result0_0 == "ok"
+    let result0_1 = try { let _ = c.render_lines(t0,.Some(c.options().update_height(1)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result0_1 == "markup"
+    let t1 = rich.table.Table.new([],title: "T",padding: [0],show_footer: true,caption: "C",border_style: "",style: "")
+    t1.add_column("H",width: .None,footer: "F",style: "",header_style: "",footer_style: "")
+    t1.add_row(["A"])
+    t1.add_row(["[/]"],style: "")
+    let result1_0 = try { let _ = c.render_lines(t1,.Some(c.options().update_height(0)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result1_0 == "ok"
+    let result1_1 = try { let _ = c.render_lines(t1,.Some(c.options().update_height(1)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result1_1 == "markup"
+    let t2 = rich.table.Table.new([],title: "T",padding: [0],show_footer: true,caption: "C",border_style: "",style: "")
+    t2.add_column("H",width: .None,footer: "[/]",style: "",header_style: "",footer_style: "")
+    t2.add_row(["A"])
+    t2.add_row(["B"],style: "")
+    let result2_0 = try { let _ = c.render_lines(t2,.Some(c.options().update_height(0)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result2_0 == "ok"
+    let result2_1 = try { let _ = c.render_lines(t2,.Some(c.options().update_height(1)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result2_1 == "markup"
+    let t3 = rich.table.Table.new([],title: "T",padding: [0],show_footer: true,caption: "[/]",border_style: "",style: "")
+    t3.add_column("H",width: .None,footer: "F",style: "",header_style: "",footer_style: "")
+    t3.add_row(["A"])
+    t3.add_row(["B"],style: "")
+    let result3_9 = try { let _ = c.render_lines(t3,.Some(c.options().update_height(9)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result3_9 == "ok"
+    let result3_10 = try { let _ = c.render_lines(t3,.Some(c.options().update_height(10)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result3_10 == "markup"
+    let t4 = rich.table.Table.new([],title: "T",padding: [0],show_footer: true,caption: "C",border_style: "",style: "")
+    t4.add_column("H",width: .None,footer: "F",style: "",header_style: "",footer_style: "")
+    t4.add_row(["A"])
+    t4.add_row(["B"],style: "no-such-style")
+    let result4_5 = try { let _ = c.render_lines(t4,.Some(c.options().update_height(5)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result4_5 == "ok"
+    let result4_6 = try { let _ = c.render_lines(t4,.Some(c.options().update_height(6)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result4_6 == "style"
+    let t5 = rich.table.Table.new([],title: "T",padding: [0],show_footer: true,caption: "C",border_style: "",style: "")
+    t5.add_column("H",width: .None,footer: "F",style: "no-such-style",header_style: "",footer_style: "")
+    t5.add_row(["A"])
+    t5.add_row(["B"],style: "")
+    let result5_0 = try { let _ = c.render_lines(t5,.Some(c.options().update_height(0)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result5_0 == "ok"
+    let result5_1 = try { let _ = c.render_lines(t5,.Some(c.options().update_height(1)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result5_1 == "style"
+    let t6 = rich.table.Table.new([],title: "T",padding: [0],show_footer: true,caption: "C",border_style: "",style: "")
+    t6.add_column("H",width: .None,footer: "F",style: "",header_style: "no-such-style",footer_style: "")
+    t6.add_row(["A"])
+    t6.add_row(["B"],style: "")
+    let result6_0 = try { let _ = c.render_lines(t6,.Some(c.options().update_height(0)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result6_0 == "ok"
+    let result6_1 = try { let _ = c.render_lines(t6,.Some(c.options().update_height(1)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result6_1 == "style"
+    let t7 = rich.table.Table.new([],title: "T",padding: [0],show_footer: true,caption: "C",border_style: "",style: "")
+    t7.add_column("H",width: .None,footer: "F",style: "",header_style: "",footer_style: "no-such-style")
+    t7.add_row(["A"])
+    t7.add_row(["B"],style: "")
+    let result7_0 = try { let _ = c.render_lines(t7,.Some(c.options().update_height(0)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result7_0 == "ok"
+    let result7_1 = try { let _ = c.render_lines(t7,.Some(c.options().update_height(1)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result7_1 == "style"
+    let t8 = rich.table.Table.new([],title: "T",padding: [0],show_footer: true,caption: "C",border_style: "no-such-style",style: "")
+    t8.add_column("H",width: .None,footer: "F",style: "",header_style: "",footer_style: "")
+    t8.add_row(["A"])
+    t8.add_row(["B"],style: "")
+    let result8_1 = try { let _ = c.render_lines(t8,.Some(c.options().update_height(1)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result8_1 == "ok"
+    let result8_2 = try { let _ = c.render_lines(t8,.Some(c.options().update_height(2)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result8_2 == "style"
+    let t9 = rich.table.Table.new([],title: "T",padding: [0],show_footer: true,caption: "C",border_style: "",style: "no-such-style")
+    t9.add_column("H",width: .None,footer: "F",style: "",header_style: "",footer_style: "")
+    t9.add_row(["A"])
+    t9.add_row(["B"],style: "")
+    let result9_1 = try { let _ = c.render_lines(t9,.Some(c.options().update_height(1)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result9_1 == "ok"
+    let result9_2 = try { let _ = c.render_lines(t9,.Some(c.options().update_height(2)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result9_2 == "style"
+}
+
+test "reference table clipping and validation for fixed columns" {
+    let c = rich.console.Console.new(width: 8)
+    let t0 = rich.table.Table.new([],title: "T",padding: [0],show_footer: true,caption: "C",border_style: "",style: "")
+    t0.add_column("[/]",width: .Some(2),footer: "F",style: "",header_style: "",footer_style: "")
+    t0.add_row(["A"])
+    t0.add_row(["B"],style: "")
+    let result0_2 = try { let _ = c.render_lines(t0,.Some(c.options().update_height(2)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result0_2 == "ok"
+    let result0_3 = try { let _ = c.render_lines(t0,.Some(c.options().update_height(3)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result0_3 == "markup"
+    let t1 = rich.table.Table.new([],title: "T",padding: [0],show_footer: true,caption: "C",border_style: "",style: "")
+    t1.add_column("H",width: .Some(2),footer: "F",style: "",header_style: "",footer_style: "")
+    t1.add_row(["A"])
+    t1.add_row(["[/]"],style: "")
+    let result1_5 = try { let _ = c.render_lines(t1,.Some(c.options().update_height(5)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result1_5 == "ok"
+    let result1_6 = try { let _ = c.render_lines(t1,.Some(c.options().update_height(6)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result1_6 == "markup"
+    let t2 = rich.table.Table.new([],title: "T",padding: [0],show_footer: true,caption: "C",border_style: "",style: "")
+    t2.add_column("H",width: .Some(2),footer: "[/]",style: "",header_style: "",footer_style: "")
+    t2.add_row(["A"])
+    t2.add_row(["B"],style: "")
+    let result2_6 = try { let _ = c.render_lines(t2,.Some(c.options().update_height(6)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result2_6 == "ok"
+    let result2_7 = try { let _ = c.render_lines(t2,.Some(c.options().update_height(7)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result2_7 == "markup"
+    let t3 = rich.table.Table.new([],title: "T",padding: [0],show_footer: true,caption: "[/]",border_style: "",style: "")
+    t3.add_column("H",width: .Some(2),footer: "F",style: "",header_style: "",footer_style: "")
+    t3.add_row(["A"])
+    t3.add_row(["B"],style: "")
+    let result3_9 = try { let _ = c.render_lines(t3,.Some(c.options().update_height(9)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result3_9 == "ok"
+    let result3_10 = try { let _ = c.render_lines(t3,.Some(c.options().update_height(10)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result3_10 == "markup"
+    let t4 = rich.table.Table.new([],title: "T",padding: [0],show_footer: true,caption: "C",border_style: "",style: "")
+    t4.add_column("H",width: .Some(2),footer: "F",style: "",header_style: "",footer_style: "")
+    t4.add_row(["A"])
+    t4.add_row(["B"],style: "no-such-style")
+    let result4_5 = try { let _ = c.render_lines(t4,.Some(c.options().update_height(5)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result4_5 == "ok"
+    let result4_6 = try { let _ = c.render_lines(t4,.Some(c.options().update_height(6)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result4_6 == "style"
+    let t5 = rich.table.Table.new([],title: "T",padding: [0],show_footer: true,caption: "C",border_style: "",style: "")
+    t5.add_column("H",width: .Some(2),footer: "F",style: "no-such-style",header_style: "",footer_style: "")
+    t5.add_row(["A"])
+    t5.add_row(["B"],style: "")
+    let result5_1 = try { let _ = c.render_lines(t5,.Some(c.options().update_height(1)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result5_1 == "ok"
+    let result5_2 = try { let _ = c.render_lines(t5,.Some(c.options().update_height(2)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result5_2 == "style"
+    let t6 = rich.table.Table.new([],title: "T",padding: [0],show_footer: true,caption: "C",border_style: "",style: "")
+    t6.add_column("H",width: .Some(2),footer: "F",style: "",header_style: "no-such-style",footer_style: "")
+    t6.add_row(["A"])
+    t6.add_row(["B"],style: "")
+    let result6_1 = try { let _ = c.render_lines(t6,.Some(c.options().update_height(1)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result6_1 == "ok"
+    let result6_2 = try { let _ = c.render_lines(t6,.Some(c.options().update_height(2)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result6_2 == "style"
+    let t7 = rich.table.Table.new([],title: "T",padding: [0],show_footer: true,caption: "C",border_style: "",style: "")
+    t7.add_column("H",width: .Some(2),footer: "F",style: "",header_style: "",footer_style: "no-such-style")
+    t7.add_row(["A"])
+    t7.add_row(["B"],style: "")
+    let result7_1 = try { let _ = c.render_lines(t7,.Some(c.options().update_height(1)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result7_1 == "ok"
+    let result7_2 = try { let _ = c.render_lines(t7,.Some(c.options().update_height(2)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result7_2 == "style"
+    let t8 = rich.table.Table.new([],title: "T",padding: [0],show_footer: true,caption: "C",border_style: "no-such-style",style: "")
+    t8.add_column("H",width: .Some(2),footer: "F",style: "",header_style: "",footer_style: "")
+    t8.add_row(["A"])
+    t8.add_row(["B"],style: "")
+    let result8_1 = try { let _ = c.render_lines(t8,.Some(c.options().update_height(1)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result8_1 == "ok"
+    let result8_2 = try { let _ = c.render_lines(t8,.Some(c.options().update_height(2)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result8_2 == "style"
+    let t9 = rich.table.Table.new([],title: "T",padding: [0],show_footer: true,caption: "C",border_style: "",style: "no-such-style")
+    t9.add_column("H",width: .Some(2),footer: "F",style: "",header_style: "",footer_style: "")
+    t9.add_row(["A"])
+    t9.add_row(["B"],style: "")
+    let result9_1 = try { let _ = c.render_lines(t9,.Some(c.options().update_height(1)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result9_1 == "ok"
+    let result9_2 = try { let _ = c.render_lines(t9,.Some(c.options().update_height(2)))?; "ok" } catch { rich.errors.MarkupError { .. } => "markup", rich.errors.MissingStyle { .. } => "style", _ => ? }
+    assert result9_2 == "style"
+}
+
 test "reference signed columns, uneven rows and nested groups" {
     let c = rich.console.Console.new(width: 8)
     let cols0 = rich.columns.Columns.new(["a","bb","cc"],padding: [-1],width: .None,column_first: false,right_to_left: false)

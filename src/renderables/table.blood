@@ -517,6 +517,21 @@ priv fn sizing_padding(t: Table, index: u64) -> i64 fails { rich.errors.NotRende
     if t.collapse_padding { std.num.max(pad.1,0i64.saturating_sub(pad.1)) } else { pad.0.saturating_add(pad.1) }
 }
 
+// Automatic widths look up cell styles while measuring. Fixed widths defer
+// the same lookups until the table body is requested, after the title.
+priv fn column_style(t: Table, col: Column, console: rich.console.Console) -> rich.style.Style fails { rich.errors.MissingStyle } {
+    if t.show_header {
+        let _ = console.get_style(t.header_style)?
+        let _ = console.get_style(col.header_style)?
+    }
+    let style = console.get_style(col.style)?
+    if t.show_footer {
+        let _ = console.get_style(t.footer_style)?
+        let _ = console.get_style(col.footer_style)?
+    }
+    style
+}
+
 priv fn measure_column(t: Table, console: rich.console.Console, index: u64, limit: u64) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if limit == 0 { return rich.measure.Measurement.new(0,0) }
     let col = t.columns[index]
@@ -526,6 +541,7 @@ priv fn measure_column(t: Table, console: rich.console.Console, index: u64, limi
         return rich.measure.Measurement.new(fixed,fixed)
     }
     let pad = margins(t,index,rich.padding._render_dimensions(t.padding)?)
+    let _ = column_style(t,col,console)?
     let space = pad.0.saturating_add(pad.1)
     let options = console.options().update_width(limit)
     let low: i64 = 0
@@ -533,16 +549,18 @@ priv fn measure_column(t: Table, console: rich.console.Console, index: u64, limi
     let count = col.cells.len()
     if t.show_header { count += 1 }
     if t.show_footer { count += 1 }
-    for j in 0..count {
+    for position in 0..count {
         if space >= limit.to_i64() { break }
-        let m = if j < col.cells.len() {
+        let header = t.show_header && position == 0
+        let j = if t.show_header && !header { position-1 } else { position }
+        let m = if header {
+            header_text(col,console)?.measure_content(console,options)
+        } else if j < col.cells.len() {
             if col.renderables.get_view(j) is .Some(cell) {
                 rich.measure.Measurement.get(console,options,cell)?
             } else {
                 console.render_str(col.cells[j],highlight: .Some(col.highlight))?.measure_content(console,options)
             }
-        } else if t.show_header && j == col.cells.len() {
-            header_text(col,console)?.measure_content(console,options)
         } else { footer_text(col,console)?.measure_content(console,options) }
         low = std.num.max(low,std.num.min(limit.to_i64(),m.minimum))
         high = std.num.max(high,std.num.min(limit.to_i64(),m.maximum))
@@ -555,13 +573,6 @@ priv fn measure_column(t: Table, console: rich.console.Console, index: u64, limi
 }
 
 priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> Vec<i64> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    if t.show_header && !t.header_style.is_empty() { let _ = console.get_style(t.header_style)? }
-    if t.show_footer && !t.footer_style.is_empty() { let _ = console.get_style(t.footer_style)? }
-    for col in t.columns {
-        if t.show_header && !col.header_style.is_empty() { let _ = console.get_style(col.header_style)? }
-        if !col.style.is_empty() { let _ = console.get_style(col.style)? }
-        if t.show_footer && !col.footer_style.is_empty() { let _ = console.get_style(col.footer_style)? }
-    }
     let widths: Vec<i64> = []
     let edges: u64 = if t.show_edge { 2 } else { 0 }
     let extra = if t.box.is_some() { (edges + t.columns.len()).to_i64() - 1 } else { 0i64 }
@@ -655,7 +666,7 @@ priv fn cell_lines<T: rich.console.ConsoleRenderable>(console: rich.console.Cons
     lines
 }
 
-priv fn emit_row(t: Table, border: Option<rich.box.Box>, border_style: rich.style.Style, console: rich.console.Console, options: rich.console.ConsoleOptions, widths: Vec<u64>, column_styles: Vec<rich.style.Style>, row: u64, level: str, mut result: Vec<rich.segment.Segment>, mut frames: rich.console.LayoutFrames) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+priv fn emit_row(t: Table, border: Option<rich.box.Box>, border_style: rich.style.Style, console: rich.console.Console, options: rich.console.ConsoleOptions, widths: Vec<u64>, column_styles: Vec<rich.style.Style>, row: u64, level: str, mut result: Vec<rich.segment.Segment>, mut remaining: u64, mut frames: rich.console.LayoutFrames) fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let first = level == "head" || (!t.show_header && (level == "row" && row == 0 || t.rows.is_empty()))
     let last = level == "foot" || (!t.show_footer && (level == "row" && row + 1 == t.rows.len() || t.rows.is_empty()))
     let layer = if level == "row" { row_style(t,console,row,row.to_i64())? } else { rich.style.Style.null() }
@@ -698,7 +709,13 @@ priv fn emit_row(t: Table, border: Option<rich.box.Box>, border_style: rich.styl
         styles.push(move style)
         verticals.push(move vertical)
     }
-    for y in 0..height {
+    // A row needs every cell for vertical alignment, even for a one-line slice.
+    if level == "foot" && border is .Some(b) {
+        emit_border(mut result,mut remaining,b.get_row(widths,"foot",t.show_edge) ?? "",border_style)
+    }
+    let visible = std.num.min(height,remaining)
+    remaining -= visible
+    for y in 0..visible {
         if border.is_some() && t.show_edge { result.push(rich.segment.Segment.new(parts[0],.Some(border_style.clone()))) }
         for i in 0..widths.len() {
             if i > 0 && border.is_some() { result.push(rich.segment.Segment.new(parts[2],.Some(divider.clone()))) }
@@ -716,7 +733,8 @@ priv fn emit_row(t: Table, border: Option<rich.box.Box>, border_style: rich.styl
     }
 }
 
-priv fn emit_border(mut result: Vec<rich.segment.Segment>, text: str, style: rich.style.Style) {
+priv fn emit_border(mut result: Vec<rich.segment.Segment>, mut remaining: u64, text: str, style: rich.style.Style) {
+    remaining -= 1
     result.push(rich.segment.Segment.new(text,.Some(style.clone())))
     result.push(rich.segment.Segment.line())
 }
@@ -783,33 +801,52 @@ impl rich.console.ConsoleRenderable for Table {
         }
         let child = options.update_width(std.num.max(0,width).to_u64()).reset_height()
         child.highlight = .Some(value.highlight)
+        child._row_limit = .None
+        let remaining = options._row_limit ?? std.u64.MAX
         let result: Vec<rich.segment.Segment> = []
         emit_label(mut result,console,child,value.title,value.styled_title,value.title_justify,value.title_style)?
+        if options._row_limit.is_some() {
+            remaining = rich.console._remaining_rows(result,remaining)
+            if remaining == 0 { return result }
+        }
         let style = console.get_style(value.style)?
         if !value.border_style.is_empty() { rich.style._overlay(mut style,console.get_style(value.border_style)?) }
         let column_styles: Vec<rich.style.Style> = []
-        for col in value.columns { column_styles.push(console.get_style(col.style)?) }
-        if border is .Some(b) && value.show_edge { emit_border(mut result,b.get_top(widths),style) }
+        for col in value.columns { column_styles.push(column_style(value,col,console)?) }
+        if border is .Some(b) && value.show_edge {
+            emit_border(mut result,mut remaining,b.get_top(widths),style)
+            if remaining == 0 { return result }
+        }
         if value.show_header {
-            emit_row(value,border,style,console,child,widths,column_styles,0,"head",mut result,mut frames)?
-            if border is .Some(b) { emit_border(mut result,b.get_row(widths,"head",value.show_edge) ?? "",style) }
+            emit_row(value,border,style,console,child,widths,column_styles,0,"head",mut result,mut remaining,mut frames)?
+            if remaining == 0 { return result }
+            if border is .Some(b) {
+                emit_border(mut result,mut remaining,b.get_row(widths,"head",value.show_edge) ?? "",style)
+                if remaining == 0 { return result }
+            }
         }
         for i in 0..value.rows.len() {
-            emit_row(value,border,style,console,child,widths,column_styles,i,"row",mut result,mut frames)?
+            emit_row(value,border,style,console,child,widths,column_styles,i,"row",mut result,mut remaining,mut frames)?
+            if remaining == 0 { return result }
             if i+1 < value.rows.len() && border is .Some(b) {
                 if value.leading > 0 {
                     let separator = b.get_row(widths,"mid",value.show_edge) ?? ""
-                    emit_border(mut result,std.text.repeat(separator,value.leading),style)
+                    emit_border(mut result,mut remaining,std.text.repeat(separator,value.leading),style)
+                    if remaining == 0 { return result }
                 } else if value.show_lines || value.rows[i].end_section {
-                    emit_border(mut result,b.get_row(widths,"row",value.show_edge) ?? "",style)
+                    emit_border(mut result,mut remaining,b.get_row(widths,"row",value.show_edge) ?? "",style)
+                    if remaining == 0 { return result }
                 }
             }
         }
         if value.show_footer {
-            if border is .Some(b) { emit_border(mut result,b.get_row(widths,"foot",value.show_edge) ?? "",style) }
-            emit_row(value,border,style,console,child,widths,column_styles,0,"foot",mut result,mut frames)?
+            emit_row(value,border,style,console,child,widths,column_styles,0,"foot",mut result,mut remaining,mut frames)?
+            if remaining == 0 { return result }
         }
-        if border is .Some(b) && value.show_edge { emit_border(mut result,b.get_bottom(widths),style) }
+        if border is .Some(b) && value.show_edge {
+            emit_border(mut result,mut remaining,b.get_bottom(widths),style)
+            if remaining == 0 { return result }
+        }
         emit_label(mut result,console,child,value.caption,value.styled_caption,value.caption_justify,value.caption_style)?
         result
     }

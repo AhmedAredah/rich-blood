@@ -20,6 +20,7 @@
 - [x] Compare tree label and guide styles, multiline link identity, clipped traversal, nested renderables, padding and fitted measurements against pinned Rich.
 - [x] Check nested Columns, reverse ordering, signed grid padding, mixed column widths, expansion and invalid layout errors against pinned Rich.
 - [x] Verify the README application against a fetched Git snapshot with host-dependent tests separated from library files.
+- [x] Compare signed constraints, unconstrained panel height, and the first visible line that triggers a table markup or style error for fixed and automatic widths.
 - [ ] Verify all runtime edge cases in the [interface mapping](COMPATIBILITY.md) against the pinned Python implementation.
 - [x] Compare notebook MIME output and verify publication through a local IPython kernel.
 - [x] Cross-compile all ten Kernel32 bindings to Windows objects.

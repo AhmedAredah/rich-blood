@@ -279,12 +279,20 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Align
 }
 
 namespace rich.constrain
-pub struct Constrain<T> { pub renderable: T, pub width: Option<u64> = .None }
+pub struct Constrain<T> { pub renderable: T, pub width: Option<i64> = .Some(80) }
+
+priv fn constrained_options(options: rich.console.ConsoleOptions, width: Option<i64>) -> rich.console.ConsoleOptions {
+    if width is .Some(limit) {
+        return options.update_width(std.num.min(options.max_width,std.num.max(0,limit).to_u64()))
+    }
+    // With no width Rich yields the child to Console.render, which clears height.
+    options.reset_height()
+}
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Constrain<T> {
     fn prepare_frame(value: Self, mut console: rich.console.Console) { value.renderable.prepare_frame(mut console) }
     fn has_controls(value: Self) -> bool { value.renderable.has_controls() }
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        let child = if value.width is .Some(width) { options.update_width(width) } else { options.clone() }
+        let child = if value.width is .Some(width) { options.update_width(std.num.max(0,width).to_u64()) } else { options.clone() }
         rich.measure.Measurement.get(console,child,value.renderable)?
     }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
@@ -295,16 +303,14 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Const
         rich.console._print_nested(value,mut console,options)?
     }
     fn _render_nested(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions, mut frames: rich.console.LayoutFrames) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        let width = std.num.min(options.max_width,value.width ?? options.max_width)
-        let child = if value.width.is_none() { options.clone() } else { options.update_width(width) }
+        let child = constrained_options(options,value.width)
         rich.console._nested_segments(console,value.renderable,child,mut frames)?
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        let width = std.num.min(options.max_width, value.width ?? options.max_width)
-        if width == 0 { return rich.text.Text { end: "" } }
+        let child = constrained_options(options,value.width)
+        if child.max_width == 0 { return rich.text.Text { end: "" } }
         rich.console._require_renderable(value.renderable)?
-        if value.width.is_none() { return value.renderable.__rich_console__(console,options)? }
-        value.renderable.__rich_console__(console,options.update_width(width))?
+        value.renderable.__rich_console__(console,child)?
     }
 }
 
@@ -370,7 +376,7 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Verti
 }
 
 namespace rich.constrain
-pub fn Constrain.new<T: std.Clone>(renderable: T, width: Option<u64> = .Some(80)) -> Constrain<T> { Constrain<T> { renderable: renderable.clone(), width } }
+pub fn Constrain.new<T: std.Clone>(renderable: T, width: Option<i64> = .Some(80)) -> Constrain<T> { Constrain<T> { renderable: renderable.clone(), width } }
 
 namespace rich.padding
 pub fn Padding.__repr__<T: rich.pretty.Represent>(value: Padding<T>) -> str {

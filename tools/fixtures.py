@@ -2209,6 +2209,130 @@ eq("    themed.end_capture()", captured.get())
 lines.append("    }")
 end()
 
+group("signed constraints separate direct measurement from available width")
+narrow = Console(width=4)
+lines.append("    let c = rich.console.Console.new(width: 4)")
+for i, width in enumerate([-3, 0, None, 2, 8, 80]):
+    obj = Constrain("abcdef", width)
+    native = ".None" if width is None else f".Some({width})"
+    lines.append(f'    let item{i} = rich.constrain.Constrain.new("abcdef",{native})')
+    direct = obj.__rich_measure__(narrow, narrow.options)
+    eq(f"item{i}.__rich_measure__(c,c.options())?.minimum", direct.minimum)
+    eq(f"item{i}.__rich_measure__(c,c.options())?.maximum", direct.maximum)
+    eq(f"c.measure(item{i})?.maximum", narrow.measure(obj).maximum)
+    eq(
+        f"rich.text.from_segments(c.render(item{i})?).plain",
+        "".join(part.text for part in narrow.render(obj)),
+    )
+suppressed = Constrain("[/]", -1)
+lines.append('    let suppressed = rich.constrain.Constrain.new("[/]",.Some(-1))')
+eq("c.measure(suppressed)?.maximum", narrow.measure(suppressed).maximum)
+eq("c.render(suppressed)?.len()", len(list(narrow.render(suppressed))))
+end()
+
+
+group("unconstrained panels reset height before outer clipping")
+bounded = Console(width=8)
+panel_options = bounded.options.update(height=2)
+lines.extend(
+    [
+        "    let c = rich.console.Console.new(width: 8)",
+        "    let opts = c.options().update_height(2)",
+    ]
+)
+for i, width in enumerate([None, 8]):
+    obj = Constrain(Panel("x"), width)
+    native = ".None" if width is None else f".Some({width})"
+    lines.extend(
+        [
+            f'    let item{i} = rich.constrain.Constrain.new(rich.panel.Panel.new("x"),{native})',
+            f"    let rows{i} = c.render_lines(item{i},.Some(opts.clone()))?",
+        ]
+    )
+    eq(
+        f"rich.text.from_segments(c.render(item{i},.Some(opts.clone()))?).plain",
+        "".join(part.text for part in bounded.render(obj, panel_options)),
+    )
+    for j, row in enumerate(bounded.render_lines(obj, panel_options)):
+        eq(
+            f"rich.text.from_segments(rows{i}[{j}]).plain",
+            "".join(part.text for part in row),
+        )
+end()
+
+
+def table_outcome(table, height):
+    try:
+        bounded.render_lines(table, bounded.options.update(height=height))
+    except MarkupError:
+        return "markup"
+    except MissingStyle:
+        return "style"
+    return "ok"
+
+
+bounded = Console(width=8)
+for width in [None, 2]:
+    group(
+        f"table clipping and validation for {'automatic' if width is None else 'fixed'} columns"
+    )
+    lines.append("    let c = rich.console.Console.new(width: 8)")
+    for i, invalid in enumerate(
+        [
+            "header",
+            "body",
+            "footer",
+            "caption",
+            "row",
+            "column",
+            "header_style",
+            "footer_style",
+            "border",
+            "table",
+        ]
+    ):
+
+        def label(field, text, invalid=invalid):
+            return "[/]" if field == invalid else text
+
+        def ink(field, invalid=invalid):
+            return "no-such-style" if field == invalid else ""
+
+        obj = Table(
+            title="T",
+            padding=0,
+            show_footer=True,
+            caption=label("caption", "C"),
+            border_style=ink("border"),
+            style=ink("table"),
+        )
+        obj.add_column(
+            label("header", "H"),
+            width=width,
+            footer=label("footer", "F"),
+            style=ink("column"),
+            header_style=ink("header_style"),
+            footer_style=ink("footer_style"),
+        )
+        obj.add_row("A")
+        obj.add_row(label("body", "B"), style=ink("row"))
+        native_width = ".None" if width is None else f".Some({width})"
+        lines.extend(
+            [
+                f'    let t{i} = rich.table.Table.new([],title: "T",padding: [0],show_footer: true,caption: {q(obj.caption)},border_style: {q(obj.border_style)},style: {q(obj.style)})',
+                f"    t{i}.add_column({q(label('header', 'H'))},width: {native_width},footer: {q(label('footer', 'F'))},style: {q(ink('column'))},header_style: {q(ink('header_style'))},footer_style: {q(ink('footer_style'))})",
+                f'    t{i}.add_row(["A"])',
+                f"    t{i}.add_row([{q(label('body', 'B'))}],style: {q(ink('row'))})",
+            ]
+        )
+        first = next(h for h in range(1, 12) if table_outcome(obj, h) != "ok")
+        for height in [first - 1, first]:
+            lines.append(
+                f'    let result{i}_{height} = try {{ let _ = c.render_lines(t{i},.Some(c.options().update_height({height})))?; "ok" }} catch {{ rich.errors.MarkupError {{ .. }} => "markup", rich.errors.MissingStyle {{ .. }} => "style", _ => ? }}'
+            )
+            eq(f"result{i}_{height}", table_outcome(obj, height))
+    end()
+
 group("signed columns, uneven rows and nested groups")
 cols_console = Console(width=8)
 lines.append("    let c = rich.console.Console.new(width: 8)")
