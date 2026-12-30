@@ -1266,6 +1266,195 @@ test "reference block columns styled title" {
     }
 }
 
+test "reference panel nested measurements and child height" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new()
+        c.width = 12
+        c.begin_capture()
+        c.print(rich.panel.Panel.fit("x",title: "[red][/red]"))?
+        assert c.end_capture() == "╭─  ─╮\n│ x  │\n╰────╯\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.new("x",subtitle: "[red][/red]"))?
+        assert c.end_capture() == "╭──────────╮\n│ x        │\n╰────  ────╯\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.fit(rich.panel.Panel.new("a")))?
+        assert c.end_capture() == "╭───────╮\n│ ╭───╮ │\n│ │ a │ │\n│ ╰───╯ │\n╰───────╯\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.new(rich.align.Align.center("x",vertical: "middle")?,height: .Some(5)))?
+        assert c.end_capture() == "╭──────────╮\n│          │\n│    x     │\n│          │\n╰──────────╯\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.new("x",width: .Some(1)))?
+        assert c.end_capture() == "╭╮\n╰╯\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.new("x",width: .Some(2)))?
+        assert c.end_capture() == "╭╮\n╰╯\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.new("x",width: .Some(3)))?
+        assert c.end_capture() == "╭─╮\n╰─╯\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.new("x",width: .Some(4)))?
+        assert c.end_capture() == "╭──╮\n╰──╯\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.new("x",width: .Some(5)))?
+        assert c.end_capture() == "╭───╮\n│ x │\n╰───╯\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.new("abc",padding: [1,2],height: .Some(2)))?
+        assert c.end_capture() == "╭──────────╮\n╰──────────╯\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.new("abc",padding: [1,2],height: .Some(3)))?
+        assert c.end_capture() == "╭──────────╮\n│          │\n╰──────────╯\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.new("abc",padding: [1,2],height: .Some(6)))?
+        assert c.end_capture() == "╭──────────╮\n│          │\n│  abc     │\n│          │\n│          │\n╰──────────╯\n"
+        c.begin_capture()
+        c.print(rich.panel.Panel.new("abc def ghi",padding: [0]))?
+        assert c.end_capture() == "╭──────────╮\n│abc def   │\n│ghi       │\n╰──────────╯\n"
+    }
+}
+
+test "reference panel with colored border segment boundaries" {
+    let c = rich.console.Console.new(width: 12,highlight: false)
+    let item = rich.panel.Panel.new("x",title: "A",border_style: "blue")
+    let size = c.measure(item)?
+    assert size.minimum == 7 && size.maximum == 7
+    let parts = c.render(item)?
+    assert parts.len() == 15
+    assert parts[0].text == "╭─"
+    assert parts[1].text == "──"
+    assert parts[2].text == " A "
+    assert parts[3].text == "───"
+    assert parts[4].text == "─╮"
+    assert parts[5].text == "\n"
+    assert parts[6].text == "│"
+    assert parts[7].text == " "
+    assert parts[8].text == "x"
+    assert parts[9].text == "       "
+    assert parts[10].text == " "
+    assert parts[11].text == "│"
+    assert parts[12].text == "\n"
+    assert parts[13].text == "╰──────────╯"
+    assert parts[14].text == "\n"
+}
+
+test "reference plain padding segment boundaries" {
+    let c = rich.console.Console.new(width: 12,highlight: false)
+    let item = rich.padding.Padding.new("x",[1,2])?
+    let size = c.measure(item)?
+    assert size.minimum == 5 && size.maximum == 5
+    let parts = c.render(item)?
+    assert parts.len() == 7
+    assert parts[0].text == "            \n"
+    assert parts[1].text == "  "
+    assert parts[2].text == "x"
+    assert parts[3].text == "       "
+    assert parts[4].text == "  "
+    assert parts[5].text == "\n"
+    assert parts[6].text == "            \n"
+}
+
+test "reference panel with nested borders segment boundaries" {
+    let c = rich.console.Console.new(width: 12,highlight: false)
+    let item = rich.panel.Panel.fit(rich.panel.Panel.new("a"))
+    let size = c.measure(item)?
+    assert size.minimum == 9 && size.maximum == 9
+    let parts = c.render(item)?
+    assert parts.len() == 26
+    assert parts[0].text == "╭───────╮"
+    assert parts[1].text == "\n"
+    assert parts[2].text == "│"
+    assert parts[3].text == " "
+    assert parts[4].text == "╭───╮"
+    assert parts[5].text == " "
+    assert parts[6].text == "│"
+    assert parts[7].text == "\n"
+    assert parts[8].text == "│"
+    assert parts[9].text == " "
+    assert parts[10].text == "│"
+    assert parts[11].text == " "
+    assert parts[12].text == "a"
+    assert parts[13].text == " "
+    assert parts[14].text == "│"
+    assert parts[15].text == " "
+    assert parts[16].text == "│"
+    assert parts[17].text == "\n"
+    assert parts[18].text == "│"
+    assert parts[19].text == " "
+    assert parts[20].text == "╰───╯"
+    assert parts[21].text == " "
+    assert parts[22].text == "│"
+    assert parts[23].text == "\n"
+    assert parts[24].text == "╰───────╯"
+    assert parts[25].text == "\n"
+}
+
+test "reference panel with padding segment boundaries" {
+    let c = rich.console.Console.new(width: 12,highlight: false)
+    let item = rich.panel.Panel.new("x",padding: [1,2])
+    let size = c.measure(item)?
+    assert size.minimum == 7 && size.maximum == 7
+    let parts = c.render(item)?
+    assert parts.len() == 19
+    assert parts[0].text == "╭──────────╮"
+    assert parts[1].text == "\n"
+    assert parts[2].text == "│"
+    assert parts[3].text == "          "
+    assert parts[4].text == "│"
+    assert parts[5].text == "\n"
+    assert parts[6].text == "│"
+    assert parts[7].text == "  "
+    assert parts[8].text == "x"
+    assert parts[9].text == "     "
+    assert parts[10].text == "  "
+    assert parts[11].text == "│"
+    assert parts[12].text == "\n"
+    assert parts[13].text == "│"
+    assert parts[14].text == "          "
+    assert parts[15].text == "│"
+    assert parts[16].text == "\n"
+    assert parts[17].text == "╰──────────╯"
+    assert parts[18].text == "\n"
+}
+
+test "reference panel padding rejection" {
+    let c = rich.console.Console.new(width: 12)
+    let message = try { let _ = c.render(rich.panel.Panel.new("x",padding: [1,2,3]))?; "" } catch {
+        rich.errors.NotRenderableError { message } => message,
+        rich.errors.MissingStyle { .. } => "unexpected style",
+        rich.errors.MarkupError { .. } => "unexpected markup",
+    }
+    assert message == "1, 2 or 4 integers required for padding; 3 given"
+}
+
+test "reference columns padding rejection" {
+    let c = rich.console.Console.new(width: 12)
+    let message = try { let _ = c.render(rich.columns.Columns.new(["x"],padding: [1,2,3]))?; "" } catch {
+        rich.errors.NotRenderableError { message } => message,
+        rich.errors.MissingStyle { .. } => "unexpected style",
+        rich.errors.MarkupError { .. } => "unexpected markup",
+    }
+    assert message == "1, 2 or 4 integers required for padding; 3 given"
+}
+
+test "reference columns wider than console rejection" {
+    let c = rich.console.Console.new(width: 12)
+    let message = try { let _ = c.render(rich.columns.Columns.new(["x"],width: .Some(12)))?; "" } catch {
+        rich.errors.NotRenderableError { message } => message,
+        rich.errors.MissingStyle { .. } => "unexpected style",
+        rich.errors.MarkupError { .. } => "unexpected markup",
+    }
+    assert message == "division by zero"
+}
+
+test "reference zero column stride rejection" {
+    let c = rich.console.Console.new(width: 12)
+    let message = try { let _ = c.render(rich.columns.Columns.new(["x"],width: .Some(0),padding: [0]))?; "" } catch {
+        rich.errors.NotRenderableError { message } => message,
+        rich.errors.MissingStyle { .. } => "unexpected style",
+        rich.errors.MarkupError { .. } => "unexpected markup",
+    }
+    assert message == "division by zero"
+}
+
 test "reference panel titles and content highlighting" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(force_terminal: .Some(true), color_system: "standard", highlight: false)
@@ -1561,6 +1750,31 @@ test "reference layout placeholder" {
         c.begin_capture()
         c.print(item)?
         assert c.end_capture() == "╭───── 'main' (30 x 5) ──────╮\n│                            │\n│    Layout(name='main')     │\n│                            │\n╰────────────────────────────╯\n"
+    }
+}
+
+test "reference fully padded column height" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 20,highlight: false)
+        let grid = rich.table.Table.grid([],[1,1,1,4],true,true)
+        grid.add_column("",width: .Some(1))
+        grid.add_row(["A"])
+        c.begin_capture()
+        c.print(grid)?
+        assert c.end_capture() == "  \n  \n"
+    }
+}
+
+test "reference collapsed padding hides a multiline cell" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 20,highlight: false)
+        let grid = rich.table.Table.grid([],[0,1,0,4])
+        grid.add_column("",width: .Some(1))
+        grid.add_column("",width: .Some(2))
+        grid.add_row(["A","B\nC"])
+        c.begin_capture()
+        c.print(grid)?
+        assert c.end_capture() == "A   \n"
     }
 }
 

@@ -385,8 +385,7 @@ pub fn Table.get_row_style(t: Table, console: rich.console.Console, index: i64) 
     row_style(t,console,position.to_u64(),index)?
 }
 
-priv fn margins(t: Table, index: u64) -> (u64,u64) {
-    let p = rich.padding.Padding.unpack(t.padding) ?? (0,0,0,0)
+priv fn margins(t: Table, index: u64, p: (u64,u64,u64,u64)) -> (u64,u64) {
     let left: u64 = if index == 0 && !t.pad_edge { 0 } else if index > 0 && t.collapse_padding { p.3 - std.num.min(p.1,p.3) } else { p.3 }
     let right: u64 = if index + 1 == t.columns.len() && !t.pad_edge { 0 } else { p.1 }
     (left,right)
@@ -401,28 +400,29 @@ priv fn footer_text(col: Column, console: rich.console.Console) -> rich.text.Tex
     if col.styled_footer is .Some(text) { return text.clone() }
     console.render_str(col.footer,highlight: .Some(col.highlight))?
 }
-priv fn sizing_padding(t: Table, index: u64) -> u64 {
-    let pad = margins(t,index)
+priv fn sizing_padding(t: Table, index: u64) -> u64 fails { rich.errors.NotRenderableError } {
+    let pad = margins(t,index,rich.padding._render_dimensions(t.padding)?)
     if t.collapse_padding { pad.1 } else { pad.0 + pad.1 }
 }
 
 priv fn measure_column(t: Table, console: rich.console.Console, index: u64, limit: u64) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     if limit == 0 { return rich.measure.Measurement.new(0,0) }
     let col = t.columns[index]
-    let padding = sizing_padding(t,index)
+    let padding = sizing_padding(t,index)?
     if col.width is .Some(width) {
         let fixed = std.num.min(limit,width+padding).to_i64()
         return rich.measure.Measurement.new(fixed,fixed)
     }
-    let pad = margins(t,index)
+    let pad = margins(t,index,rich.padding._render_dimensions(t.padding)?)
     let space = pad.0 + pad.1
-    let options = console.options().update_width(limit - std.num.min(limit,space))
+    let options = console.options().update_width(limit)
     let low: i64 = 0
     let high: i64 = 0
     let count = col.cells.len()
     if t.show_header { count += 1 }
     if t.show_footer { count += 1 }
     for j in 0..count {
+        if space >= limit { break }
         let m = if j < col.cells.len() {
             if col.renderables.lookup(j) is .Some(cell) {
                 cell.__rich_measure__(console,options)?
@@ -470,7 +470,7 @@ priv fn widths_for(t: Table, console: rich.console.Console, max_width: u64) -> V
         for i in 0..widths.len() {
             if t.columns[i].ratio is .Some(ratio) {
                 if ratio > 0 { active = true }
-                let pad = sizing_padding(t,i)
+                let pad = sizing_padding(t,i)?
                 ratios.push(ratio.to_i64())
                 minimums.push((std.num.max(1,t.columns[i].width ?? 1)+pad).to_i64())
                 flexible.push(i)
@@ -538,7 +538,7 @@ priv fn border_line(text: str, style: rich.style.Style) -> rich.text.Text {
 
 pub fn Table._cell_width(t: Table, console: rich.console.Console, index: u64) -> u64 fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let widths = widths_for(t,console,console.width)?
-    let padding = margins(t,index)
+    let padding = margins(t,index,rich.padding._render_dimensions(t.padding)?)
     widths[index]-std.num.min(widths[index],padding.0+padding.1)
 }
 
@@ -552,12 +552,15 @@ priv fn row_lines(t: Table, border: Option<rich.box.Box>, border_style: rich.sty
         layer.background_style().__add__(border_style)
     } else { border_style.clone() }
     let columns: Vec<Vec<rich.text.Text>> = []
-    let height: u64 = 1
-    let p = rich.padding.Padding.unpack(t.padding) ?? (0,0,0,0)
+    let height: u64 = 0
+    let p = rich.padding._render_dimensions(t.padding)?
+    let pads: Vec<(u64,u64)> = []
     for i in 0..widths.len() {
         let col = t.columns[i]
-        let pad = margins(t,i)
+        let pad = margins(t,i,p)
+        pads.push(pad)
         let available = widths[i] - std.num.min(widths[i], pad.0 + pad.1)
+        if available == 0 { columns.push([]); continue }
         let parsed = if level == "head" { header_text(col,console)? }
         else if level == "foot" { footer_text(col,console)? }
         else if col.renderables.lookup(row) is .Some(cell) {
@@ -585,12 +588,12 @@ priv fn row_lines(t: Table, border: Option<rich.box.Box>, border_style: rich.sty
     let out: Vec<rich.text.Text> = []
     let before = if !t.pad_edge && first { 0 } else { p.0 }
     let bottom = if !t.pad_edge && last { 0 } else if t.collapse_padding && !last { p.0 - std.num.min(p.0,p.2) } else { p.2 }
-    for y in 0..(height + before + bottom) {
+    for y in 0..std.num.max(1,height + before + bottom) {
         let line = rich.text.Text {}
         if t.show_edge { line.append_text(border_line(mut_parts[0],border_style)) }
         for i in 0..widths.len() {
             if i > 0 { line.append_text(border_line(mut_parts[2],divider)) }
-            let pad = margins(t,i)
+            let pad = pads[i]
             let col = t.columns[i]
             let available = widths[i] - std.num.min(widths[i], pad.0 + pad.1)
             let gap = height - columns[i].len()
@@ -607,7 +610,7 @@ priv fn row_lines(t: Table, border: Option<rich.box.Box>, border_style: rich.sty
                 cell.style = ""
                 cell.stylize_before(style)
             }
-            rich._wrap.pad_edges(mut cell,pad.0.to_i64(),0)
+            rich._wrap.pad_edges(mut cell,std.num.min(widths[i],pad.0).to_i64(),0)
             cell.truncate(widths[i],"crop",true)
             // A style boundary can split a variation selector from its base.
             // Rich measures rendered segments separately at this stage.
@@ -656,6 +659,7 @@ priv fn label(console: rich.console.Console, text: str, styled: Option<rich.text
 
 impl rich.console.ConsoleRenderable for Table {
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let _ = rich.padding._render_dimensions(value.padding)?
         if (value.width ?? 0) < 0 { return rich.measure.Measurement.new(0,0) }
         let edges: u64 = if value.show_edge { 2 } else { 0 }
         let extra = if value.box.is_none() { 0 } else { std.num.max(1,edges + value.columns.len())-1 }
@@ -674,6 +678,7 @@ impl rich.console.ConsoleRenderable for Table {
         rich.measure.Measurement { minimum: std.num.max(minimum,low).to_i64(), maximum: std.num.max(minimum.to_i64(),value.width ?? high.to_i64()) }
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        let _ = rich.padding._render_dimensions(value.padding)?
         let border: Option<rich.box.Box> = if value.box is .Some(box) {
             let selected = box.substitute(options,value.safe_box ?? console.safe_box)
             if value.show_header { .Some(move selected) } else { .Some(selected.get_plain_headed_box()) }

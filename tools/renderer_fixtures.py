@@ -706,6 +706,123 @@ check(
 
 
 check(
+    "panel nested measurements and child height",
+    12,
+    [
+        (
+            'rich.panel.Panel.fit("x",title: "[red][/red]")',
+            Panel.fit("x", title="[red][/red]"),
+        ),
+        (
+            'rich.panel.Panel.new("x",subtitle: "[red][/red]")',
+            Panel("x", subtitle="[red][/red]"),
+        ),
+        ('rich.panel.Panel.fit(rich.panel.Panel.new("a"))', Panel.fit(Panel("a"))),
+        (
+            'rich.panel.Panel.new(rich.align.Align.center("x",vertical: "middle")?,height: .Some(5))',
+            Panel(Align.center("x", vertical="middle"), height=5),
+        ),
+        *[
+            (f'rich.panel.Panel.new("x",width: .Some({w}))', Panel("x", width=w))
+            for w in (1, 2, 3, 4, 5)
+        ],
+        *[
+            (
+                f'rich.panel.Panel.new("abc",padding: [1,2],height: .Some({h}))',
+                Panel("abc", padding=(1, 2), height=h),
+            )
+            for h in (2, 3, 6)
+        ],
+        (
+            'rich.panel.Panel.new("abc def ghi",padding: [0])',
+            Panel("abc def ghi", padding=0),
+        ),
+    ],
+)
+
+console = Console(width=12, highlight=False, color_system=None)
+for name, expr, item in [
+    (
+        "panel with colored border",
+        'rich.panel.Panel.new("x",title: "A",border_style: "blue")',
+        Panel("x", title="A", border_style="blue"),
+    ),
+    ("plain padding", 'rich.padding.Padding.new("x",[1,2])?', Padding("x", (1, 2))),
+    (
+        "panel with nested borders",
+        'rich.panel.Panel.fit(rich.panel.Panel.new("a"))',
+        Panel.fit(Panel("a")),
+    ),
+    (
+        "panel with padding",
+        'rich.panel.Panel.new("x",padding: [1,2])',
+        Panel("x", padding=(1, 2)),
+    ),
+]:
+    parts = list(console.render(item))
+    size = console.measure(item)
+    lines.extend(
+        [
+            "",
+            f'test "reference {name} segment boundaries" {{',
+            "    let c = rich.console.Console.new(width: 12,highlight: false)",
+            f"    let item = {expr}",
+            "    let size = c.measure(item)?",
+            f"    assert size.minimum == {size.minimum} && size.maximum == {size.maximum}",
+            "    let parts = c.render(item)?",
+            f"    assert parts.len() == {len(parts)}",
+            *[
+                f"    assert parts[{i}].text == {quote(segment.text)}"
+                for i, segment in enumerate(parts)
+            ],
+            "}",
+        ]
+    )
+
+for name, expr, item in [
+    (
+        "panel padding",
+        'rich.panel.Panel.new("x",padding: [1,2,3])',
+        Panel("x", padding=(1, 2, 3)),
+    ),
+    (
+        "columns padding",
+        'rich.columns.Columns.new(["x"],padding: [1,2,3])',
+        Columns(["x"], padding=(1, 2, 3)),
+    ),
+    (
+        "columns wider than console",
+        'rich.columns.Columns.new(["x"],width: .Some(12))',
+        Columns(["x"], width=12),
+    ),
+    (
+        "zero column stride",
+        'rich.columns.Columns.new(["x"],width: .Some(0),padding: [0])',
+        Columns(["x"], width=0, padding=0),
+    ),
+]:
+    try:
+        list(console.render(item))
+    except (ValueError, ZeroDivisionError) as exc:
+        message = str(exc)
+    else:
+        raise AssertionError(name)
+    lines.extend(
+        [
+            "",
+            f'test "reference {name} rejection" {{',
+            "    let c = rich.console.Console.new(width: 12)",
+            f'    let message = try {{ let _ = c.render({expr})?; "" }} catch {{',
+            "        rich.errors.NotRenderableError { message } => message,",
+            '        rich.errors.MissingStyle { .. } => "unexpected style",',
+            '        rich.errors.MarkupError { .. } => "unexpected markup",',
+            "    }",
+            f"    assert message == {quote(message)}",
+            "}",
+        ]
+    )
+
+check(
     "panel titles and content highlighting",
     22,
     [
@@ -1113,6 +1230,54 @@ for name, width, height, renderable, setup in [
     )
 
 from rich.table import Table
+
+grid = Table.grid(padding=(1, 1, 1, 4), collapse_padding=True, pad_edge=True)
+grid.add_column(width=1)
+grid.add_row("A")
+grid_console = Console(width=20, highlight=False, color_system=None)
+with grid_console.capture() as captured:
+    grid_console.print(grid)
+lines.extend(
+    [
+        "",
+        'test "reference fully padded column height" {',
+        "    provide { std.sys.Stdio.Capture } {",
+        "        let c = rich.console.Console.new(width: 20,highlight: false)",
+        "        let grid = rich.table.Table.grid([],[1,1,1,4],true,true)",
+        '        grid.add_column("",width: .Some(1))',
+        '        grid.add_row(["A"])',
+        "        c.begin_capture()",
+        "        c.print(grid)?",
+        f"        assert c.end_capture() == {quote(captured.get())}",
+        "    }",
+        "}",
+    ]
+)
+
+grid = Table.grid(padding=(0, 1, 0, 4))
+grid.add_column(width=1)
+grid.add_column(width=2)
+grid.add_row("A", "B\nC")
+grid_console = Console(width=20, highlight=False, color_system=None)
+with grid_console.capture() as captured:
+    grid_console.print(grid)
+lines.extend(
+    [
+        "",
+        'test "reference collapsed padding hides a multiline cell" {',
+        "    provide { std.sys.Stdio.Capture } {",
+        "        let c = rich.console.Console.new(width: 20,highlight: false)",
+        "        let grid = rich.table.Table.grid([],[0,1,0,4])",
+        '        grid.add_column("",width: .Some(1))',
+        '        grid.add_column("",width: .Some(2))',
+        r'        grid.add_row(["A","B\nC"])',
+        "        c.begin_capture()",
+        "        c.print(grid)?",
+        f"        assert c.end_capture() == {quote(captured.get())}",
+        "    }",
+        "}",
+    ]
+)
 from rich.theme import Theme
 
 for name, base, border, row in [

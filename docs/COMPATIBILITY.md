@@ -197,6 +197,8 @@ The `force_terminal`, `no_color` and `force_interactive` options take `Option<bo
 
 ## Layout, palettes and pagers
 
+The render protocol has a fixed set of failures. Invalid padding in `Panel`, `Columns`, `Table` and `Syntax` raises `rich.errors.NotRenderableError` with Rich’s message. Table and syntax constructors are infallible in Blood, so they report invalid padding at measurement or rendering time. Direct `Padding.unpack` and `Padding.new` calls report `InvalidPadding`. Its `message()` method returns Rich’s diagnostic. A fixed column width plus spacing that exceeds the available width, or totals zero, produces Rich’s division-by-zero message through `NotRenderableError`.
+
 Use a vector of one, two or four unsigned dimensions for padding. For example, Python's `Padding("x", 2)` is `rich.padding.Padding.new("x",[2])?`. The constructor keeps a concrete vector type because Blood rejects a concrete default value for a generic parameter. A single dimension applies to all four sides.
 
 `Padding.unpack` accepts a scalar such as `3u64`, a pair such as `(1u64,2u64)`, a four-element tuple, a typed array or a vector. Use `[3u64]` for a one-element tuple. The unsigned suffix supplies the type for generic calls.

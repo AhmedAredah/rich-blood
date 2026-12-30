@@ -66,16 +66,12 @@ impl rich.console.ConsoleRenderable for Columns {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let n = value.renderables.len()
         if n == 0 { return rich.text.Text { end: "" } }
-        let p = rich.padding.Padding.unpack(value.padding) ?? (0,1,0,1)
-        let gap = std.num.max(p.1,p.3)
         let widths: Vec<u64> = []
         let items: Vec<rich.table.Cell> = []
         let patterns = if value.content.len() < n { console.column_matchers() } else { [] }
         let largest: u64 = 0
         for i in 0..n {
-            let w: u64 = 0
             if value.content.lookup(i) is .Some(item) {
-                w = rich.measure.Measurement.get(console,options,item)?.maximum.to_u64()
                 items.push(item.clone())
             } else {
                 let text = console.render_str(value.renderables[i],highlight: if patterns.is_empty() { .None } else { .Some(false) })?
@@ -87,18 +83,23 @@ impl rich.console.ConsoleRenderable for Columns {
                     highlighted.copy_styles(text)
                     text = move highlighted
                 }
-                w = std.num.min(options.max_width,text.measure_content(console,options).maximum.to_u64())
                 items.push(.Text(move text))
             }
+        }
+        let p = rich.padding._render_dimensions(value.padding)?
+        let gap = std.num.max(p.1,p.3)
+        for item in items {
+            let w = rich.measure.Measurement.get(console,options,item)?.maximum.to_u64()
             largest = std.num.max(largest,w)
             widths.push(w)
         }
-        if !value.align.is_empty() && value.align != "left" && value.align != "center" && value.align != "right" {
-            let name = rich.pretty.pretty_repr(value.align)
-            fail rich.errors.NotRenderableError { message: "invalid value for align, expected \"left\", \"center\", or \"right\" (not $name)" }
-        }
         let count = n
-        if value.width is .Some(w) { count = std.num.max(1, options.max_width / std.num.max(1,w + gap)) }
+        if value.width is .Some(w) {
+            if (w == 0 && gap == 0) || w > options.max_width || gap > options.max_width-w {
+                fail rich.errors.NotRenderableError { message: "division by zero" }
+            }
+            count = options.max_width / (w+gap)
+        }
         else {
             while count > 1 {
                 let measured: Vec<u64> = Vec.filled(count,0)
@@ -115,6 +116,10 @@ impl rich.console.ConsoleRenderable for Columns {
                 if next_count == count { break }
                 count = next_count
             }
+        }
+        if !value.align.is_empty() && value.align != "left" && value.align != "center" && value.align != "right" {
+            let name = rich.pretty.pretty_repr(value.align)
+            fail rich.errors.NotRenderableError { message: "invalid value for align, expected \"left\", \"center\", or \"right\" (not $name)" }
         }
         let table = rich.table.Table.grid([],value.padding)
         table.title = value.title.clone()

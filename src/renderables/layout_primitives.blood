@@ -73,6 +73,18 @@ pub fn Padding.unpack<P: PaddingDimensions>(pad: P) -> (u64,u64,u64,u64) fails {
     pad.dimensions()?
 }
 
+pub fn InvalidPadding.message(error: InvalidPadding) -> str {
+    "1, 2 or 4 integers required for padding; ${error.length} given"
+}
+
+pub fn _render_dimensions(pad: Vec<u64>) -> (u64,u64,u64,u64) fails { rich.errors.NotRenderableError } {
+    let result = try Padding.unpack(pad)
+    match result {
+        .Ok(sides) => sides
+        .Err(problem) => { fail rich.errors.NotRenderableError { message: problem.message() } }
+    }
+}
+
 priv fn unpack_sides(pad: [u64]) -> (u64,u64,u64,u64) fails { InvalidPadding } {
     match pad.len() {
         1 => (pad[0],pad[0],pad[0],pad[0])
@@ -107,33 +119,39 @@ impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Paddi
         m.with_maximum(width)
     }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        if !value.style.is_empty() { let _ = console.get_style(value.style)? }
         let margin = value.left + value.right
         let width = if value.expand { options.max_width }
             else { std.num.min(options.max_width,rich.measure.Measurement.get(console,options,value.renderable)?.maximum.to_u64()+margin) }
-        let child = options.update_width(width-std.num.min(width,margin))
-        if options.height is .Some(h) { child = child.update_height(h-std.num.min(h,value.top+value.bottom)) }
-        let lines = console.render_lines(value.renderable,.Some(child),value.style,true,false)?
-        let result: Vec<rich.segment.Segment> = []
-        let spaces = if value.top == 0 && value.bottom == 0 { "" } else { std.text.repeat(" ",width) }
-        let blank = rich.segment.Segment { text: "$spaces\n", style: value.style.clone() }
-        let left = std.text.repeat(" ",std.num.min(width,value.left))
-        let right = std.text.repeat(" ",std.num.min(width-left.len(),value.right))
-        for i in 0..value.top { result.push(blank.clone()) }
-        for line in lines {
-            if !left.is_empty() { result.push(rich.segment.Segment { text: left.clone(), style: value.style.clone() }) }
-            for s in line { result.push(s.clone()) }
-            if !right.is_empty() { result.push(rich.segment.Segment { text: right.clone(), style: value.style.clone() }) }
-            result.push(rich.segment.Segment.line())
-        }
-        for i in 0..value.bottom { result.push(blank.clone()) }
-        result
+        _padded_segments(console,value.renderable,options.update_width(width),(value.top,value.right,value.bottom,value.left),value.style)?
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let text = rich.text.from_segments(value.render_segments(console,options)?)
         if !text.plain.is_empty() { text.remove_suffix("\n"); text.end = "\n" }
         text
     }
+}
+
+pub fn _padded_segments<T: rich.console.ConsoleRenderable>(console: rich.console.Console, renderable: T, options: rich.console.ConsoleOptions, pad: (u64,u64,u64,u64), style: str) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    let layer = console.get_style(style)?
+    let width = options.max_width
+    let margin = pad.1+pad.3
+    let child = options.update_width(width-std.num.min(width,margin))
+    if options.height is .Some(h) { child = child.update_height(h-std.num.min(h,pad.0+pad.2)) }
+    let lines = console.render_lines(renderable,.Some(child),style,true,false)?
+    let result: Vec<rich.segment.Segment> = []
+    let spaces = if pad.0 == 0 && pad.2 == 0 { "" } else { std.text.repeat(" ",width) }
+    let blank = rich.segment.Segment.new("$spaces\n",.Some(layer.clone()))
+    let left = if lines.is_empty() { "" } else { std.text.repeat(" ",pad.3) }
+    let right = if lines.is_empty() { "" } else { std.text.repeat(" ",pad.1) }
+    for i in 0..pad.0 { result.push(blank.clone()) }
+    for line in lines {
+        if !left.is_empty() { result.push(rich.segment.Segment.new(left,.Some(layer.clone()))) }
+        for s in line { result.push(s.clone()) }
+        if !right.is_empty() { result.push(rich.segment.Segment.new(right,.Some(layer.clone()))) }
+        result.push(rich.segment.Segment.line())
+    }
+    for i in 0..pad.2 { result.push(blank.clone()) }
+    result
 }
 
 namespace rich.align
@@ -353,4 +371,12 @@ test "constraints keep child segment controls and width zero suppresses the chil
     let text = rich.text.Text.new("foo","red")
     let m = Constrain.new(text,.None).__rich_measure__(c,c.options())?
     assert m.minimum == 3 && m.maximum == 3
+}
+
+namespace rich.padding
+test "padding retains explicit null styles on margins" {
+    let c = rich.console.Console.new(width: 8)
+    let parts = c.render(Padding.new("a",[1,2])?)?
+    assert parts[0].styled && parts[1].styled && parts[4].styled && parts[6].styled
+    assert !parts[0].resolve_style(c).__bool__()
 }

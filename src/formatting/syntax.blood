@@ -363,7 +363,7 @@ priv fn number_width(value: Syntax) -> u64 {
 
 impl rich.console.ConsoleRenderable for Syntax {
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        let pad = rich.padding.Padding.unpack(value.padding) ?? (0,0,0,0)
+        let pad = rich.padding._render_dimensions(value.padding)?
         let numbers = number_width(value)
         let width = numbers + pad.1 + pad.3
         if value.code_width is .Some(fixed) { width += fixed+1 }
@@ -396,7 +396,7 @@ impl rich.console.ConsoleRenderable for Syntax {
             lines = rich._wrap.split_text(guided,"\n",allow_blank: true)
         }
         let inks = if value.line_numbers { gutter_styles(theme,console,text.style) } else { ("","") }
-        let pad = rich.padding.Padding.unpack(value.padding) ?? (0,0,0,0)
+        let pad = rich.padding._render_dimensions(value.padding)?
         let numbers = number_width(value)
         let gutter = if value.line_numbers { numbers+1 } else { 0 }
         let margin = pad.1+pad.3+gutter
