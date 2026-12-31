@@ -409,3 +409,41 @@ pub fn decimal_digit(cp: u32) -> u32 {
     }
     cp
 }
+
+// Each record stores a six-digit start point and a casing class.
+// 0 breaks context, 1 is cased and 2 is case-ignorable.
+priv fn sigma_class(cp: u32) -> u8 {
+    let lo: u64 = 0
+    let hi = SIGMA_CONTEXT.len()/7
+    while lo+1 < hi {
+        let mid = (lo+hi)/2
+        if number(SIGMA_CONTEXT,mid*7) <= cp.to_u64() { lo = mid }
+        else { hi = mid }
+    }
+    SIGMA_CONTEXT.byte(lo*7+6)-48
+}
+
+priv fn followed_by_cased(value: str, start: u64) -> bool {
+    for cp in value[start..].chars() {
+        let kind = sigma_class(cp)
+        if kind != 2 { return kind == 1 }
+    }
+    false
+}
+
+// Blood maps one scalar at a time. Python also expands dotted capital I
+// and chooses the final form of Greek sigma in a cased word.
+pub fn _lower(value: str) -> str {
+    if !value.contains("Σ") && !value.contains("İ") { return std.text.lower(value) }
+    let result = ""
+    let cased = false
+    for item in std.text.char_indices(value) {
+        let cp = item.1
+        if cp == 0x130 { result.push("i̇") }
+        else if cp == 0x3a3 && cased && !followed_by_cased(value,item.0+2) { result.push("ς") }
+        else { std.text.push_scalar(mut result,std.text.lower_char(cp)) }
+        let kind = sigma_class(cp)
+        if kind != 2 { cased = kind == 1 }
+    }
+    result
+}

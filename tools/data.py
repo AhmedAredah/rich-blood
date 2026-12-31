@@ -32,10 +32,26 @@ def encode(n):
 import unicodedata
 
 if unicodedata.unidata_version != "16.0.0":
-    import unicodedata2 as unicodedata
+    raise SystemExit("Use CPython 3.14 for Unicode 16.0 casing and character properties")
 
-    if unicodedata.unidata_version != "16.0.0":
-        raise SystemExit("Use Python 3.14 or unicodedata2==16.0.0")
+
+def sigma_context():
+    """Classify scalars by their effect on Python's final-sigma rule."""
+    previous = None
+    for cp in range(0x110000):
+        char = chr(cp)
+        # A cased scalar establishes context. An ignorable scalar preserves
+        # the preceding context. All others break it.
+        if (char + "Σ").lower().endswith("ς"):
+            kind = 1
+        elif ("A" + char + "Σ").lower().endswith("ς"):
+            kind = 2
+        else:
+            kind = 0
+        if kind != previous:
+            yield encode(cp) + str(kind)
+            previous = kind
+
 
 with (root / "src/generated/data.blood").open("w", encoding="utf-8", newline="\n") as f:
 
@@ -80,6 +96,7 @@ with (root / "src/generated/data.blood").open("w", encoding="utf-8", newline="\n
     emit("priv const NONPRINTING: str = " + lit("".join(boundaries)))
     zeros = [cp for cp in range(0x110000) if unicodedata.decimal(chr(cp), -1) == 0]
     emit("priv const DECIMAL_ZEROS: str = " + lit("".join(map(encode, zeros))))
+    emit("priv const SIGMA_CONTEXT: str = " + lit("".join(sigma_context())))
     emit("namespace rich.emoji")
     groups = {}
     for k, v in sorted(EMOJI.items()):

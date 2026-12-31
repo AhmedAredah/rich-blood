@@ -3,7 +3,7 @@ namespace rich.prompt
 test "prompt retry and case insensitive choices from a captured stream" {
     provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
         std.sys.Stdio.Capture.feed(std.bytes.of_str("invalid\nBLUE\n"))
-        let p = PromptBase.new("Color",choices: ["Red","Blue"],case_sensitive: false)?
+        let p = PromptBase.new("Color",choices: .Some(["Red","Blue"]),case_sensitive: false)?
         assert p.__call__(.None)? == "Blue"
         assert std.sys.Stdio.Capture.stdout_text()?.contains("Please select one of the available options")
     }
@@ -11,7 +11,7 @@ test "prompt retry and case insensitive choices from a captured stream" {
 
 test "ask accepts named choices, input streams and typed defaults" {
     provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
-        assert Prompt.ask("Color",choices: ["Red","Blue"],case_sensitive: false,stream: .Some("bad\nbLue\n"))? == "Blue"
+        assert Prompt.ask("Color",choices: .Some(["Red","Blue"]),case_sensitive: false,stream: .Some("bad\nbLue\n"))? == "Blue"
         assert IntPrompt.ask("Size",r#default: .Some(42),stream: .Some(""))? == 42
         assert Confirm.ask("Continue",stream: .Some("Y\n"))?
         assert FloatPrompt.ask("Ratio",stream: .Some("0.5\n"))? == 0.5

@@ -9724,10 +9724,82 @@ test "reference progress lifecycle terminal True transient True" {
     }
 }
 
+test "reference missing and empty prompt choices" {
+    let omitted0 = rich.prompt.PromptBase.new("Select")?
+    assert omitted0.process_response("x")? == "x"
+    let assertion0 = try { let _ = omitted0.check_choice("x")?; "accepted" } catch { rich.errors.AssertionError { message } => message.clone() }
+    assert assertion0 == ""
+    let empty0 = rich.prompt.PromptBase.new("Select",choices: .Some([]))?
+    assert empty0.check_choice("x")? == false
+    assert empty0.make_prompt(.None).plain == "Select: "
+    let invalid0 = try { let _ = empty0.process_response("x")?; "accepted" } catch { rich.prompt.InvalidResponse { message } => message.clone() }
+    assert invalid0 == "[prompt.invalid.choice]Please select one of the available options"
+    let omitted1 = rich.prompt.Prompt.new("Select")?
+    assert omitted1.process_response("x")? == "x"
+    let assertion1 = try { let _ = omitted1.check_choice("x")?; "accepted" } catch { rich.errors.AssertionError { message } => message.clone() }
+    assert assertion1 == ""
+    let empty1 = rich.prompt.Prompt.new("Select",choices: .Some([]))?
+    assert empty1.check_choice("x")? == false
+    assert empty1.make_prompt(.None).plain == "Select: "
+    let invalid1 = try { let _ = empty1.process_response("x")?; "accepted" } catch { rich.prompt.InvalidResponse { message } => message.clone() }
+    assert invalid1 == "[prompt.invalid.choice]Please select one of the available options"
+    let omitted2 = rich.prompt.IntPrompt.new("Select")?
+    assert omitted2.process_response("42")? == 42
+    let assertion2 = try { let _ = omitted2.check_choice("42")?; "accepted" } catch { rich.errors.AssertionError { message } => message.clone() }
+    assert assertion2 == ""
+    let empty2 = rich.prompt.IntPrompt.new("Select",choices: .Some([]))?
+    assert empty2.check_choice("42")? == false
+    assert empty2.make_prompt(.None).plain == "Select: "
+    let invalid2 = try { let _ = empty2.process_response("42")?; "accepted" } catch { rich.prompt.InvalidResponse { message } => message.clone() }
+    assert invalid2 == "[prompt.invalid.choice]Please select one of the available options"
+    let omitted3 = rich.prompt.FloatPrompt.new("Select")?
+    assert omitted3.process_response("1.5")? == 1.5
+    let assertion3 = try { let _ = omitted3.check_choice("1.5")?; "accepted" } catch { rich.errors.AssertionError { message } => message.clone() }
+    assert assertion3 == ""
+    let empty3 = rich.prompt.FloatPrompt.new("Select",choices: .Some([]))?
+    assert empty3.check_choice("1.5")? == false
+    assert empty3.make_prompt(.None).plain == "Select: "
+    let invalid3 = try { let _ = empty3.process_response("1.5")?; "accepted" } catch { rich.prompt.InvalidResponse { message } => message.clone() }
+    assert invalid3 == "[prompt.invalid.choice]Please select one of the available options"
+}
+
+test "reference Unicode prompt choice normalization and original spelling" {
+    let p0 = rich.prompt.Prompt.new("",choices: .Some(["Été","été"]),case_sensitive: false)?
+    assert p0.check_choice(" ÉTÉ ")? == true
+    assert p0.process_response(" ÉTÉ ")? == "Été"
+    let p1 = rich.prompt.Prompt.new("",choices: .Some(["οσ","ος"]),case_sensitive: false)?
+    assert p1.check_choice("\x1cΟΣ\x1f")? == true
+    assert p1.process_response("\x1cΟΣ\x1f")? == "ος"
+    let p2 = rich.prompt.Prompt.new("",choices: .Some(["ός"]),case_sensitive: false)?
+    assert p2.check_choice("ΌΣ")? == true
+    assert p2.process_response("ΌΣ")? == "ός"
+    let p3 = rich.prompt.Prompt.new("",choices: .Some(["οσ́α"]),case_sensitive: false)?
+    assert p3.check_choice("ΟΣ́Α")? == true
+    assert p3.process_response("ΟΣ́Α")? == "οσ́α"
+    let p4 = rich.prompt.Prompt.new("",choices: .Some(["σς"]),case_sensitive: false)?
+    assert p4.check_choice("ΣΣ")? == true
+    assert p4.process_response("ΣΣ")? == "σς"
+    let p5 = rich.prompt.Prompt.new("",choices: .Some(["σ"]),case_sensitive: false)?
+    assert p5.check_choice("Σ")? == true
+    assert p5.process_response("Σ")? == "σ"
+    let p6 = rich.prompt.Prompt.new("",choices: .Some(["i","i̇"]),case_sensitive: false)?
+    assert p6.check_choice("İ")? == true
+    assert p6.process_response("İ")? == "i̇"
+    let p7 = rich.prompt.Prompt.new("",choices: .Some(["i"]),case_sensitive: false)?
+    assert p7.check_choice("İ")? == false
+    assert (try p7.process_response("İ")).is_err() == true
+    let p8 = rich.prompt.Prompt.new("",choices: .Some(["STRASSE"]),case_sensitive: false)?
+    assert p8.check_choice("Straße")? == false
+    assert (try p8.process_response("Straße")).is_err() == true
+    let p9 = rich.prompt.Prompt.new("",choices: .Some([""]),case_sensitive: false)?
+    assert p9.check_choice("　")? == true
+    assert p9.process_response("　")? == ""
+}
+
 test "reference Prompt transcript 0" {
     provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
         let c = rich.console.Console.new(width: 80,markup: true,highlight: false,color_system: "")
-        let answer = rich.prompt.Prompt.ask("what is your name",console: c,stream: .Some("egg\nfoo"),choices: ["foo","bar"],r#default: .Some("baz"))?
+        let answer = rich.prompt.Prompt.ask("what is your name",console: c,stream: .Some("egg\nfoo"),choices: .Some(["foo","bar"]),r#default: .Some("baz"))?
         assert answer == "foo"
         assert std.sys.Stdio.Capture.stdout_text()? == "what is your name [foo/bar] (baz): Please select one of the available options\nwhat is your name [foo/bar] (baz): "
     }
@@ -9736,7 +9808,7 @@ test "reference Prompt transcript 0" {
 test "reference Prompt transcript 1" {
     provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
         let c = rich.console.Console.new(width: 80,markup: true,highlight: false,color_system: "")
-        let answer = rich.prompt.Prompt.ask("what is your name",console: c,stream: .Some("egg\nFoO"),choices: ["foo","bar"],case_sensitive: false,r#default: .Some("baz"))?
+        let answer = rich.prompt.Prompt.ask("what is your name",console: c,stream: .Some("egg\nFoO"),choices: .Some(["foo","bar"]),case_sensitive: false,r#default: .Some("baz"))?
         assert answer == "foo"
         assert std.sys.Stdio.Capture.stdout_text()? == "what is your name [foo/bar] (baz): Please select one of the available options\nwhat is your name [foo/bar] (baz): "
     }
@@ -9862,9 +9934,63 @@ test "reference FloatPrompt transcript 14" {
 test "reference FloatPrompt transcript 15" {
     provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
         let c = rich.console.Console.new(width: 80,markup: true,highlight: false,color_system: "")
-        let answer = rich.prompt.FloatPrompt.ask("[bold]Ratio[/]",console: c,stream: .Some("2.5\n"),choices: ["2.5","3.5"],show_choices: false,show_default: false,r#default: .Some(1.0))?
+        let answer = rich.prompt.FloatPrompt.ask("[bold]Ratio[/]",console: c,stream: .Some("2.5\n"),choices: .Some(["2.5","3.5"]),show_choices: false,show_default: false,r#default: .Some(1.0))?
         assert answer == 2.5
         assert std.sys.Stdio.Capture.stdout_text()? == "Ratio: "
+    }
+}
+
+test "reference Prompt transcript 16" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        let c = rich.console.Console.new(width: 80,markup: true,highlight: false,color_system: "")
+        let answer = rich.prompt.Prompt.ask("Name",console: c,stream: .Some(" Zoë "))?
+        assert answer == "Zoë"
+        assert std.sys.Stdio.Capture.stdout_text()? == "Name: "
+    }
+}
+
+test "reference Prompt transcript 17" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        let c = rich.console.Console.new(width: 80,markup: true,highlight: false,color_system: "")
+        let answer = rich.prompt.Prompt.ask("Choice",console: c,stream: .Some("invalid\n"),choices: .Some([]),r#default: .Some("none"))?
+        assert answer == "none"
+        assert std.sys.Stdio.Capture.stdout_text()? == "Choice (none): Please select one of the available options\nChoice (none): "
+    }
+}
+
+test "reference IntPrompt transcript 18" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        let c = rich.console.Console.new(width: 80,markup: true,highlight: false,color_system: "")
+        let answer = rich.prompt.IntPrompt.ask("Count",console: c,stream: .Some(" +١_٢ "))?
+        assert answer == 12
+        assert std.sys.Stdio.Capture.stdout_text()? == "Count: "
+    }
+}
+
+test "reference FloatPrompt transcript 19" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        let c = rich.console.Console.new(width: 80,markup: true,highlight: false,color_system: "")
+        let answer = rich.prompt.FloatPrompt.ask("Value",console: c,stream: .Some("\x1c-.5E+2\x1e"))?
+        assert answer == -50.0
+        assert std.sys.Stdio.Capture.stdout_text()? == "Value: "
+    }
+}
+
+test "reference Confirm transcript 20" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        let c = rich.console.Console.new(width: 80,markup: true,highlight: false,color_system: "")
+        let answer = rich.prompt.Confirm.ask("Continue",console: c,stream: .Some(" Y　"))?
+        assert answer == true
+        assert std.sys.Stdio.Capture.stdout_text()? == "Continue [y/n]: "
+    }
+}
+
+test "reference Confirm transcript 21" {
+    provide { std.sys.Stdio.Capture, std.sys.Tty.Live, rich.console.BufferedInput } {
+        let c = rich.console.Console.new(width: 80,markup: true,highlight: false,color_system: "")
+        let answer = rich.prompt.Confirm.ask("Continue",console: c,stream: .Some("ΟΣ"),choices: ["ος","όχι"])?
+        assert answer == true
+        assert std.sys.Stdio.Capture.stdout_text()? == "Continue [ος/όχι]: "
     }
 }
 

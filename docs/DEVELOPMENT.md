@@ -2,7 +2,7 @@
 
 Run `blood check`, `blood lint` and `blood test --engine native` from the repository root with Blood 0.0.26. The background display tests need native thread support. See [the tasks](TASKS.md), [module coverage](MODULES.md) and [interface mapping](COMPATIBILITY.md) for status.
 
-Use CPython 3.14 to regenerate all reference data. The inspection fixtures depend on its built-in documentation and member lists, and the Unicode tables use its Unicode 16.0 character categories. Clone Textualize/rich next to this repository as `rich-python`, check out the revision recorded in `UPSTREAM`, and install the tested dependencies with `python -m pip install pygments==2.21.0 markdown-it-py==4.2.0 mdurl==0.1.2`. Set `RICH_REFERENCE` to use another clean checkout. Run `python tools/inventory.py --check` to verify the source inventory and run `python tools/data.py` and `python tools/lexers.py` to regenerate the data tables and lexer fixtures.
+Use CPython 3.14 to regenerate all reference data. The inspection fixtures depend on its built-in documentation and member lists, and the Unicode tables use its Unicode 16.0 character categories and lowercase rules. Clone Textualize/rich next to this repository as `rich-python`, check out the revision recorded in `UPSTREAM`, and install the tested dependencies with `python -m pip install pygments==2.21.0 markdown-it-py==4.2.0 mdurl==0.1.2`. Set `RICH_REFERENCE` to use another clean checkout. Run `python tools/inventory.py --check` to verify the source inventory and run `python tools/data.py` and `python tools/lexers.py` to regenerate the data tables and lexer fixtures.
 
 ## Local workspace
 

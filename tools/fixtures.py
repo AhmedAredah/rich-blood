@@ -5488,7 +5488,75 @@ for terminal in (False, True):
         )
         end()
 
-from rich.prompt import Confirm, FloatPrompt, IntPrompt, Prompt, PromptBase
+from rich.prompt import (
+    Confirm,
+    FloatPrompt,
+    IntPrompt,
+    InvalidResponse,
+    Prompt,
+    PromptBase,
+)
+
+group("missing and empty prompt choices")
+for index, (kind, raw) in enumerate(
+    [(PromptBase, "x"), (Prompt, "x"), (IntPrompt, "42"), (FloatPrompt, "1.5")]
+):
+    name = kind.__name__
+    omitted = kind("Select")
+    lines.append(f'    let omitted{index} = rich.prompt.{name}.new("Select")?')
+    eq(f"omitted{index}.process_response({q(raw)})?", omitted.process_response(raw))
+    try:
+        omitted.check_choice(raw)
+    except AssertionError as exc:
+        lines.append(
+            f'    let assertion{index} = try {{ let _ = omitted{index}.check_choice({q(raw)})?; "accepted" }} catch {{ rich.errors.AssertionError {{ message }} => message.clone() }}'
+        )
+        eq(f"assertion{index}", str(exc))
+    else:
+        raise AssertionError("missing choices must raise AssertionError")
+    empty = kind("Select", choices=[])
+    lines.append(
+        f'    let empty{index} = rich.prompt.{name}.new("Select",choices: .Some([]))?'
+    )
+    eq(f"empty{index}.check_choice({q(raw)})?", empty.check_choice(raw))
+    eq(f"empty{index}.make_prompt(.None).plain", empty.make_prompt(...).plain)
+    try:
+        empty.process_response(raw)
+    except InvalidResponse as exc:
+        lines.append(
+            f'    let invalid{index} = try {{ let _ = empty{index}.process_response({q(raw)})?; "accepted" }} catch {{ rich.prompt.InvalidResponse {{ message }} => message.clone() }}'
+        )
+        eq(f"invalid{index}", exc.message)
+    else:
+        raise AssertionError("empty choices must reject the response")
+end()
+
+group("Unicode prompt choice normalization and original spelling")
+for index, (raw, choices) in enumerate(
+    [
+        ("\u2003ÉTÉ\u00a0", ["Été", "été"]),
+        ("\x1cΟΣ\x1f", ["οσ", "ος"]),
+        ("Ο\u0301Σ", ["ο\u0301ς"]),
+        ("ΟΣ\u0301Α", ["οσ\u0301α"]),
+        ("ΣΣ", ["σς"]),
+        ("Σ", ["σ"]),
+        ("İ", ["i", "i\u0307"]),
+        ("İ", ["i"]),
+        ("Straße", ["STRASSE"]),
+        ("\u3000", [""]),
+    ]
+):
+    prompt = Prompt(choices=choices, case_sensitive=False)
+    items = ",".join(map(q, choices))
+    lines.append(
+        f'    let p{index} = rich.prompt.Prompt.new("",choices: .Some([{items}]),case_sensitive: false)?'
+    )
+    eq(f"p{index}.check_choice({q(raw)})?", prompt.check_choice(raw))
+    if prompt.check_choice(raw):
+        eq(f"p{index}.process_response({q(raw)})?", prompt.process_response(raw))
+    else:
+        eq(f"(try p{index}.process_response({q(raw)})).is_err()", True)
+end()
 
 # Prompt retries, defaults, and exact transcripts from the upstream prompt suite.
 for index, (kind, label, source, config) in enumerate(
@@ -5529,6 +5597,12 @@ for index, (kind, label, source, config) in enumerate(
                 "default": 1.0,
             },
         ),
+        (Prompt, "Name", "\u2003Zoë\u00a0", {}),
+        (Prompt, "Choice", "invalid\n", {"choices": [], "default": "none"}),
+        (IntPrompt, "Count", "\u2003+١_٢\u00a0", {}),
+        (FloatPrompt, "Value", "\x1c-.5E+2\x1e", {}),
+        (Confirm, "Continue", "\u202fY\u3000", {}),
+        (Confirm, "Continue", "ΟΣ", {"choices": ["ος", "όχι"]}),
     ]
 ):
     markup = config.pop("markup", True)
@@ -5543,7 +5617,10 @@ for index, (kind, label, source, config) in enumerate(
         if name == "default":
             options.append(f"r#default: .Some({q(value)})")
         elif name == "choices":
-            options.append("choices: [" + ",".join(map(q, value)) + "]")
+            selection = "[" + ",".join(map(q, value)) + "]"
+            if kind is not Confirm:
+                selection = f".Some({selection})"
+            options.append(f"choices: {selection}")
         else:
             options.append(f"{name}: {q(value)}")
     lines.extend(

@@ -174,13 +174,18 @@ for kind, choices, default in (
     raw = kind.get_input(console, Text("Input> "), False, stream=io.StringIO("a\r\nb"))
     literal = json.dumps(default)
     mark = "?" if kind is Confirm else ""
+    selection = json.dumps(choices)
+    checked = ""
+    if kind is not Confirm:
+        selection = f".Some({selection})"
+        checked = "?"
     variable = "p" + name
     prompt_checks.extend(
         [
-            f'    let {variable} = rich.prompt.{name}.new("Pick",console: console.clone(),choices: {json.dumps(choices)})?',
+            f'    let {variable} = rich.prompt.{name}.new("Pick",console: console.clone(),choices: {selection})?',
             f'    {variable}.prompt_suffix = "> "',
             f"    {variable}.pre_prompt()",
-            f'    assert {variable}.check_choice("{choices[0]}")',
+            f'    assert {variable}.check_choice("{choices[0]}"){checked}',
             f"    assert {variable}.make_prompt(.Some({literal})){mark}.plain == {json.dumps(question.plain)}",
             f"    assert {variable}.render_default({literal}){mark}.plain == {json.dumps(instance.render_default(default).plain)}",
             f'    assert {variable}.__call__(.Some({literal}),.Some(""))? == {json.dumps(answer)}',

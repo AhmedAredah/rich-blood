@@ -21,26 +21,31 @@ impl rich.console.RichCast<rich.text.Text> for StyledResponse {
 }
 
 priv fn choice(choices: Vec<str>, case_sensitive: bool, value: str) -> Option<str> {
-    let raw = value.trim()
-    let target = if case_sensitive { raw.clone() } else { std.text.lower(raw) }
+    let raw = rich._wrap.strip_space(value,true)
+    let target = if case_sensitive { raw.clone() } else { rich.cells._lower(raw) }
     for option in choices {
         if case_sensitive {
             if option == target { return .Some(option.clone()) }
-        } else if std.text.lower(option) == target { return .Some(option.clone()) }
+        } else if rich.cells._lower(option) == target { return .Some(option.clone()) }
     }
     .None
 }
 
-priv fn validate_choice(choices: Vec<str>, case_sensitive: bool, value: str, error: str) -> str fails { InvalidResponse } {
-    if choices.is_empty() { return value.trim() }
-    if choice(choices,case_sensitive,value) is .Some(answer) { return answer.clone() }
+priv fn check_choice(choices: Option<Vec<str>>, case_sensitive: bool, value: str) -> bool fails { rich.errors.AssertionError } {
+    if choices is .Some(items) { return choice(items,case_sensitive,value).is_some() }
+    fail rich.errors.AssertionError { message: "" }
+}
+
+priv fn validate_choice(choices: Option<Vec<str>>, case_sensitive: bool, value: str, error: str) -> str fails { InvalidResponse } {
+    let .Some(items) = choices else { return rich._wrap.strip_space(value,true) }
+    if choice(items,case_sensitive,value) is .Some(answer) { return answer.clone() }
     fail InvalidResponse { message: error.clone() }
 }
 
 // Python permits separators only between decimal digits. Blood's parser
 // accepts ASCII digits, so normalize Unicode decimals before conversion.
 priv fn numeric_input(value: str, error: str) -> str fails { InvalidResponse } {
-    let raw = value.trim()
+    let raw = rich._wrap.strip_space(value,true)
     if raw.len() == std.text.char_count(raw) && !raw.contains("_") { return raw.clone() }
     let result = ""
     let digit = false
@@ -60,6 +65,11 @@ priv fn numeric_input(value: str, error: str) -> str fails { InvalidResponse } {
     }
     if separator { fail InvalidResponse { message: error.clone() } }
     result
+}
+
+priv fn optional_question(prompt: rich.text.Text, choices: Option<Vec<str>>, show_choices: bool, label: Option<rich.text.Text>, suffix: str) -> rich.text.Text {
+    if choices is .Some(items) { return question(prompt,items,show_choices,label,suffix) }
+    question(prompt,[],false,label,suffix)
 }
 
 priv fn question(prompt: rich.text.Text, choices: Vec<str>, show_choices: bool, label: Option<rich.text.Text>, suffix: str) -> rich.text.Text {
@@ -110,7 +120,7 @@ priv fn run_prompt<T: std.Clone,P: PromptSession<T>>(p: P, mut console: rich.con
 pub struct PromptOptions {
     pub console: rich.console.Console = rich.console.default_console()
     pub password: bool = false
-    pub choices: Vec<str> = []
+    pub choices: Option<Vec<str>> = .None
     pub case_sensitive: bool = true
     pub show_default: bool = true
     pub show_choices: bool = true
@@ -119,7 +129,7 @@ pub struct PromptOptions {
 pub struct PromptAskOptions {
     pub console: rich.console.Console = rich.console.default_console()
     pub password: bool = false
-    pub choices: Vec<str> = []
+    pub choices: Option<Vec<str>> = .None
     pub case_sensitive: bool = true
     pub show_default: bool = true
     pub show_choices: bool = true
@@ -131,7 +141,7 @@ pub struct PromptBase {
     pub prompt: rich.text.Text = rich.text.Text { style: "prompt" }
     pub console: rich.console.Console = rich.console.default_console()
     pub password: bool = false
-    pub choices: Vec<str> = []
+    pub choices: Option<Vec<str>> = .None
     pub case_sensitive: bool = true
     pub show_default: bool = true
     pub show_choices: bool = true
@@ -176,8 +186,8 @@ pub fn PromptBase.get_input<T: rich.console.ConsoleRenderable>(mut console: rich
     let cursor: u64 = 0
     rich.console.read_response(mut console,password,stream,mut cursor)?
 }
-pub fn PromptBase.check_choice(p: PromptBase, value: str) -> bool {
-    choice(p.choices,p.case_sensitive,value).is_some()
+pub fn PromptBase.check_choice(p: PromptBase, value: str) -> bool fails { rich.errors.AssertionError } {
+    check_choice(p.choices,p.case_sensitive,value)?
 }
 pub fn PromptBase.render_default(p: PromptBase, r#default: str) -> rich.text.Text {
     let label = r#default.clone()
@@ -186,7 +196,7 @@ pub fn PromptBase.render_default(p: PromptBase, r#default: str) -> rich.text.Tex
 pub fn PromptBase.make_prompt(p: PromptBase, r#default: Option<str>) -> rich.text.Text {
     let label: Option<rich.text.Text> = .None
     if p.show_default { if r#default is .Some(item) { label = .Some(p.render_default(item)) } }
-    question(p.prompt,p.choices,p.show_choices,label,p.prompt_suffix)
+    optional_question(p.prompt,p.choices,p.show_choices,label,p.prompt_suffix)
 }
 pub fn PromptBase.on_validate_error<R: rich.console.ConsoleRenderable, E: rich.console.RichCast<R>>(mut p: PromptBase, value: str, error: E) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     validation_error(mut p.console,error)?
@@ -201,7 +211,7 @@ pub struct Prompt {
     pub prompt: rich.text.Text = rich.text.Text { style: "prompt" }
     pub console: rich.console.Console = rich.console.default_console()
     pub password: bool = false
-    pub choices: Vec<str> = []
+    pub choices: Option<Vec<str>> = .None
     pub case_sensitive: bool = true
     pub show_default: bool = true
     pub show_choices: bool = true
@@ -244,8 +254,8 @@ pub fn Prompt.__call__(mut p: Prompt, r#default: Option<str> = .None, stream: Op
 pub fn Prompt.get_input<T: rich.console.ConsoleRenderable>(mut console: rich.console.Console, prompt: T, password: bool = false, stream: Option<str> = .None) -> str needs { rich.console.InputState, std.sys.Stdio, std.sys.Tty } fails { std.sys.IoError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     PromptBase.get_input(mut console,prompt,password,stream)?
 }
-pub fn Prompt.check_choice(p: Prompt, value: str) -> bool {
-    choice(p.choices,p.case_sensitive,value).is_some()
+pub fn Prompt.check_choice(p: Prompt, value: str) -> bool fails { rich.errors.AssertionError } {
+    check_choice(p.choices,p.case_sensitive,value)?
 }
 pub fn Prompt.render_default(p: Prompt, r#default: str) -> rich.text.Text {
     let label = r#default.clone()
@@ -254,7 +264,7 @@ pub fn Prompt.render_default(p: Prompt, r#default: str) -> rich.text.Text {
 pub fn Prompt.make_prompt(p: Prompt, r#default: Option<str>) -> rich.text.Text {
     let label: Option<rich.text.Text> = .None
     if p.show_default { if r#default is .Some(item) { label = .Some(p.render_default(item)) } }
-    question(p.prompt,p.choices,p.show_choices,label,p.prompt_suffix)
+    optional_question(p.prompt,p.choices,p.show_choices,label,p.prompt_suffix)
 }
 pub fn Prompt.on_validate_error<R: rich.console.ConsoleRenderable, E: rich.console.RichCast<R>>(mut p: Prompt, value: str, error: E) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     validation_error(mut p.console,error)?
@@ -268,7 +278,7 @@ impl PromptSession<str> for Prompt {
 pub struct IntAskOptions {
     pub console: rich.console.Console = rich.console.default_console()
     pub password: bool = false
-    pub choices: Vec<str> = []
+    pub choices: Option<Vec<str>> = .None
     pub case_sensitive: bool = true
     pub show_default: bool = true
     pub show_choices: bool = true
@@ -280,7 +290,7 @@ pub struct IntPrompt {
     pub prompt: rich.text.Text = rich.text.Text { style: "prompt" }
     pub console: rich.console.Console = rich.console.default_console()
     pub password: bool = false
-    pub choices: Vec<str> = []
+    pub choices: Option<Vec<str>> = .None
     pub case_sensitive: bool = true
     pub show_default: bool = true
     pub show_choices: bool = true
@@ -323,8 +333,8 @@ pub fn IntPrompt.__call__(mut p: IntPrompt, r#default: Option<i64> = .None, stre
 pub fn IntPrompt.get_input<T: rich.console.ConsoleRenderable>(mut console: rich.console.Console, prompt: T, password: bool = false, stream: Option<str> = .None) -> str needs { rich.console.InputState, std.sys.Stdio, std.sys.Tty } fails { std.sys.IoError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     PromptBase.get_input(mut console,prompt,password,stream)?
 }
-pub fn IntPrompt.check_choice(p: IntPrompt, value: str) -> bool {
-    choice(p.choices,p.case_sensitive,value).is_some()
+pub fn IntPrompt.check_choice(p: IntPrompt, value: str) -> bool fails { rich.errors.AssertionError } {
+    check_choice(p.choices,p.case_sensitive,value)?
 }
 pub fn IntPrompt.render_default(p: IntPrompt, r#default: i64) -> rich.text.Text {
     let label = "${r#default}"
@@ -333,7 +343,7 @@ pub fn IntPrompt.render_default(p: IntPrompt, r#default: i64) -> rich.text.Text 
 pub fn IntPrompt.make_prompt(p: IntPrompt, r#default: Option<i64>) -> rich.text.Text {
     let label: Option<rich.text.Text> = .None
     if p.show_default { if r#default is .Some(item) { label = .Some(p.render_default(item)) } }
-    question(p.prompt,p.choices,p.show_choices,label,p.prompt_suffix)
+    optional_question(p.prompt,p.choices,p.show_choices,label,p.prompt_suffix)
 }
 pub fn IntPrompt.on_validate_error<R: rich.console.ConsoleRenderable, E: rich.console.RichCast<R>>(mut p: IntPrompt, value: str, error: E) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     validation_error(mut p.console,error)?
@@ -353,7 +363,7 @@ impl PromptSession<i64> for IntPrompt {
 pub struct FloatAskOptions {
     pub console: rich.console.Console = rich.console.default_console()
     pub password: bool = false
-    pub choices: Vec<str> = []
+    pub choices: Option<Vec<str>> = .None
     pub case_sensitive: bool = true
     pub show_default: bool = true
     pub show_choices: bool = true
@@ -365,7 +375,7 @@ pub struct FloatPrompt {
     pub prompt: rich.text.Text = rich.text.Text { style: "prompt" }
     pub console: rich.console.Console = rich.console.default_console()
     pub password: bool = false
-    pub choices: Vec<str> = []
+    pub choices: Option<Vec<str>> = .None
     pub case_sensitive: bool = true
     pub show_default: bool = true
     pub show_choices: bool = true
@@ -408,8 +418,8 @@ pub fn FloatPrompt.__call__(mut p: FloatPrompt, r#default: Option<f64> = .None, 
 pub fn FloatPrompt.get_input<T: rich.console.ConsoleRenderable>(mut console: rich.console.Console, prompt: T, password: bool = false, stream: Option<str> = .None) -> str needs { rich.console.InputState, std.sys.Stdio, std.sys.Tty } fails { std.sys.IoError, std.Malformed, rich.console.EndOfInput, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     PromptBase.get_input(mut console,prompt,password,stream)?
 }
-pub fn FloatPrompt.check_choice(p: FloatPrompt, value: str) -> bool {
-    choice(p.choices,p.case_sensitive,value).is_some()
+pub fn FloatPrompt.check_choice(p: FloatPrompt, value: str) -> bool fails { rich.errors.AssertionError } {
+    check_choice(p.choices,p.case_sensitive,value)?
 }
 pub fn FloatPrompt.render_default(p: FloatPrompt, r#default: f64) -> rich.text.Text {
     let label = rich.pretty.float_repr(r#default)
@@ -418,7 +428,7 @@ pub fn FloatPrompt.render_default(p: FloatPrompt, r#default: f64) -> rich.text.T
 pub fn FloatPrompt.make_prompt(p: FloatPrompt, r#default: Option<f64>) -> rich.text.Text {
     let label: Option<rich.text.Text> = .None
     if p.show_default { if r#default is .Some(item) { label = .Some(p.render_default(item)) } }
-    question(p.prompt,p.choices,p.show_choices,label,p.prompt_suffix)
+    optional_question(p.prompt,p.choices,p.show_choices,label,p.prompt_suffix)
 }
 pub fn FloatPrompt.on_validate_error<R: rich.console.ConsoleRenderable, E: rich.console.RichCast<R>>(mut p: FloatPrompt, value: str, error: E) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     validation_error(mut p.console,error)?
@@ -520,7 +530,7 @@ pub fn Confirm.on_validate_error<R: rich.console.ConsoleRenderable, E: rich.cons
 }
 impl PromptSession<bool> for Confirm {
     fn process_response(p: Self, value: str) -> bool fails { InvalidResponse } {
-        let answer = std.text.lower(value.trim())
+        let answer = rich.cells._lower(rich._wrap.strip_space(value,true))
         for item in p.choices { if item == answer { return answer == p.choices[0] } }
         fail InvalidResponse { message: p.validate_error_message.clone() }
     }
@@ -558,7 +568,7 @@ impl rich.console.ConsoleRenderable for StyledResponse {
 }
 
 test "prompts validate choices and retain canonical spelling" {
-    let p = PromptBase.new("Color",choices: ["Red","Blue"],case_sensitive: false)?
+    let p = PromptBase.new("Color",choices: .Some(["Red","Blue"]),case_sensitive: false)?
     assert p.make_prompt(.Some("Red")).plain == "Color [Red/Blue] (Red): "
     assert p.process_response("  bLUE ")? == "Blue"
     let confirm = Confirm {}
