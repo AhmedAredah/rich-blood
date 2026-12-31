@@ -9868,6 +9868,160 @@ test "reference FloatPrompt transcript 15" {
     }
 }
 
+test "reference file proxy decodes complete lines and flushes partial markup" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 24,force_terminal: .Some(true),color_system: "standard",highlight: false)
+        let proxy = rich.file_proxy.FileProxy.new(c,1)
+        proxy.console.begin_capture()
+        assert proxy.write("a")? == 0
+        assert proxy.console.end_capture() == ""
+        proxy.console.begin_capture()
+        assert proxy.write("b\nc")? == 0
+        assert proxy.console.end_capture() == "ab\n"
+        proxy.console.begin_capture()
+        assert proxy.write("\n\n")? == 0
+        assert proxy.console.end_capture() == "c\n\n"
+        proxy.console.begin_capture()
+        assert proxy.write("\x1b[3")? == 0
+        assert proxy.console.end_capture() == ""
+        proxy.console.begin_capture()
+        assert proxy.write("1mred\n")? == 0
+        assert proxy.console.end_capture() == "\x1b[31mred\x1b[0m\n"
+        proxy.console.begin_capture()
+        assert proxy.write("also\x1b[0m\n")? == 0
+        assert proxy.console.end_capture() == "\x1b[31malso\x1b[0m\n"
+        proxy.console.begin_capture()
+        assert proxy.write("old\rnew\n")? == 0
+        assert proxy.console.end_capture() == "new\n"
+        proxy.console.begin_capture()
+        assert proxy.write("[bold]x[/]\n[bold]x[/]")? == 0
+        assert proxy.console.end_capture() == "[bold]x[/]\n"
+        proxy.console.begin_capture()
+        proxy.flush()?
+        assert proxy.console.end_capture() == "\x1b[1mx\x1b[0m\n"
+        proxy.console.begin_capture()
+        proxy.flush()?
+        assert proxy.console.end_capture() == ""
+    }
+}
+
+test "reference live redirects separate streams and pending updates interactive True" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 24,height: 4,force_terminal: .Some(true),force_interactive: .Some(true),color_system: "standard",highlight: false)
+        let live = rich.live.Live.new("A",console: c,auto_refresh: false)?
+        live.console.begin_capture()
+        live.start()?
+        assert live.console.end_capture() == "\x1b[?25l"
+        live.console.begin_capture()
+        live.write("a",false)?
+        assert live.console.end_capture() == ""
+        live.console.begin_capture()
+        live.write("b\n",true)?
+        assert live.console.end_capture() == "b\nA"
+        live.console.begin_capture()
+        live.write("c\n",false)?
+        assert live.console.end_capture() == "\r\x1b[2Kac\nA"
+        live.console.begin_capture()
+        live.update("B")?
+        assert live.console.end_capture() == ""
+        live.console.begin_capture()
+        live.write("\x1b[31mred\n",false)?
+        assert live.console.end_capture() == "\r\x1b[2K\x1b[31mred\x1b[0m\nA"
+        live.console.begin_capture()
+        live.write("normal\n",true)?
+        assert live.console.end_capture() == "\r\x1b[2Knormal\nA"
+        live.console.begin_capture()
+        live.write("more\x1b[0m\n",false)?
+        assert live.console.end_capture() == "\r\x1b[2K\x1b[31mmore\x1b[0m\nA"
+        live.console.begin_capture()
+        live.write("old\rnew\n[bold]literal[/]\n",false)?
+        assert live.console.end_capture() == "\r\x1b[2Knew\n[bold]literal[/]\nA"
+        live.console.begin_capture()
+        live.console.print("direct")?
+        assert live.console.end_capture() == "\r\x1b[2Kdirect\nA"
+        live.console.begin_capture()
+        live.refresh()?
+        assert live.console.end_capture() == "\r\x1b[2KB"
+        live.console.begin_capture()
+        live.write("pending",false)?
+        assert live.console.end_capture() == ""
+        live.console.begin_capture()
+        live.write("other",true)?
+        assert live.console.end_capture() == ""
+        live.console.begin_capture()
+        live.stop()?
+        assert live.console.end_capture() == "\r\x1b[2KB\r\x1b[2Kpending\nB\r\x1b[2Kother\nB\n\x1b[?25h"
+    }
+}
+
+test "reference live redirects separate streams and pending updates interactive False" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 24,height: 4,force_terminal: .Some(true),force_interactive: .Some(false),color_system: "standard",highlight: false)
+        let live = rich.live.Live.new("A",console: c,auto_refresh: false)?
+        live.console.begin_capture()
+        live.start()?
+        assert live.console.end_capture() == "\x1b[?25l"
+        live.console.begin_capture()
+        live.write("a",false)?
+        assert live.console.end_capture() == ""
+        live.console.begin_capture()
+        live.write("b\n",true)?
+        assert live.console.end_capture() == "b\n"
+        live.console.begin_capture()
+        live.write("c\n",false)?
+        assert live.console.end_capture() == "ac\n"
+        live.console.begin_capture()
+        live.update("B")?
+        assert live.console.end_capture() == ""
+        live.console.begin_capture()
+        live.write("\x1b[31mred\n",false)?
+        assert live.console.end_capture() == "\x1b[31mred\x1b[0m\n"
+        live.console.begin_capture()
+        live.write("normal\n",true)?
+        assert live.console.end_capture() == "normal\n"
+        live.console.begin_capture()
+        live.write("more\x1b[0m\n",false)?
+        assert live.console.end_capture() == "\x1b[31mmore\x1b[0m\n"
+        live.console.begin_capture()
+        live.write("old\rnew\n[bold]literal[/]\n",false)?
+        assert live.console.end_capture() == "new\n[bold]literal[/]\n"
+        live.console.begin_capture()
+        live.console.print("direct")?
+        assert live.console.end_capture() == "direct\n"
+        live.console.begin_capture()
+        live.refresh()?
+        assert live.console.end_capture() == ""
+        live.console.begin_capture()
+        live.write("pending",false)?
+        assert live.console.end_capture() == ""
+        live.console.begin_capture()
+        live.write("other",true)?
+        assert live.console.end_capture() == ""
+        live.console.begin_capture()
+        live.stop()?
+        assert live.console.end_capture() == "Bpending\nBother\nB\n\x1b[?25h"
+    }
+}
+
+test "reference nested stream writes follow outer redirection and the last displayed frame" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(width: 20,force_terminal: .Some(true),color_system: "",highlight: false)
+        let outer = rich.live.Live.new("A",console: c,auto_refresh: false)?
+        outer.console.begin_capture()
+        outer.start()?
+        let inner = rich.live.Live.new("I",console: outer.console.clone(),auto_refresh: false,redirect_stdout: false,redirect_stderr: false)?
+        inner.start()?
+        inner.write("out\n")?
+        inner.write("err\n",true)?
+        inner.refresh()?
+        inner.write("both\n")?
+        inner.stop()?
+        outer.console = inner.console.clone()
+        outer.stop()?
+        assert outer.console.end_capture() == "\x1b[?25lout\nA\r\x1b[2Kerr\nA\r\x1b[2KA\nI\r\x1b[2K\x1b[1A\x1b[2Kboth\nA\nI\r\x1b[2K\x1b[1A\x1b[2KI\nA\nI\r\x1b[2K\x1b[1A\x1b[2KA\n\x1b[?25h"
+    }
+}
+
 test "reference live terminal output for inactive" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 5,height: 2,force_terminal: .Some(true),color_system: "",highlight: false)
@@ -10022,7 +10176,7 @@ test "reference live terminal output for ellipsis" {
 test "reference growing live display normal" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 60,height: 80,force_terminal: .Some(true),color_system: "",highlight: false)
-        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "ellipsis",transient: false)?
+        let live = rich.live.Live.empty(console: c,auto_refresh: false,redirect_stdout: false,redirect_stderr: false,vertical_overflow: "ellipsis",transient: false)?
         live.console.begin_capture()
         let _ = live.__enter__()?
         let display = ""
@@ -10038,7 +10192,7 @@ test "reference growing live display normal" {
 test "reference growing live display transient" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 60,height: 80,force_terminal: .Some(true),color_system: "",highlight: false)
-        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "ellipsis",transient: true)?
+        let live = rich.live.Live.empty(console: c,auto_refresh: false,redirect_stdout: false,redirect_stderr: false,vertical_overflow: "ellipsis",transient: true)?
         live.console.begin_capture()
         let _ = live.__enter__()?
         let display = ""
@@ -10054,7 +10208,7 @@ test "reference growing live display transient" {
 test "reference growing live display ellipsis" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 60,height: 5,force_terminal: .Some(true),color_system: "",highlight: false)
-        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "ellipsis",transient: false)?
+        let live = rich.live.Live.empty(console: c,auto_refresh: false,redirect_stdout: false,redirect_stderr: false,vertical_overflow: "ellipsis",transient: false)?
         live.console.begin_capture()
         let _ = live.__enter__()?
         let display = ""
@@ -10070,7 +10224,7 @@ test "reference growing live display ellipsis" {
 test "reference growing live display crop" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 60,height: 5,force_terminal: .Some(true),color_system: "",highlight: false)
-        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "crop",transient: false)?
+        let live = rich.live.Live.empty(console: c,auto_refresh: false,redirect_stdout: false,redirect_stderr: false,vertical_overflow: "crop",transient: false)?
         live.console.begin_capture()
         let _ = live.__enter__()?
         let display = ""
@@ -10086,7 +10240,7 @@ test "reference growing live display crop" {
 test "reference growing live display visible" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 60,height: 5,force_terminal: .Some(true),color_system: "",highlight: false)
-        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "visible",transient: false)?
+        let live = rich.live.Live.empty(console: c,auto_refresh: false,redirect_stdout: false,redirect_stderr: false,vertical_overflow: "visible",transient: false)?
         live.console.begin_capture()
         let _ = live.__enter__()?
         let display = ""
@@ -10102,7 +10256,7 @@ test "reference growing live display visible" {
 test "reference growing live display file" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 60,height: 80,force_terminal: .Some(false),color_system: "",highlight: false)
-        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "ellipsis",transient: false)?
+        let live = rich.live.Live.empty(console: c,auto_refresh: false,redirect_stdout: false,redirect_stderr: false,vertical_overflow: "ellipsis",transient: false)?
         live.console.begin_capture()
         let _ = live.__enter__()?
         let display = ""
@@ -10118,12 +10272,12 @@ test "reference growing live display file" {
 test "reference growing live display redirect" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(width: 60,height: 80,force_terminal: .Some(true),color_system: "",highlight: false)
-        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "ellipsis",transient: false)?
+        let live = rich.live.Live.empty(console: c,auto_refresh: false,redirect_stdout: false,redirect_stderr: false,vertical_overflow: "ellipsis",transient: false)?
         live.console.begin_capture()
         let _ = live.__enter__()?
         let display = ""
         for step in 0..10 {
-            live.write("Running step $step\n")?
+            live.console.print("Running step $step")?
             display.push("Step $step\n")
             live.update(display,true)?
         }

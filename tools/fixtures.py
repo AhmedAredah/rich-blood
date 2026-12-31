@@ -5558,7 +5558,163 @@ for index, (kind, label, source, config) in enumerate(
     )
     end()
 
+from rich.file_proxy import FileProxy
 from rich.live import Live
+
+group("file proxy decodes complete lines and flushes partial markup")
+console = Console(
+    file=StringIO(),
+    width=24,
+    force_terminal=True,
+    color_system="standard",
+    highlight=False,
+    _environ={},
+)
+proxy = FileProxy(console, console.file)
+lines.extend(
+    [
+        "    provide { std.sys.Stdio.Capture } {",
+        '        let c = rich.console.Console.new(width: 24,force_terminal: .Some(true),color_system: "standard",highlight: false)',
+        "        let proxy = rich.file_proxy.FileProxy.new(c,1)",
+    ]
+)
+for chunk in [
+    "a",
+    "b\nc",
+    "\n\n",
+    "\x1b[3",
+    "1mred\n",
+    "also\x1b[0m\n",
+    "old\rnew\n",
+    "[bold]x[/]\n[bold]x[/]",
+    None,
+    None,
+]:
+    lines.append("        proxy.console.begin_capture()")
+    with console.capture() as captured:
+        if chunk is None:
+            proxy.flush()
+            lines.append("        proxy.flush()?")
+        else:
+            eq(f"    proxy.write({q(chunk)})?", proxy.write(chunk))
+    eq("    proxy.console.end_capture()", captured.get())
+lines.append("    }")
+end()
+
+for interactive in (True, False):
+    group(
+        f"live redirects separate streams and pending updates interactive {interactive}"
+    )
+    console = Console(
+        file=StringIO(),
+        width=24,
+        height=4,
+        force_terminal=True,
+        force_interactive=interactive,
+        color_system="standard",
+        highlight=False,
+        _environ={},
+    )
+    live = Live("A", console=console, auto_refresh=False)
+    lines.extend(
+        [
+            "    provide { std.sys.Stdio.Capture } {",
+            f'        let c = rich.console.Console.new(width: 24,height: 4,force_terminal: .Some(true),force_interactive: .Some({q(interactive)}),color_system: "standard",highlight: false)',
+            '        let live = rich.live.Live.new("A",console: c,auto_refresh: false)?',
+        ]
+    )
+    with console.capture() as start:
+        live.start()
+    lines.extend(["        live.console.begin_capture()", "        live.start()?"])
+    eq("    live.console.end_capture()", start.get())
+    try:
+        for operation, text in [
+            ("stdout", "a"),
+            ("stderr", "b\n"),
+            ("stdout", "c\n"),
+            ("update", "B"),
+            ("stdout", "\x1b[31mred\n"),
+            ("stderr", "normal\n"),
+            ("stdout", "more\x1b[0m\n"),
+            ("stdout", "old\rnew\n[bold]literal[/]\n"),
+            ("print", "direct"),
+            ("refresh", ""),
+            ("stdout", "pending"),
+            ("stderr", "other"),
+        ]:
+            lines.append("        live.console.begin_capture()")
+            with console.capture() as captured:
+                if operation == "update":
+                    live.update(text)
+                    lines.append(f"        live.update({q(text)})?")
+                elif operation == "refresh":
+                    live.refresh()
+                    lines.append("        live.refresh()?")
+                elif operation == "print":
+                    console.print(text)
+                    lines.append(f"        live.console.print({q(text)})?")
+                else:
+                    stderr = operation == "stderr"
+                    (sys.stderr if stderr else sys.stdout).write(text)
+                    lines.append(f"        live.write({q(text)},{q(stderr)})?")
+            eq("    live.console.end_capture()", captured.get())
+    finally:
+        with console.capture() as stopped:
+            live.stop()
+    lines.extend(["        live.console.begin_capture()", "        live.stop()?"])
+    eq("    live.console.end_capture()", stopped.get())
+    lines.append("    }")
+    end()
+
+group("nested stream writes follow outer redirection and the last displayed frame")
+console = Console(
+    file=StringIO(),
+    width=20,
+    force_terminal=True,
+    color_system=None,
+    highlight=False,
+    _environ={},
+)
+outer = Live("A", console=console, auto_refresh=False)
+inner = Live(
+    "I",
+    console=console,
+    auto_refresh=False,
+    redirect_stdout=False,
+    redirect_stderr=False,
+)
+with console.capture() as captured:
+    outer.start()
+    inner.start()
+    try:
+        sys.stdout.write("out\n")
+        sys.stderr.write("err\n")
+        inner.refresh()
+        sys.stdout.write("both\n")
+    finally:
+        inner.stop()
+        outer.stop()
+lines.extend(
+    [
+        "    provide { std.sys.Stdio.Capture } {",
+        '        let c = rich.console.Console.new(width: 20,force_terminal: .Some(true),color_system: "",highlight: false)',
+        '        let outer = rich.live.Live.new("A",console: c,auto_refresh: false)?',
+        "        outer.console.begin_capture()",
+        "        outer.start()?",
+        '        let inner = rich.live.Live.new("I",console: outer.console.clone(),auto_refresh: false,redirect_stdout: false,redirect_stderr: false)?',
+        "        inner.start()?",
+        '        inner.write("out\\n")?',
+        '        inner.write("err\\n",true)?',
+        "        inner.refresh()?",
+        '        inner.write("both\\n")?',
+        "        inner.stop()?",
+        "        outer.console = inner.console.clone()",
+        "        outer.stop()?",
+    ]
+)
+eq("    outer.console.end_capture()", captured.get())
+lines.append("    }")
+end()
 
 for mode in (
     "inactive",
@@ -5698,7 +5854,7 @@ for mode in ("normal", "transient", "ellipsis", "crop", "visible", "file", "redi
         [
             "    provide { std.sys.Stdio.Capture } {",
             f'        let c = rich.console.Console.new(width: 60,height: {height},force_terminal: .Some({str(terminal).lower()}),color_system: "",highlight: false)',
-            f'        let live = rich.live.Live.empty(console: c,auto_refresh: false,vertical_overflow: "{overflow}",transient: {str(transient).lower()})?',
+            f'        let live = rich.live.Live.empty(console: c,auto_refresh: false,redirect_stdout: false,redirect_stderr: false,vertical_overflow: "{overflow}",transient: {str(transient).lower()})?',
             "        live.console.begin_capture()",
             "        let _ = live.__enter__()?",
             '        let display = ""',
@@ -5706,7 +5862,7 @@ for mode in ("normal", "transient", "ellipsis", "crop", "visible", "file", "redi
         ]
     )
     if mode == "redirect":
-        lines.append('            live.write("Running step $step\\n")?')
+        lines.append('            live.console.print("Running step $step")?')
     lines.extend(
         [
             '            display.push("Step $step\\n")',

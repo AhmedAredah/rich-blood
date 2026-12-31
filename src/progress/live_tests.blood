@@ -17,6 +17,25 @@ priv fn current_frame() -> str { "callback" }
 
 priv fn changing_frame() -> str { "frame${std.sync.next_unique_id()}" }
 
+test "output replays the displayed provider value without advancing its clock" {
+    provide { std.sys.Stdio.Capture } {
+        let c = rich.console.Console.new(force_terminal: .Some(true),highlight: false)
+        let live = Live.new("",console: c,auto_refresh: false,get_renderable: .Some(changing_frame))?
+        live.console.begin_capture()
+        live.start(true)?
+        let frame = live.renderable.clone()
+        let last = live.last_refresh
+        assert live.console.end_capture() == "\x1b[?25l$frame"
+        live.console.begin_capture()
+        live.console.print("first")?
+        live.write("sec")?
+        live.write("ond\n")?
+        assert live.console.end_capture() == "\r\x1b[2Kfirst\n$frame\r\x1b[2Ksecond\n$frame"
+        assert live.last_refresh == last && live.renderable == frame
+        live.stop()?
+    }
+}
+
 test "live providers run on construction and refresh and stay deferred during updates" {
     provide { std.sys.Stdio.Capture } {
         let c = rich.console.Console.new(force_terminal: .Some(true),highlight: false)

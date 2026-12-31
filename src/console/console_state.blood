@@ -46,6 +46,65 @@ priv fn write_output(mut c: Console, text: str) needs { std.sys.Stdio } fails { 
     if c.file == 2 { std.sys.Stdio.write_err_bytes(text)? }
     else if !std.sys.Stdio.write_out_or_broken_pipe(text)? { c.on_broken_pipe() }
 }
+priv struct LiveStream {
+    enabled: bool
+    buffer: str = ""
+    decoder: rich.ansi.AnsiDecoder = rich.ansi.AnsiDecoder {}
+}
+
+@derive(Copy)
+pub struct LiveRedirect { pub stdout: bool, pub stderr: bool }
+
+pub fn Console._redirect_live(mut c: Console, streams: LiveRedirect) {
+    let stdout = streams.stdout
+    let stderr = streams.stderr
+    if (!stdout && !stderr) || (!c.is_terminal() && !c.is_jupyter()) { return }
+    c.live_streams = [LiveStream { enabled: stdout },LiveStream { enabled: stderr }]
+}
+
+pub fn Console._live_write(mut c: Console, text: str, stderr: bool) -> bool needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    let index: u64 = if stderr { 1 } else { 0 }
+    if c.live_streams.is_empty() || !c.live_streams[index].enabled { return false }
+    let stream = std.mem.replace(mut c.live_streams[index],LiveStream { enabled: false })
+    let output = rich.file_proxy._decode_write(mut stream.buffer,mut stream.decoder,text)
+    c.live_streams[index] = move stream
+    if output is .Some(line) { c.print(line)? }
+    true
+}
+
+pub fn Console._take_live_tails(mut c: Console) -> Vec<str> {
+    let tails: Vec<str> = []
+    for stream in mut c.live_streams {
+        if !stream.buffer.is_empty() { tails.push(std.mem.take(mut stream.buffer)) }
+    }
+    tails
+}
+
+// An ordinary print replays the last frame. It never refreshes a provider.
+priv fn reset_live_cursor(mut c: Console) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let reset = if c.is_alt_screen() { rich.control.Control.home() }
+        else { rich.live_render._position_cursor(c.displayed_height,c.painted_frame.is_some()) }
+    if !reset.text.is_empty() {
+        if c.is_dumb_terminal() { c.print_text(rich.text.Text { plain: reset.text.clone(), end: "" })? }
+        else { c.control(reset)? }
+    }
+}
+
+priv fn replay_live(mut c: Console) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+    if c.painted_frame is .Some(previous) {
+        if c.record && c.capture_depth == 0 {
+            let parts = previous.clone()
+            c._write_live(move parts)?
+        } else if !c.quiet {
+            let output = live_output(c,previous)
+            emit(mut c,output)?
+        }
+    } else {
+        let rows = c._initial_live_rows()?
+        c._paint_live(move rows,true)?
+    }
+}
+
 pub fn Console.set_live<T>(mut c: Console, live: rich.live.Live<T>) -> bool {
     c.push_live()
 }
@@ -54,7 +113,6 @@ pub fn Console.push_live(mut c: Console) -> bool {
     c.live_stack.len() == 1
 }
 pub fn Console.has_painted_frame(c: Console) -> bool { c.painted_frame.is_some() }
-pub fn Console.painted_live_frame(c: Console) -> Option<Vec<rich.segment.Segment>> { c.painted_frame.clone() }
 pub fn Console.live_height(c: Console) -> u64 { c.displayed_height }
 pub fn Console.has_live_frame(c: Console) -> bool {
     !c.live_stack.is_empty() && c.live_stack[0].is_some()
@@ -204,15 +262,20 @@ pub fn Console._write_live(mut c: Console, move parts: Vec<rich.segment.Segment>
     print_segments(mut c,move parts,false)?
 }
 
+priv fn live_output(c: Console, parts: Vec<rich.segment.Segment>) -> str {
+    let output = ""
+    let terminal = segment_terminal(c)
+    for part in parts { append_output(c,mut output,part,terminal) }
+    output
+}
+
 pub fn Console._paint_live(mut c: Console, move rows: Vec<Vec<rich.segment.Segment>>, initial: bool = false) needs { std.sys.Stdio } fails { std.sys.IoError } {
     let height = rows.len()
     let parts = rich.live_render._join_lines(move rows)
     if c.live_stack.is_empty() { c._write_live(move parts)?; return }
     if c.record && c.capture_depth == 0 { c._write_live(parts.clone())? }
     else if !c.quiet && !parts.is_empty() {
-        let output = ""
-        let terminal = segment_terminal(c)
-        for part in parts { append_output(c,mut output,part,terminal) }
+        let output = live_output(c,parts)
         emit(mut c,output)?
     }
     c.painted_frame = .Some(move parts)
@@ -237,7 +300,7 @@ pub fn Console.nested_live(c: Console) -> bool { c.live_stack.len() > 1 }
 pub fn Console.clear_live(mut c: Console) fails { NotFound } {
     let _ = c.live_stack.pop()?
     let _ = c.live_providers.remove(c.live_stack.len())
-    if c.live_stack.is_empty() { c.displayed_height = 0; c.painted_frame = .None; c.initial_frame = .None }
+    if c.live_stack.is_empty() { c.live_streams.clear(); c.displayed_height = 0; c.painted_frame = .None; c.initial_frame = .None }
 }
 
 // Return each inherited descriptor to the process after the size query,

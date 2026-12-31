@@ -69,6 +69,7 @@ pub struct Console {
     priv buffer: str = ""
     priv buffer_index: u64 = 0
     priv live_providers: Map<u64,LiveProvider> = Map.new()
+    priv live_streams: Vec<LiveStream> = []
     priv live_stack: Vec<Option<LiveFrame>> = []
     priv initial_frame: Option<LiveFrame> = .None
     priv displayed_height: u64 = 0
@@ -744,6 +745,13 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
         print_content(objects,mut c,options,align)?
     } else { print_content(objects,mut c,options,align)? }
     let frame = match move output_frame { .None => return, .Some(item) => move item }
+    let replay = c.has_live_frame() && c.is_interactive()
+    if replay { reset_live_cursor(mut c)? }
+    emit_print(mut c,move frame,options,config,move outer,after_hooks,align,soft_wrap,objects.uses_print_end())?
+    if replay { replay_live(mut c)? }
+}
+
+priv fn emit_print(mut c: Console, move frame: PrintFrame, options: ConsoleOptions, config: PrintOptions, move outer: rich.style.Style, after_hooks: rich.style.Style, align: bool, soft_wrap: bool, use_end: bool) needs { std.sys.Stdio } fails { std.sys.IoError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
     let rendered = match move frame {
         .Text(text) => move text
         .Segments(parts) => {
@@ -755,7 +763,7 @@ pub fn Console.print<T: ConsoleRenderable>(mut c: Console, objects: T, config: P
             rich.text.from_segments(parts)
         }
     }
-    if objects.uses_print_end() { rendered.end = config.end.clone() }
+    if use_end { rendered.end = config.end.clone() }
     if c.hooks.is_empty() && (outer.__bool__() || config.resolved_style.is_some()) {
         let segments = layout_segments(c,rendered,rendered.end)?
         emit_frame(mut c,move segments,options,config,outer,align,soft_wrap)?
@@ -879,6 +887,7 @@ pub struct ConsoleSnapshot {
     priv encoding: str
     priv buffer: str
     priv buffer_index: u64
+    priv live_streams: Vec<LiveStream>
     priv live_stack: Vec<Option<LiveFrame>>
     priv initial_frame: Option<LiveFrame>
     priv displayed_height: u64
@@ -925,6 +934,7 @@ pub fn Console.snapshot(c: Console) -> ConsoleSnapshot {
         encoding: c.encoding.clone(),
         buffer: c.buffer.clone(),
         buffer_index: c.buffer_index,
+        live_streams: c.live_streams.clone(),
         live_stack: c.live_stack.clone(),
         initial_frame: c.initial_frame.clone(),
         displayed_height: c.displayed_height,
@@ -971,6 +981,7 @@ pub fn ConsoleSnapshot.restore(state: ConsoleSnapshot) -> Console {
     c.encoding = state.encoding.clone()
     c.buffer = state.buffer.clone()
     c.buffer_index = state.buffer_index
+    c.live_streams = state.live_streams.clone()
     c.live_stack = state.live_stack.clone()
     c.initial_frame = state.initial_frame.clone()
     c.displayed_height = state.displayed_height

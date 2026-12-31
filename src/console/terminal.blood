@@ -192,8 +192,11 @@ priv fn cursor_control(height: u64, restore: bool, rendered: bool) -> rich.contr
     }
     rich.control.Control.new(codes)
 }
+pub fn _position_cursor(height: u64, rendered: bool) -> rich.control.Control {
+    cursor_control(height,false,rendered)
+}
 pub fn LiveRender.position_cursor<T>(live: LiveRender<T>) -> rich.control.Control {
-    cursor_control(live.last_render_height,false,live.has_rendered)
+    _position_cursor(live.last_render_height,live.has_rendered)
 }
 pub fn LiveRender.restore_cursor<T>(live: LiveRender<T>) -> rich.control.Control {
     cursor_control(live.last_render_height,true,live.has_rendered)
