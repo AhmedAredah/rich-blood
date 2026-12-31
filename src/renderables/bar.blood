@@ -31,18 +31,27 @@ pub fn Bar.__repr__(b: Bar) -> str {
     "Bar(${rich.pretty.float_repr(b.size)}, $begin, ${rich.pretty.float_repr(b.end)})"
 }
 
-// Python truncates eighths before floor division. Negative repetition yields no cells.
-priv fn blocks(width: i64, point: f64, size: f64) -> (u64,u64) {
-    let eighths = (width.to_f64()*8.0*point/size).to_i64()
-    (std.num.max(0,eighths/8).to_u64(),((eighths%8+8)%8).to_u64())
+pub fn _integer_part(value: f64) -> f64 fails { rich.errors.NotRenderableError } {
+    if !value.is_finite() {
+        let message = if value != value { "cannot convert float NaN to integer" } else { "cannot convert float infinity to integer" }
+        fail rich.errors.NotRenderableError { message }
+    }
+    value.trunc()
 }
 
-priv fn bar_line(value: Bar, limit: u64) -> str {
+// Python truncates eighths before floor division. Negative repetition yields no cells.
+priv fn blocks(width: i64, point: f64, size: f64) -> (u64,u64) fails { rich.errors.NotRenderableError } {
+    if size == 0.0 { fail rich.errors.NotRenderableError { message: "float division by zero" } }
+    let eighths = _integer_part(width.to_f64()*8.0*point/size)?
+    (std.num.max(0.0,eighths/8.0).to_u64(),eighths.rem_euclid(8.0).to_u64())
+}
+
+priv fn bar_line(value: Bar, limit: u64) -> str fails { rich.errors.NotRenderableError } {
     let width = std.num.min(value.width ?? limit.to_i64(),limit.to_i64())
     let cells = std.num.max(0,width).to_u64()
     if value.begin >= value.end { return std.text.repeat(" ",cells) }
-    let a = blocks(width,value.begin,value.size)
-    let b = blocks(width,value.end,value.size)
+    let a = blocks(width,value.begin,value.size)?
+    let b = blocks(width,value.end,value.size)?
     let plain = std.text.repeat(" ",a.0)
     let prefix = a.0
     if a.1 != 0 {
@@ -62,13 +71,13 @@ impl rich.console.ConsoleRenderable for Bar {
         rich.measure.Measurement { minimum: 4, maximum: options.max_width.to_i64() }
     }
     fn render_segments(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        [rich.segment.Segment.new(bar_line(value,options.max_width),.Some(value.style.clone())),rich.segment.Segment.line()]
+        [rich.segment.Segment.new(bar_line(value,options.max_width)?,.Some(value.style.clone())),rich.segment.Segment.line()]
     }
     fn print_frame(value: Self, mut console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.console.PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         .Segments(value.render_segments(console,options)?)
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        rich.text.Text { plain: bar_line(value,options.max_width), resolved_style: .Some(std.Box.new(value.style.clone())) }
+        rich.text.Text { plain: bar_line(value,options.max_width)?, resolved_style: .Some(std.Box.new(value.style.clone())) }
     }
 }
 
@@ -83,6 +92,7 @@ pub struct ProgressStyles {
 pub struct ProgressBar {
     pub total: Option<f64> = .Some(100.0)
     pub completed: f64 = 0.0
+    pub _default_completed: bool = false
     pub width: Option<i64> = .None
     pub pulse: bool = false
     pub style: str = "bar.back"
@@ -108,6 +118,7 @@ pub fn ProgressBar.percentage_completed(b: ProgressBar) -> Option<f64> fails { Z
 }
 pub fn ProgressBar.update(mut b: ProgressBar, completed: f64, total: Option<f64> = .None) {
     b.completed = completed
+    b._default_completed = false
     if total.is_some() { b.total = total }
 }
 
@@ -126,11 +137,7 @@ impl rich.console.ConsoleRenderable for ProgressBar {
         let count = width
         let half: i64 = 0
         if total != 0.0 {
-            let raw = width.to_f64()*2.0*completed/total
-            if !raw.is_finite() {
-                let message = if raw != raw { "cannot convert float NaN to integer" } else { "cannot convert float infinity to integer" }
-                fail rich.errors.NotRenderableError { message }
-            }
+            let raw = rich.bar._integer_part(width.to_f64()*2.0*completed/total)?
             // A very negative width may fit in cells but exceed i64 in half cells.
             if raw <= std.i64.MIN.to_f64() {
                 count = if raw/2.0 <= std.i64.MIN.to_f64() { std.i64.MIN } else { (raw/2.0).to_i64() }
@@ -197,12 +204,13 @@ priv fn pulse_window(fore_style: rich.style.Style, back_style: rich.style.Style,
     segments
 }
 
-pub fn ProgressBar._render_pulse(value: ProgressBar, console: rich.console.Console, width: i64, ascii: bool = false) -> Vec<rich.segment.Segment> fails { rich.errors.MissingStyle } {
+pub fn ProgressBar._render_pulse(value: ProgressBar, console: rich.console.Console, width: i64, ascii: bool = false) -> Vec<rich.segment.Segment> fails { rich.errors.MissingStyle, rich.errors.NotRenderableError } {
     let front = value.resolved_pulse_style.clone() ?? console.get_style(value.pulse_style,.Name("white"))?
     let back = value.resolved_style.clone() ?? console.get_style(value.style,.Name("black"))?
     let time = value.animation_time ?? (std.perf.now_ns().to_f64()/1000000000.0)
     let size = PULSE_SIZE.to_i64()
-    let offset = (((-time*15.0).to_i64()%size+size)%size)
+    let ticks = rich.bar._integer_part(-time*15.0)?
+    let offset = ticks.rem_euclid(size.to_f64()).to_i64()
     // A negative slice stop is relative to the end of Rich's repeated cycle.
     let length = width
     if width < 0 {
@@ -223,12 +231,16 @@ pub fn ProgressBar._render_pulse(value: ProgressBar, console: rich.console.Conso
 
 namespace rich.progress_bar
 pub const PULSE_SIZE: u64 = 20
-pub fn ProgressBar.new(total: Option<f64> = .Some(100.0), completed: f64 = 0.0, width: Option<i64> = .None, pulse: bool = false, style: str = "bar.back", complete_style: str = "bar.complete", finished_style: str = "bar.finished", pulse_style: str = "bar.pulse", animation_time: Option<f64> = .None, options: ProgressStyles = ProgressStyles {}) -> ProgressBar {
-    ProgressBar { total, completed, width, pulse, style: style.clone(), complete_style: complete_style.clone(), finished_style: finished_style.clone(), pulse_style: pulse_style.clone(), animation_time, resolved_style: options.resolved_style.clone(), resolved_complete_style: options.resolved_complete_style.clone(), resolved_finished_style: options.resolved_finished_style.clone(), resolved_pulse_style: options.resolved_pulse_style.clone() }
+// Preserve the integer spelling of Rich's omitted default without conflating it
+// with an explicitly supplied 0.0 or the standard floating-point NaN.
+priv const OMITTED_COUNT: f64 = std.f64.from_bits(0x7ff8_0000_0000_0001)
+pub fn ProgressBar.new(total: Option<f64> = .Some(100.0), completed: f64 = OMITTED_COUNT, width: Option<i64> = .None, pulse: bool = false, style: str = "bar.back", complete_style: str = "bar.complete", finished_style: str = "bar.finished", pulse_style: str = "bar.pulse", animation_time: Option<f64> = .None, options: ProgressStyles = ProgressStyles {}) -> ProgressBar {
+    let omitted = completed.to_bits() == OMITTED_COUNT.to_bits()
+    ProgressBar { total, completed: if omitted { 0.0 } else { completed }, _default_completed: omitted, width, pulse, style: style.clone(), complete_style: complete_style.clone(), finished_style: finished_style.clone(), pulse_style: pulse_style.clone(), animation_time, resolved_style: options.resolved_style.clone(), resolved_complete_style: options.resolved_complete_style.clone(), resolved_finished_style: options.resolved_finished_style.clone(), resolved_pulse_style: options.resolved_pulse_style.clone() }
 }
 pub fn ProgressBar.__repr__(bar: ProgressBar) -> str {
     let total = if bar.total is .Some(n) { rich.pretty.float_repr(n) } else { "None" }
-    let completed = if bar.completed.to_bits() == 0 { "0" } else { rich.pretty.float_repr(bar.completed) }
+    let completed = if bar._default_completed && bar.completed.to_bits() == 0 { "0" } else { rich.pretty.float_repr(bar.completed) }
     "<Bar $completed of $total>"
 }
 

@@ -79,6 +79,11 @@ priv fn python_pattern(pattern: str, plain: str) -> str {
         if cp >= 128 || (cp >= 28 && cp <= 31) { break true }
     } else { false }
     if !needs_conversion { return pattern.clone() }
+    _unicode_pattern(pattern)
+}
+
+// Columns reuse the same compiled matchers for every item, including Unicode text.
+pub fn _unicode_pattern(pattern: str) -> str {
     let result = ""
     let i: u64 = 0
     let run: u64 = 0

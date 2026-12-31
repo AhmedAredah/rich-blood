@@ -2,7 +2,7 @@ namespace rich.markup
 
 // Interpret literal data in event tags without resolving names or calling handlers.
 priv struct EventParser { source: str, original: str, at: u64 = 0 }
-priv struct EventLiteral { repr: str, tuple: bool = false, hashable: bool = true, identity: str = "" }
+priv struct EventLiteral { repr: str, tuple: bool = false, unhashable: str = "", identity: str = "" }
 
 priv fn EventParser.error(p: EventParser, detail: str = "invalid syntax") -> rich.errors.MarkupError {
     let parameters = rich.pretty.traverse(p.source).value_repr
@@ -288,7 +288,7 @@ priv fn EventParser.item(mut p: EventParser, depth: u64) -> EventLiteral fails {
         p.at += 3
         p.space()
         if !p.take(40) || !p.take(41) { fail p.error() }
-        return EventLiteral { repr: "set()", hashable: false }
+        return EventLiteral { repr: "set()", unhashable: "set" }
     }
     p.number_literal()?
 }
@@ -312,7 +312,7 @@ priv fn EventLiteral.key(value: EventLiteral) -> str {
 priv fn EventParser.sequence(mut p: EventParser, depth: u64, nested: bool) -> EventLiteral fails { rich.errors.MarkupError } {
     let args: Vec<str> = []
     let keys: Vec<str> = []
-    let hashable = true
+    let unhashable = ""
     loop {
         if nested {
             if p.take(41) { break }
@@ -328,30 +328,116 @@ priv fn EventParser.sequence(mut p: EventParser, depth: u64, nested: bool) -> Ev
             } else if p.peek() == 41 { fail p.error("unmatched ')'") }
             else if p.at != p.source.len() { fail p.error() }
             if args.is_empty() { return item }
-            hashable = hashable && item.hashable
+            if unhashable.is_empty() { unhashable = item.unhashable.clone() }
             args.push(item.repr.clone())
             break
         }
-        hashable = hashable && item.hashable
+        if unhashable.is_empty() { unhashable = item.unhashable.clone() }
         args.push(item.repr.clone())
     }
     let joined = std.text.join(args,", ")
     let key = std.text.join(keys,", ")
-    EventLiteral { repr: if args.len() == 1 { "($joined,)" } else { "($joined)" }, tuple: true, hashable, identity: "($key,)" }
+    EventLiteral { repr: if args.len() == 1 { "($joined,)" } else { "($joined)" }, tuple: true, unhashable, identity: "($key,)" }
+}
+
+// CPython visits set slots in table order. Numeric hashes are deterministic
+// across processes, including equal keys such as True, 1 and 1.0.
+priv const HASH_MODULUS: u64 = 2305843009213693951
+priv fn numeric_hash(identity: str) -> Option<u64> {
+    let negative = identity.starts_with("-")
+    let magnitude = if negative { identity[1..].clone() } else { identity.clone() }
+    if magnitude.is_empty() { return .None }
+    let hash: u64 = 0
+    if magnitude == "inf" { hash = 314159 }
+    else if magnitude.contains(".") || magnitude.contains("e") {
+        let parsed: Option<f64> = try std.num.parse_f64(magnitude)
+        let .Some(value) = parsed else { return .None }
+        if !value.is_finite() { return .None }
+        let bits = value.to_bits()
+        let exponent = (bits >> 52) & 2047
+        hash = bits & 0x000fffffffffffffu64
+        if exponent != 0 { hash += 1u64 << 52 }
+        // Powers of two repeat every 61 bits modulo 2^61 - 1.
+        let shift = (std.num.max(1,exponent)+23)%61
+        for _ in 0..shift { hash = (hash*2)%HASH_MODULUS }
+    } else {
+        for c in magnitude.chars() {
+            if c < 48 || c > 57 { return .None }
+            let twice = (hash*2)%HASH_MODULUS
+            hash = (twice*4+twice+c.to_u64()-48)%HASH_MODULUS
+        }
+    }
+    if !negative || hash == 0 { return .Some(hash) }
+    .Some(std.u64.MAX-std.num.max(2,hash)+1)
+}
+
+priv fn place_number(mut slots: Vec<u64>, index: u64, hash: u64) {
+    let size = slots.len()
+    let at = hash%size
+    let perturb = hash
+    loop {
+        let past = if at+9 < size { at+10 } else { at+1 }
+        for i in at..past {
+            if slots[i] == 0 { slots[i] = index+1; return }
+        }
+        perturb = perturb/32
+        at = (at*5+1+perturb)%size
+    }
+}
+
+priv fn numeric_order(hashes: Vec<u64>, source: Vec<u64>) -> Vec<u64> {
+    let slots: Vec<u64> = Vec.filled(8,0)
+    for i in 0..hashes.len() {
+        let index = if source.is_empty() { i } else { source[i] }
+        place_number(mut slots,index,hashes[index])
+        let used = i+1
+        if used*5 < (slots.len()-1)*3 { continue }
+        let target = used * (if used > 50000 { 2 } else { 4 })
+        let size = slots.len()
+        while size <= target { size *= 2 }
+        let larger: Vec<u64> = Vec.filled(size,0)
+        for slot in slots {
+            if slot != 0 { place_number(mut larger,slot-1,hashes[slot-1]) }
+        }
+        slots = move larger
+    }
+    let order: Vec<u64> = []
+    for slot in slots { if slot != 0 { order.push(slot-1) } }
+    order
+}
+
+priv fn order_numeric_set(mut fields: Vec<str>, hashes: Vec<u64>) {
+    if fields.len() < 2 || hashes.len() != fields.len() { return }
+    // Style stores serialized metadata. Reading it inserts the literal's
+    // members into a fresh set in their first iteration order.
+    let literal = numeric_order(hashes,[])
+    let ordered: Vec<str> = []
+    for index in numeric_order(hashes,literal) {
+        ordered.push(std.mem.replace(mut fields[index],""))
+    }
+    fields = move ordered
 }
 
 priv fn EventParser.mapping(mut p: EventParser, depth: u64) -> EventLiteral fails { rich.errors.MarkupError } {
     let fields: Vec<str> = []
     let indices: Map<str,u64> = Map.new()
     let names: Vec<str> = []
+    let hashes: Vec<u64> = []
     let dictionary = true
     while !p.take(125) {
         let key = p.item(depth)?
-        if !key.hashable { fail p.error() }
         p.space()
         let colon = p.take(58)
         if fields.is_empty() { dictionary = colon }
-        if dictionary != colon { fail p.error() }
+        if dictionary && !colon { fail p.error("':' expected after dictionary key") }
+        if !dictionary && colon { fail p.error() }
+        if !key.unhashable.is_empty() {
+            let cause = key.unhashable.clone()
+            let kind = if key.tuple { "tuple" } else { cause.clone() }
+            let role = if dictionary { "dict key" } else { "set element" }
+            let original = rich.pretty.traverse(p.original).value_repr
+            fail rich.errors.MarkupError { message: "error parsing $original; cannot use '$kind' as a $role (unhashable type: '$cause')" }
+        }
         let name = key.repr.clone()
         let identity = key.key()
         let index = indices.lookup(identity) ?? fields.len()
@@ -365,6 +451,7 @@ priv fn EventParser.mapping(mut p: EventParser, depth: u64) -> EventLiteral fail
         }
         if index < fields.len() { fields[index] = move field }
         else {
+            if !dictionary && hashes.len() == index && numeric_hash(identity) is .Some(hash) { hashes.push(hash) }
             indices.insert(move identity,index)
             names.push(move name)
             fields.push(move field)
@@ -374,8 +461,9 @@ priv fn EventParser.mapping(mut p: EventParser, depth: u64) -> EventLiteral fail
             break
         }
     }
+    if !dictionary { order_numeric_set(mut fields,hashes) }
     let joined = std.text.join(fields,", ")
-    EventLiteral { repr: "{$joined}", hashable: false }
+    EventLiteral { repr: "{$joined}", unhashable: if dictionary { "dict" } else { "set" } }
 }
 
 priv fn event_arguments(source: str, tuple_required: bool, original: str) -> str fails { rich.errors.MarkupError } {

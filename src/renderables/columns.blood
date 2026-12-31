@@ -1,7 +1,6 @@
 namespace rich.columns
 pub struct Columns {
-    pub renderables: Vec<str> = []
-    pub content: Map<u64,rich.table.Cell> = Map.new()
+    pub renderables: Vec<rich.table.Cell> = []
     pub padding: Vec<i64> = [0,1]
     pub width: Option<i64> = .None
     pub expand: bool = false
@@ -36,7 +35,7 @@ pub fn Columns.new(renderables: Vec<str> = [], options: ColumnsOptions = Columns
         title: options.title.clone(),
         styled_title: options.styled_title.clone(),
     }
-    columns.renderables = renderables.clone()
+    for item in renderables { columns.renderables.push(.Raw(item.clone())) }
     columns
 }
 pub fn Columns.from_renderables<T: rich.table.CellContent>(renderables: [T], options: ColumnsOptions = ColumnsOptions {}) -> Columns {
@@ -45,13 +44,7 @@ pub fn Columns.from_renderables<T: rich.table.CellContent>(renderables: [T], opt
     columns
 }
 pub fn Columns.add_renderable<T: rich.table.CellContent>(mut c: Columns, renderable: T) {
-    let item = renderable.as_cell()
-    if item is .Raw(raw) { c.renderables.push(raw.clone()) }
-    else {
-        let index = c.renderables.len()
-        c.content.insert(index,move item)
-        c.renderables.push("")
-    }
+    c.renderables.push(renderable.as_cell())
 }
 
 priv fn position(n: u64, count: u64, row: u64, col: u64, down: bool) -> u64 {
@@ -68,10 +61,10 @@ impl rich.table.CellContent for Columns {
 
 impl rich.console.ConsoleRenderable for Columns {
     fn prepare_frame(value: Self, mut console: rich.console.Console) {
-        for item in value.content.values_view() { item.prepare_frame(mut console) }
+        for item in value.renderables { item.prepare_frame(mut console) }
     }
     fn has_controls(value: Self) -> bool {
-        for item in value.content.values_view() { if item.has_controls() { return true } }
+        for item in value.renderables { if item.has_controls() { return true } }
         false
     }
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
@@ -91,13 +84,12 @@ impl rich.console.ConsoleRenderable for Columns {
         if n == 0 { return [] }
         let widths: Vec<u64> = []
         let items: Vec<rich.table.Cell> = []
-        let patterns = if value.content.len() < n { console.column_matchers() } else { [] }
+        let has_strings = for item in value.renderables { if item is .Raw(_) { break true } } else { false }
+        let patterns = if has_strings { console.column_matchers() } else { [] }
         let largest: u64 = 0
-        for i in 0..n {
-            if value.content.get_view(i) is .Some(item) {
-                items.push(item.to_owned())
-            } else {
-                let text = console.render_str(value.renderables[i],highlight: if patterns.is_empty() { .None } else { .Some(false) })?
+        for item in value.renderables {
+            if item is .Raw(raw) {
+                let text = console.render_str(raw,highlight: if patterns.is_empty() { .None } else { .Some(false) })?
                 if !patterns.is_empty() {
                     let highlighted = rich.text.Text.new(text.plain)
                     if rich.highlighter.repr_candidate(text.plain) {
@@ -107,7 +99,7 @@ impl rich.console.ConsoleRenderable for Columns {
                     text = move highlighted
                 }
                 items.push(.Text(move text))
-            }
+            } else { items.push(item.clone()) }
         }
         let p = rich.padding._render_dimensions(value.padding)?
         let gap = std.num.max(p.1,p.3)

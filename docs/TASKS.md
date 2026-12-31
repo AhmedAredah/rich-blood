@@ -32,6 +32,8 @@
 - [x] Distinguish omitted and empty prompt choices. Compare choice assertions, retry transcripts, original spellings, Unicode whitespace and contextual lowercase against Python.
 - [x] Compare signed, fractional and large file sizes, decimal precision, unit selection, progress counts and download formatting. Verify emoji errors and resolved styles, and check every alias against the pinned data.
 - [x] Compare Markdown content styles, padding, heading alignment and Syntax pointer colors with custom themes. Verify copied highlighter inputs, Unicode regex word and whitespace classes, event comments, escapes and syntax diagnostics.
+- [x] Compare tree and column rendering and measurement for nested renderables and mutable labels. Verify that suppressed spinners stay idle and that bar representations, extreme pulse times and conversion errors match Rich.
+- [x] Compare numeric set iteration after style metadata serialization, including collisions, resized sets, negative values, large integers and fractions. Check errors for unhashable set elements and dictionary keys.
 - [ ] Verify all runtime edge cases in the [interface mapping](COMPATIBILITY.md) against the pinned Python implementation.
 - [x] Compare notebook MIME output and verify publication through a local IPython kernel.
 - [x] Cross-compile all ten Kernel32 bindings to Windows objects.

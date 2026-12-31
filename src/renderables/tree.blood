@@ -1,8 +1,7 @@
 namespace rich.tree
 
 pub struct Tree {
-    pub content: Vec<rich.table.Cell> = []
-    pub label: str
+    pub label: rich.table.Cell
     pub style: str = "tree"
     pub guide_style: str = "tree.line"
     pub resolved_style: Option<rich.style.Style> = .None
@@ -23,9 +22,8 @@ pub struct TreeOptions {
     pub hide_root: bool = false
 }
 pub fn Tree.new<T: rich.table.CellContent>(label: T, options: TreeOptions = TreeOptions {}) -> Tree {
-    let cell = label.as_cell()
-    let node = Tree {
-        label: "",
+    Tree {
+        label: label.as_cell(),
         resolved_style: options.resolved_style.clone(),
         resolved_guide_style: options.resolved_guide_style.clone(),
         style: options.style.clone(),
@@ -34,8 +32,6 @@ pub fn Tree.new<T: rich.table.CellContent>(label: T, options: TreeOptions = Tree
         highlight: options.highlight,
         hide_root: options.hide_root,
     }
-    if cell is .Raw(raw) { node.label = raw.clone() } else { node.content.push(move cell) }
-    node
 }
 
 pub struct ChildOptions {
@@ -94,8 +90,7 @@ priv fn visit(t: Tree, mut prefix: Vec<rich.segment.Segment>, parent_style: rich
     if options.max_width > used {
         let label_options = options.update_width(options.max_width-used).reset_height()
         label_options._row_limit = .None
-        let lines = if t.content.is_empty() { label_lines(t.label,style,console,label_options,mut frames)? }
-            else { label_lines(t.content[0],style,console,label_options,mut frames)? }
+        let lines = label_lines(t.label,style,console,label_options,mut frames)?
         if depth > 0 || !hidden {
             let background = style.background_style()
             // Links inherit through the guide stack and need a fresh ID per row.
@@ -136,11 +131,11 @@ priv fn visit(t: Tree, mut prefix: Vec<rich.segment.Segment>, parent_style: rich
 
 impl rich.console.ConsoleRenderable for Tree {
     fn prepare_frame(value: Self, mut console: rich.console.Console) {
-        if !value.hide_root && !value.content.is_empty() { value.content[0].prepare_frame(mut console) }
+        if !value.hide_root { value.label.prepare_frame(mut console) }
         if value.expanded { for child in value.children { child.prepare_frame(mut console) } }
     }
     fn has_controls(value: Self) -> bool {
-        if !value.hide_root && !value.content.is_empty() && value.content[0].has_controls() { return true }
+        if !value.hide_root && value.label.has_controls() { return true }
         if value.expanded {
             for child in value.children { if child.has_controls() { return true } }
         }
@@ -181,7 +176,7 @@ pub fn Tree.TREE_GUIDES() -> Vec<Vec<str>> {
     [LIGHT[0..4].to_vec(),HEAVY[0..4].to_vec(),DOUBLE[0..4].to_vec()]
 }
 priv fn tree_size(node: Tree, console: rich.console.Console, options: rich.console.ConsoleOptions, indent: i64) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-    let label = if node.content.is_empty() { rich.measure.Measurement.get(console,options,node.label)? } else { rich.measure.Measurement.get(console,options,node.content[0])? }
+    let label = rich.measure.Measurement.get(console,options,node.label)?
     let size = rich.measure.Measurement { minimum: label.minimum+indent, maximum: label.maximum+indent }
     if node.expanded {
         for child in node.children {

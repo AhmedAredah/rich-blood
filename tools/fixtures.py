@@ -1400,6 +1400,13 @@ end()
 group("markup event diagnostics")
 for i, event in enumerate(
     [
+        "a({(1,{}):1})",
+        "a({(set(),)})",
+        "a({{}:2})",
+        "a({1,{}})",
+        "a({{1}:2})",
+        "a({1:2,3})",
+        "a({1,2:3})",
         "save(1,,2)",
         " a(1,,2) ",
         "a(3,4))",
@@ -1526,6 +1533,17 @@ for event in [
     "{'x':('y','z')}",
     "action(set())",
     "action({3})",
+    "a({2,1})",
+    "a({1,9,17,25})",
+    "a({-3,-1,1,10})",
+    "a({True, False, 2})",
+    "a({2,9,17,25,33,41,49,57})",
+    "a({-1,-2,5,1,11,9})",
+    "a({11,3,19,27})",
+    "a({1,2.0,True,False,0})",
+    "a({1.5,3.25,0.125,-0.01,0.1,1e-30,1e30})",
+    "a({0x10000000000000000,-0xf000000000000000,5,11})",
+    "a({-1000,1000,1,0,8,16,24,19,11,3,7,15,23,31,39,47,55,63,71,79})",
     "action('a' 'b')",
     'action("a,b", ",")',
     r"action('one\ntwo\tthree')",
@@ -2490,6 +2508,44 @@ eq(
     "rich.progress_bar.ProgressBar.new(.None,-0.0).__repr__()",
     repr(ProgressBar(None, -0.0)),
 )
+eq(
+    "rich.progress_bar.ProgressBar.new(.Some(100.0),0.0).__repr__()",
+    repr(ProgressBar(100.0, 0.0)),
+)
+zero_bar = ProgressBar()
+zero_bar.update(0.0)
+lines.extend(
+    ["    let updated = rich.progress_bar.ProgressBar.new()", "    updated.update(0.0)"]
+)
+eq("updated.__repr__()", repr(zero_bar))
+for i, (bar, expression) in enumerate(
+    [
+        (Bar(1e308, 0.0, 1e308), "rich.bar.Bar.new(1e308,0.0,1e308)?"),
+        (Bar(10.0, float("nan"), 8.0), "rich.bar.Bar.new(10.0,std.f64.NAN,8.0)?"),
+        (Bar(10.0, 0.0, float("nan")), "rich.bar.Bar.new(10.0,0.0,std.f64.NAN)?"),
+        (
+            ProgressBar(pulse=True, animation_time=float("inf")),
+            'rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.None,true,"bar.back","bar.complete","bar.finished","bar.pulse",.Some(std.f64.INFINITY))',
+        ),
+        (
+            ProgressBar(pulse=True, animation_time=float("nan")),
+            'rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.None,true,"bar.back","bar.complete","bar.finished","bar.pulse",.Some(std.f64.NAN))',
+        ),
+        (
+            ProgressBar(pulse=True, animation_time=1e308),
+            'rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.None,true,"bar.back","bar.complete","bar.finished","bar.pulse",.Some(1e308))',
+        ),
+    ]
+):
+    try:
+        list(progress_console.render(bar))
+    except (ValueError, OverflowError) as error:
+        lines.append(
+            f'    let badbar{i} = try {{ let _ = c.render({expression})?; "" }} catch {{ rich.errors.NotRenderableError {{ message }} => message.clone(), _ => ? }}'
+        )
+        eq(f"badbar{i}", str(error))
+    else:
+        raise AssertionError(expression)
 for i, total in enumerate([0.0, 100.0]):
     extreme = ProgressBar(total, 100.0, -(2**63))
     lines.append(
@@ -2522,6 +2578,8 @@ for i, (width, time, back, front) in enumerate(
         (-21, 0.0, "red", "blue"),
         (5, 0.0, "bold", "italic"),
         (7, -0.5, "missing.back", "missing.pulse"),
+        (8, 1e20, "red", "blue"),
+        (8, -1e24, "red", "blue"),
     ]
 ):
     progress_bar = ProgressBar(
@@ -3165,6 +3223,113 @@ for i, (content, body) in enumerate(
         f"rich.text.from_segments(c.render(padded{i})?).plain",
         "".join(s.text for s in cols_console.render(grid)),
     )
+end()
+
+from rich.console import NewLine, ScreenUpdate
+from rich.containers import Lines
+from rich.live_render import LiveRender
+from rich.markdown import HorizontalRule
+from rich.screen import Screen
+
+group("tree and column children retain their render and measurement protocols")
+child_console = Console(width=12, height=3, force_terminal=True, highlight=False)
+lines.append(
+    "    let c = rich.console.Console.new(width: 12,height: 3,force_terminal: .Some(true),highlight: false)"
+)
+for i, (child, expression) in enumerate(
+    [
+        (
+            Lines([Text("A"), Text("B")]),
+            'rich.containers.Lines.new([rich.text.Text.new("A"),rich.text.Text.new("B")])',
+        ),
+        (Control.bell(), "rich.control.Control.bell()"),
+        (NewLine(2), "rich.console.NewLine.new(2)"),
+        (Screen("x"), 'rich.screen.Screen.new("x")'),
+        (VerticalCenter("x"), 'rich.align.VerticalCenter.new("x")'),
+        (LiveRender("x"), 'rich.live_render.LiveRender.new("x")'),
+        (Color.parse("red"), 'rich.color.Color.parse("red")?'),
+        (
+            ScreenUpdate([[Segment("a")]], 1, 2),
+            'rich.console.ScreenUpdate.new([[rich.segment.Segment.new("a")]],1,2)',
+        ),
+        (HorizontalRule(), "rich.markdown.HorizontalRule {}"),
+    ]
+):
+    branch = Tree("R")
+    branch.add(child)
+    cols = Columns([child])
+    lines.extend(
+        [
+            f"    let child{i} = {expression}",
+            f'    let branch{i} = rich.tree.Tree.new("R")',
+            f"    let _ = branch{i}.add(child{i})",
+            f"    let cols{i} = rich.columns.Columns.from_renderables([child{i}])",
+        ]
+    )
+    for name, container in (("branch", branch), ("cols", cols)):
+        var = f"{name}{i}"
+        expected = "".join(part.text for part in child_console.render(container))
+        lines.append(f'    let {var}_out = ""')
+        lines.append(
+            f"    for part in c.render({var})? {{ {var}_out.push(part.text) }}"
+        )
+        eq(f"{var}_out", expected)
+        measured = child_console.measure(container)
+        eq(f"c.measure({var})?.minimum", measured.minimum)
+        eq(f"c.measure({var})?.maximum", measured.maximum)
+end()
+
+group("mutable tree labels and column renderables")
+lines.extend(
+    [
+        "    let c = rich.console.Console.new(width: 12,height: 3,highlight: false)",
+        '    let branch = rich.tree.Tree.new(rich.text.Text.new("old","bold"))',
+        '    let cols = rich.columns.Columns.from_renderables([rich.text.Text.new("old","bold")])',
+    ]
+)
+branch = Tree(Text("old", "bold"))
+cols = Columns([Text("old", "bold")])
+for value, expression in [
+    ("new name", '.Raw("new name")'),
+    ("", '.Raw("")'),
+    (Text("again"), '.Text(rich.text.Text.new("again"))'),
+]:
+    branch.label = value
+    cols.renderables[0] = value
+    lines.extend(
+        [f"    branch.label = {expression}", f"    cols.renderables[0] = {expression}"]
+    )
+    for name, obj in [("branch", branch), ("cols", cols)]:
+        eq(
+            f"rich.text.from_segments(c.render({name})?).plain",
+            "".join(seg.text for seg in child_console.render(obj)),
+        )
+        eq(f"c.measure({name})?.maximum", child_console.measure(obj).maximum)
+end()
+
+from rich.spinner import Spinner
+
+group("constrained spinners start on the first visible frame")
+lines.append("    provide { std.sys.Host } {")
+for i, width in enumerate([0, -1]):
+    frame_console = Console(width=12, get_time=lambda: 2.5, color_system=None)
+    spinner = Spinner("dots")
+    with frame_console.capture() as capture:
+        frame_console.print(Constrain(spinner, width))
+        unstarted = spinner.start_time is None
+        frame_console.print(spinner)
+    lines.extend(
+        [
+            f'        let c{i} = rich.console.Console.new(width: 12,color_system: "",get_time: .Some(bar_clock))',
+            f'        let spinner{i} = rich.spinner.Spinner.new("dots")?',
+            f"        c{i}.begin_capture()",
+            f"        c{i}.print(rich.constrain.Constrain.new(spinner{i},.Some({width})))?",
+            f"        assert c{i}._playback(spinner{i}).start.is_none() == {q(unstarted)}",
+            f"        c{i}.print(spinner{i})?",
+        ]
+    )
+    eq(f"    c{i}.end_capture()", capture.get())
+lines.append("    }")
 end()
 
 group("tree labels, guide links and style overrides")

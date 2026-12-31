@@ -239,7 +239,7 @@ pub fn Console.column_matchers(c: Console) -> Vec<regex.PcreMatcher> {
     if !c.highlight || c.settings.highlighter.is_some() { return patterns }
     let highlighter = rich.highlighter.ReprHighlighter {}
     for pattern in highlighter.highlights {
-        let compiled: Option<regex.PcreMatcher> = try regex.compile_pcre(pattern)
+        let compiled: Option<regex.PcreMatcher> = try regex.compile_pcre(rich.text._unicode_pattern(pattern))
         let .Some(matcher) = compiled else { return [] }
         patterns.push(move matcher)
     }

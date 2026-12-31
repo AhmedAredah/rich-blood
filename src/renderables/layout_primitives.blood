@@ -289,8 +289,10 @@ priv fn constrained_options(options: rich.console.ConsoleOptions, width: Option<
     options.reset_height()
 }
 impl<T: rich.console.ConsoleRenderable> rich.console.ConsoleRenderable for Constrain<T> {
-    fn prepare_frame(value: Self, mut console: rich.console.Console) { value.renderable.prepare_frame(mut console) }
-    fn has_controls(value: Self) -> bool { value.renderable.has_controls() }
+    fn prepare_frame(value: Self, mut console: rich.console.Console) {
+        if (value.width ?? 1) > 0 { value.renderable.prepare_frame(mut console) }
+    }
+    fn has_controls(value: Self) -> bool { (value.width ?? 1) > 0 && value.renderable.has_controls() }
     fn __rich_measure__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.measure.Measurement fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let child = if value.width is .Some(width) { options.update_width(std.num.max(0,width).to_u64()) } else { options.clone() }
         rich.measure.Measurement.get(console,child,value.renderable)?

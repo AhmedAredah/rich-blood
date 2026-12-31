@@ -3357,28 +3357,42 @@ test "reference highlighters copy the current text length" {
 }
 
 test "reference markup event diagnostics" {
-    let message0 = try { let _ = rich.markup.render("[@click=save(1,,2)]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
-    assert message0 == "error parsing '(1,,2)' in 'save(1,,2)'; invalid syntax"
-    let message1 = try { let _ = rich.markup.render("[@click= a(1,,2) ]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
-    assert message1 == "error parsing '(1,,2)' in ' a(1,,2) '; invalid syntax"
-    let message2 = try { let _ = rich.markup.render("[@click=a(3,4))]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
-    assert message2 == "error parsing '(3,4))' in 'a(3,4))'; unmatched ')'"
-    let message3 = try { let _ = rich.markup.render("[@click=a((1,2)]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
-    assert message3 == "error parsing '((1,2)' in 'a((1,2)'; '(' was never closed"
-    let message4 = try { let _ = rich.markup.render("[@click=a(01)]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
-    assert message4 == "error parsing '(01)' in 'a(01)'; leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers"
-    let message5 = try { let _ = rich.markup.render("[@click=a(1__2)]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
-    assert message5 == "error parsing '(1__2)' in 'a(1__2)'; invalid decimal literal"
-    let message6 = try { let _ = rich.markup.render("[@click=a(1 2)]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
-    assert message6 == "error parsing '(1 2)' in 'a(1 2)'; invalid syntax. Perhaps you forgot a comma?"
-    let message7 = try { let _ = rich.markup.render("[@click=a('abc)]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
-    assert message7 == "error parsing \"('abc)\" in \"a('abc)\"; unterminated string literal (detected at line 1)"
-    let message8 = try { let _ = rich.markup.render("[@click=a({1:})]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
-    assert message8 == "error parsing '({1:})' in 'a({1:})'; expression expected after dictionary key and ':'"
-    let message9 = try { let _ = rich.markup.render("[@click=a(b\"é\")]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
-    assert message9 == "error parsing '(b\"é\")' in 'a(b\"é\")'; bytes can only contain ASCII literal characters"
-    let message10 = try { let _ = rich.markup.render("[@click=a('a' b'b')]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
-    assert message10 == "error parsing \"('a' b'b')\" in \"a('a' b'b')\"; cannot mix bytes and nonbytes literals"
+    let message0 = try { let _ = rich.markup.render("[@click=a({(1,{}):1})]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message0 == "error parsing 'a({(1,{}):1})'; cannot use 'tuple' as a dict key (unhashable type: 'dict')"
+    let message1 = try { let _ = rich.markup.render("[@click=a({(set(),)})]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message1 == "error parsing 'a({(set(),)})'; cannot use 'tuple' as a set element (unhashable type: 'set')"
+    let message2 = try { let _ = rich.markup.render("[@click=a({{}:2})]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message2 == "error parsing 'a({{}:2})'; cannot use 'dict' as a dict key (unhashable type: 'dict')"
+    let message3 = try { let _ = rich.markup.render("[@click=a({1,{}})]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message3 == "error parsing 'a({1,{}})'; cannot use 'dict' as a set element (unhashable type: 'dict')"
+    let message4 = try { let _ = rich.markup.render("[@click=a({{1}:2})]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message4 == "error parsing 'a({{1}:2})'; cannot use 'set' as a dict key (unhashable type: 'set')"
+    let message5 = try { let _ = rich.markup.render("[@click=a({1:2,3})]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message5 == "error parsing '({1:2,3})' in 'a({1:2,3})'; ':' expected after dictionary key"
+    let message6 = try { let _ = rich.markup.render("[@click=a({1,2:3})]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message6 == "error parsing '({1,2:3})' in 'a({1,2:3})'; invalid syntax"
+    let message7 = try { let _ = rich.markup.render("[@click=save(1,,2)]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message7 == "error parsing '(1,,2)' in 'save(1,,2)'; invalid syntax"
+    let message8 = try { let _ = rich.markup.render("[@click= a(1,,2) ]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message8 == "error parsing '(1,,2)' in ' a(1,,2) '; invalid syntax"
+    let message9 = try { let _ = rich.markup.render("[@click=a(3,4))]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message9 == "error parsing '(3,4))' in 'a(3,4))'; unmatched ')'"
+    let message10 = try { let _ = rich.markup.render("[@click=a((1,2)]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message10 == "error parsing '((1,2)' in 'a((1,2)'; '(' was never closed"
+    let message11 = try { let _ = rich.markup.render("[@click=a(01)]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message11 == "error parsing '(01)' in 'a(01)'; leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers"
+    let message12 = try { let _ = rich.markup.render("[@click=a(1__2)]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message12 == "error parsing '(1__2)' in 'a(1__2)'; invalid decimal literal"
+    let message13 = try { let _ = rich.markup.render("[@click=a(1 2)]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message13 == "error parsing '(1 2)' in 'a(1 2)'; invalid syntax. Perhaps you forgot a comma?"
+    let message14 = try { let _ = rich.markup.render("[@click=a('abc)]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message14 == "error parsing \"('abc)\" in \"a('abc)\"; unterminated string literal (detected at line 1)"
+    let message15 = try { let _ = rich.markup.render("[@click=a({1:})]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message15 == "error parsing '({1:})' in 'a({1:})'; expression expected after dictionary key and ':'"
+    let message16 = try { let _ = rich.markup.render("[@click=a(b\"é\")]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message16 == "error parsing '(b\"é\")' in 'a(b\"é\")'; bytes can only contain ASCII literal characters"
+    let message17 = try { let _ = rich.markup.render("[@click=a('a' b'b')]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message17 == "error parsing \"('a' b'b')\" in \"a('a' b'b')\"; cannot mix bytes and nonbytes literals"
 }
 
 test "reference scalar indexing and slices" {
@@ -3449,6 +3463,17 @@ test "reference event metadata literals" {
     assert rich.markup.render("[@click={'x':('y','z')}]x[/]")?.spans[0].meta[0].value == "{'x': ('y', 'z')}"
     assert rich.markup.render("[@click=action(set())]x[/]")?.spans[0].meta[0].value == "('action', (set(),))"
     assert rich.markup.render("[@click=action({3})]x[/]")?.spans[0].meta[0].value == "('action', ({3},))"
+    assert rich.markup.render("[@click=a({2,1})]x[/]")?.spans[0].meta[0].value == "('a', ({1, 2},))"
+    assert rich.markup.render("[@click=a({1,9,17,25})]x[/]")?.spans[0].meta[0].value == "('a', ({1, 17, 25, 9},))"
+    assert rich.markup.render("[@click=a({-3,-1,1,10})]x[/]")?.spans[0].meta[0].value == "('a', ({1, 10, -3, -1},))"
+    assert rich.markup.render("[@click=a({True, False, 2})]x[/]")?.spans[0].meta[0].value == "('a', ({False, True, 2},))"
+    assert rich.markup.render("[@click=a({2,9,17,25,33,41,49,57})]x[/]")?.spans[0].meta[0].value == "('a', ({33, 2, 9, 41, 17, 49, 25, 57},))"
+    assert rich.markup.render("[@click=a({-1,-2,5,1,11,9})]x[/]")?.spans[0].meta[0].value == "('a', ({1, 5, 9, 11, -1, -2},))"
+    assert rich.markup.render("[@click=a({11,3,19,27})]x[/]")?.spans[0].meta[0].value == "('a', ({19, 11, 3, 27},))"
+    assert rich.markup.render("[@click=a({1,2.0,True,False,0})]x[/]")?.spans[0].meta[0].value == "('a', ({False, 1, 2.0},))"
+    assert rich.markup.render("[@click=a({1.5,3.25,0.125,-0.01,0.1,1e-30,1e30})]x[/]")?.spans[0].meta[0].value == "('a', ({0.125, 1.5, 1e+30, 0.1, 3.25, 1e-30, -0.01},))"
+    assert rich.markup.render("[@click=a({0x10000000000000000,-0xf000000000000000,5,11})]x[/]")?.spans[0].meta[0].value == "('a', ({18446744073709551616, -17293822569102704640, 11, 5},))"
+    assert rich.markup.render("[@click=a({-1000,1000,1,0,8,16,24,19,11,3,7,15,23,31,39,47,55,63,71,79})]x[/]")?.spans[0].meta[0].value == "('a', ({0, 1, 3, 7, 8, 11, 15, 16, 19, 23, -1000, 24, 31, 39, 47, 55, 63, 71, 79, 1000},))"
     assert rich.markup.render("[@click=action('a' 'b')]x[/]")?.spans[0].meta[0].value == "('action', ('ab',))"
     assert rich.markup.render("[@click=action(\"a,b\", \",\")]x[/]")?.spans[0].meta[0].value == "('action', ('a,b', ','))"
     assert rich.markup.render("[@click=action('one\\ntwo\\tthree')]x[/]")?.spans[0].meta[0].value == "('action', ('one\\ntwo\\tthree',))"
@@ -4556,6 +4581,22 @@ test "reference progress bar signed widths and exact segment styles" {
     assert rich.progress_bar.ProgressBar.new().__repr__() == "<Bar 0 of 100.0>"
     assert rich.progress_bar.ProgressBar.new(.None,1.5).__repr__() == "<Bar 1.5 of None>"
     assert rich.progress_bar.ProgressBar.new(.None,-0.0).__repr__() == "<Bar -0.0 of None>"
+    assert rich.progress_bar.ProgressBar.new(.Some(100.0),0.0).__repr__() == "<Bar 0.0 of 100.0>"
+    let updated = rich.progress_bar.ProgressBar.new()
+    updated.update(0.0)
+    assert updated.__repr__() == "<Bar 0.0 of 100.0>"
+    let badbar0 = try { let _ = c.render(rich.bar.Bar.new(1e308,0.0,1e308)?)?; "" } catch { rich.errors.NotRenderableError { message } => message.clone(), _ => ? }
+    assert badbar0 == "cannot convert float infinity to integer"
+    let badbar1 = try { let _ = c.render(rich.bar.Bar.new(10.0,std.f64.NAN,8.0)?)?; "" } catch { rich.errors.NotRenderableError { message } => message.clone(), _ => ? }
+    assert badbar1 == "cannot convert float NaN to integer"
+    let badbar2 = try { let _ = c.render(rich.bar.Bar.new(10.0,0.0,std.f64.NAN)?)?; "" } catch { rich.errors.NotRenderableError { message } => message.clone(), _ => ? }
+    assert badbar2 == "cannot convert float NaN to integer"
+    let badbar3 = try { let _ = c.render(rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.None,true,"bar.back","bar.complete","bar.finished","bar.pulse",.Some(std.f64.INFINITY)))?; "" } catch { rich.errors.NotRenderableError { message } => message.clone(), _ => ? }
+    assert badbar3 == "cannot convert float infinity to integer"
+    let badbar4 = try { let _ = c.render(rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.None,true,"bar.back","bar.complete","bar.finished","bar.pulse",.Some(std.f64.NAN)))?; "" } catch { rich.errors.NotRenderableError { message } => message.clone(), _ => ? }
+    assert badbar4 == "cannot convert float NaN to integer"
+    let badbar5 = try { let _ = c.render(rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.None,true,"bar.back","bar.complete","bar.finished","bar.pulse",.Some(1e308)))?; "" } catch { rich.errors.NotRenderableError { message } => message.clone(), _ => ? }
+    assert badbar5 == "cannot convert float infinity to integer"
     let edge0: Vec<Vec<rich.segment.Segment>> = [c.render(rich.progress_bar.ProgressBar.new(.Some(0.0),100.0,.Some(std.i64.MIN)))?]
     assert edge0.len() == 1
     assert edge0[0].len() == 1
@@ -4643,6 +4684,30 @@ test "reference progress pulse slices and theme fallbacks" {
     assert rich.repr.auto("Segment",rows4[0][4]) == "Segment('━', Style(color=Color('#7c0003', ColorType.TRUECOLOR, triplet=ColorTriplet(red=124, green=0, blue=3))))"
     assert rich.repr.auto("Segment",rows4[0][5]) == "Segment('━', Style(color=Color('#73000c', ColorType.TRUECOLOR, triplet=ColorTriplet(red=115, green=0, blue=12))))"
     assert rich.repr.auto("Segment",rows4[0][6]) == "Segment('━', Style(color=Color('#65001a', ColorType.TRUECOLOR, triplet=ColorTriplet(red=101, green=0, blue=26))))"
+    let b5 = rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.Some(8),true,"red","bar.complete","bar.finished","blue",.Some(1e+20))
+    let rows5: Vec<Vec<rich.segment.Segment>> = [c.render(b5)?]
+    assert rows5.len() == 1
+    assert rows5[0].len() == 8
+    assert rich.repr.auto("Segment",rows5[0][0]) == "Segment('━', Style(color=Color('#800000', ColorType.TRUECOLOR, triplet=ColorTriplet(red=128, green=0, blue=0))))"
+    assert rich.repr.auto("Segment",rows5[0][1]) == "Segment('━', Style(color=Color('#7c0003', ColorType.TRUECOLOR, triplet=ColorTriplet(red=124, green=0, blue=3))))"
+    assert rich.repr.auto("Segment",rows5[0][2]) == "Segment('━', Style(color=Color('#73000c', ColorType.TRUECOLOR, triplet=ColorTriplet(red=115, green=0, blue=12))))"
+    assert rich.repr.auto("Segment",rows5[0][3]) == "Segment('━', Style(color=Color('#65001a', ColorType.TRUECOLOR, triplet=ColorTriplet(red=101, green=0, blue=26))))"
+    assert rich.repr.auto("Segment",rows5[0][4]) == "Segment('━', Style(color=Color('#53002c', ColorType.TRUECOLOR, triplet=ColorTriplet(red=83, green=0, blue=44))))"
+    assert rich.repr.auto("Segment",rows5[0][5]) == "Segment('━', Style(color=Color('#400040', ColorType.TRUECOLOR, triplet=ColorTriplet(red=64, green=0, blue=64))))"
+    assert rich.repr.auto("Segment",rows5[0][6]) == "Segment('━', Style(color=Color('#2c0053', ColorType.TRUECOLOR, triplet=ColorTriplet(red=44, green=0, blue=83))))"
+    assert rich.repr.auto("Segment",rows5[0][7]) == "Segment('━', Style(color=Color('#1a0065', ColorType.TRUECOLOR, triplet=ColorTriplet(red=26, green=0, blue=101))))"
+    let b6 = rich.progress_bar.ProgressBar.new(.Some(100.0),0.0,.Some(8),true,"red","bar.complete","bar.finished","blue",.Some(-1e+24))
+    let rows6: Vec<Vec<rich.segment.Segment>> = [c.render(b6)?]
+    assert rows6.len() == 1
+    assert rows6[0].len() == 8
+    assert rich.repr.auto("Segment",rows6[0][0]) == "Segment('━', Style(color=Color('#0c0073', ColorType.TRUECOLOR, triplet=ColorTriplet(red=12, green=0, blue=115))))"
+    assert rich.repr.auto("Segment",rows6[0][1]) == "Segment('━', Style(color=Color('#1a0065', ColorType.TRUECOLOR, triplet=ColorTriplet(red=26, green=0, blue=101))))"
+    assert rich.repr.auto("Segment",rows6[0][2]) == "Segment('━', Style(color=Color('#2c0053', ColorType.TRUECOLOR, triplet=ColorTriplet(red=44, green=0, blue=83))))"
+    assert rich.repr.auto("Segment",rows6[0][3]) == "Segment('━', Style(color=Color('#3f0040', ColorType.TRUECOLOR, triplet=ColorTriplet(red=63, green=0, blue=64))))"
+    assert rich.repr.auto("Segment",rows6[0][4]) == "Segment('━', Style(color=Color('#53002c', ColorType.TRUECOLOR, triplet=ColorTriplet(red=83, green=0, blue=44))))"
+    assert rich.repr.auto("Segment",rows6[0][5]) == "Segment('━', Style(color=Color('#65001a', ColorType.TRUECOLOR, triplet=ColorTriplet(red=101, green=0, blue=26))))"
+    assert rich.repr.auto("Segment",rows6[0][6]) == "Segment('━', Style(color=Color('#73000c', ColorType.TRUECOLOR, triplet=ColorTriplet(red=115, green=0, blue=12))))"
+    assert rich.repr.auto("Segment",rows6[0][7]) == "Segment('━', Style(color=Color('#7c0003', ColorType.TRUECOLOR, triplet=ColorTriplet(red=124, green=0, blue=3))))"
 }
 priv fn bar_clock() -> f64 { 2.5 }
 
@@ -5349,6 +5414,179 @@ test "reference negative table padding applies after measuring raw and styled co
     let padded1 = rich.table.Table.grid([],[0,-2])
     padded1.add_row([rich.text.Text.new("abcdefghij"),rich.text.Text.new("x")])
     assert rich.text.from_segments(c.render(padded1)?).plain == "abcdefx\n"
+}
+
+test "reference tree and column children retain their render and measurement protocols" {
+    let c = rich.console.Console.new(width: 12,height: 3,force_terminal: .Some(true),highlight: false)
+    let child0 = rich.containers.Lines.new([rich.text.Text.new("A"),rich.text.Text.new("B")])
+    let branch0 = rich.tree.Tree.new("R")
+    let _ = branch0.add(child0)
+    let cols0 = rich.columns.Columns.from_renderables([child0])
+    let branch0_out = ""
+    for part in c.render(branch0)? { branch0_out.push(part.text) }
+    assert branch0_out == "R\n└── A\n    B\n"
+    assert c.measure(branch0)?.minimum == 4
+    assert c.measure(branch0)?.maximum == 12
+    let cols0_out = ""
+    for part in c.render(cols0)? { cols0_out.push(part.text) }
+    assert cols0_out == "A           \nB           \n"
+    assert c.measure(cols0)?.minimum == 0
+    assert c.measure(cols0)?.maximum == 12
+    let child1 = rich.control.Control.bell()
+    let branch1 = rich.tree.Tree.new("R")
+    let _ = branch1.add(child1)
+    let cols1 = rich.columns.Columns.from_renderables([child1])
+    let branch1_out = ""
+    for part in c.render(branch1)? { branch1_out.push(part.text) }
+    assert branch1_out == "R\n└── \x07\n"
+    assert c.measure(branch1)?.minimum == 4
+    assert c.measure(branch1)?.maximum == 12
+    let cols1_out = ""
+    for part in c.render(cols1)? { cols1_out.push(part.text) }
+    assert cols1_out == "\x07            \n"
+    assert c.measure(cols1)?.minimum == 0
+    assert c.measure(cols1)?.maximum == 12
+    let child2 = rich.console.NewLine.new(2)
+    let branch2 = rich.tree.Tree.new("R")
+    let _ = branch2.add(child2)
+    let cols2 = rich.columns.Columns.from_renderables([child2])
+    let branch2_out = ""
+    for part in c.render(branch2)? { branch2_out.push(part.text) }
+    assert branch2_out == "R\n└── \n    \n"
+    assert c.measure(branch2)?.minimum == 4
+    assert c.measure(branch2)?.maximum == 12
+    let cols2_out = ""
+    for part in c.render(cols2)? { cols2_out.push(part.text) }
+    assert cols2_out == "            \n            \n"
+    assert c.measure(cols2)?.minimum == 0
+    assert c.measure(cols2)?.maximum == 12
+    let child3 = rich.screen.Screen.new("x")
+    let branch3 = rich.tree.Tree.new("R")
+    let _ = branch3.add(child3)
+    let cols3 = rich.columns.Columns.from_renderables([child3])
+    let branch3_out = ""
+    for part in c.render(branch3)? { branch3_out.push(part.text) }
+    assert branch3_out == "R\n└── x       \n            \n            \n"
+    assert c.measure(branch3)?.minimum == 4
+    assert c.measure(branch3)?.maximum == 12
+    let cols3_out = ""
+    for part in c.render(cols3)? { cols3_out.push(part.text) }
+    assert cols3_out == "x           \n            \n            \n"
+    assert c.measure(cols3)?.minimum == 0
+    assert c.measure(cols3)?.maximum == 12
+    let child4 = rich.align.VerticalCenter.new("x")
+    let branch4 = rich.tree.Tree.new("R")
+    let _ = branch4.add(child4)
+    let cols4 = rich.columns.Columns.from_renderables([child4])
+    let branch4_out = ""
+    for part in c.render(branch4)? { branch4_out.push(part.text) }
+    assert branch4_out == "R\n└──  \n    x\n     \n"
+    assert c.measure(branch4)?.minimum == 5
+    assert c.measure(branch4)?.maximum == 5
+    let cols4_out = ""
+    for part in c.render(cols4)? { cols4_out.push(part.text) }
+    assert cols4_out == " \nx\n \n"
+    assert c.measure(cols4)?.minimum == 0
+    assert c.measure(cols4)?.maximum == 12
+    let child5 = rich.live_render.LiveRender.new("x")
+    let branch5 = rich.tree.Tree.new("R")
+    let _ = branch5.add(child5)
+    let cols5 = rich.columns.Columns.from_renderables([child5])
+    let branch5_out = ""
+    for part in c.render(branch5)? { branch5_out.push(part.text) }
+    assert branch5_out == "R\n└── x\n"
+    assert c.measure(branch5)?.minimum == 4
+    assert c.measure(branch5)?.maximum == 12
+    let cols5_out = ""
+    for part in c.render(cols5)? { cols5_out.push(part.text) }
+    assert cols5_out == "x           \n"
+    assert c.measure(cols5)?.minimum == 0
+    assert c.measure(cols5)?.maximum == 12
+    let child6 = rich.color.Color.parse("red")?
+    let branch6 = rich.tree.Tree.new("R")
+    let _ = branch6.add(child6)
+    let cols6 = rich.columns.Columns.from_renderables([child6])
+    let branch6_out = ""
+    for part in c.render(branch6)? { branch6_out.push(part.text) }
+    assert branch6_out == "R\n└── <color \n    'red' \n    (standar\n    d)⬤ >\n"
+    assert c.measure(branch6)?.minimum == 12
+    assert c.measure(branch6)?.maximum == 12
+    let cols6_out = ""
+    for part in c.render(cols6)? { cols6_out.push(part.text) }
+    assert cols6_out == "<color 'red'\n(standard)⬤ \n>           \n"
+    assert c.measure(cols6)?.minimum == 0
+    assert c.measure(cols6)?.maximum == 12
+    let child7 = rich.console.ScreenUpdate.new([[rich.segment.Segment.new("a")]],1,2)
+    let branch7 = rich.tree.Tree.new("R")
+    let _ = branch7.add(child7)
+    let cols7 = rich.columns.Columns.from_renderables([child7])
+    let branch7_out = ""
+    for part in c.render(branch7)? { branch7_out.push(part.text) }
+    assert branch7_out == "R\n└── \x1b[3;2Ha\n"
+    assert c.measure(branch7)?.minimum == 4
+    assert c.measure(branch7)?.maximum == 12
+    let cols7_out = ""
+    for part in c.render(cols7)? { cols7_out.push(part.text) }
+    assert cols7_out == "\x1b[3;2Ha           \n"
+    assert c.measure(cols7)?.minimum == 0
+    assert c.measure(cols7)?.maximum == 12
+    let child8 = rich.markdown.HorizontalRule {}
+    let branch8 = rich.tree.Tree.new("R")
+    let _ = branch8.add(child8)
+    let cols8 = rich.columns.Columns.from_renderables([child8])
+    let branch8_out = ""
+    for part in c.render(branch8)? { branch8_out.push(part.text) }
+    assert branch8_out == "R\n└── --------\n    \n"
+    assert c.measure(branch8)?.minimum == 4
+    assert c.measure(branch8)?.maximum == 12
+    let cols8_out = ""
+    for part in c.render(cols8)? { cols8_out.push(part.text) }
+    assert cols8_out == "------------\n            \n"
+    assert c.measure(cols8)?.minimum == 0
+    assert c.measure(cols8)?.maximum == 12
+}
+
+test "reference mutable tree labels and column renderables" {
+    let c = rich.console.Console.new(width: 12,height: 3,highlight: false)
+    let branch = rich.tree.Tree.new(rich.text.Text.new("old","bold"))
+    let cols = rich.columns.Columns.from_renderables([rich.text.Text.new("old","bold")])
+    branch.label = .Raw("new name")
+    cols.renderables[0] = .Raw("new name")
+    assert rich.text.from_segments(c.render(branch)?).plain == "new name\n"
+    assert c.measure(branch)?.maximum == 8
+    assert rich.text.from_segments(c.render(cols)?).plain == "new name\n"
+    assert c.measure(cols)?.maximum == 12
+    branch.label = .Raw("")
+    cols.renderables[0] = .Raw("")
+    assert rich.text.from_segments(c.render(branch)?).plain == "\n"
+    assert c.measure(branch)?.maximum == 0
+    assert rich.text.from_segments(c.render(cols)?).plain == " \n"
+    assert c.measure(cols)?.maximum == 12
+    branch.label = .Text(rich.text.Text.new("again"))
+    cols.renderables[0] = .Text(rich.text.Text.new("again"))
+    assert rich.text.from_segments(c.render(branch)?).plain == "again\n"
+    assert c.measure(branch)?.maximum == 5
+    assert rich.text.from_segments(c.render(cols)?).plain == "again\n"
+    assert c.measure(cols)?.maximum == 12
+}
+
+test "reference constrained spinners start on the first visible frame" {
+    provide { std.sys.Host } {
+        let c0 = rich.console.Console.new(width: 12,color_system: "",get_time: .Some(bar_clock))
+        let spinner0 = rich.spinner.Spinner.new("dots")?
+        c0.begin_capture()
+        c0.print(rich.constrain.Constrain.new(spinner0,.Some(0)))?
+        assert c0._playback(spinner0).start.is_none() == true
+        c0.print(spinner0)?
+        assert c0.end_capture() == "⠋\n"
+        let c1 = rich.console.Console.new(width: 12,color_system: "",get_time: .Some(bar_clock))
+        let spinner1 = rich.spinner.Spinner.new("dots")?
+        c1.begin_capture()
+        c1.print(rich.constrain.Constrain.new(spinner1,.Some(-1)))?
+        assert c1._playback(spinner1).start.is_none() == true
+        c1.print(spinner1)?
+        assert c1.end_capture() == "⠋\n"
+    }
 }
 
 test "reference tree labels, guide links and style overrides" {

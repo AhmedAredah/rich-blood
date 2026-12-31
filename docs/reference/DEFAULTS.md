@@ -2,8 +2,8 @@
 
 Each Python default is compared with the Blood parameter or its labeled option. Overloads are counted separately. Matching literals have identical types and values after unwrapping an optional value. Expressions and alternative representations such as an empty style string for None need manual review. A required Blood argument can also indicate an overload or a typed context parameter.
 
-- Different literal — 142
-- Expression — 101
+- Different literal — 141
+- Expression — 102
 - Matching literal — 840
 - No named parameter — 3
 - Required in Blood — 3
@@ -137,7 +137,7 @@ Each Python default is compared with the Blood parameter or its labeled option. 
 | `rich.progress.Progress.reset` | `completed` | `0` | `0.0` | `Different literal` |
 | `rich.progress.Progress.advance` | `advance` | `1` | `1.0` | `Different literal` |
 | `rich.progress.Progress.add_task` | `completed` | `0` | `0.0` | `Different literal` |
-| `rich.progress_bar.ProgressBar.__init__` | `completed` | `0` | `0.0` | `Different literal` |
+| `rich.progress_bar.ProgressBar.__init__` | `completed` | `0` | `OMITTED_COUNT` | `Expression` |
 | `rich.prompt.PromptBase.__init__` | `console` | `None` | `rich.console.default_console()` | `Expression` |
 | `rich.prompt.PromptBase.ask` | `console` | `None` | `rich.console.default_console()` | `Expression` |
 | `rich.prompt.PromptBase.ask` | `console` | `None` | `rich.console.default_console()` | `Expression` |

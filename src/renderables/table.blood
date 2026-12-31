@@ -3,6 +3,13 @@ namespace rich.table
 /// Mixed rows use a tagged cell. Uniform rows accept a vector of the underlying type.
 pub enum Cell {
     Raw(str),
+    Lines(rich.containers.Lines),
+    NewLine(rich.console.NewLine),
+    ScreenUpdate(rich.console.ScreenUpdate),
+    Element(std.Box<rich.markdown.Element>),
+    Centered(std.Box<rich.align.VerticalCenter<Cell>>),
+    Screen(std.Box<rich.screen.Screen<Cell>>),
+    Live(std.Box<rich.live_render.LiveRender<Cell>>),
     Segments(rich.segment.Segments),
     SegmentLines(rich.segment.SegmentLines),
     Renderables(rich.containers.Renderables<Cell>),
@@ -19,7 +26,7 @@ pub enum Cell {
     Panel(std.Box<rich.panel.Panel<Cell>>),
     Syntax(rich.syntax.Syntax),
     Markdown(rich.markdown.Markdown),
-    Tree(rich.tree.Tree),
+    Tree(std.Box<rich.tree.Tree>),
     Columns(std.Box<rich.columns.Columns>),
     Layout(std.Box<rich.layout.Layout>),
     Rule(rich.rule.Rule),
@@ -84,6 +91,57 @@ impl<T: CellContent> CellContent for rich.styled.Styled<T,rich.style.Style> {
         .ResolvedStyled(std.Box.new(rich.styled.Styled<Cell,rich.style.Style> { renderable: value.renderable.as_cell(), style: value.style.clone() }))
     }
 }
+impl CellContent for rich.containers.Lines { fn as_cell(value: Self) -> Cell { .Lines(value.clone()) } }
+impl CellContent for rich.console.NewLine { fn as_cell(value: Self) -> Cell { .NewLine(value) } }
+impl CellContent for rich.console.ScreenUpdate { fn as_cell(value: Self) -> Cell { .ScreenUpdate(value.clone()) } }
+impl CellContent for rich.color.Color { fn as_cell(value: Self) -> Cell { .Text(value.__rich__().clone()) } }
+impl CellContent for rich.palette.Palette { fn as_cell(value: Self) -> Cell { .Grid(value.__rich__().clone()) } }
+impl CellContent for rich.markdown.Paragraph { fn as_cell(value: Self) -> Cell { .Element(std.Box.new(value.as_element())) } }
+impl CellContent for rich.markdown.Heading { fn as_cell(value: Self) -> Cell { .Element(std.Box.new(value.as_element())) } }
+impl CellContent for rich.markdown.CodeBlock { fn as_cell(value: Self) -> Cell { .Element(std.Box.new(value.as_element())) } }
+impl CellContent for rich.markdown.BlockQuote { fn as_cell(value: Self) -> Cell { .Element(std.Box.new(value.as_element())) } }
+impl CellContent for rich.markdown.ListElement { fn as_cell(value: Self) -> Cell { .Element(std.Box.new(value.as_element())) } }
+impl CellContent for rich.markdown.ListItem { fn as_cell(value: Self) -> Cell { .Element(std.Box.new(value.as_element())) } }
+impl CellContent for rich.markdown.ImageItem { fn as_cell(value: Self) -> Cell { .Element(std.Box.new(value.as_element())) } }
+impl CellContent for rich.markdown.Link { fn as_cell(value: Self) -> Cell { .Element(std.Box.new(value.as_element())) } }
+impl CellContent for rich.markdown.HorizontalRule { fn as_cell(value: Self) -> Cell { .Element(std.Box.new(value.as_element())) } }
+impl CellContent for rich.markdown.TextElement { fn as_cell(value: Self) -> Cell { .Element(std.Box.new(value.as_element())) } }
+impl CellContent for rich.markdown.TableElement { fn as_cell(value: Self) -> Cell { .Element(std.Box.new(value.as_element())) } }
+impl CellContent for rich.markdown.TableHeaderElement { fn as_cell(value: Self) -> Cell { .Element(std.Box.new(value.as_element())) } }
+impl CellContent for rich.markdown.TableRowElement { fn as_cell(value: Self) -> Cell { .Element(std.Box.new(value.as_element())) } }
+impl CellContent for rich.markdown.TableBodyElement { fn as_cell(value: Self) -> Cell { .Element(std.Box.new(value.as_element())) } }
+impl CellContent for rich.markdown.TableDataElement { fn as_cell(value: Self) -> Cell { .Element(std.Box.new(value.as_element())) } }
+impl CellContent for rich.markdown.MarkdownElement { fn as_cell(value: Self) -> Cell { .Element(std.Box.new(value.as_element())) } }
+impl CellContent for rich.markdown.UnknownElement { fn as_cell(value: Self) -> Cell { .Element(std.Box.new(value.as_element())) } }
+impl CellContent for rich.markdown.Element { fn as_cell(value: Self) -> Cell { .Element(std.Box.new(value.clone())) } }
+impl<T: CellContent> CellContent for rich.align.VerticalCenter<T> {
+    fn as_cell(value: Self) -> Cell {
+        .Centered(std.Box.new(rich.align.VerticalCenter<Cell> {
+            renderable: value.renderable.as_cell(), style: value.style.clone(), resolved_style: value.resolved_style.clone(),
+        }))
+    }
+}
+impl<T: CellContent> CellContent for rich.screen.Screen<T> {
+    fn as_cell(value: Self) -> Cell {
+        .Screen(std.Box.new(rich.screen.Screen<Cell> {
+            renderable: value.renderable.as_cell(), style: value.style.clone(), resolved_style: value.resolved_style.clone(),
+            application_mode: value.application_mode,
+        }))
+    }
+}
+impl<T: CellContent> CellContent for rich.live_render.LiveRender<T> {
+    fn as_cell(value: Self) -> Cell {
+        .Live(std.Box.new(rich.live_render.LiveRender<Cell> {
+            renderable: value.renderable.as_cell(), style: value.style.clone(), resolved_style: value.resolved_style.clone(),
+            vertical_overflow: value.vertical_overflow.clone(), last_render_height: value.last_render_height, has_rendered: value.has_rendered,
+        }))
+    }
+}
+impl CellContent for rich.control.Control {
+    fn as_cell(value: Self) -> Cell { .Segments(rich.segment.Segments { segments: [value.segment()] }) }
+}
+impl CellContent for rich.prompt.InvalidResponse { fn as_cell(value: Self) -> Cell { .Raw(value.message.clone()) } }
+impl CellContent for rich.prompt.StyledResponse { fn as_cell(value: Self) -> Cell { .Text(value.message.clone()) } }
 impl CellContent for rich.segment.Segments { fn as_cell(value: Self) -> Cell { .Segments(value.clone()) } }
 impl CellContent for rich.segment.SegmentLines { fn as_cell(value: Self) -> Cell { .SegmentLines(value.clone()) } }
 impl CellContent for Table { fn as_cell(value: Self) -> Cell { .Grid(value.clone()) } }
@@ -111,7 +169,7 @@ impl<T: rich.pretty.Represent> CellContent for rich.pretty.Pretty<T> {
 impl CellContent for rich.syntax.Syntax { fn as_cell(value: Self) -> Cell { .Syntax(value.clone()) } }
 impl CellContent for rich.markdown.Markdown { fn as_cell(value: Self) -> Cell { .Markdown(value.clone()) } }
 impl CellContent for rich.layout.Layout { fn as_cell(value: Self) -> Cell { .Layout(std.Box.new(value.clone())) } }
-impl CellContent for rich.tree.Tree { fn as_cell(value: Self) -> Cell { .Tree(value.clone()) } }
+impl CellContent for rich.tree.Tree { fn as_cell(value: Self) -> Cell { .Tree(std.Box.new(value.clone())) } }
 impl CellContent for rich.rule.Rule { fn as_cell(value: Self) -> Cell { .Rule(value.clone()) } }
 impl CellContent for rich.bar.Bar { fn as_cell(value: Self) -> Cell { .BlockBar(value.clone()) } }
 impl CellContent for rich.progress_bar.ProgressBar { fn as_cell(value: Self) -> Cell { .Bar(value.clone()) } }
@@ -122,8 +180,11 @@ impl rich.console.ConsoleRenderable for Cell {
     fn prepare_frame(value: Self, mut console: rich.console.Console) {
         match value {
             .Renderables(items) => items.renderables.prepare_frame(mut console)
+            .Centered(item) => item.view().prepare_frame(mut console)
+            .Screen(item) => item.view().prepare_frame(mut console)
+            .Live(item) => item.view().prepare_frame(mut console)
             .Grid(table) => table.prepare_frame(mut console)
-            .Tree(tree) => tree.prepare_frame(mut console)
+            .Tree(tree) => tree.view().prepare_frame(mut console)
             .Spinner(item) => item.view().prepare_frame(mut console)
             .Columns(item) => item.view().prepare_frame(mut console)
             .Layout(item) => item.view().prepare_frame(mut console)
@@ -143,6 +204,13 @@ impl rich.console.ConsoleRenderable for Cell {
             .Spinner(item) => item.view().__rich_measure__(console,options)?
             .Traceback(item) => item.view().__rich_measure__(console,options)?
             .Segments(item) => item.__rich_measure__(console,options)?
+            .Lines(item) => item.__rich_measure__(console,options)?
+            .NewLine(item) => item.__rich_measure__(console,options)?
+            .ScreenUpdate(item) => item.__rich_measure__(console,options)?
+            .Element(item) => item.view().__rich_measure__(console,options)?
+            .Centered(item) => item.view().__rich_measure__(console,options)?
+            .Screen(item) => item.view().__rich_measure__(console,options)?
+            .Live(item) => item.view().__rich_measure__(console,options)?
             .SegmentLines(item) => item.__rich_measure__(console,options)?
             .Raw(item) => item.__rich_measure__(console,options)?
             .Text(item) => item.__rich_measure__(console,options)?
@@ -150,7 +218,7 @@ impl rich.console.ConsoleRenderable for Cell {
             .Panel(item) => item.view().__rich_measure__(console,options)?
             .Syntax(item) => item.__rich_measure__(console,options)?
             .Markdown(item) => item.__rich_measure__(console,options)?
-            .Tree(item) => item.__rich_measure__(console,options)?
+            .Tree(item) => item.view().__rich_measure__(console,options)?
             .Columns(item) => item.view().__rich_measure__(console,options)?
             .Layout(item) => item.view().__rich_measure__(console,options)?
             .Aligned(item) => item.view().__rich_measure__(console,options)?
@@ -175,9 +243,13 @@ impl rich.console.ConsoleRenderable for Cell {
             .Layout(item) => item.view().has_controls()
             .Spinner(item) => item.view().has_controls()
             .Segments(items) => items.has_controls()
+            .ScreenUpdate(_) => true
+            .Centered(items) => items.view().has_controls()
+            .Screen(items) => items.view().has_controls()
+            .Live(items) => items.view().has_controls()
             .SegmentLines(items) => items.has_controls()
             .Grid(table) => table.has_controls()
-            .Tree(item) => item.has_controls()
+            .Tree(item) => item.view().has_controls()
             .Panel(panel) => panel.view().has_controls()
             .Aligned(item) => item.view().has_controls()
             .Group(item) => item.view().has_controls()
@@ -201,6 +273,13 @@ impl rich.console.ConsoleRenderable for Cell {
             .Spinner(item) => item.view()._render_nested(console,options,mut frames)?
             .Traceback(item) => item.view()._render_nested(console,options,mut frames)?
             .Segments(item) => item._render_nested(console,options,mut frames)?
+            .Lines(item) => item._render_nested(console,options,mut frames)?
+            .NewLine(item) => item._render_nested(console,options,mut frames)?
+            .ScreenUpdate(item) => item._render_nested(console,options,mut frames)?
+            .Element(item) => item.view()._render_nested(console,options,mut frames)?
+            .Centered(item) => item.view()._render_nested(console,options,mut frames)?
+            .Screen(item) => item.view()._render_nested(console,options,mut frames)?
+            .Live(item) => item.view()._render_nested(console,options,mut frames)?
             .SegmentLines(item) => item._render_nested(console,options,mut frames)?
             .Raw(item) => item._render_nested(console,options,mut frames)?
             .Text(item) => item._render_nested(console,options,mut frames)?
@@ -208,7 +287,7 @@ impl rich.console.ConsoleRenderable for Cell {
             .Panel(item) => item.view()._render_nested(console,options,mut frames)?
             .Syntax(item) => item._render_nested(console,options,mut frames)?
             .Markdown(item) => item._render_nested(console,options,mut frames)?
-            .Tree(item) => item._render_nested(console,options,mut frames)?
+            .Tree(item) => item.view()._render_nested(console,options,mut frames)?
             .Columns(item) => item.view()._render_nested(console,options,mut frames)?
             .Layout(item) => item.view()._render_nested(console,options,mut frames)?
             .Aligned(item) => item.view()._render_nested(console,options,mut frames)?
@@ -236,6 +315,13 @@ impl rich.console.ConsoleRenderable for Cell {
             .Spinner(item) => item.view().__rich_console__(console,options)?
             .Traceback(item) => item.view().__rich_console__(console,options)?
             .Segments(item) => item.__rich_console__(console,options)?
+            .Lines(item) => item.__rich_console__(console,options)?
+            .NewLine(item) => item.__rich_console__(console,options)?
+            .ScreenUpdate(item) => item.__rich_console__(console,options)?
+            .Element(item) => item.view().__rich_console__(console,options)?
+            .Centered(item) => item.view().__rich_console__(console,options)?
+            .Screen(item) => item.view().__rich_console__(console,options)?
+            .Live(item) => item.view().__rich_console__(console,options)?
             .SegmentLines(item) => item.__rich_console__(console,options)?
             .Raw(item) => item.__rich_console__(console,options)?
             .Text(item) => item.__rich_console__(console,options)?
@@ -243,7 +329,7 @@ impl rich.console.ConsoleRenderable for Cell {
             .Panel(item) => item.view().__rich_console__(console,options)?
             .Syntax(item) => item.__rich_console__(console,options)?
             .Markdown(item) => item.__rich_console__(console,options)?
-            .Tree(item) => item.__rich_console__(console,options)?
+            .Tree(item) => item.view().__rich_console__(console,options)?
             .Columns(item) => item.view().__rich_console__(console,options)?
             .Layout(item) => item.view().__rich_console__(console,options)?
             .Aligned(item) => item.view().__rich_console__(console,options)?
