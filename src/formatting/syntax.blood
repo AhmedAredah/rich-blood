@@ -426,7 +426,11 @@ impl rich.console.ConsoleRenderable for Syntax {
                 if pad.3 > 0 { row._append_str(std.text.repeat(" ",pad.3),text.style) }
                 if value.line_numbers && j == 0 {
                     let selected = value.highlight_lines.contains(n)
-                    if selected { row._append_str(if options.legacy_windows { "> " } else { "❱ " },"red") }
+                    if selected {
+                        let pointer = if options.legacy_windows { "> " } else { "❱ " }
+                        let red = rich.style.Style.parse("red") ?? rich.style.Style.null()
+                        let _ = rich.text._append_token(mut row,pointer,red,pad.3.to_i64())
+                    }
                     else { row._append_str("  ",inks.1) }
                     let prefix = ""
                     std.text.push_u64_pad_start(mut prefix,n,numbers-2,std.text.Char(' '))

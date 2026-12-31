@@ -11,6 +11,53 @@ test "reference ANSI compiler diagnostic" {
     }
 }
 
+test "reference Markdown content style and unstyled padding" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(force_terminal: .Some(true), color_system: "standard", highlight: false)
+        c.width = 8
+        c.begin_capture()
+        c.print(rich.markdown.Markdown.new("x",style: "on red"))?
+        assert c.end_capture() == "\x1b[41mx\x1b[0m       \n"
+        c.begin_capture()
+        c.print(rich.markdown.Markdown.new("x **y**",style: "on red"))?
+        assert c.end_capture() == "\x1b[41mx \x1b[0m\x1b[1;41my\x1b[0m     \n"
+        c.begin_capture()
+        c.print(rich.markdown.Markdown.new("# t",style: "on red"))?
+        assert c.end_capture() == "   \x1b[1;4;41mt\x1b[0m    \n"
+        c.begin_capture()
+        c.print(rich.markdown.Markdown.new("x\n\ny",style: "on red"))?
+        assert c.end_capture() == "\x1b[41mx\x1b[0m       \n\n\x1b[41my\x1b[0m       \n"
+        c.begin_capture()
+        c.print(rich.markdown.Markdown.new("---",style: "on red"))?
+        assert c.end_capture() == "\x1b[2m--------\x1b[0m\n\n"
+        c.begin_capture()
+        c.print(rich.markdown.Markdown.new("- t",style: "on red"))?
+        assert c.end_capture() == "\n\x1b[1m • \x1b[0m\x1b[41mt\x1b[0m\x1b[41m    \x1b[0m\n"
+        c.begin_capture()
+        c.print(rich.markdown.Markdown.new("> t",style: "on red"))?
+        assert c.end_capture() == "\n\x1b[35;41m▌ \x1b[0m\x1b[35;41mt\x1b[0m\x1b[35;41m   \x1b[0m\n"
+        c.begin_capture()
+        c.print(rich.markdown.Markdown.new("a",resolved_style: .Some(rich.style.Style.parse("on red")?)))?
+        assert c.end_capture() == "\x1b[41ma\x1b[0m       \n"
+        c.begin_capture()
+        c.print(rich.markdown.Markdown.new("t",style: "missing.style"))?
+        assert c.end_capture() == "t       \n"
+    }
+}
+
+test "reference Syntax pointer color bypasses theme aliases" {
+    provide { std.sys.Host } {
+        let c = rich.console.Console.new(force_terminal: .Some(true), color_system: "truecolor", highlight: false)
+        c.width = 14
+        let aliases: Map<str,str> = Map.new()
+        aliases.insert("red","blue")
+        c.push_theme(rich.theme.Theme.new(aliases)?)
+        c.begin_capture()
+        c.print(rich.syntax.Syntax.new("x","python",line_numbers: true,highlight_lines: [1]))?
+        assert c.end_capture() == "\x1b[31m❱ \x1b[0m\x1b[1;38;2;227;227;221;48;2;39;40;34m1 \x1b[0m\x1b[38;2;248;248;242;48;2;39;40;34mx\x1b[0m\x1b[48;2;39;40;34m         \x1b[0m\n"
+    }
+}
+
 test "reference Markdown upstream documents" {
     provide { std.sys.Host } {
         let c = rich.console.Console.new(force_terminal: .Some(true), color_system: "truecolor", highlight: false)

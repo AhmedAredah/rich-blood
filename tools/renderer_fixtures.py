@@ -15,8 +15,10 @@ sys.path.insert(0, str(ref))
 from rich.__main__ import make_test_card
 from rich.console import Console
 from rich.markdown import Markdown
+from rich.style import Style
 from rich.syntax import Syntax
 from rich.text import Text
+from rich.theme import Theme
 
 
 def quote(value):
@@ -41,6 +43,7 @@ def check(
     no_wrap=False,
     color_system=None,
     theme=None,
+    aliases=None,
 ):
     system = color_system or ("truecolor" if truecolor else "standard")
     console = Console(
@@ -49,7 +52,7 @@ def check(
         no_color=False,
         highlight=False,
         color_system=system if ansi else None,
-        theme=theme,
+        theme=Theme(aliases) if aliases else theme,
     )
     lines.extend(
         [
@@ -64,6 +67,11 @@ def check(
         lines[-2] = (
             f'        let c = rich.console.Console.new(force_terminal: .Some(true), color_system: "{system}", highlight: false)'
         )
+    if aliases:
+        lines.append("        let aliases: Map<str,str> = Map.new()")
+        for key, value in aliases.items():
+            lines.append(f"        aliases.insert({quote(key)},{quote(value)})")
+        lines.append("        c.push_theme(rich.theme.Theme.new(aliases)?)")
     for expression, renderable in cases:
         with console.capture() as capture:
             if no_wrap:
@@ -108,6 +116,44 @@ check(
     80,
     [(f"rich.text.Text.from_ansi({quote(diagnostic)})", Text.from_ansi(diagnostic))],
     ansi=True,
+    truecolor=True,
+)
+
+
+
+check(
+    "Markdown content style and unstyled padding",
+    8,
+    [
+        (
+            f'rich.markdown.Markdown.new({quote(source)},style: "on red")',
+            Markdown(source, style="on red"),
+        )
+        for source in ["x", "x **y**", "# t", "x\n\ny", "---", "- t", "> t"]
+    ]
+    + [
+        (
+            'rich.markdown.Markdown.new("a",resolved_style: .Some(rich.style.Style.parse("on red")?))',
+            Markdown("a", style=Style.parse("on red")),
+        ),
+        (
+            'rich.markdown.Markdown.new("t",style: "missing.style")',
+            Markdown("t", style="missing.style"),
+        ),
+    ],
+    ansi=True,
+)
+check(
+    "Syntax pointer color bypasses theme aliases",
+    14,
+    [
+        (
+            'rich.syntax.Syntax.new("x","python",line_numbers: true,highlight_lines: [1])',
+            Syntax("x", "python", line_numbers=True, highlight_lines={1}),
+        )
+    ],
+    ansi=True,
+    aliases={"red": "blue"},
     truecolor=True,
 )
 
@@ -384,8 +430,6 @@ from rich.padding import Padding
 from rich.panel import Panel
 from rich.progress_bar import ProgressBar
 from rich.rule import Rule
-from rich.style import Style
-from rich.theme import Theme
 
 check(
     "progress halves and zero total",
@@ -1762,7 +1806,6 @@ lines.extend(
         "}",
     ]
 )
-from rich.theme import Theme
 
 for name, base, border, row in [
     ("plain", "", "", ""),

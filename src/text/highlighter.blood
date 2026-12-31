@@ -14,13 +14,107 @@ priv fn highlight_span(mut text: Text, span: regex.Span, style: str, mut offset:
     text.spans.push(Span { start, end, style: style.clone() })
 }
 
+// Python re defines a word character as a letter, number or underscore.
+// Blood also includes marks, join controls and other connector punctuation.
+priv const WORD_CHARS: str = "\\p{L}\\p{N}_"
+priv const WORD: str = "[\\p{L}\\p{N}_]"
+priv const NON_WORD: str = "[^\\p{L}\\p{N}_]"
+
+// Python includes the four ASCII information separators in whitespace.
+priv const SPACE_CHARS: str = "\\s\\x1c-\\x1f"
+priv const SPACE: str = "[\\s\\x1c-\\x1f]"
+priv const NON_SPACE: str = "[^\\s\\x1c-\\x1f]"
+
+priv fn python_class(pattern: str, start: u64, mut result: str) -> u64 {
+    let i = start+1
+    let negated = i < pattern.len() && pattern.byte(i) == 94
+    if negated { i += 1 }
+    let first = i
+    let rest = ""
+    let non_word = false
+    let non_space = false
+    let run = i
+    while i < pattern.len() {
+        let c = pattern.byte(i)
+        if c == 93 && i != first {
+            rest.push(pattern[run..i])
+            if !non_word && !non_space {
+                result.push(if negated { "[^" } else { "[" })
+                result.push(rest)
+                result.push("]")
+            } else if (non_word && non_space) || (non_word && rest == WORD_CHARS) || (non_space && rest == SPACE_CHARS) {
+                // A set and its complement cover every scalar.
+                result.push(if negated { "[^\\s\\S]" } else { "[\\s\\S]" })
+            } else {
+                let positive = if non_word { WORD } else { SPACE }
+                let negative = if non_word { NON_WORD } else { NON_SPACE }
+                if rest.starts_with("^") { rest = "\\$rest" }
+                if rest.is_empty() { result.push(if negated { positive } else { negative }) }
+                else if negated { result.push("(?:(?![$rest])$positive)") }
+                else { result.push("(?:[$rest]|$negative)") }
+            }
+            return i+1
+        }
+        if c == 92 && i+1 < pattern.len() {
+            let kind = pattern.byte(i+1)
+            if kind == 119 || kind == 87 || kind == 115 || kind == 83 {
+                rest.push(pattern[run..i])
+                if kind == 119 { rest.push(WORD_CHARS) }
+                else if kind == 87 { non_word = true }
+                else if kind == 115 { rest.push(SPACE_CHARS) }
+                else { non_space = true }
+                run = i+2
+            }
+            i += 2
+        } else { i += 1 }
+    }
+    result.push(pattern[start..])
+    pattern.len()
+}
+
+priv fn python_pattern(pattern: str, plain: str) -> str {
+    if !pattern.contains("\\") { return pattern.clone() }
+    let needs_conversion = for ch in plain.chars() {
+        let cp = ch.to_u64()
+        if cp >= 128 || (cp >= 28 && cp <= 31) { break true }
+    } else { false }
+    if !needs_conversion { return pattern.clone() }
+    let result = ""
+    let i: u64 = 0
+    let run: u64 = 0
+    while i < pattern.len() {
+        let c = pattern.byte(i)
+        if c == 91 {
+            result.push(pattern[run..i])
+            i = python_class(pattern,i,mut result)
+            run = i
+        } else if c == 92 && i+1 < pattern.len() {
+            let kind = pattern.byte(i+1)
+            if kind == 119 || kind == 87 || kind == 98 || kind == 66 || kind == 115 || kind == 83 {
+                result.push(pattern[run..i])
+                if kind == 119 { result.push(WORD) }
+                else if kind == 87 { result.push(NON_WORD) }
+                else if kind == 115 { result.push(SPACE) }
+                else if kind == 83 { result.push(NON_SPACE) }
+                else if kind == 98 { result.push("(?:(?<=$WORD)(?!$WORD)|(?<!$WORD)(?=$WORD))") }
+                else { result.push("(?:(?<=$WORD)(?=$WORD)|(?<!$WORD)(?!$WORD))") }
+                run = i+2
+            }
+            i += 2
+        } else { i += 1 }
+    }
+    result.push(pattern[run..])
+    result
+}
+
 pub trait HighlightPattern {
     fn apply_pattern(pattern: Self, mut text: Text, style: str, prefix: str, callback: Option<fn(str) -> Option<rich.style.Style>>, explicit: Option<Span>) -> u64 fails { regex.Refused }
 }
 impl HighlightPattern for str {
     fn apply_pattern(pattern: Self, mut text: Text, style: str, prefix: str, callback: Option<fn(str) -> Option<rich.style.Style>>, explicit: Option<Span>) -> u64 fails { regex.Refused } {
-        let matcher = regex.compile_pcre(pattern)?
-        text.highlight_matcher(matcher,style,prefix,callback,.Some(pattern.clone()),explicit)?
+        let source = python_pattern(pattern,text.plain)
+        let matcher = regex.compile_pcre(source)?
+        text.highlight_matcher(matcher,style,prefix,callback,.Some(move source),explicit)?
     }
 }
 impl HighlightPattern for regex.PcreMatcher {
@@ -177,7 +271,7 @@ impl HighlightInput for str {
     fn as_text(value: Self) -> rich.text.Text { rich.text.Text.new(value) }
 }
 impl HighlightInput for rich.text.Text {
-    fn as_text(value: Self) -> rich.text.Text { value.clone() }
+    fn as_text(value: Self) -> rich.text.Text { value.duplicate() }
 }
 pub trait Highlighter {
     fn highlight(h: Self, mut text: rich.text.Text) fails { regex.Refused }

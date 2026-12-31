@@ -8,6 +8,7 @@ pub struct Markdown {
     pub hyperlinks: bool = true
     pub inline_code_lexer: str = ""
     pub inline_code_theme: str = ""
+    pub resolved_style: Option<rich.style.Style> = .None
 }
 pub struct MarkdownOptions {
     pub code_theme: str = "monokai"
@@ -16,6 +17,7 @@ pub struct MarkdownOptions {
     pub hyperlinks: bool = true
     pub inline_code_lexer: str = ""
     pub inline_code_theme: str = ""
+    pub resolved_style: Option<rich.style.Style> = .None
 }
 pub fn Markdown.new(markup: str, options: MarkdownOptions = MarkdownOptions {}) -> Markdown {
     Markdown {
@@ -23,6 +25,7 @@ pub fn Markdown.new(markup: str, options: MarkdownOptions = MarkdownOptions {}) 
         code_theme: options.code_theme.clone(),
         justify: options.justify.clone(),
         style: options.style.clone(),
+        resolved_style: options.resolved_style.clone(),
         hyperlinks: options.hyperlinks,
         inline_code_lexer: options.inline_code_lexer.clone(),
         inline_code_theme: if options.inline_code_theme.is_empty() { options.code_theme.clone() } else { options.inline_code_theme.clone() },
@@ -79,6 +82,7 @@ impl rich.console.ConsoleRenderable for Heading {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
         let title = value.text.clone()
         title._stylize_before("markdown.${value.tag}")
+        title._stylize_before(value.style)
         formatted(title,console,options.max_width,if value.tag == "h1" { "center" } else { "left" })?
     }
 }
@@ -119,7 +123,7 @@ pub fn ListItem.render_number(item: ListItem, console: rich.console.Console, opt
 
 impl rich.console.ConsoleRenderable for Markdown {
     fn __rich_console__(value: Self, console: rich.console.Console, options: rich.console.ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        let result = rich.text.Text { end: "", style: value.style.clone() }
+        let result = rich.text.Text { end: "" }
         for element in blocks_for(value,console) {
             let text = element.__rich_console__(console,options)?
             if text._has_base_style() && text.plain.contains("\n") {

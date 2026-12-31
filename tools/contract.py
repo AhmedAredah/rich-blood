@@ -56,6 +56,7 @@ REQUIRED = {
     ("rich.traceback.Traceback.__init__", "trace"),
 }
 EXTRA = {
+    "rich.markdown.Markdown.__init__": {"resolved_style"},
     "rich.emoji.Emoji.__init__": {"resolved_style"},
     "rich.spinner.Spinner.__init__": {"resolved_style"},
     "rich.spinner.Spinner.update": {"resolved_style"},

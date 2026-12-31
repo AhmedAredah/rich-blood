@@ -3049,6 +3049,32 @@ test "reference ISO date and time separators" {
 test "reference markup" {
     assert rich.markup.escape("[5]") == "[5]"
     assert rich.text.Text.from_markup("[5]")?.plain == "[5]"
+    assert rich.markup.escape("tail\\") == "tail\\\\"
+    assert rich.text.Text.from_markup("tail\\")?.plain == "tail\\"
+    assert rich.markup.escape("[red]") == "\\[red]"
+    assert rich.text.Text.from_markup("[red]")?.plain == ""
+    assert rich.text.Text.from_markup("[red]")?.spans[0].start == 0
+    assert rich.text.Text.from_markup("[red]")?.spans[0].end == 0
+    assert rich.text.Text.from_markup("[red]")?.spans[0].style == "red"
+    assert rich.markup.escape("\\[red]") == "\\\\\\[red]"
+    assert rich.text.Text.from_markup("\\[red]")?.plain == "[red]"
+    assert rich.markup.escape("\\\\[red]") == "\\\\\\\\\\[red]"
+    assert rich.text.Text.from_markup("\\\\[red]")?.plain == "\\"
+    assert rich.text.Text.from_markup("\\\\[red]")?.spans[0].start == 1
+    assert rich.text.Text.from_markup("\\\\[red]")?.spans[0].end == 1
+    assert rich.text.Text.from_markup("\\\\[red]")?.spans[0].style == "red"
+    assert rich.markup.escape("\\\\\\[red]") == "\\\\\\\\\\\\\\[red]"
+    assert rich.text.Text.from_markup("\\\\\\[red]")?.plain == "\\[red]"
+    assert rich.markup.escape("[red]x[/ ]") == "\\[red]x\\[/ ]"
+    assert rich.text.Text.from_markup("[red]x[/ ]")?.plain == "x"
+    assert rich.text.Text.from_markup("[red]x[/ ]")?.spans[0].start == 0
+    assert rich.text.Text.from_markup("[red]x[/ ]")?.spans[0].end == 1
+    assert rich.text.Text.from_markup("[red]x[/ ]")?.spans[0].style == "red"
+    assert rich.markup.escape("[red]x[/\x1cred\x1f]") == "\\[red]x\\[/\x1cred\x1f]"
+    assert rich.text.Text.from_markup("[red]x[/\x1cred\x1f]")?.plain == "x"
+    assert rich.text.Text.from_markup("[red]x[/\x1cred\x1f]")?.spans[0].start == 0
+    assert rich.text.Text.from_markup("[red]x[/\x1cred\x1f]")?.spans[0].end == 1
+    assert rich.text.Text.from_markup("[red]x[/\x1cred\x1f]")?.spans[0].style == "red"
     assert rich.markup.escape("[red]x[/]") == "\\[red]x\\[/]"
     assert rich.text.Text.from_markup("[red]x[/]")?.plain == "x"
     assert rich.text.Text.from_markup("[red]x[/]")?.spans[0].start == 0
@@ -3091,6 +3117,268 @@ test "reference markup" {
     assert rich.text.Text.from_markup("[link=https://x]X[/link=https://x]")?.spans[0].start == 0
     assert rich.text.Text.from_markup("[link=https://x]X[/link=https://x]")?.spans[0].end == 1
     assert rich.text.Text.from_markup("[link=https://x]X[/link=https://x]")?.spans[0].style == "link https://x"
+}
+
+test "reference Python word classes and boundaries in regex highlights" {
+    let sample0 = rich.text.Text.new("áb")
+    assert sample0.highlight_regex("(?P<word>\\w+)")? == 2
+    assert sample0.spans.len() == 2
+    assert sample0.spans[0].start == 0
+    assert sample0.spans[0].end == 1
+    assert sample0.spans[0].style == "word"
+    assert sample0.spans[1].start == 2
+    assert sample0.spans[1].end == 3
+    assert sample0.spans[1].style == "word"
+    let sample1 = rich.text.Text.new("áb‿¹_α")
+    assert sample1.highlight_regex("(?P<other>\\W+)")? == 2
+    assert sample1.spans.len() == 2
+    assert sample1.spans[0].start == 1
+    assert sample1.spans[0].end == 2
+    assert sample1.spans[0].style == "other"
+    assert sample1.spans[1].start == 3
+    assert sample1.spans[1].end == 4
+    assert sample1.spans[1].style == "other"
+    let sample2 = rich.text.Text.new("áb‿¹_α")
+    assert sample2.highlight_regex("(?P<word>\\b\\w+\\b)")? == 3
+    assert sample2.spans.len() == 3
+    assert sample2.spans[0].start == 0
+    assert sample2.spans[0].end == 1
+    assert sample2.spans[0].style == "word"
+    assert sample2.spans[1].start == 2
+    assert sample2.spans[1].end == 3
+    assert sample2.spans[1].style == "word"
+    assert sample2.spans[2].start == 4
+    assert sample2.spans[2].end == 7
+    assert sample2.spans[2].style == "word"
+    let sample3 = rich.text.Text.new("áb‿¹_α")
+    assert sample3.highlight_regex("(?P<word>[\\w.]+)")? == 3
+    assert sample3.spans.len() == 3
+    assert sample3.spans[0].start == 0
+    assert sample3.spans[0].end == 1
+    assert sample3.spans[0].style == "word"
+    assert sample3.spans[1].start == 2
+    assert sample3.spans[1].end == 3
+    assert sample3.spans[1].style == "word"
+    assert sample3.spans[2].start == 4
+    assert sample3.spans[2].end == 7
+    assert sample3.spans[2].style == "word"
+    let sample4 = rich.text.Text.new("áb‿¹_α")
+    assert sample4.highlight_regex("(?P<other>[^\\w.]+)")? == 2
+    assert sample4.spans.len() == 2
+    assert sample4.spans[0].start == 1
+    assert sample4.spans[0].end == 2
+    assert sample4.spans[0].style == "other"
+    assert sample4.spans[1].start == 3
+    assert sample4.spans[1].end == 4
+    assert sample4.spans[1].style == "other"
+    let sample5 = rich.text.Text.new("áb‿¹_α")
+    assert sample5.highlight_regex("(?P<other>[\\Wa]+)")? == 2
+    assert sample5.spans.len() == 2
+    assert sample5.spans[0].start == 0
+    assert sample5.spans[0].end == 2
+    assert sample5.spans[0].style == "other"
+    assert sample5.spans[1].start == 3
+    assert sample5.spans[1].end == 4
+    assert sample5.spans[1].style == "other"
+    let sample6 = rich.text.Text.new("áb‿¹_α")
+    assert sample6.highlight_regex("(?P<other>[^\\Wa]+)")? == 2
+    assert sample6.spans.len() == 2
+    assert sample6.spans[0].start == 2
+    assert sample6.spans[0].end == 3
+    assert sample6.spans[0].style == "other"
+    assert sample6.spans[1].start == 4
+    assert sample6.spans[1].end == 7
+    assert sample6.spans[1].style == "other"
+    let sample7 = rich.text.Text.new("áb‿¹_α")
+    assert sample7.highlight_regex("(?P<word>[^\\W]+)")? == 3
+    assert sample7.spans.len() == 3
+    assert sample7.spans[0].start == 0
+    assert sample7.spans[0].end == 1
+    assert sample7.spans[0].style == "word"
+    assert sample7.spans[1].start == 2
+    assert sample7.spans[1].end == 3
+    assert sample7.spans[1].style == "word"
+    assert sample7.spans[2].start == 4
+    assert sample7.spans[2].end == 7
+    assert sample7.spans[2].style == "word"
+    let sample8 = rich.text.Text.new("αβ x́γ")
+    assert sample8.highlight_regex("(?P<inside>\\B\\w)")? == 1
+    assert sample8.spans.len() == 1
+    assert sample8.spans[0].start == 1
+    assert sample8.spans[0].end == 2
+    assert sample8.spans[0].style == "inside"
+    let sample9 = rich.text.Text.new("αβ x́γ")
+    assert sample9.highlight_regex("(?P<after>(?<!\\w)\\w)")? == 3
+    assert sample9.spans.len() == 3
+    assert sample9.spans[0].start == 0
+    assert sample9.spans[0].end == 1
+    assert sample9.spans[0].style == "after"
+    assert sample9.spans[1].start == 3
+    assert sample9.spans[1].end == 4
+    assert sample9.spans[1].style == "after"
+    assert sample9.spans[2].start == 5
+    assert sample9.spans[2].end == 6
+    assert sample9.spans[2].style == "after"
+    let sample10 = rich.text.Text.new("αβ x́γ")
+    assert sample10.highlight_regex("(?P<all>[\\w\\W]+)")? == 1
+    assert sample10.spans.len() == 1
+    assert sample10.spans[0].start == 0
+    assert sample10.spans[0].end == 6
+    assert sample10.spans[0].style == "all"
+    let sample11 = rich.text.Text.new("α\\w β")
+    assert sample11.highlight_regex("(?P<literal>\\\\w)")? == 1
+    assert sample11.spans.len() == 1
+    assert sample11.spans[0].start == 1
+    assert sample11.spans[0].end == 3
+    assert sample11.spans[0].style == "literal"
+    let sample12 = rich.text.Text.new("[ά]")
+    assert sample12.highlight_regex("(?P<brace>[][()])")? == 2
+    assert sample12.spans.len() == 2
+    assert sample12.spans[0].start == 0
+    assert sample12.spans[0].end == 1
+    assert sample12.spans[0].style == "brace"
+    assert sample12.spans[1].start == 3
+    assert sample12.spans[1].end == 4
+    assert sample12.spans[1].style == "brace"
+    let sample13 = rich.text.Text.new("α^b‿")
+    assert sample13.highlight_regex("(?P<other>[\\W^]+)")? == 2
+    assert sample13.spans.len() == 2
+    assert sample13.spans[0].start == 1
+    assert sample13.spans[0].end == 2
+    assert sample13.spans[0].style == "other"
+    assert sample13.spans[1].start == 3
+    assert sample13.spans[1].end == 4
+    assert sample13.spans[1].style == "other"
+    let sample14 = rich.text.Text.new("α^b‿")
+    assert sample14.highlight_regex("(?P<word>[^\\W^]+)")? == 2
+    assert sample14.spans.len() == 2
+    assert sample14.spans[0].start == 0
+    assert sample14.spans[0].end == 1
+    assert sample14.spans[0].style == "word"
+    assert sample14.spans[1].start == 2
+    assert sample14.spans[1].end == 3
+    assert sample14.spans[1].style == "word"
+    let sample15 = rich.text.Text.new("α \x1c\x1d\x1e\x1fβ")
+    assert sample15.highlight_regex("(?P<space>\\s+)")? == 1
+    assert sample15.spans.len() == 1
+    assert sample15.spans[0].start == 1
+    assert sample15.spans[0].end == 6
+    assert sample15.spans[0].style == "space"
+    let sample16 = rich.text.Text.new("α \x1c\x1d\x1e\x1fβ")
+    assert sample16.highlight_regex("(?P<other>\\S+)")? == 2
+    assert sample16.spans.len() == 2
+    assert sample16.spans[0].start == 0
+    assert sample16.spans[0].end == 1
+    assert sample16.spans[0].style == "other"
+    assert sample16.spans[1].start == 6
+    assert sample16.spans[1].end == 7
+    assert sample16.spans[1].style == "other"
+    let sample17 = rich.text.Text.new("a\x1cb\x1dc")
+    assert sample17.highlight_regex("(?P<other>[\\Sa]+)")? == 3
+    assert sample17.spans.len() == 3
+    assert sample17.spans[0].start == 0
+    assert sample17.spans[0].end == 1
+    assert sample17.spans[0].style == "other"
+    assert sample17.spans[1].start == 2
+    assert sample17.spans[1].end == 3
+    assert sample17.spans[1].style == "other"
+    assert sample17.spans[2].start == 4
+    assert sample17.spans[2].end == 5
+    assert sample17.spans[2].style == "other"
+    let sample18 = rich.text.Text.new("a\x1cb\x1dc")
+    assert sample18.highlight_regex("(?P<space>[^\\Sa]+)")? == 2
+    assert sample18.spans.len() == 2
+    assert sample18.spans[0].start == 1
+    assert sample18.spans[0].end == 2
+    assert sample18.spans[0].style == "space"
+    assert sample18.spans[1].start == 3
+    assert sample18.spans[1].end == 4
+    assert sample18.spans[1].style == "space"
+    let sample19 = rich.text.Text.new("a\x1cb\x1dc")
+    assert sample19.highlight_regex("(?P<space>[\\sa]+)")? == 2
+    assert sample19.spans.len() == 2
+    assert sample19.spans[0].start == 0
+    assert sample19.spans[0].end == 2
+    assert sample19.spans[0].style == "space"
+    assert sample19.spans[1].start == 3
+    assert sample19.spans[1].end == 4
+    assert sample19.spans[1].style == "space"
+    let sample20 = rich.text.Text.new("α\x1cb\x1dc")
+    assert sample20.highlight_regex("(?P<all>[\\W\\S]+)")? == 1
+    assert sample20.spans.len() == 1
+    assert sample20.spans[0].start == 0
+    assert sample20.spans[0].end == 5
+    assert sample20.spans[0].style == "all"
+    let sample21 = rich.text.Text.new("é=42")
+    rich.highlighter.ReprHighlighter {}.highlight(mut sample21)?
+    assert sample21.spans.len() == 1
+    assert sample21.spans[0].start == 3
+    assert sample21.spans[0].end == 5
+    assert sample21.spans[0].style == "repr.number"
+    let sample22 = rich.text.Text.new("a‿b=True")
+    rich.highlighter.ReprHighlighter {}.highlight(mut sample22)?
+    assert sample22.spans.len() == 3
+    assert sample22.spans[0].start == 2
+    assert sample22.spans[0].end == 3
+    assert sample22.spans[0].style == "repr.attrib_name"
+    assert sample22.spans[1].start == 4
+    assert sample22.spans[1].end == 8
+    assert sample22.spans[1].style == "repr.attrib_value"
+    assert sample22.spans[2].start == 4
+    assert sample22.spans[2].end == 8
+    assert sample22.spans[2].style == "repr.bool_true"
+}
+
+test "reference highlighters copy the current text length" {
+    let src0 = rich.text.Text.new("abc")
+    src0.right_crop(-1)
+    let copy0 = rich.highlighter.NullHighlighter {}.__call__(src0)?
+    assert copy0.plain == "a"
+    assert copy0.__len__() == 1
+    assert src0.__len__() == 4
+    let src1 = rich.text.Text.new("abc")
+    src1.right_crop(0)
+    let copy1 = rich.highlighter.NullHighlighter {}.__call__(src1)?
+    assert copy1.plain == ""
+    assert copy1.__len__() == 0
+    assert src1.__len__() == 3
+    let src2 = rich.text.Text.new("abc")
+    src2.right_crop(2)
+    let copy2 = rich.highlighter.NullHighlighter {}.__call__(src2)?
+    assert copy2.plain == "a"
+    assert copy2.__len__() == 1
+    assert src2.__len__() == 1
+    let src3 = rich.text.Text.new("abc")
+    src3.right_crop(7)
+    let copy3 = rich.highlighter.NullHighlighter {}.__call__(src3)?
+    assert copy3.plain == ""
+    assert copy3.__len__() == 0
+    assert src3.__len__() == -4
+}
+
+test "reference markup event diagnostics" {
+    let message0 = try { let _ = rich.markup.render("[@click=save(1,,2)]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message0 == "error parsing '(1,,2)' in 'save(1,,2)'; invalid syntax"
+    let message1 = try { let _ = rich.markup.render("[@click= a(1,,2) ]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message1 == "error parsing '(1,,2)' in ' a(1,,2) '; invalid syntax"
+    let message2 = try { let _ = rich.markup.render("[@click=a(3,4))]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message2 == "error parsing '(3,4))' in 'a(3,4))'; unmatched ')'"
+    let message3 = try { let _ = rich.markup.render("[@click=a((1,2)]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message3 == "error parsing '((1,2)' in 'a((1,2)'; '(' was never closed"
+    let message4 = try { let _ = rich.markup.render("[@click=a(01)]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message4 == "error parsing '(01)' in 'a(01)'; leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers"
+    let message5 = try { let _ = rich.markup.render("[@click=a(1__2)]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message5 == "error parsing '(1__2)' in 'a(1__2)'; invalid decimal literal"
+    let message6 = try { let _ = rich.markup.render("[@click=a(1 2)]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message6 == "error parsing '(1 2)' in 'a(1 2)'; invalid syntax. Perhaps you forgot a comma?"
+    let message7 = try { let _ = rich.markup.render("[@click=a('abc)]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message7 == "error parsing \"('abc)\" in \"a('abc)\"; unterminated string literal (detected at line 1)"
+    let message8 = try { let _ = rich.markup.render("[@click=a({1:})]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message8 == "error parsing '({1:})' in 'a({1:})'; expression expected after dictionary key and ':'"
+    let message9 = try { let _ = rich.markup.render("[@click=a(b\"é\")]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message9 == "error parsing '(b\"é\")' in 'a(b\"é\")'; bytes can only contain ASCII literal characters"
+    let message10 = try { let _ = rich.markup.render("[@click=a('a' b'b')]x[/]")?; "" } catch { rich.errors.MarkupError { message } => message.clone() }
+    assert message10 == "error parsing \"('a' b'b')\" in \"a('a' b'b')\"; cannot mix bytes and nonbytes literals"
 }
 
 test "reference scalar indexing and slices" {
@@ -3188,6 +3476,10 @@ test "reference event metadata literals" {
     assert rich.markup.render("[@click=a({0j:1, 0:2, False:3})]x[/]")?.spans[0].meta[0].value == "('a', ({0j: 3},))"
     assert rich.markup.render("[@click=a(set( ), -(3), 1+(2j))]x[/]")?.spans[0].meta[0].value == "('a', (set(), -3, (1+2j)))"
     assert rich.markup.render("[@click=(1,\n2)]x[/]")?.spans[0].meta[0].value == "(1, 2)"
+    assert rich.markup.render("[@click=(1, # ok\n 2)]x[/]")?.spans[0].meta[0].value == "(1, 2)"
+    assert rich.markup.render("[@click=(1# comment\n,2)]x[/]")?.spans[0].meta[0].value == "(1, 2)"
+    assert rich.markup.render("[@click= save(42) ]x[/]")?.spans[0].meta[0].value == "('save', (42,))"
+    assert rich.markup.render("[@click=save(1,\x0c2)]x[/]")?.spans[0].meta[0].value == "('save', (1, 2))"
     assert rich.markup.render("[@click=a(2+3j, -3j, .5J)]x[/]")?.spans[0].meta[0].value == "('a', ((2+3j), (-0-3j), 0.5j))"
     assert rich.markup.render("[@click=a(2e-2 + 3e+4j, 0xFe-2j, +2j)]x[/]")?.spans[0].meta[0].value == "('a', ((0.02+30000j), (254-2j), 2j))"
     assert rich.markup.render("[@click=a(0-3j, -0j, -1-0j, 2+0j, 001j)]x[/]")?.spans[0].meta[0].value == "('a', (-3j, (-0-0j), (-1-0j), (2+0j), 1j))"
@@ -3728,6 +4020,21 @@ test "reference color system boundaries and Windows palette mapping" {
 test "reference empty style sequences and stack underflow" {
     assert (try rich.style.Style.combine([])).is_err() == true
     assert (try rich.style.Style.chain()).is_err() == true
+    assert rich.style.Style.normalize("BRİGHT_RED") == "bri̇ght_red"
+    let style_error0 = try { let _ = rich.style.Style.parse("BRİGHT_RED")?; "" } catch { rich.errors.StyleSyntaxError { message } => message.clone() }
+    assert style_error0 == "unable to parse 'bri̇ght_red' as color; 'bri̇ght_red' is not a valid color"
+    assert rich.style.Style.normalize("İTALİC") == "i̇tali̇c"
+    let style_error1 = try { let _ = rich.style.Style.parse("İTALİC")?; "" } catch { rich.errors.StyleSyntaxError { message } => message.clone() }
+    assert style_error1 == "unable to parse 'i̇tali̇c' as color; 'i̇tali̇c' is not a valid color"
+    assert rich.style.Style.normalize("OSΟΣ") == "osος"
+    let style_error2 = try { let _ = rich.style.Style.parse("OSΟΣ")?; "" } catch { rich.errors.StyleSyntaxError { message } => message.clone() }
+    assert style_error2 == "unable to parse 'osος' as color; 'osος' is not a valid color"
+    assert rich.style.Style.normalize("\x1cCustom\x1e") == "custom"
+    let style_error3 = try { let _ = rich.style.Style.parse("\x1cCustom\x1e")?; "" } catch { rich.errors.StyleSyntaxError { message } => message.clone() }
+    assert style_error3 == "unable to parse 'custom' as color; 'custom' is not a valid color"
+    assert rich.style.Style.normalize("ON BRİGHT_RED") == "on bri̇ght_red"
+    let style_error4 = try { let _ = rich.style.Style.parse("ON BRİGHT_RED")?; "" } catch { rich.errors.StyleSyntaxError { message } => message.clone() }
+    assert style_error4 == "unable to parse 'BRİGHT_RED' as background color; 'BRİGHT_RED' is not a valid color"
     assert rich.style.Style.normalize(" ÄBC ") == "äbc"
     let stack = rich.style.StyleStack.new(rich.style.Style.null())
     let result0 = try stack.pop()
@@ -7125,6 +7432,10 @@ test "reference color error spelling and component limits" {
         rich.color.ColorParseError { message, .. } => message.clone()
     }
     assert failure12 == "'unknown-color' is not a valid color"
+    let failure13 = try { let _ = rich.color.Color.parse("BRİGHT_RED")?; "" } catch {
+        rich.color.ColorParseError { message, .. } => message.clone()
+    }
+    assert failure13 == "'BRİGHT_RED' is not a valid color"
 }
 
 test "reference canonical styles" {

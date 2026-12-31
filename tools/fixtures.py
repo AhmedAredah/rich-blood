@@ -1311,6 +1311,10 @@ end()
 group("markup")
 for s in [
     "[5]",
+    "tail\\",
+    *["\\" * n + "[red]" for n in range(4)],
+    "[red]x[/\u00a0]",
+    "[red]x[/\x1cred\x1f]",
     "[red]x[/]",
     "[green]X[bold]Y[/green]Z[/bold]",
     "[link=foo]FOO[/link]",
@@ -1331,7 +1335,95 @@ for s in [
                 getattr(span, key),
             )
 end()
+from rich.highlighter import NullHighlighter, ReprHighlighter
 from rich.text import Text
+
+group("Python word classes and boundaries in regex highlights")
+for i, (source, pattern) in enumerate(
+    [
+        ("a\u0301b", r"(?P<word>\w+)"),
+        ("a\u0301b‿¹_α", r"(?P<other>\W+)"),
+        ("a\u0301b‿¹_α", r"(?P<word>\b\w+\b)"),
+        ("a\u0301b‿¹_α", r"(?P<word>[\w.]+)"),
+        ("a\u0301b‿¹_α", r"(?P<other>[^\w.]+)"),
+        ("a\u0301b‿¹_α", r"(?P<other>[\Wa]+)"),
+        ("a\u0301b‿¹_α", r"(?P<other>[^\Wa]+)"),
+        ("a\u0301b‿¹_α", r"(?P<word>[^\W]+)"),
+        ("αβ x\u0301γ", r"(?P<inside>\B\w)"),
+        ("αβ x\u0301γ", r"(?P<after>(?<!\w)\w)"),
+        ("αβ x\u0301γ", r"(?P<all>[\w\W]+)"),
+        ("α\\w β", r"(?P<literal>\\w)"),
+        ("[α\u0301]", r"(?P<brace>[][()])"),
+        ("α^b‿", r"(?P<other>[\W^]+)"),
+        ("α^b‿", r"(?P<word>[^\W^]+)"),
+        ("α \x1c\x1d\x1e\x1fβ", r"(?P<space>\s+)"),
+        ("α \x1c\x1d\x1e\x1fβ", r"(?P<other>\S+)"),
+        ("a\x1cb\x1dc", r"(?P<other>[\Sa]+)"),
+        ("a\x1cb\x1dc", r"(?P<space>[^\Sa]+)"),
+        ("a\x1cb\x1dc", r"(?P<space>[\sa]+)"),
+        ("α\x1cb\x1dc", r"(?P<all>[\W\S]+)"),
+        ("e\u0301=42", None),
+        ("a‿b=True", None),
+    ]
+):
+    text = Text(source)
+    lines.append(f"    let sample{i} = rich.text.Text.new({q(source)})")
+    if pattern is None:
+        ReprHighlighter().highlight(text)
+        lines.append(
+            f"    rich.highlighter.ReprHighlighter {{}}.highlight(mut sample{i})?"
+        )
+    else:
+        count = text.highlight_regex(pattern)
+        eq(f"sample{i}.highlight_regex({q(pattern)})?", count)
+    eq(f"sample{i}.spans.len()", len(text.spans))
+    for j, span in enumerate(text.spans):
+        for field in ("start", "end", "style"):
+            eq(f"sample{i}.spans[{j}].{field}", getattr(span, field))
+end()
+
+group("highlighters copy the current text length")
+for i, amount in enumerate([-1, 0, 2, 7]):
+    cropped = Text("abc")
+    cropped.right_crop(amount)
+    copied = NullHighlighter()(cropped)
+    lines.append(f'    let src{i} = rich.text.Text.new("abc")')
+    lines.append(f"    src{i}.right_crop({amount})")
+    lines.append(
+        f"    let copy{i} = rich.highlighter.NullHighlighter {{}}.__call__(src{i})?"
+    )
+    eq(f"copy{i}.plain", copied.plain)
+    eq(f"copy{i}.__len__()", len(copied))
+    eq(f"src{i}.__len__()", cropped.__len__())
+end()
+
+group("markup event diagnostics")
+for i, event in enumerate(
+    [
+        "save(1,,2)",
+        " a(1,,2) ",
+        "a(3,4))",
+        "a((1,2)",
+        "a(01)",
+        "a(1__2)",
+        "a(1 2)",
+        "a('abc)",
+        "a({1:})",
+        'a(b"é")',
+        "a('a' b'b')",
+    ]
+):
+    tag = f"[@click={event}]x[/]"
+    try:
+        render(tag)
+    except MarkupError as error:
+        lines.append(
+            f'    let message{i} = try {{ let _ = rich.markup.render({q(tag)})?; "" }} catch {{ rich.errors.MarkupError {{ message }} => message.clone() }}'
+        )
+        eq(f"message{i}", str(error))
+    else:
+        raise AssertionError(event)
+end()
 
 group("scalar indexing and slices")
 sample = Text.from_markup("[red]AＡ[/]é", style="blue")
@@ -1461,6 +1553,10 @@ for event in [
     "a({0j:1, 0:2, False:3})",
     "a(set( ), -(3), 1+(2j))",
     "(1,\n2)",
+    "(1, # ok\n 2)",
+    "(1# comment\n,2)",
+    "\u00a0save(42)\u00a0",
+    "save(1,\f2)",
     "a(2+3j, -3j, .5J)",
     "a(2e-2 + 3e+4j, 0xFe-2j, +2j)",
     "a(0-3j, -0j, -1-0j, 2+0j, 001j)",
@@ -2086,6 +2182,17 @@ for call, source in [
         eq(f"(try {source}).is_err()", True)
     else:
         raise AssertionError("empty style sequence succeeded")
+from rich.errors import StyleSyntaxError
+
+for i, name in enumerate(["BRİGHT_RED", "İTALİC", "OSΟΣ", "\x1cCustom\x1e", "ON BRİGHT_RED"]):
+    eq(f"rich.style.Style.normalize({q(name)})", Style.normalize(name))
+    try:
+        Style.parse(name)
+    except StyleSyntaxError as error:
+        lines.append(f'    let style_error{i} = try {{ let _ = rich.style.Style.parse({q(name)})?; "" }} catch {{ rich.errors.StyleSyntaxError {{ message }} => message.clone() }}')
+        eq(f"style_error{i}", str(error))
+    else:
+        raise AssertionError(name)
 eq('rich.style.Style.normalize(" ÄBC ")', Style.normalize(" ÄBC "))
 stack = StyleStack(Style.null())
 lines.append("    let stack = rich.style.StyleStack.new(rich.style.Style.null())")
@@ -4425,6 +4532,7 @@ for i, value in enumerate(
         "rgb(256,,3)",
         "rgb()",
         "unknown-color",
+        "BRİGHT_RED",
     ]
 ):
     try:

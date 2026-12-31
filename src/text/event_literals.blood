@@ -1,12 +1,13 @@
 namespace rich.markup
 
 // Interpret literal data in event tags without resolving names or calling handlers.
-priv struct EventParser { source: str, at: u64 = 0 }
+priv struct EventParser { source: str, original: str, at: u64 = 0 }
 priv struct EventLiteral { repr: str, tuple: bool = false, hashable: bool = true, identity: str = "" }
 
-priv fn EventParser.error(p: EventParser) -> rich.errors.MarkupError {
-    let source = p.source.clone()
-    rich.errors.MarkupError { message: "error parsing '$source'" }
+priv fn EventParser.error(p: EventParser, detail: str = "invalid syntax") -> rich.errors.MarkupError {
+    let parameters = rich.pretty.traverse(p.source).value_repr
+    let original = rich.pretty.traverse(p.original).value_repr
+    rich.errors.MarkupError { message: "error parsing $parameters in $original; $detail" }
 }
 priv fn EventParser.peek(p: EventParser) -> u8 {
     if p.at < p.source.len() { p.source.byte(p.at) } else { 0 }
@@ -14,7 +15,11 @@ priv fn EventParser.peek(p: EventParser) -> u8 {
 priv fn EventParser.space(mut p: EventParser) {
     while p.at < p.source.len() {
         let c = p.peek()
-        if c != 32 && c != 9 && c != 10 && c != 13 { break }
+        if c == 35 {
+            while p.at < p.source.len() && p.peek() != 10 && p.peek() != 13 { p.at += 1 }
+            continue
+        }
+        if c != 32 && c != 9 && c != 10 && c != 13 && c != 12 { break }
         p.at += 1
     }
 }
@@ -105,8 +110,8 @@ priv fn EventParser.string_literal(mut p: EventParser, flags: str) -> EventLiter
         loop {
             if p.peek() == quote && (!triple || (p.at+2 < p.source.len() && p.source.byte(p.at+1) == quote && p.source.byte(p.at+2) == quote)) { break }
             let c = p.peek()
-            if c == 0 || c == 10 || c == 13 { fail p.error() }
-            if binary && c >= 128 { fail p.error() }
+            if c == 0 || (!triple && (c == 10 || c == 13)) { fail p.error("unterminated string literal (detected at line 1)") }
+            if binary && c >= 128 { fail p.error("bytes can only contain ASCII literal characters") }
             if c != 92 {
                 let begin = p.at
                 p.at += std.text.scalar_len(c)
@@ -156,7 +161,7 @@ priv fn EventParser.string_literal(mut p: EventParser, flags: str) -> EventLiter
         p.space()
         let next = p.prefix()?
         if p.peek() != 39 && p.peek() != 34 { break }
-        if next.contains("b") != binary { fail p.error() }
+        if next.contains("b") != binary { fail p.error("cannot mix bytes and nonbytes literals") }
         raw = next.contains("r")
     }
     if binary {
@@ -206,7 +211,7 @@ priv fn EventParser.numeric_part(mut p: EventParser, negative: bool) -> EventLit
     let hex = p.source[start..p.source.len()].starts_with("0x") || p.source[start..p.source.len()].starts_with("0X")
     while p.at < p.source.len() {
         let c = p.peek()
-        if c == 44 || c == 41 || c == 125 || c == 58 || c <= 32 { break }
+        if c == 35 || c == 44 || c == 41 || c == 125 || c == 58 || c <= 32 { break }
         if c == 43 || c == 45 {
             if p.at == start || hex || (p.source.byte(p.at-1) != 69 && p.source.byte(p.at-1) != 101) { break }
         }
@@ -231,7 +236,7 @@ priv fn EventParser.numeric_part(mut p: EventParser, negative: bool) -> EventLit
     for i in begin..token.len() {
         let c = token.byte(i)
         if c == 95 {
-            if i+1 == token.len() || digit(token.byte(i+1)) >= radix { fail p.error() }
+            if i+1 == token.len() || digit(token.byte(i+1)) >= radix { fail p.error("invalid decimal literal") }
             if i == 0 || (i != begin && digit(token.byte(i-1)) >= radix) { fail p.error() }
             continue
         }
@@ -262,7 +267,7 @@ priv fn EventParser.numeric_part(mut p: EventParser, negative: bool) -> EventLit
         digits = value.to_str()
     }
     if digits.starts_with("0") {
-        for c in digits.chars() { if c != 48 { fail p.error() } }
+        for c in digits.chars() { if c != 48 { fail p.error("leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers") } }
         return EventLiteral { repr: "0" }
     }
     EventLiteral { repr: "$sign$digits" }
@@ -317,8 +322,11 @@ priv fn EventParser.sequence(mut p: EventParser, depth: u64, nested: bool) -> Ev
         p.space()
         if !p.take(44) {
             if nested {
+                if p.peek() == 0 { fail p.error("'(' was never closed") }
+                if p.peek() >= 48 && p.peek() <= 57 { fail p.error("invalid syntax. Perhaps you forgot a comma?") }
                 if !p.take(41) { fail p.error() }
-            } else if p.at != p.source.len() { fail p.error() }
+            } else if p.peek() == 41 { fail p.error("unmatched ')'") }
+            else if p.at != p.source.len() { fail p.error() }
             if args.is_empty() { return item }
             hashable = hashable && item.hashable
             args.push(item.repr.clone())
@@ -349,6 +357,7 @@ priv fn EventParser.mapping(mut p: EventParser, depth: u64) -> EventLiteral fail
         let index = indices.lookup(identity) ?? fields.len()
         let field = if index < names.len() { names[index].clone() } else { name.clone() }
         if colon {
+            if p.peek() == 125 || p.peek() == 44 { fail p.error("expression expected after dictionary key and ':'") }
             let value = p.item(depth)?
             field.push(": ")
             field.push(value.repr)
@@ -369,8 +378,8 @@ priv fn EventParser.mapping(mut p: EventParser, depth: u64) -> EventLiteral fail
     EventLiteral { repr: "{$joined}", hashable: false }
 }
 
-priv fn event_arguments(source: str, tuple_required: bool) -> str fails { rich.errors.MarkupError } {
-    let parser = EventParser { source: source.clone() }
+priv fn event_arguments(source: str, tuple_required: bool, original: str) -> str fails { rich.errors.MarkupError } {
+    let parser = EventParser { source: source.clone(), original: original.clone() }
     if source.contains("\n") && !source.starts_with("(") && !source.starts_with("{") { fail parser.error() }
     parser.space()
     let result = parser.sequence(0,false)?
@@ -379,15 +388,15 @@ priv fn event_arguments(source: str, tuple_required: bool) -> str fails { rich.e
 }
 
 priv fn event_value(source: str) -> str fails { rich.errors.MarkupError } {
-    let raw = source.trim()
+    let raw = rich._wrap.strip_space(source,true)
     if raw.is_empty() { return "()" }
     let split = raw.find("(") ?? raw.len()
-    if split == 0 { return event_arguments(raw,false)? }
+    if split == 0 { return event_arguments(raw,false,source)? }
     let handler = raw[0..split]
     for cp in handler.chars() {
-        if !std.text.is_alphanumeric(cp) && cp != 95 && cp != 46 { return event_arguments(raw,false)? }
+        if !std.text.is_alphanumeric(cp) && cp != 95 && cp != 46 { return event_arguments(raw,false,source)? }
     }
     if split < raw.len() && (!raw.ends_with(")") || raw.contains("\n")) { fail rich.errors.MarkupError { message: "error parsing '$raw'" } }
-    let args = if split == raw.len() { "()" } else { event_arguments(raw[split..raw.len()].clone(),true)? }
+    let args = if split == raw.len() { "()" } else { event_arguments(raw[split..raw.len()].clone(),true,source)? }
     "('$handler', $args)"
 }

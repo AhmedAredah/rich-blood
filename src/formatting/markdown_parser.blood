@@ -203,6 +203,7 @@ priv fn inlines_for(mut inlines: md.Inlines, source: [u8], value: Markdown, cell
 priv fn emit_images(mut doc: Document, mut inline: InlineState, style: str = "") {
     for image in mut inline.images {
         if !style.is_empty() { image.text._stylize_before(style) }
+        image.text._stylize_before(doc.base)
         if doc.new_line { doc.roots.push(.LineBreak) }
         doc.roots.push(.ImageItem(image.clone()))
         doc.new_line = false
@@ -212,6 +213,7 @@ priv fn cell_content(mut doc: Document, mut inlines: md.Inlines, source: [u8], v
     let inline = inlines_for(mut inlines,source,value,true)
     emit_images(mut doc,mut inline)
     doc.new_line = true
+    inline.text._stylize_before(doc.base)
     move inline.text
 }
 priv fn parse_table(mut doc: Document, batch: md.Batch, mut inlines: md.Inlines, raw: [u8], layout: md.TableLayout, value: Markdown) -> TableElement {
@@ -250,6 +252,7 @@ priv struct Container {
     start: Option<u64> = .None
 }
 priv struct Document {
+    base: rich.style.Style
     frames: Vec<Container> = []
     roots: Vec<Element> = []
     new_line: bool = false
@@ -270,14 +273,14 @@ priv fn end_item(mut doc: Document, console: rich.console.Console) {
     if doc.frames.is_empty() { return }
     let i = doc.frames.len()-1
     let children = std.mem.replace(mut doc.frames[i].children,[])
-    let style = console.get_style("markdown.item") ?? rich.style.Style.null()
+    let style = doc.base.__add__(console.get_style("markdown.item") ?? rich.style.Style.null())
     doc.frames[i].items.push(ListItem { style, text: rich.text.Text {}, elements: move children })
     doc.new_line = true
 }
 priv fn close_container(mut doc: Document, console: rich.console.Console) {
     let frame = doc.frames.pop() ?? Container {}
     if frame.quote {
-        let style = console.get_style("markdown.block_quote") ?? rich.style.Style.null()
+        let style = doc.base.__add__(console.get_style("markdown.block_quote") ?? rich.style.Style.null())
         emit(mut doc,.BlockQuote(BlockQuote { style, elements: move frame.children }))
     } else {
         let list_type = if frame.start.is_some() { "ordered_list_open" } else { "bullet_list_open" }
@@ -286,7 +289,8 @@ priv fn close_container(mut doc: Document, console: rich.console.Console) {
 }
 
 priv fn blocks_for(value: Markdown, console: rich.console.Console) -> Vec<Element> {
-    let doc = Document {}
+    let base = value.resolved_style ?? (console.get_style(value.style) ?? rich.style.Style.null())
+    let doc = Document { base: base.clone() }
     md.parse_events(value.markup,.Gfm) { batch, mut inlines =>
         for index in 0..batch.events.len() {
             let event = batch.events[index]
@@ -331,13 +335,14 @@ priv fn blocks_for(value: Markdown, console: rich.console.Console) -> Vec<Elemen
                         }
                     }
                     content._stylize_before("markdown.paragraph")
+                    content._stylize_before(doc.base)
                     emit(mut doc,.Paragraph(Paragraph { text: move content, justify: value.justify.clone() }))
                 }
                 .Heading { level, text } => {
                     let inline = inlines_for(mut inlines,text.slice(batch.text),value,false)
                     emit_images(mut doc,mut inline,"markdown.h$level")
                     let content = move inline.text
-                    emit(mut doc,.Heading(Heading { tag: "h$level", text: move content }))
+                    emit(mut doc,.Heading(Heading { tag: "h$level", text: move content, style: doc.base.clone() }))
                 }
                 .Code { info, text } => {
                     let code = CodeBlock.create(value,Token { r#type: "fence", info: utf8(info.slice(batch.text)).trim() })

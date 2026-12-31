@@ -94,7 +94,7 @@ pub fn render(markup: str, style: str = "", emoji: bool = true, emoji_variant: s
         if escaped { literal(mut text,markup[i..start],emoji,""); i = start; continue }
         let raw = markup[i + 1..j].clone()
         if raw.starts_with("/") {
-            let closing_name = raw[1..(raw.find("=") ?? raw.len())].clone().trim()
+            let closing_name = rich._wrap.strip_space(raw[1..(raw.find("=") ?? raw.len())],true)
             let name = if closing_name.is_empty() { "" } else { rich.style.Style.normalize(closing_name) }
             let k = stack.len()
             let found = false
@@ -113,7 +113,7 @@ pub fn render(markup: str, style: str = "", emoji: bool = true, emoji_variant: s
             let tag = stack[k].0.clone()
             if tag.starts_with("@") {
                 let raw_value = text.spans[index].style.clone()
-                let value = event_value(raw_value[tag.len()..raw_value.len()])?
+                let value = if raw_value.len() == tag.len() { "()" } else { event_value(raw_value[tag.len()+1..raw_value.len()].clone())? }
                 text.spans[index].style = ""
                 text.spans[index].meta.push(rich.text.MetaEntry { key: tag, value })
             }

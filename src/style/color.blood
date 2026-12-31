@@ -86,22 +86,7 @@ pub fn parse_rgb_hex(hex_color: str) -> rich.color_triplet.ColorTriplet fails { 
 }
 
 pub fn Color.parse(color: str) -> Color fails { ColorParseError } {
-    let name = std.text.lower(color.trim())
-    if !name.is_empty() && (name.byte(0) >= 128 || name.byte(name.len()-1) >= 128 || name.byte(0) <= 31 || name.byte(name.len()-1) <= 31) {
-        let first = name.len()
-        let last = name.len()
-        for item in std.text.char_indices(name) {
-            let cp = item.1.to_u64()
-            if std.text.is_whitespace(item.1) || (cp >= 28 && cp <= 31) {
-                if last == name.len() { last = item.0 }
-            } else {
-                if first == name.len() { first = item.0 }
-                last = name.len()
-            }
-        }
-        if first == name.len() { fail invalid_color(color) }
-        name = name[first..last].clone()
-    }
+    let name = rich.cells._lower(rich._wrap.strip_space(color,true))
     if name == "default" { return Color.r#default() }
     if name.starts_with("#") && name.len() == 7 {
         let rgb: Option<rich.color_triplet.ColorTriplet> = try strict_hex(name[1..7].clone())

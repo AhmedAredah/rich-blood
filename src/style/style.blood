@@ -29,7 +29,7 @@ pub fn Style.STYLE_ATTRIBUTES() -> Map<str,str> {
 pub fn Style.normalize(style: str) -> str {
     match try Style.parse(style) {
         .Ok(s) => s.__str__(),
-        .Err(_) => std.text.lower(style.trim())
+        .Err(_) => rich.cells._lower(rich._wrap.strip_space(style,true))
     }
 }
 
@@ -104,7 +104,7 @@ pub fn Style.parse(style_definition: str) -> Style fails { rich.errors.StyleSynt
     if words.is_empty() || (words.len() == 1 && words[0] == "none") { return result }
     let pending = ""
     for word in words {
-        let lower = std.text.lower(word)
+        let lower = rich.cells._lower(word)
         let attr = if pending == "not" { word.clone() } else { lower.clone() }
         let matched = attribute(attr)
         let key = matched ?? attr.clone()
