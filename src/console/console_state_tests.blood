@@ -52,7 +52,7 @@ test "labeled console options and print overrides are local to one call" {
         let t = rich.text.Text.new("example")
         t.stylize("bold")?
         assert rich.cells.cell_len("ＡＢ") == 4
-        assert rich.filesize.decimal(30000) == "30.0 kB"
+        assert rich.filesize.decimal(30000i64)? == "30.0 kB"
     }
 }
 

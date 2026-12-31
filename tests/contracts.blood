@@ -17,10 +17,10 @@ test "color triplet properties" {
 }
 
 test "file size separators and binary suffix selection" {
-    assert rich.filesize.decimal(1111,1,"") == "1.1kB"
+    assert rich.filesize.decimal(1111i64,1,"")? == "1.1kB"
     let units: Vec<str> = ["bytes","KB","MB","GB","TB","PB","EB","ZB","YB"]
-    let small = rich.filesize.pick_unit_and_suffix(50,units,1024)
-    let large = rich.filesize.pick_unit_and_suffix(2048,units,1024)
+    let small = rich.filesize.pick_unit_and_suffix(50i64,units,1024)?
+    let large = rich.filesize.pick_unit_and_suffix(2048i64,units,1024)?
     assert small.0 == 1 && small.1 == "bytes"
     assert large.0 == 1024 && large.1 == "KB"
 }

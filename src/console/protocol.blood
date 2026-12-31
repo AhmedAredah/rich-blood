@@ -172,9 +172,20 @@ priv fn append_parts(mut items: Vec<rich.segment.Segment>, move parts: Vec<rich.
     for part in move parts { items.push(move part) }
 }
 
+priv fn emoji_style(value: rich.emoji.Emoji, console: Console) -> rich.style.Style fails { rich.errors.MissingStyle } {
+    if value.resolved_style is .Some(style) { return style.clone() }
+    console.get_style(value.style)?
+}
+
 impl ConsoleRenderable for rich.emoji.Emoji {
+    fn render_segments(value: Self, console: Console, options: ConsoleOptions) -> Vec<rich.segment.Segment> fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        [rich.segment.Segment.new(value.char,.Some(emoji_style(value,console)?))]
+    }
+    fn print_frame(value: Self, mut console: Console, options: ConsoleOptions) -> PrintFrame fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
+        .Segments(value.render_segments(console,options)?)
+    }
     fn __rich_console__(value: Self, console: Console, options: ConsoleOptions) -> rich.text.Text fails { rich.errors.MarkupError, rich.errors.NotRenderableError, rich.errors.MissingStyle } {
-        rich.text.Text { plain: value.char.clone(), style: value.style.clone(), end: "" }
+        rich.text.Text { plain: value.char.clone(), style: value.style.clone(), resolved_style: .Some(std.Box.new(emoji_style(value,console)?)), end: "" }
     }
 }
 

@@ -71,6 +71,8 @@ For `PromptBase`, `Prompt`, `IntPrompt` and `FloatPrompt`, omit `choices` or use
 
 A supplied string stream retains line endings. End of input selects a supplied default. When the supplied stream is exhausted after invalid input and no usable response is possible, validation can return `EndOfInput`. Password entry uses the TTY.
 
+For `rich.filesize.decimal(1111i64,precision: 2)?` and `pick_unit_and_suffix`, specify the numeric type of literals so Blood can infer the generic argument. Both accept `i64`, `u64`, `std.bigint.BigInt` and `f64`. Precision uses `i64` and the separator uses `str`. Pass `"None"` for the literal separator Python produces from `None`. Negative precision raises `rich.filesize.ValueError` when formatting scaled units. An empty suffix list raises `rich.filesize.UnboundLocalError`. The returned unit uses `i64` and raises `std.Overflow` if it exceeds that range.
+
 `TextColumn` and `TaskProgressColumn` format task attributes and `{task.fields[name]}` before parsing markup. Replacement text stays literal even if it contains braces. For example, `{task.completed:.1f}/{task.total:g}` preserves fractional progress. Task amounts use Blood floats. Custom fields are strings, so numeric format codes apply only to numeric task attributes. Invalid formats and missing fields propagate as `MarkupError` through the column rendering API.
 
 For a resolved Style, pass `.Some(style)` as the final `resolved_style` argument to `TextColumn.new` or `TaskProgressColumn.new`. The module helpers `track`, `open` and `wrap_file` accept the same four resolved bar style options as `BarColumn`.
@@ -223,6 +225,8 @@ For contextual rendering, split the source at each newline and preserve any fina
 The ISO 8601 highlighter uses a lookahead to enforce consistent separators because Blood's regex engine rejects Python's named conditional groups. The differential cases check every capture name and offset for compact and separated timestamps and reject mixed forms.
 
 ## Style lookup and errors
+
+`Emoji.new("warning",variant: "emoji",resolved_style: .Some(style))?` takes an existing Style. The positional `style` argument keeps the string default `"none"` because Blood requires a single concrete type for that default. Unknown names raise `NoEmoji` with the original name and Rich’s quoted error message.
 
 `Theme.styles` and `DEFAULT_STYLES()` map names to `Style` values. `ThemeStack.get(name, r#default: .None)` returns an optional style. Pass string definitions to `Theme.new` or a map of constructed styles to `Theme.from_styles`. The latter keeps metadata and custom color values. Separate constructors let Blood infer the map type when the argument is omitted. As in the pinned Rich version, entering a theme context always inherits the current theme. Use `push_theme(theme,false)` directly to hide previous entries.
 

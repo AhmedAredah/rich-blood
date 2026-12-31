@@ -1205,8 +1205,73 @@ end()
 group("file size rounding")
 for n in [0, 1, 2, 999, 1000, 1111, 1500000, 999999, 1000000000000]:
     for p in [0, 1, 2]:
-        eq(f'rich.filesize.decimal({n}, {p}, " ")', filesize.decimal(n, precision=p))
+        eq(f'rich.filesize.decimal({n}i64, {p}, " ")?', filesize.decimal(n, precision=p))
 end()
+group("file size signed, fractional and high precision inputs")
+for n, precision, separator in [
+    (-123456789, 1, " "),
+    (-1234.56, 1, " "),
+    (-0.0, 1, " "),
+    (0.0, 1, " "),
+    (1.0, 1, " "),
+    (2.0, 1, " "),
+    (1.5 * 1000 * 1000, 1, " "),
+    (999.99, -1, ""),
+    (999950, 1, " "),
+    (1111, 20, " "),
+    (9250000000000001, 1, ""),
+    (999999999999999999, 3, "_"),
+    (10**21, 2, " "),
+    (10**24, 1, " "),
+    (10**31 + 9876543210000000000000000, 6, " "),
+    (1e30, 1, " "),
+]:
+    literal = str(n) + ("i64" if isinstance(n, int) else "f64")
+    if isinstance(n, int) and n > 2**63 - 1:
+        literal = f'std.bigint.BigInt.parse("{n}")?'
+    eq(
+        f"rich.filesize.decimal({literal},{precision},{q(separator)})?",
+        filesize.decimal(n, precision=precision, separator=separator),
+    )
+try:
+    filesize.decimal(1234, precision=-1)
+except ValueError as error:
+    lines.append(
+        "    let error = try { rich.filesize.decimal(1234i64,-1)? } catch { rich.filesize.ValueError { message } => message.clone() }"
+    )
+    eq("error", str(error))
+else:
+    raise AssertionError("negative precision accepted")
+end()
+
+group("custom file size units")
+units = ["a", "b", "c"]
+lines.append('    let units: Vec<str> = ["a","b","c"]')
+for index, (size, base) in enumerate(
+    [(-3, 1000), (0, 0), (30, 1), (-4, -2), (255, 2), (1024, 1024), (2**62, 2**31)]
+):
+    unit, suffix = filesize.pick_unit_and_suffix(size, units, base)
+    lines.append(
+        f"    let choice{index} = rich.filesize.pick_unit_and_suffix({size}i64,units,{base})?"
+    )
+    eq(f"choice{index}.0", unit)
+    eq(f"choice{index}.1", suffix)
+try:
+    filesize.pick_unit_and_suffix(1, [], 1000)
+except UnboundLocalError as error:
+    lines.extend(
+        [
+            '    let error = try { let _ = rich.filesize.pick_unit_and_suffix(1i64,[],1000)?; "" } catch {',
+            "        rich.filesize.UnboundLocalError { message } => message.clone(),",
+            '        std.Overflow { .. } => "overflow",',
+            "    }",
+        ]
+    )
+    eq("error", str(error))
+else:
+    raise AssertionError("empty suffixes accepted")
+end()
+
 group("box edges")
 for k, b in vars(box).items():
     if k.isupper() and isinstance(b, box.Box):
@@ -1554,6 +1619,7 @@ end()
 
 from rich.align import Align, VerticalCenter
 from rich.constrain import Constrain
+from rich.emoji import NoEmoji
 from rich.padding import Padding
 from rich.panel import Panel
 from rich.progress_bar import ProgressBar
@@ -1562,6 +1628,49 @@ from rich.table import Table
 from rich.text import Text
 from rich.theme import Theme
 from rich.tree import Tree
+
+group("emoji names, variants and resolved styles")
+emoji_console = Console(width=10, theme=Theme({"red": "green"}))
+lines.extend(
+    [
+        "    let styles: Map<str,str> = Map.new()",
+        '    styles.insert("red","green")',
+        "    let c = rich.console.Console.new(width: 10,theme: .Some(rich.theme.Theme.new(styles)?))",
+    ]
+)
+for index, (style, variant) in enumerate(
+    [
+        ("none", None),
+        ("red", "text"),
+        (Style.parse("red"), "emoji"),
+        (Style.null(), None),
+    ]
+):
+    emoji = Emoji("warning", style=style, variant=variant)
+    (segment,) = emoji_console.render(emoji)
+    args = (
+        f"{q(style)},{q(variant or '')}"
+        if isinstance(style, str)
+        else f'"none",{q(variant or "")},.Some(rich.style.Style.parse({q(str(style))})?)'
+    )
+    lines.append(f'    let icon{index} = rich.emoji.Emoji.new("warning",{args})?')
+    lines.append(f"    let parts{index} = c.render(icon{index})?")
+    eq(f"parts{index}.len()", 1)
+    eq(f"parts{index}[0].text", segment.text)
+    eq(f"parts{index}[0].styled", segment.style is not None)
+    eq(f"parts{index}[0].resolve_style(c).__str__()", str(segment.style))
+    eq(f"icon{index}.__repr__()", repr(emoji))
+for index, name in enumerate(["", "missing", "can't", "a\nb", "a=b"]):
+    try:
+        Emoji(name)
+    except NoEmoji as error:
+        lines.append(
+            f'    let failure{index} = try {{ let _ = rich.emoji.Emoji.new({q(name)})?; "" }} catch {{ rich.emoji.NoEmoji {{ message, .. }} => message.clone() }}'
+        )
+        eq(f"failure{index}", str(error))
+    else:
+        raise AssertionError(name)
+end()
 
 group("absent segment styles and empty theme keys")
 theme_console = Console(theme=Theme({"": "blue"}))
@@ -6664,13 +6773,53 @@ end()
 from unittest.mock import patch
 
 from rich.progress import (
+    DownloadColumn,
+    FileSizeColumn,
+    MofNCompleteColumn,
     ProgressSample,
     TaskProgressColumn,
     TimeElapsedColumn,
     TimeRemainingColumn,
+    TotalFileSizeColumn,
     TransferSpeedColumn,
     track,
 )
+
+group("progress sizes truncate before scaling and group thousands")
+for index, (completed, total) in enumerate(
+    [
+        (1.9, None),
+        (1023.99, None),
+        (-0.9, 0.0),
+        (-1234.5, -4567.1),
+        (999950.0, 999999.0),
+        (12345678.9, 42.1),
+        (999.9, 1000.9),
+        (1025.9, 1024.0),
+        (0.0, None),
+    ]
+):
+    task = Task(
+        0, "", total, completed, _get_time=lambda: 1.0, finished_speed=completed
+    )
+    target = ".None" if total is None else f".Some({total})"
+    lines.append(
+        f'    let t{index} = rich.progress.Task {{ id: rich.progress.TaskID {{ value: 0 }}, description: "", total: {target}, completed: {completed}, finished_speed: .Some({completed}) }}'
+    )
+    for column, args in [
+        (FileSizeColumn(), ""),
+        (TotalFileSizeColumn(), ""),
+        (TransferSpeedColumn(), ""),
+        (MofNCompleteColumn(), ""),
+        (DownloadColumn(), ""),
+        (DownloadColumn(True), "true"),
+    ]:
+        name = type(column).__name__
+        eq(
+            f"rich.progress.{name}.new({args}).render(t{index}).plain",
+            column.render(task).plain,
+        )
+end()
 
 group("live and progress validate refresh rates at construction")
 for i, (construct, expression) in enumerate(

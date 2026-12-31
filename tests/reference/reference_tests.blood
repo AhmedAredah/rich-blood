@@ -2662,33 +2662,84 @@ test "reference emoji" {
 }
 
 test "reference file size rounding" {
-    assert rich.filesize.decimal(0, 0, " ") == "0 bytes"
-    assert rich.filesize.decimal(0, 1, " ") == "0 bytes"
-    assert rich.filesize.decimal(0, 2, " ") == "0 bytes"
-    assert rich.filesize.decimal(1, 0, " ") == "1 byte"
-    assert rich.filesize.decimal(1, 1, " ") == "1 byte"
-    assert rich.filesize.decimal(1, 2, " ") == "1 byte"
-    assert rich.filesize.decimal(2, 0, " ") == "2 bytes"
-    assert rich.filesize.decimal(2, 1, " ") == "2 bytes"
-    assert rich.filesize.decimal(2, 2, " ") == "2 bytes"
-    assert rich.filesize.decimal(999, 0, " ") == "999 bytes"
-    assert rich.filesize.decimal(999, 1, " ") == "999 bytes"
-    assert rich.filesize.decimal(999, 2, " ") == "999 bytes"
-    assert rich.filesize.decimal(1000, 0, " ") == "1 kB"
-    assert rich.filesize.decimal(1000, 1, " ") == "1.0 kB"
-    assert rich.filesize.decimal(1000, 2, " ") == "1.00 kB"
-    assert rich.filesize.decimal(1111, 0, " ") == "1 kB"
-    assert rich.filesize.decimal(1111, 1, " ") == "1.1 kB"
-    assert rich.filesize.decimal(1111, 2, " ") == "1.11 kB"
-    assert rich.filesize.decimal(1500000, 0, " ") == "2 MB"
-    assert rich.filesize.decimal(1500000, 1, " ") == "1.5 MB"
-    assert rich.filesize.decimal(1500000, 2, " ") == "1.50 MB"
-    assert rich.filesize.decimal(999999, 0, " ") == "1,000 kB"
-    assert rich.filesize.decimal(999999, 1, " ") == "1,000.0 kB"
-    assert rich.filesize.decimal(999999, 2, " ") == "1,000.00 kB"
-    assert rich.filesize.decimal(1000000000000, 0, " ") == "1 TB"
-    assert rich.filesize.decimal(1000000000000, 1, " ") == "1.0 TB"
-    assert rich.filesize.decimal(1000000000000, 2, " ") == "1.00 TB"
+    assert rich.filesize.decimal(0i64, 0, " ")? == "0 bytes"
+    assert rich.filesize.decimal(0i64, 1, " ")? == "0 bytes"
+    assert rich.filesize.decimal(0i64, 2, " ")? == "0 bytes"
+    assert rich.filesize.decimal(1i64, 0, " ")? == "1 byte"
+    assert rich.filesize.decimal(1i64, 1, " ")? == "1 byte"
+    assert rich.filesize.decimal(1i64, 2, " ")? == "1 byte"
+    assert rich.filesize.decimal(2i64, 0, " ")? == "2 bytes"
+    assert rich.filesize.decimal(2i64, 1, " ")? == "2 bytes"
+    assert rich.filesize.decimal(2i64, 2, " ")? == "2 bytes"
+    assert rich.filesize.decimal(999i64, 0, " ")? == "999 bytes"
+    assert rich.filesize.decimal(999i64, 1, " ")? == "999 bytes"
+    assert rich.filesize.decimal(999i64, 2, " ")? == "999 bytes"
+    assert rich.filesize.decimal(1000i64, 0, " ")? == "1 kB"
+    assert rich.filesize.decimal(1000i64, 1, " ")? == "1.0 kB"
+    assert rich.filesize.decimal(1000i64, 2, " ")? == "1.00 kB"
+    assert rich.filesize.decimal(1111i64, 0, " ")? == "1 kB"
+    assert rich.filesize.decimal(1111i64, 1, " ")? == "1.1 kB"
+    assert rich.filesize.decimal(1111i64, 2, " ")? == "1.11 kB"
+    assert rich.filesize.decimal(1500000i64, 0, " ")? == "2 MB"
+    assert rich.filesize.decimal(1500000i64, 1, " ")? == "1.5 MB"
+    assert rich.filesize.decimal(1500000i64, 2, " ")? == "1.50 MB"
+    assert rich.filesize.decimal(999999i64, 0, " ")? == "1,000 kB"
+    assert rich.filesize.decimal(999999i64, 1, " ")? == "1,000.0 kB"
+    assert rich.filesize.decimal(999999i64, 2, " ")? == "1,000.00 kB"
+    assert rich.filesize.decimal(1000000000000i64, 0, " ")? == "1 TB"
+    assert rich.filesize.decimal(1000000000000i64, 1, " ")? == "1.0 TB"
+    assert rich.filesize.decimal(1000000000000i64, 2, " ")? == "1.00 TB"
+}
+
+test "reference file size signed, fractional and high precision inputs" {
+    assert rich.filesize.decimal(-123456789i64,1," ")? == "-123,456,789 bytes"
+    assert rich.filesize.decimal(-1234.56f64,1," ")? == "-1,234.56 bytes"
+    assert rich.filesize.decimal(-0.0f64,1," ")? == "-0.0 bytes"
+    assert rich.filesize.decimal(0.0f64,1," ")? == "0.0 bytes"
+    assert rich.filesize.decimal(1.0f64,1," ")? == "1 byte"
+    assert rich.filesize.decimal(2.0f64,1," ")? == "2.0 bytes"
+    assert rich.filesize.decimal(1500000.0f64,1," ")? == "1.5 MB"
+    assert rich.filesize.decimal(999.99f64,-1,"")? == "999.99 bytes"
+    assert rich.filesize.decimal(999950i64,1," ")? == "1,000.0 kB"
+    assert rich.filesize.decimal(1111i64,20," ")? == "1.11099999999999998757 kB"
+    assert rich.filesize.decimal(9250000000000001i64,1,"")? == "9.3PB"
+    assert rich.filesize.decimal(999999999999999999i64,3,"_")? == "1,000.000_PB"
+    assert rich.filesize.decimal(std.bigint.BigInt.parse("1000000000000000000000")?,2," ")? == "1.00 ZB"
+    assert rich.filesize.decimal(std.bigint.BigInt.parse("1000000000000000000000000")?,1," ")? == "1.0 YB"
+    assert rich.filesize.decimal(std.bigint.BigInt.parse("10000009876543210000000000000000")?,6," ")? == "10,000,009.876543 YB"
+    assert rich.filesize.decimal(1e+30f64,1," ")? == "1,000,000.0 YB"
+    let error = try { rich.filesize.decimal(1234i64,-1)? } catch { rich.filesize.ValueError { message } => message.clone() }
+    assert error == "Format specifier missing precision"
+}
+
+test "reference custom file size units" {
+    let units: Vec<str> = ["a","b","c"]
+    let choice0 = rich.filesize.pick_unit_and_suffix(-3i64,units,1000)?
+    assert choice0.0 == 1
+    assert choice0.1 == "a"
+    let choice1 = rich.filesize.pick_unit_and_suffix(0i64,units,0)?
+    assert choice1.0 == 0
+    assert choice1.1 == "c"
+    let choice2 = rich.filesize.pick_unit_and_suffix(30i64,units,1)?
+    assert choice2.0 == 1
+    assert choice2.1 == "c"
+    let choice3 = rich.filesize.pick_unit_and_suffix(-4i64,units,-2)?
+    assert choice3.0 == 1
+    assert choice3.1 == "a"
+    let choice4 = rich.filesize.pick_unit_and_suffix(255i64,units,2)?
+    assert choice4.0 == 4
+    assert choice4.1 == "c"
+    let choice5 = rich.filesize.pick_unit_and_suffix(1024i64,units,1024)?
+    assert choice5.0 == 1024
+    assert choice5.1 == "b"
+    let choice6 = rich.filesize.pick_unit_and_suffix(4611686018427387904i64,units,2147483648)?
+    assert choice6.0 == 4611686018427387904
+    assert choice6.1 == "c"
+    let error = try { let _ = rich.filesize.pick_unit_and_suffix(1i64,[],1000)?; "" } catch {
+        rich.filesize.UnboundLocalError { message } => message.clone(),
+        std.Overflow { .. } => "overflow",
+    }
+    assert error == "cannot access local variable 'unit' where it is not associated with a value"
 }
 
 test "reference box edges" {
@@ -3338,6 +3389,50 @@ test "reference screen style errors precede child rendering" {
         rich.errors.MissingStyle { message } => message.clone()
     }
     assert failure12 == "Failed to get style \"foo'bar\"; unable to parse \"foo'bar\" as color; \"foo'bar\" is not a valid color"
+}
+
+test "reference emoji names, variants and resolved styles" {
+    let styles: Map<str,str> = Map.new()
+    styles.insert("red","green")
+    let c = rich.console.Console.new(width: 10,theme: .Some(rich.theme.Theme.new(styles)?))
+    let icon0 = rich.emoji.Emoji.new("warning","none","")?
+    let parts0 = c.render(icon0)?
+    assert parts0.len() == 1
+    assert parts0[0].text == "⚠"
+    assert parts0[0].styled == true
+    assert parts0[0].resolve_style(c).__str__() == "none"
+    assert icon0.__repr__() == "<emoji 'warning'>"
+    let icon1 = rich.emoji.Emoji.new("warning","red","text")?
+    let parts1 = c.render(icon1)?
+    assert parts1.len() == 1
+    assert parts1[0].text == "⚠︎"
+    assert parts1[0].styled == true
+    assert parts1[0].resolve_style(c).__str__() == "green"
+    assert icon1.__repr__() == "<emoji 'warning'>"
+    let icon2 = rich.emoji.Emoji.new("warning","none","emoji",.Some(rich.style.Style.parse("red")?))?
+    let parts2 = c.render(icon2)?
+    assert parts2.len() == 1
+    assert parts2[0].text == "⚠️"
+    assert parts2[0].styled == true
+    assert parts2[0].resolve_style(c).__str__() == "red"
+    assert icon2.__repr__() == "<emoji 'warning'>"
+    let icon3 = rich.emoji.Emoji.new("warning","none","",.Some(rich.style.Style.parse("none")?))?
+    let parts3 = c.render(icon3)?
+    assert parts3.len() == 1
+    assert parts3[0].text == "⚠"
+    assert parts3[0].styled == true
+    assert parts3[0].resolve_style(c).__str__() == "none"
+    assert icon3.__repr__() == "<emoji 'warning'>"
+    let failure0 = try { let _ = rich.emoji.Emoji.new("")?; "" } catch { rich.emoji.NoEmoji { message, .. } => message.clone() }
+    assert failure0 == "No emoji called ''"
+    let failure1 = try { let _ = rich.emoji.Emoji.new("missing")?; "" } catch { rich.emoji.NoEmoji { message, .. } => message.clone() }
+    assert failure1 == "No emoji called 'missing'"
+    let failure2 = try { let _ = rich.emoji.Emoji.new("can't")?; "" } catch { rich.emoji.NoEmoji { message, .. } => message.clone() }
+    assert failure2 == "No emoji called \"can't\""
+    let failure3 = try { let _ = rich.emoji.Emoji.new("a\nb")?; "" } catch { rich.emoji.NoEmoji { message, .. } => message.clone() }
+    assert failure3 == "No emoji called 'a\\nb'"
+    let failure4 = try { let _ = rich.emoji.Emoji.new("a=b")?; "" } catch { rich.emoji.NoEmoji { message, .. } => message.clone() }
+    assert failure4 == "No emoji called 'a=b'"
 }
 
 test "reference absent segment styles and empty theme keys" {
@@ -11227,6 +11322,72 @@ test "reference module file helpers count bytes and manage their display" {
         assert stream.progress.is_started == false
         assert stream.closed == true
     }
+}
+
+test "reference progress sizes truncate before scaling and group thousands" {
+    let t0 = rich.progress.Task { id: rich.progress.TaskID { value: 0 }, description: "", total: .None, completed: 1.9, finished_speed: .Some(1.9) }
+    assert rich.progress.FileSizeColumn.new().render(t0).plain == "1 byte"
+    assert rich.progress.TotalFileSizeColumn.new().render(t0).plain == ""
+    assert rich.progress.TransferSpeedColumn.new().render(t0).plain == "1 byte/s"
+    assert rich.progress.MofNCompleteColumn.new().render(t0).plain == "1/?"
+    assert rich.progress.DownloadColumn.new().render(t0).plain == "1/? bytes"
+    assert rich.progress.DownloadColumn.new(true).render(t0).plain == "1/? bytes"
+    let t1 = rich.progress.Task { id: rich.progress.TaskID { value: 0 }, description: "", total: .None, completed: 1023.99, finished_speed: .Some(1023.99) }
+    assert rich.progress.FileSizeColumn.new().render(t1).plain == "1.0 kB"
+    assert rich.progress.TotalFileSizeColumn.new().render(t1).plain == ""
+    assert rich.progress.TransferSpeedColumn.new().render(t1).plain == "1.0 kB/s"
+    assert rich.progress.MofNCompleteColumn.new().render(t1).plain == "1023/?"
+    assert rich.progress.DownloadColumn.new().render(t1).plain == "1.0/? kB"
+    assert rich.progress.DownloadColumn.new(true).render(t1).plain == "1,023/? bytes"
+    let t2 = rich.progress.Task { id: rich.progress.TaskID { value: 0 }, description: "", total: .Some(0.0), completed: -0.9, finished_speed: .Some(-0.9) }
+    assert rich.progress.FileSizeColumn.new().render(t2).plain == "0 bytes"
+    assert rich.progress.TotalFileSizeColumn.new().render(t2).plain == "0 bytes"
+    assert rich.progress.TransferSpeedColumn.new().render(t2).plain == "0 bytes/s"
+    assert rich.progress.MofNCompleteColumn.new().render(t2).plain == "0/0"
+    assert rich.progress.DownloadColumn.new().render(t2).plain == "0/0 bytes"
+    assert rich.progress.DownloadColumn.new(true).render(t2).plain == "0/0 bytes"
+    let t3 = rich.progress.Task { id: rich.progress.TaskID { value: 0 }, description: "", total: .Some(-4567.1), completed: -1234.5, finished_speed: .Some(-1234.5) }
+    assert rich.progress.FileSizeColumn.new().render(t3).plain == "-1,234 bytes"
+    assert rich.progress.TotalFileSizeColumn.new().render(t3).plain == "-4,567 bytes"
+    assert rich.progress.TransferSpeedColumn.new().render(t3).plain == "-1,234 bytes/s"
+    assert rich.progress.MofNCompleteColumn.new().render(t3).plain == "-1234/-4567"
+    assert rich.progress.DownloadColumn.new().render(t3).plain == "-1,234/-4,567 bytes"
+    assert rich.progress.DownloadColumn.new(true).render(t3).plain == "-1,234/-4,567 bytes"
+    let t4 = rich.progress.Task { id: rich.progress.TaskID { value: 0 }, description: "", total: .Some(999999.0), completed: 999950.0, finished_speed: .Some(999950.0) }
+    assert rich.progress.FileSizeColumn.new().render(t4).plain == "1,000.0 kB"
+    assert rich.progress.TotalFileSizeColumn.new().render(t4).plain == "1,000.0 kB"
+    assert rich.progress.TransferSpeedColumn.new().render(t4).plain == "1,000.0 kB/s"
+    assert rich.progress.MofNCompleteColumn.new().render(t4).plain == "999950/999999"
+    assert rich.progress.DownloadColumn.new().render(t4).plain == "1,000.0/1,000.0 kB"
+    assert rich.progress.DownloadColumn.new(true).render(t4).plain == "976.5/976.6 KiB"
+    let t5 = rich.progress.Task { id: rich.progress.TaskID { value: 0 }, description: "", total: .Some(42.1), completed: 12345678.9, finished_speed: .Some(12345678.9) }
+    assert rich.progress.FileSizeColumn.new().render(t5).plain == "12.3 MB"
+    assert rich.progress.TotalFileSizeColumn.new().render(t5).plain == "42 bytes"
+    assert rich.progress.TransferSpeedColumn.new().render(t5).plain == "12.3 MB/s"
+    assert rich.progress.MofNCompleteColumn.new().render(t5).plain == "12345678/42"
+    assert rich.progress.DownloadColumn.new().render(t5).plain == "12,345,678/42 bytes"
+    assert rich.progress.DownloadColumn.new(true).render(t5).plain == "12,345,678/42 bytes"
+    let t6 = rich.progress.Task { id: rich.progress.TaskID { value: 0 }, description: "", total: .Some(1000.9), completed: 999.9, finished_speed: .Some(999.9) }
+    assert rich.progress.FileSizeColumn.new().render(t6).plain == "999 bytes"
+    assert rich.progress.TotalFileSizeColumn.new().render(t6).plain == "1.0 kB"
+    assert rich.progress.TransferSpeedColumn.new().render(t6).plain == "999 bytes/s"
+    assert rich.progress.MofNCompleteColumn.new().render(t6).plain == " 999/1000"
+    assert rich.progress.DownloadColumn.new().render(t6).plain == "1.0/1.0 kB"
+    assert rich.progress.DownloadColumn.new(true).render(t6).plain == "999/1,000 bytes"
+    let t7 = rich.progress.Task { id: rich.progress.TaskID { value: 0 }, description: "", total: .Some(1024.0), completed: 1025.9, finished_speed: .Some(1025.9) }
+    assert rich.progress.FileSizeColumn.new().render(t7).plain == "1.0 kB"
+    assert rich.progress.TotalFileSizeColumn.new().render(t7).plain == "1.0 kB"
+    assert rich.progress.TransferSpeedColumn.new().render(t7).plain == "1.0 kB/s"
+    assert rich.progress.MofNCompleteColumn.new().render(t7).plain == "1025/1024"
+    assert rich.progress.DownloadColumn.new().render(t7).plain == "1.0/1.0 kB"
+    assert rich.progress.DownloadColumn.new(true).render(t7).plain == "1.0/1.0 KiB"
+    let t8 = rich.progress.Task { id: rich.progress.TaskID { value: 0 }, description: "", total: .None, completed: 0.0, finished_speed: .Some(0.0) }
+    assert rich.progress.FileSizeColumn.new().render(t8).plain == "0 bytes"
+    assert rich.progress.TotalFileSizeColumn.new().render(t8).plain == ""
+    assert rich.progress.TransferSpeedColumn.new().render(t8).plain == "?"
+    assert rich.progress.MofNCompleteColumn.new().render(t8).plain == "0/?"
+    assert rich.progress.DownloadColumn.new().render(t8).plain == "0/? bytes"
+    assert rich.progress.DownloadColumn.new(true).render(t8).plain == "0/? bytes"
 }
 
 test "reference live and progress validate refresh rates at construction" {

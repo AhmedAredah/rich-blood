@@ -1,7 +1,6 @@
 """Compare every decoded Unicode interval and selector with the pinned package."""
 
 import json
-import re
 import shutil
 import subprocess
 import sys
@@ -9,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
-from project import pinned_reference
+from project import copy_library, pinned_reference
 
 reference = pinned_reference()
 sys.path.insert(0, str(reference))
@@ -97,31 +96,9 @@ pub fn check_palettes() needs { std.sys.Stdio } fails { std.sys.IoError } {
 """.replace("PALETTES", json.dumps(palettes))
 
 with tempfile.TemporaryDirectory(prefix="rich-unicode-") as work:
-    package = Path(work)
-    (package / "package.blood").write_text(
-        'Package { name: "rich", version: "0.1.0" }\n', encoding="utf-8", newline="\n"
-    )
-    shutil.copyfile(root / "src/text/cells.blood", package / "cells.blood")
-    shutil.copyfile(root / "src/text/emoji.blood", package / "emoji.blood")
-    namespaces = {
-        "rich.cells",
-        "rich.emoji",
-        "rich._emoji_codes",
-        "rich.spinner",
-        "rich._spinners",
-        "rich.default_styles",
-        "rich.syntax",
-    }
-    sections = re.split(
-        r"(?m)(?=^namespace )",
-        (root / "src/generated/data.blood").read_text(encoding="utf-8"),
-    )
-    source = "".join(
-        section
-        for section in sections
-        if section.splitlines()[0].removeprefix("namespace ") in namespaces
-    )
-    (package / "tables.blood").write_text(source, encoding="utf-8", newline="\n")
+    package = Path(work) / "rich"
+    copy_library(package)
+    shutil.copyfile(root / "package.lock", package / "package.lock")
     (package / "main.blood").write_text(driver, encoding="utf-8", newline="\n")
     subprocess.run(
         ["blood", "build", "rich.audit.main", "-o", "./audit"], cwd=package, check=True

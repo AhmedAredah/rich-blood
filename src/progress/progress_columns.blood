@@ -171,35 +171,49 @@ pub fn TimeElapsedColumn.render(c: TimeElapsedColumn, task: Task) -> rich.text.T
     rich.text.Text { plain, style: "progress.elapsed" }
 }
 pub fn FileSizeColumn.render(c: FileSizeColumn, task: Task) -> rich.text.Text {
-    rich.text.Text { plain: rich.filesize.decimal(task.completed.to_u64(),1," "), style: "progress.filesize" }
+    rich.text.Text { plain: rich.filesize._task_bytes(task.completed), style: "progress.filesize" }
 }
 pub fn TotalFileSizeColumn.render(c: TotalFileSizeColumn, task: Task) -> rich.text.Text {
-    let value = if task.total is .Some(n) { rich.filesize.decimal(n.to_u64(),1," ") } else { "" }
+    let value = if task.total is .Some(n) { rich.filesize._task_bytes(n) } else { "" }
     rich.text.Text { plain: value, style: "progress.filesize.total" }
 }
 pub fn TransferSpeedColumn.render(c: TransferSpeedColumn, task: Task) -> rich.text.Text {
     let speed = if (task.finished_speed ?? 0.0) != 0.0 { task.finished_speed } else { task.speed() }
-    let value = if speed is .Some(n) { "${rich.filesize.decimal(n.to_u64(),1," ")}/s" } else { "?" }
+    let value = if speed is .Some(n) { "${rich.filesize._task_bytes(n)}/s" } else { "?" }
     rich.text.Text { plain: value, style: "progress.data.speed" }
 }
 
 pub fn MofNCompleteColumn.render(c: MofNCompleteColumn, task: Task) -> rich.text.Text {
-    let total = if task.total is .Some(n) { "${n.to_i64()}" } else { "?" }
+    let total = if task.total is .Some(n) { rich.filesize._count(n) } else { "?" }
     let result = ""
-    std.text.push_pad_start(mut result,"${task.completed.to_i64()}",total.len(),std.text.Char(' '))
+    std.text.push_pad_start(mut result,rich.filesize._count(task.completed),total.len(),std.text.Char(' '))
     rich.text.Text { plain: "$result${c.separator}$total", style: "progress.download" }
 }
 
-pub fn DownloadColumn.render(c: DownloadColumn, task: Task) -> rich.text.Text {
-    let n = (task.total ?? task.completed).to_u64()
-    let unit = if c.binary_units {
-        rich.filesize.pick_unit_and_suffix(n,["bytes","KiB","MiB","GiB","TiB","PiB","EiB","ZiB","YiB"],1024)
-    } else {
-        rich.filesize.pick_unit_and_suffix(n,["bytes","kB","MB","GB","TB","PB","EB","ZB","YB"],1000)
+priv fn scaled_unit(value: f64, base: f64, suffixes: Vec<str>) -> (f64,str) {
+    let unit = 1.0
+    let index: u64 = 0
+    while index+1 < suffixes.len() && value >= unit*base {
+        unit *= base
+        index += 1
     }
-    let precision: u64 = if unit.0 == 1 { 0 } else { 1 }
-    let completed = std.text.fmt_f64_fixed_ties_even(task.completed / unit.0.to_f64(),precision)
-    let total = if task.total.is_some() { std.text.fmt_f64_fixed_ties_even(n.to_f64()/unit.0.to_f64(),precision) } else { "?" }
+    (unit,suffixes[index].clone())
+}
+
+priv fn download_amount(value: f64, unit: f64) -> str {
+    let count = if value > -1.0 && value < 1.0 { 0.0 } else { value.trunc() }
+    rich.console._grouped_fixed(count/unit,if unit == 1.0 { 0 } else { 1 })
+}
+
+pub fn DownloadColumn.render(c: DownloadColumn, task: Task) -> rich.text.Text {
+    let n = task.total ?? task.completed
+    let unit = if c.binary_units {
+        scaled_unit(n,1024.0,["bytes","KiB","MiB","GiB","TiB","PiB","EiB","ZiB","YiB"])
+    } else {
+        scaled_unit(n,1000.0,["bytes","kB","MB","GB","TB","PB","EB","ZB","YB"])
+    }
+    let completed = download_amount(task.completed,unit.0)
+    let total = if task.total.is_some() { download_amount(n,unit.0) } else { "?" }
     rich.text.Text { plain: "$completed/$total ${unit.1}", style: "progress.download" }
 }
 
@@ -271,8 +285,8 @@ pub fn TextColumn.render(c: TextColumn, task: Task) -> rich.text.Text fails { ri
 pub fn TaskProgressColumn.render_speed(speed: Option<f64>) -> rich.text.Text {
     let text = rich.text.Text { style: "progress.percentage" }
     if speed is .Some(n) {
-        let unit = rich.filesize.pick_unit_and_suffix(n.to_u64(),["","×10³","×10⁶","×10⁹","×10¹²"],1000)
-        let v = std.text.fmt_f64_fixed_ties_even(n/unit.0.to_f64(),1)
+        let unit = scaled_unit(n,1000.0,["","×10³","×10⁶","×10⁹","×10¹²"])
+        let v = std.text.fmt_f64_fixed_ties_even(n/unit.0,1)
         text.plain = "$v${unit.1} it/s"
     }
     text

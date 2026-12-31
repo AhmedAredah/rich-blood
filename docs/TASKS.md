@@ -30,6 +30,7 @@
 - [x] Compare LiveRender theme lookup, typed styles, unstyled segments, fixed-height padding, pending outer frames and cleanup on final render failure. Check displayed layout regions before and after nested refresh.
 - [x] Compare direct printing and redirected stdout and stderr during Live displays, including partial writes, ANSI state, nested redirection, pending frames and shutdown.
 - [x] Distinguish omitted and empty prompt choices. Compare choice assertions, retry transcripts, original spellings, Unicode whitespace and contextual lowercase against Python.
+- [x] Compare signed, fractional and large file sizes, decimal precision, unit selection, progress counts and download formatting. Verify emoji errors and resolved styles, and check every alias against the pinned data.
 - [ ] Verify all runtime edge cases in the [interface mapping](COMPATIBILITY.md) against the pinned Python implementation.
 - [x] Compare notebook MIME output and verify publication through a local IPython kernel.
 - [x] Cross-compile all ten Kernel32 bindings to Windows objects.
